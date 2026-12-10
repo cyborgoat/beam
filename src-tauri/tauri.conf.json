@@ -36,7 +36,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self'; img-src 'self' data: beam-icon: http://beam-icon.localhost"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self'; img-src 'self' data: beam-icon: http://beam-icon.localhost https://beam-icon.localhost"
     }
   },
   "bundle": {

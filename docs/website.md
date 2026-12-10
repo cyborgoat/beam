@@ -2,7 +2,13 @@
 
 The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses shadcn/ui and the neutral x21labs palette. The download section looks up the latest public Beam release on GitHub. Each link remains usable through GitHub Releases when direct installer links are unavailable.
 
-The hero and example cards show Beam’s desktop frontend rendered with sample data. Platform detection only changes the download button’s label and icon. The installer choices are always available.
+Platform detection only changes the download button’s label and icon. The installer choices are always available.
+
+## Visual design
+
+Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header, hero, examples, and downloads to the same content width. The hero pairs one primary action with a mixed app, file, and folder search.
+
+Capture the desktop frontend with sample paths and native icons. Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow and keep the gallery still until the visitor selects a tab or swipes.
 
 ## Local development
 

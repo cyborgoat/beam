@@ -38,18 +38,19 @@ export function Downloads() {
   }, []);
 
   return (
-    <>
-      <ul className="grid gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-3">
+    <div>
+      <ul className="divide-y divide-border border-y border-border">
         {platforms.map(({ title, detail, suffix }) => {
           const name = release && `Beam-${release.tag_name.slice(1)}-${suffix}`;
           const tag = release?.tag_name;
           const hasInstaller = name && release?.assets.some((asset) => asset?.name === name);
           const href = hasInstaller ? `${releases}/download/${tag}/${name}` : `${releases}/latest`;
           return (
-            <li key={suffix} className="bg-surface">
-              <a href={href} aria-label={`${hasInstaller ? "Download Beam for" : "View Beam releases for"} ${title} ${detail}`} className="group flex min-h-28 items-center gap-4 px-5 py-5 hover:bg-muted focus-visible:-outline-offset-4">
-                <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted"><PlatformIcon platform={title} /></span>
-                <span className="flex-1"><span className="block font-medium">{title}</span><span className="block text-sm text-muted-foreground">{detail}</span></span>
+            <li key={suffix}>
+              <a href={href} aria-label={`${hasInstaller ? "Download Beam for" : "View Beam releases for"} ${title} ${detail}`} className="flex min-h-17 items-center gap-3.5 px-2.5 py-3 hover:bg-muted focus-visible:-outline-offset-2 sm:px-4">
+                <span className="grid size-7 shrink-0 place-items-center"><PlatformIcon platform={title} /></span>
+                <span className="flex flex-1 flex-wrap items-baseline gap-x-3"><span className="font-medium">{title}</span><span className="text-sm text-muted-foreground">{detail}</span></span>
+                <span className="text-xs font-medium text-muted-foreground">{suffix.endsWith(".dmg") ? "DMG" : "EXE"}</span>
                 {hasInstaller ? <ArrowDownToLine aria-hidden="true" size={18} /> : <ArrowUpRight aria-hidden="true" size={18} />}
               </a>
             </li>
@@ -57,6 +58,6 @@ export function Downloads() {
         })}
       </ul>
       <a href={releases} className="mt-5 inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">All releases on GitHub <ArrowUpRight aria-hidden="true" size={14} /></a>
-    </>
+    </div>
   );
 }

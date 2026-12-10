@@ -19,7 +19,7 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
   const label = platform ? `Download for ${platform}` : "Download Beam";
 
   return (
-    <Button asChild size={navbar ? "default" : "lg"} className={navbar ? undefined : "bg-white text-neutral-950 hover:bg-neutral-200 focus-visible:outline-white"}>
+    <Button asChild size={navbar ? "default" : "lg"} variant={navbar ? "outline" : "default"}>
       <a href="#download" aria-label={label}>
         <PlatformIcon platform={platform} />
         {navbar ? <><span className="sm:hidden">Download</span><span className="hidden sm:inline">{label}</span></> : label}

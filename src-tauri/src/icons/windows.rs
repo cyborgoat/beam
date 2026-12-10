@@ -25,7 +25,7 @@ use ::windows::{
                 IQueryAssociations, IShellItem, IShellItem2, IShellItemImageFactory,
                 SHCreateItemFromParsingName, SHCreateItemInKnownFolder, ASSOCF, ASSOCSTR,
                 ASSOCSTR_APPID, ASSOCSTR_EXECUTABLE, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
-                SIIGBF_ICONONLY,
+                SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
             },
             WindowsAndMessaging::{DestroyIcon, HICON},
         },
@@ -230,8 +230,16 @@ pub fn render(source: &IconSource) -> Option<Vec<u8>> {
 fn render_shell_item(item: &IShellItem) -> Option<Vec<u8>> {
     let factory: IShellItemImageFactory = item.cast().ok()?;
     let edge = ICON_SIZE as i32;
+    // Prefer an icon at the result size, but accept a larger system glyph when
+    // Windows cannot resize in-place (high-DPI shells often return 256px).
     let bitmap = ShellBitmap {
-        handle: unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_ICONONLY) }.ok()?,
+        handle: unsafe {
+            factory.GetImage(
+                SIZE { cx: edge, cy: edge },
+                SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK,
+            )
+        }
+        .ok()?,
     };
     let mut metadata = BITMAP::default();
     let read = unsafe {
@@ -242,7 +250,7 @@ fn render_shell_item(item: &IShellItem) -> Option<Vec<u8>> {
         )
     };
     let (width, height) = (metadata.bmWidth, metadata.bmHeight);
-    if read == 0 || !(1..=edge).contains(&width) || !(1..=edge).contains(&height) {
+    if read == 0 || !(1..=256).contains(&width) || !(1..=256).contains(&height) {
         return None;
     }
     let mut info = BITMAPINFO {
