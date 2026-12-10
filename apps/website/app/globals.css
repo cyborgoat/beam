@@ -4,6 +4,7 @@
   --font-sans: "Geist Variable", Arial, sans-serif;
   --font-mono: "Geist Mono Variable", monospace;
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -13,13 +14,19 @@
 }
 
 :root {
-  --background: #fff;
-  --foreground: #161616;
-  --muted: #f4f4f3;
-  --muted-foreground: #585858;
-  --primary: #171717;
-  --primary-foreground: #fff;
-  --border: #dededb;
+  --background: #f0f3f8;
+  --surface: #fcfdff;
+  --foreground: #192331;
+  --muted: #e7edf5;
+  --muted-foreground: #4d5c71;
+  --primary: #25344a;
+  --primary-foreground: #f7faff;
+  --border: #d5dfea;
+  --hero-start: #151c28;
+  --hero-end: #35485f;
+  --hero-foreground: #f5f8ff;
+  --hero-muted: #d1dced;
+  --ease-settle: cubic-bezier(.22, 1, .36, 1);
 }
 
 body { background: var(--background); color: var(--foreground); }
@@ -34,8 +41,9 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  color: #fafafa;
-  background: #101011;
+  color: var(--hero-foreground);
+  background: linear-gradient(160deg, var(--hero-start), #202c40 62%, transparent 100%),
+    linear-gradient(to bottom, #232f42, var(--hero-end));
 }
 
 .beam-hero::before,
@@ -49,23 +57,46 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 
 .beam-hero::before {
   background:
-    radial-gradient(ellipse at 75% 2%, rgb(215 221 230 / 18%), transparent 43%),
-    conic-gradient(from 189deg at 86% -5%, transparent 0deg 12deg, rgb(222 227 235 / 9%) 18deg, rgb(238 241 245 / 21%) 28deg, transparent 55deg),
-    radial-gradient(ellipse at 50% 96%, #292b30, transparent 63%);
+    radial-gradient(ellipse at 76% 6%, rgb(163 190 226 / 21%), transparent 44%),
+    radial-gradient(ellipse at 38% 74%, rgb(130 162 211 / 18%), transparent 59%),
+    conic-gradient(from 185deg at 87% -6%, transparent 0deg 11deg, rgb(161 190 229 / 5%) 17deg, rgb(190 211 242 / 19%) 29deg, rgb(180 205 239 / 8%) 45deg, transparent 64deg);
+  mask-image: linear-gradient(#000 58%, transparent);
   transform-origin: 86% 0;
 }
 
 .beam-hero::after {
-  opacity: .16;
+  opacity: .12;
   background: radial-gradient(rgb(255 255 255 / 31%) .6px, transparent .8px) 0 0 / 4px 4px;
-  mask-image: linear-gradient(150deg, transparent 10%, #000 72%);
+  mask-image: linear-gradient(transparent, #000 30%, #000 58%, transparent);
+}
+
+.hero-copy {
+  color: var(--hero-muted);
+}
+
+.hero-horizon {
+  height: clamp(3.75rem, 10vw, 9rem);
+  background:
+    linear-gradient(to bottom, transparent 60%, var(--background)),
+    radial-gradient(ellipse at 54% 100%, rgb(227 235 247 / 55%), transparent 68%),
+    linear-gradient(to bottom, transparent 12%, rgb(151 167 191 / 68%) 54%, var(--background) 100%);
+}
+
+.example-stage {
+  background:
+    radial-gradient(ellipse at 53% 25%, rgb(193 211 235 / 77%), transparent 72%),
+    linear-gradient(148deg, #d6e0ee, #a7bad1);
+}
+
+.example-stage img {
+  filter: drop-shadow(0 14px 18px rgb(39 56 82 / 24%));
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .beam-hero::before { animation: beam-light-in 1.65s cubic-bezier(.2, .8, .2, 1) both; }
-  .hero-intro { animation: beam-rise .55s cubic-bezier(.2, .8, .2, 1) both; }
-  .hero-preview { animation: beam-rise .65s .08s cubic-bezier(.2, .8, .2, 1) both; }
-  .example-panel[data-state="active"] { animation: beam-rise .22s ease-out both; }
+  .beam-hero::before { animation: beam-light-in 1.65s var(--ease-settle) both; }
+  .hero-intro { animation: beam-rise .55s var(--ease-settle) both; }
+  .hero-preview { animation: beam-rise .65s .08s var(--ease-settle) both; }
+  .example-panel[data-state="active"] { animation: beam-rise .26s var(--ease-settle) both; }
 }
 
 @keyframes beam-light-in {

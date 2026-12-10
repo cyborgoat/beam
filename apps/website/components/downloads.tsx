@@ -46,7 +46,7 @@ export function Downloads() {
           const hasInstaller = name && release?.assets.some((asset) => asset?.name === name);
           const href = hasInstaller ? `${releases}/download/${tag}/${name}` : `${releases}/latest`;
           return (
-            <li key={suffix} className="bg-background">
+            <li key={suffix} className="bg-surface">
               <a href={href} aria-label={`${hasInstaller ? "Download Beam for" : "View Beam releases for"} ${title} ${detail}`} className="group flex min-h-28 items-center gap-4 px-5 py-5 hover:bg-muted focus-visible:-outline-offset-4">
                 <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted"><PlatformIcon platform={title} /></span>
                 <span className="flex-1"><span className="block font-medium">{title}</span><span className="block text-sm text-muted-foreground">{detail}</span></span>

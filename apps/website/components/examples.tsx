@@ -62,8 +62,8 @@ function ExampleRail({ id, label, examples }: { id: string; label: string; examp
         move(event.key === "ArrowLeft" ? -1 : 1);
       }}>
         {examples.map((example) => (
-          <li key={example.title} className="snap-start overflow-hidden rounded-xl border border-border bg-white">
-            <div className="grid aspect-[2/1] place-items-center overflow-hidden border-b border-white/10 bg-neutral-950 px-3 sm:px-6">
+          <li key={example.title} className="snap-start overflow-hidden rounded-xl border border-border bg-surface">
+            <div className="example-stage grid aspect-[2/1] place-items-center overflow-hidden border-b border-border px-3 sm:px-6">
               <Image src={example.image} alt={example.alt} width={1392} height={520} sizes="(max-width: 640px) 90vw, 47vw" className="h-auto max-h-full w-full object-contain" />
             </div>
             <div className="p-4 sm:p-5">
