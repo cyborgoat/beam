@@ -1,0 +1,46 @@
+name: Deploy Beam website
+
+on:
+  push:
+    tags: ['site-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beam-website-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: website-production
+      url: https://beam.x21labs.com
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Check website version
+        env:
+          SITE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./apps/website/package.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$SITE_TAG" != "site-v$version" ]]; then
+            echo '::error::The site tag must match the version in apps/website/package.json.'
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @x21labs/beam-site build
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy apps/website/out --project-name=beam --branch=main

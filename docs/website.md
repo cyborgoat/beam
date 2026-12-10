@@ -1,0 +1,24 @@
+# Beam website
+
+The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses shadcn/ui and the neutral x21labs palette. The download section looks up the latest public Beam release on GitHub. Each link remains usable through GitHub Releases when direct installer links are unavailable.
+
+## Local development
+
+Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev` from the repository root. `pnpm --filter @x21labs/beam-site build` exports the site to `apps/website/out`.
+
+## Cloudflare setup
+
+1. Create a separate Cloudflare Pages Direct Upload project named `beam`, with `main` as its production branch.
+2. In the Pages project’s Custom domains settings, attach `beam.x21labs.com`. Cloudflare manages the DNS record and certificate when the zone is in the same account.
+3. Add `CLOUDFLARE_ACCOUNT_ID` and a Cloudflare API token with account-scoped Cloudflare Pages Edit access as `CLOUDFLARE_API_TOKEN` to the repository’s `website-production` GitHub environment.
+
+## Publish a website version
+
+Update `apps/website/package.json`, commit the site changes, and push a matching `site-v` tag. For the initial version, use `site-v0.1.0`.
+
+```sh
+git tag -a site-v0.1.0 -m "Beam website v0.1.0"
+git push origin site-v0.1.0
+```
+
+The website workflow builds and deploys the tagged commit. Desktop installer releases continue to use `v` tags. To roll back the site, promote an earlier production deployment from Cloudflare Pages, then ship the correction with a new website tag.
