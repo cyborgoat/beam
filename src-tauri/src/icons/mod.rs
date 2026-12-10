@@ -45,11 +45,35 @@ struct IconCache {
     order: VecDeque<IconSource>,
 }
 
+/// Paths that may identify the same indexed item after WebView2 rewrites the URL.
+///
+/// On Windows, `convertFileSrc` encodes `C:\foo\bar.lnk` into
+/// `http://beam-icon.localhost/C%3A%5Cfoo%5Cbar.lnk`. WebView2 can normalize the
+/// path to forward slashes before the protocol handler sees it, so the decoded
+/// request path may be `C:/foo/bar.lnk` while SQLite still stores backslashes.
+fn candidate_icon_paths(path: &str) -> Vec<String> {
+    let mut paths = vec![path.to_owned()];
+    if let Some((drive, _)) = path.split_once(':') {
+        if drive.len() == 1 && path.contains('/') {
+            let native = path.replace('/', "\\");
+            if native != path {
+                paths.push(native);
+            }
+        }
+    }
+    paths
+}
+
 impl ResultIcons {
     fn icon(&self, app: &AppHandle, path: &str) -> Option<Arc<[u8]>> {
         let index = app.state::<Index>();
-        let item = index.db.lock().ok()?.item(path).ok()??;
-        if !in_scope(&item, &index.roots.read().ok()?) || !Path::new(path).exists() {
+        let item = {
+            let db = index.db.lock().ok()?;
+            candidate_icon_paths(path)
+                .into_iter()
+                .find_map(|candidate| db.item(&candidate).ok().flatten())?
+        };
+        if !in_scope(&item, &index.roots.read().ok()?) || !Path::new(&item.path).exists() {
             return None;
         }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -86,7 +110,11 @@ impl ResultIcons {
 }
 
 pub fn response(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let response = Response::builder().header("Cache-Control", "no-store");
+    // Windows serves this scheme as http(s)://beam-icon.localhost, a different
+    // origin from the launcher page. Allow the image response under CORS.
+    let response = Response::builder()
+        .header("Cache-Control", "no-store")
+        .header("Access-Control-Allow-Origin", "*");
     if request.method() != Method::GET {
         return response
             .status(StatusCode::METHOD_NOT_ALLOWED)
@@ -108,5 +136,33 @@ pub fn response(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>>
             .status(StatusCode::NOT_FOUND)
             .body(Vec::new())
             .unwrap(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::candidate_icon_paths;
+
+    #[test]
+    fn windows_webview_paths_keep_a_native_backslash_candidate() {
+        assert_eq!(
+            candidate_icon_paths(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk"),
+            vec![r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned()]
+        );
+        assert_eq!(
+            candidate_icon_paths("C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk"),
+            vec![
+                "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk".to_owned(),
+                r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn unix_paths_are_unchanged() {
+        assert_eq!(
+            candidate_icon_paths("/Applications/Calculator.app"),
+            vec!["/Applications/Calculator.app".to_owned()]
+        );
     }
 }
