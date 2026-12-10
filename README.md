@@ -14,6 +14,8 @@
 
 ## Download
 
+[beam.x21labs.com](https://beam.x21labs.com) lists the latest installers for macOS and Windows.
+
 [GitHub Releases](https://github.com/x21labs/beam/releases) is where Beam publishes installers. Choose the Apple silicon or Intel `.dmg` for your Mac, or the x64 `.exe` for Windows. See the [release guide](docs/releases.md) for signing details.
 
 ## Installation from source

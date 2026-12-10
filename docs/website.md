@@ -9,7 +9,7 @@ Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev
 ## Cloudflare setup
 
 1. Create a separate Cloudflare Pages Direct Upload project named `beam`, with `main` as its production branch.
-2. In the Pages project’s Custom domains settings, attach `beam.x21labs.com`. Cloudflare manages the DNS record and certificate when the zone is in the same account.
+2. In the Pages project’s Custom domains settings, attach `beam.x21labs.com`. If Cloudflare prompts for a DNS record, add a CNAME from `beam` to `beam-9x9.pages.dev` in the `x21labs.com` zone, then select **Check DNS records** in Pages to start certificate validation.
 3. Add `CLOUDFLARE_ACCOUNT_ID` and a Cloudflare API token with account-scoped Cloudflare Pages Edit access as `CLOUDFLARE_API_TOKEN` to the repository’s `website-production` GitHub environment.
 
 ## Publish a website version
