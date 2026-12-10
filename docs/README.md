@@ -6,6 +6,7 @@ Beam is a keyboard-first desktop launcher for apps, files, and folders. These no
 | --- | --- |
 | [Architecture](architecture.md) | The native host, React UI, Rust search and indexing, storage, and IPC |
 | [UI and UX](ui-ux.md) | Logo, dark theme, component styles, keyboard behavior, and accessibility |
+| [Releases](releases.md) | Desktop installers, release tags, and GitHub publishing |
 | [Project README](../README.md) | Setup, usage, and build commands |
 | [Original design spec](../DESIGN_SPEC.md) | Product goals, planned capabilities, and performance targets |
 
@@ -14,4 +15,5 @@ Update the relevant page when a code change affects an interface, behavior, or d
 ## Verification baseline
 
 - Native filesystem tests have exercised file creation, renames, moves, and deletions on macOS. Windows launcher and filesystem behavior still need a native smoke test.
+- The macOS default-app lookup uses Launch Services. To check it from a logged-in macOS session, run `cargo test --manifest-path src-tauri/Cargo.toml resolves_a_text_files_default_application -- --ignored`.
 - The [performance budgets](../DESIGN_SPEC.md#13-non-negotiable-performance-budgets) are targets. Hotkey latency, end-to-end search latency at 250,000 entries, startup time, and memory use still need measurements.

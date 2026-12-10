@@ -238,6 +238,11 @@ dependencies = [
  "ignore",
  "notify",
  "nucleo-matcher",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "percent-encoding",
+ "png",
  "rayon",
  "rusqlite",
  "serde",
@@ -252,6 +257,7 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "walkdir",
+ "windows",
 ]
 
 [[package]]

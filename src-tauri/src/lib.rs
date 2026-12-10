@@ -1,6 +1,8 @@
 mod core;
 mod db;
+mod icons;
 mod index;
+mod preferences;
 mod watch;
 
 use std::{
@@ -12,11 +14,11 @@ use serde::Deserialize;
 use specta::Type;
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    tray::TrayIconBuilder,
     AppHandle, Emitter, LogicalSize, Manager, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_opener::OpenerExt;
 use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
 
@@ -24,11 +26,11 @@ use crate::{
     core::search::{in_scope, SearchResponse, SearchScope},
     db::Database,
     index::{Index, IndexStatus},
+    preferences::{PreferenceState, PreferencesSection},
     watch::FileWatch,
 };
 
 struct NativeState {
-    shortcut: Option<String>,
     picking_folder: AtomicBool,
 }
 
@@ -69,12 +71,6 @@ async fn search_query(
 #[specta::specta]
 fn index_status(app: AppHandle) -> IndexStatus {
     app.state::<Index>().status()
-}
-
-#[tauri::command]
-#[specta::specta]
-fn global_shortcut(app: AppHandle) -> Option<String> {
-    app.state::<NativeState>().shortcut.clone()
 }
 
 #[tauri::command]
@@ -187,6 +183,9 @@ fn hide_window(window: WebviewWindow) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the launcher can be resized.".into());
+    }
     let scale = window.scale_factor().map_err(error_message)?;
     let size = window
         .inner_size()
@@ -225,56 +224,25 @@ fn show_launcher(app: &AppHandle, toggle: bool) {
 }
 
 fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
-    let hotkey = if cfg!(target_os = "macos") {
-        "⌥ Space"
-    } else {
-        "Alt + Space"
-    };
-    let fallback = if cfg!(target_os = "macos") {
-        "⌥⇧ Space"
-    } else {
-        "Alt + Shift + Space"
-    };
-    let shortcut = [
-        (Modifiers::ALT, hotkey),
-        (Modifiers::ALT | Modifiers::SHIFT, fallback),
-    ]
-    .into_iter()
-    .find_map(|(modifiers, label)| {
-        let shortcut = Shortcut::new(Some(modifiers), Code::Space);
-        app.global_shortcut()
-            .register(shortcut)
-            .ok()
-            .map(|_| label.to_owned())
-    });
     app.manage(NativeState {
-        shortcut,
         picking_folder: AtomicBool::new(false),
     });
 
     let show = MenuItem::with_id(app, "show", "Open Beam", true, None::<&str>)?;
+    let preferences = MenuItem::with_id(app, "preferences", "Preferences…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Beam", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &preferences, &quit])?;
     let mut tray = TrayIconBuilder::new()
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(true)
         .tooltip("Beam")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_launcher(app, false),
+            "preferences" => {
+                let _ = preferences::open_preferences(app.clone(), PreferencesSection::Hotkeys);
+            }
             "quit" => app.exit(0),
             _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if matches!(
-                event,
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                }
-            ) {
-                show_launcher(tray.app_handle(), false);
-            }
         });
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
@@ -293,7 +261,11 @@ pub fn run() {
         .commands(collect_commands![
             search_query,
             index_status,
-            global_shortcut,
+            preferences::preferences,
+            preferences::open_preferences,
+            preferences::set_appearance,
+            preferences::set_launcher_shortcut,
+            preferences::set_shortcut_recording,
             choose_folder,
             remove_folder,
             refresh_index,
@@ -313,6 +285,12 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("beam-icon", |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(icons::response(&app, request))
+            });
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_launcher(app, false)
         }))
@@ -320,8 +298,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _, event| {
-                    if event.state() == ShortcutState::Pressed {
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed
+                        && app
+                            .try_state::<PreferenceState>()
+                            .is_some_and(|state| state.accepts_shortcut(shortcut))
+                    {
                         show_launcher(app, true);
                     }
                 })
@@ -333,7 +315,10 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
-            app.manage(Index::new(Database::open(&data.join("beam.sqlite"))?)?);
+            let db = Database::open(&data.join("beam.sqlite"))?;
+            app.manage(PreferenceState::load(app.handle(), &db)?);
+            app.manage(Index::new(db)?);
+            app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;
             if let Err(error) = FileWatch::start(app.handle()) {
                 app.state::<Index>()
@@ -343,6 +328,21 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == preferences::WINDOW_LABEL {
+                if matches!(
+                    event,
+                    WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. }
+                ) {
+                    if let Some(state) = window.try_state::<PreferenceState>() {
+                        state.recording.store(false, Ordering::Release);
+                    }
+                }
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }

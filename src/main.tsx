@@ -1,5 +1,20 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { PreferencesPanel } from "./Preferences";
+import { usePreferences } from "./preferences-client";
 import "./styles.css";
 
-createRoot(document.getElementById("root")!).render(<App />);
+const preferencesWindow = isTauri() && getCurrentWebviewWindow().label === "preferences";
+
+function Beam() {
+  const { settings, setSettings, error } = usePreferences();
+  if (preferencesWindow) {
+    return settings ? <PreferencesPanel settings={settings} onChange={setSettings} />
+      : <p className="preferences-loading" role="status">{error || "Loading preferences…"}</p>;
+  }
+  return <App shortcut={settings?.active_shortcut ?? null} />;
+}
+
+createRoot(document.getElementById("root")!).render(<Beam />);

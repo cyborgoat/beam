@@ -7,7 +7,11 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResponse>("search_query", { query, scope, queryId }, options),
 	indexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("index_status", undefined, options),
-	globalShortcut: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("global_shortcut", undefined, options),
+	preferences: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("preferences", undefined, options),
+	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
+	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
+	setLauncherShortcut: (shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
+	setShortcutRecording: (recording: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_shortcut_recording", { recording }, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_folder", undefined, options),
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
@@ -17,6 +21,8 @@ export const commands = {
 };
 
 /* Types */
+export type Appearance = "dark" | "light" | "system";
+
 export type IndexStatus = IndexStatus_Serialize | IndexStatus_Deserialize;
 
 export type IndexStatus_Deserialize = {
@@ -39,6 +45,24 @@ export type ItemRecord = {
 	name: string,
 	path: string,
 	kind: ItemKind,
+};
+
+export type Preferences = Preferences_Serialize | Preferences_Deserialize;
+
+export type PreferencesSection = "hotkeys" | "appearance" | "indexing";
+
+export type Preferences_Deserialize = {
+	appearance: Appearance,
+	configured_shortcut?: string | null,
+	active_shortcut?: string | null,
+	section: PreferencesSection,
+};
+
+export type Preferences_Serialize = {
+	appearance: Appearance,
+	configured_shortcut: string | null,
+	active_shortcut: string | null,
+	section: PreferencesSection,
 };
 
 export type SearchResponse = {

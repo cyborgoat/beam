@@ -1,0 +1,73 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { commands, type Preferences } from "./bindings";
+
+export const mac = /Mac/.test(navigator.platform);
+
+export function errorMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+export function formatShortcut(shortcut: string): string {
+  const labels: Record<string, string> = {
+    control: mac ? "⌃" : "Ctrl",
+    alt: mac ? "⌥" : "Alt",
+    shift: mac ? "⇧" : "Shift",
+    super: mac ? "⌘" : "Win",
+    ArrowUp: "↑",
+    ArrowDown: "↓",
+    ArrowLeft: "←",
+    ArrowRight: "→",
+  };
+  return shortcut.split("+").map((part) => labels[part] ?? part.replace(/^(Key|Digit)(?=.$)/, ""))
+    .join(mac ? " " : " + ");
+}
+
+export function usePreferences() {
+  const [settings, setSettings] = useState<Preferences>();
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!isTauri()) return;
+
+    let active = true;
+    let eventReceived = false;
+    let stop: (() => void) | undefined;
+    void listen<Preferences>("beam://preferences-changed", ({ payload }) => {
+      eventReceived = true;
+      if (active) setSettings(payload);
+    }).then(async (unsubscribe) => {
+      if (!active) {
+        unsubscribe();
+        return;
+      }
+      stop = unsubscribe;
+      const initial = await commands.preferences();
+      if (active && !eventReceived) setSettings(initial);
+    }).catch((reason: unknown) => {
+      if (active) setError(errorMessage(reason));
+    });
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
+
+  const appearance = settings?.appearance ?? "dark";
+  useLayoutEffect(() => {
+    const scheme = window.matchMedia("(prefers-color-scheme: light)");
+    function apply() {
+      const theme = appearance === "system" ? (scheme.matches ? "light" : "dark") : appearance;
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", theme);
+    }
+    apply();
+    if (appearance === "system") {
+      scheme.addEventListener("change", apply);
+      return () => scheme.removeEventListener("change", apply);
+    }
+  }, [appearance]);
+
+  return { settings, setSettings, error };
+}

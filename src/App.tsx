@@ -1,16 +1,15 @@
 import { Menu } from "@base-ui/react/menu";
-import { isTauri } from "@tauri-apps/api/core";
+import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  AppWindow, ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, ChevronRight, CircleAlert,
-  Command, CornerDownLeft, File, Folder, FolderOpen, FolderPlus, LoaderCircle,
-  RefreshCw, X,
+  ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, CircleAlert, Command,
+  CornerDownLeft, FolderOpen, FolderPlus, LoaderCircle, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { commands, type IndexStatus, type ItemAction, type ItemRecord, type SearchScope } from "./bindings";
+import { errorMessage, formatShortcut, mac } from "./preferences-client";
 
 const native = isTauri();
-const mac = /Mac/.test(navigator.platform);
 const logoUrl = new URL("../src-tauri/icons/64x64.png", import.meta.url).href;
 const scopeOptions: { value: SearchScope; label: string }[] = [
   { value: "all", label: "All" },
@@ -23,10 +22,6 @@ const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 const actionsTriggerId = "beam-actions-trigger";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
-function message(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
-}
-
 function location(path: string): string {
   const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   if (separator < 0) return path;
@@ -34,22 +29,35 @@ function location(path: string): string {
   return path.slice(0, atRoot ? separator + 1 : separator);
 }
 
-export function App() {
+function ResultIcon({ path, revision }: { path: string; revision: number }) {
+  const [image, setImage] = useState<{ source: string; loaded: boolean }>();
+  const source = native ? convertFileSrc(path, "beam-icon") + "?revision=" + revision : "";
+  const failed = !source || (image?.source === source && !image.loaded);
+  return (
+    <span className="result-icon" aria-hidden="true">
+      {failed ? "?" : (
+        <img key={source} src={source} alt="" loading="lazy" decoding="async"
+          onLoad={() => setImage({ source, loaded: true })}
+          onError={() => setImage({ source, loaded: false })}
+          className={image?.source === source ? undefined : "pending"} />
+      )}
+    </span>
+  );
+}
+
+export function App({ shortcut }: { shortcut: string | null }) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
-  const [view, setView] = useState<"search" | "folders">("search");
   const [index, setIndex] = useState(emptyIndex);
   const [revision, setRevision] = useState(0);
-  const [shortcut, setShortcut] = useState<string | null>(null);
+  const [iconRevision, setIconRevision] = useState(0);
   const [response, setResponse] = useState<{ key: string; items: ItemRecord[] }>();
   const [selection, setSelection] = useState<string | null>(null);
   const [actionPath, setActionPath] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const launcher = useRef<HTMLElement>(null);
   const actionPending = useRef(false);
   const input = useRef<HTMLInputElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
   const firstAction = useRef<HTMLDivElement>(null);
   const focusActionOnOpen = useRef(false);
   const searchTerm = query.trim();
@@ -67,7 +75,7 @@ export function App() {
     let active = true;
     let statusRequest = 0;
     function reportError(reason: unknown) {
-      if (active) setError(message(reason));
+      if (active) setError(errorMessage(reason));
     }
 
     function update() {
@@ -79,10 +87,6 @@ export function App() {
       }).catch(reportError);
     }
 
-    commands.globalShortcut().then((value) => {
-      if (active) setShortcut(value);
-    }).catch(reportError);
-
     const onIndex = listen("launcher://index-updated", update).then((stop) => {
       if (active) update();
       return stop;
@@ -90,15 +94,11 @@ export function App() {
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
       setActionPath(null);
+      setIconRevision((value) => value + 1);
       update();
       requestAnimationFrame(() => {
-        const field = input.current;
-        if (field) {
-          field.focus();
-          field.select();
-        } else {
-          addButton.current?.focus();
-        }
+        input.current?.focus();
+        input.current?.select();
       });
     }).catch(reportError);
     return () => {
@@ -122,7 +122,7 @@ export function App() {
       resize = resize.then(async () => {
         if (active && height === nextHeight) await commands.resizeLauncher(nextHeight);
       }).catch((reason: unknown) => {
-        if (active) setError(message(reason));
+        if (active) setError(errorMessage(reason));
       });
     });
     observer.observe(element, { box: "border-box" });
@@ -133,7 +133,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!native || view !== "search" || !searchTerm) return;
+    if (!native || !searchTerm) return;
 
     let active = true;
     const id = ++querySequence;
@@ -149,17 +149,16 @@ export function App() {
     }).catch((reason: unknown) => {
       if (active) {
         setResponse({ key: searchKey, items: [] });
-        setError(message(reason));
+        setError(errorMessage(reason));
       }
     });
 
     return () => { active = false; };
-  }, [searchTerm, scope, revision, searchKey, view]);
+  }, [searchTerm, scope, revision, searchKey]);
 
   useEffect(() => {
-    if (view === "search") input.current?.focus();
-    else addButton.current?.focus();
-  }, [view]);
+    input.current?.focus();
+  }, []);
 
   useEffect(() => {
     if (selected) document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
@@ -200,7 +199,9 @@ export function App() {
   function openFolders() {
     setError("");
     setActionPath(null);
-    setView("folders");
+    if (native) {
+      void commands.openPreferences("indexing").catch((reason: unknown) => setError(errorMessage(reason)));
+    }
   }
 
   function closeMenu() {
@@ -218,24 +219,9 @@ export function App() {
       await commands.executeAction(item.path, action);
       setRevision((value) => value + 1);
     } catch (reason) {
-      setError(message(reason));
+      setError(errorMessage(reason));
     } finally {
       actionPending.current = false;
-    }
-  }
-
-  async function updateFolders(operation: () => Promise<unknown>) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await operation();
-      setIndex(await commands.indexStatus());
-    } catch (reason) {
-      setError(message(reason));
-    } finally {
-      setBusy(false);
-      addButton.current?.focus();
     }
   }
 
@@ -245,13 +231,10 @@ export function App() {
     if (event.key === "Escape") {
       event.preventDefault();
       if (actionPath !== null) closeMenu();
-      else if (view === "folders") setView("search");
       else if (query) changeQuery("");
-      else if (native) void commands.hideWindow().catch((reason: unknown) => setError(message(reason)));
+      else if (native) void commands.hideWindow().catch((reason: unknown) => setError(errorMessage(reason)));
       return;
     }
-
-    if (view !== "search") return;
 
     const modifier = mac ? event.metaKey : event.ctrlKey;
     if (modifier && event.key.toLowerCase() === "k" && selected) {
@@ -291,143 +274,103 @@ export function App() {
 
   return (
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
-      {view === "search" ? (
-        <>
-          <div className="search-field">
-            <span className="search-logo"><img src={logoUrl} alt="" /></span>
-            <input ref={input} type="text" role="combobox"
-              autoComplete="off" spellCheck={false} maxLength={256}
-              aria-label="Search apps, files, and folders"
-              aria-autocomplete="list" aria-expanded={hasQuery}
-              aria-controls={hasQuery ? "beam-results" : undefined}
-              aria-activedescendant={selected ? "beam-option-" + selectedPosition : undefined}
-              placeholder="Search apps, files, and folders"
-              value={query} onChange={(event) => changeQuery(event.target.value)} />
-            {query ? (
-              <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
-                <X size={17} />
-              </button>
-            ) : shortcut && <kbd className="shortcut">{shortcut}</kbd>}
-            {!hasQuery && displayError && (
-              <span className="compact-error" role="alert" title={displayError} aria-label={displayError}>
-                <CircleAlert size={16} aria-hidden="true" />
-              </span>
-            )}
-            <button className="icon-button" type="button" title="Indexed folders" aria-label="Indexed folders" onClick={openFolders}>
-              <FolderOpen size={17} aria-hidden="true" />
-            </button>
+      <div className="search-field">
+        <span className="search-logo"><img src={logoUrl} alt="" /></span>
+        <input ref={input} type="text" role="combobox"
+          autoComplete="off" spellCheck={false} maxLength={256}
+          aria-label="Search apps, files, and folders"
+          aria-autocomplete="list" aria-expanded={hasQuery}
+          aria-controls={hasQuery ? "beam-results" : undefined}
+          aria-activedescendant={selected ? "beam-option-" + selectedPosition : undefined}
+          placeholder="Search apps, files, and folders"
+          value={query} onChange={(event) => changeQuery(event.target.value)} />
+        {query ? (
+          <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
+            <X size={17} />
+          </button>
+        ) : shortcut && <kbd className="shortcut">{formatShortcut(shortcut)}</kbd>}
+        {!hasQuery && displayError && (
+          <span className="compact-error" role="alert" title={displayError} aria-label={displayError}>
+            <CircleAlert size={16} aria-hidden="true" />
+          </span>
+        )}
+        <button className="icon-button" type="button" title="Indexed folders" aria-label="Indexed folders" disabled={!native} onClick={openFolders}>
+          <FolderOpen size={17} aria-hidden="true" />
+        </button>
+      </div>
+
+      {hasQuery && (
+        <section className="dropdown">
+          <div className="subbar">
+            <div className="scopes" role="group" aria-label="Search scope">
+              {scopeOptions.map((option) => (
+                <button key={option.value} aria-pressed={scope === option.value}
+                  onClick={() => changeScope(option.value)}>{option.label}</button>
+              ))}
+            </div>
+            {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> Indexing</span>}
           </div>
 
-          {hasQuery && (
-            <section className="dropdown">
-              <div className="subbar">
-                <div className="scopes" role="group" aria-label="Search scope">
-                  {scopeOptions.map((option) => (
-                    <button key={option.value} aria-pressed={scope === option.value}
-                      onClick={() => changeScope(option.value)}>{option.label}</button>
-                  ))}
-                </div>
-                {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> Indexing</span>}
-              </div>
-
-              <div className="results-area">
-                <ul id="beam-results" className="results" role="listbox" aria-label="Search results" aria-busy={awaitingResults}>
-                  {items.map((item, position) => {
-                    const ItemIcon = item.kind === "app" ? AppWindow : item.kind === "folder" ? Folder : File;
-                    return (
-                      <li key={item.path} id={"beam-option-" + position} role="option"
-                        aria-selected={selectedPosition === position} className="result"
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => { setSelection(item.path); closeMenu(); }}
-                        onDoubleClick={() => void execute("open", item)}>
-                        <span className={"item-icon " + item.kind}><ItemIcon size={18} strokeWidth={1.8} /></span>
-                        <span className="item-text"><strong>{item.name}</strong><span title={item.path}>{location(item.path)}</span></span>
-                        <span className="item-kind">{item.kind}</span>
-                        <ChevronRight className="result-chevron" size={15} aria-hidden="true" />
-                      </li>
-                    );
-                  })}
-                </ul>
-                {items.length === 0 && (
-                  <div className="empty-state">
-                    {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
-                    <p role="status">{noResultsTitle}</p>
-                    {showAddFolder && (
-                      <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
-                    )}
-                  </div>
+          <div className="results-area">
+            <ul id="beam-results" className="results" role="listbox" aria-label="Search results" aria-busy={awaitingResults}>
+              {items.map((item, position) => {
+                return (
+                  <li key={item.path} id={"beam-option-" + position} role="option"
+                    aria-selected={selectedPosition === position} className="result"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => { setSelection(item.path); closeMenu(); }}
+                    onDoubleClick={() => void execute("open", item)}>
+                    <ResultIcon path={item.path} revision={iconRevision} />
+                    <span className="item-text"><strong>{item.name}</strong><span title={item.path}>{location(item.path)}</span></span>
+                    <span className="item-kind">{item.kind}</span>
+                    <ChevronRight className="result-chevron" size={15} aria-hidden="true" />
+                  </li>
+                );
+              })}
+            </ul>
+            {items.length === 0 && (
+              <div className="empty-state">
+                {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
+                <p role="status">{noResultsTitle}</p>
+                {showAddFolder && (
+                  <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
                 )}
               </div>
+            )}
+          </div>
 
-              {notice}
-              <footer className="footer">
-                <div className="navigation-hint"><kbd><ArrowUp size={12} /></kbd><kbd><ArrowDown size={12} /></kbd> Navigate</div>
-                <div className="footer-actions">
-                  <button className="open-button" disabled={!selected} onClick={() => void execute("open")}>
-                    Open <kbd><CornerDownLeft size={13} /></kbd>
-                  </button>
-                  <Menu.Root modal={false} open={Boolean(actionItem)} triggerId={actionsTriggerId}
-                    onOpenChange={(open) => setActionPath(open ? selected?.path ?? null : null)}>
-                    <Menu.Trigger id={actionsTriggerId} disabled={!selected} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
-                      Actions <kbd>{mac ? <Command size={12} /> : "Ctrl"} K</kbd>
-                    </Menu.Trigger>
-                    <Menu.Portal>
-                      <Menu.Positioner className="action-positioner" side="top" align="end" sideOffset={9}>
-                        <Menu.Popup className="action-menu" aria-label="Result actions" finalFocus={input}
-                          onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
-                          {actionItem && (
-                            <>
-                              <Menu.Item className="action-item" ref={firstAction} onClick={() => void execute("open", actionItem)}>
-                                <ArrowUpRight size={16} /> Open
-                              </Menu.Item>
-                              <Menu.Item className="action-item" onClick={() => void execute("reveal", actionItem)}>
-                                <FolderOpen size={16} /> {revealLabel}
-                              </Menu.Item>
-                            </>
-                          )}
-                        </Menu.Popup>
-                      </Menu.Positioner>
-                    </Menu.Portal>
-                  </Menu.Root>
-                </div>
-              </footer>
-            </section>
-          )}
-        </>
-      ) : (
-        <section className="dropdown" aria-label="Indexed folders">
-          <header className="topbar">
-            <button className="toolbar-button" onClick={() => setView("search")}>
-              <ArrowLeft size={16} /> Search
-            </button>
-            <button className="toolbar-button" disabled={!native || busy || index.indexing}
-              onClick={() => void updateFolders(() => commands.refreshIndex())}>
-              <RefreshCw size={14} className={index.indexing ? "spin" : undefined} /> {index.indexing ? "Indexing" : "Refresh index"}
-            </button>
-          </header>
-          <section className="folders-view">
-            <div className="folders-heading">
-              <div>
-                <h1>Indexed folders</h1>
-                <p>Beam searches filenames and paths inside these folders.</p>
-              </div>
-              <button ref={addButton} className="primary-button" disabled={!native || busy}
-                onClick={() => void updateFolders(() => commands.chooseFolder())}><FolderPlus size={16} /> Add folder</button>
-            </div>
-            {index.roots.length ? (
-              <ul className="folder-list">
-                {index.roots.map((path) => (
-                  <li key={path}><span className="item-icon folder"><Folder size={18} /></span>
-                    <span className="folder-path" title={path}>{path}</span>
-                    <button className="icon-button" disabled={busy} aria-label={"Remove " + path}
-                      onClick={() => void updateFolders(() => commands.removeFolder(path))}><X size={17} /></button>
-                  </li>
-                ))}
-              </ul>
-            ) : <div className="folders-empty"><FolderOpen size={24} strokeWidth={1.6} /> No folders indexed yet.</div>}
-          </section>
           {notice}
-          <footer className="footer"><div className="navigation-hint"><kbd>Esc</kbd> Back to search</div></footer>
+          <footer className="footer">
+            <div className="navigation-hint"><kbd><ArrowUp size={12} /></kbd><kbd><ArrowDown size={12} /></kbd> Navigate</div>
+            <div className="footer-actions">
+              <button className="open-button" disabled={!selected} onClick={() => void execute("open")}>
+                Open <kbd><CornerDownLeft size={13} /></kbd>
+              </button>
+              <Menu.Root modal={false} open={Boolean(actionItem)} triggerId={actionsTriggerId}
+                onOpenChange={(open) => setActionPath(open ? selected?.path ?? null : null)}>
+                <Menu.Trigger id={actionsTriggerId} disabled={!selected} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
+                  Actions <kbd>{mac ? <Command size={12} /> : "Ctrl"} K</kbd>
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Positioner className="action-positioner" side="top" align="end" sideOffset={9}>
+                    <Menu.Popup className="action-menu" aria-label="Result actions" finalFocus={input}
+                      onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
+                      {actionItem && (
+                        <>
+                          <Menu.Item className="action-item" ref={firstAction} onClick={() => void execute("open", actionItem)}>
+                            <ArrowUpRight size={16} /> Open
+                          </Menu.Item>
+                          <Menu.Item className="action-item" onClick={() => void execute("reveal", actionItem)}>
+                            <FolderOpen size={16} /> {revealLabel}
+                          </Menu.Item>
+                        </>
+                      )}
+                    </Menu.Popup>
+                  </Menu.Positioner>
+                </Menu.Portal>
+              </Menu.Root>
+            </div>
+          </footer>
         </section>
       )}
     </main>

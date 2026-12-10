@@ -1,0 +1,156 @@
+name: Build and release Beam
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            platform: macos-arm64
+            bundle: dmg
+            extension: dmg
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            platform: macos-x64
+            bundle: dmg
+            extension: dmg
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            platform: windows-x64
+            bundle: nsis
+            extension: exe
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTUP_TOOLCHAIN: stable
+      RUST_TARGET: ${{ matrix.target }}
+      PLATFORM: ${{ matrix.platform }}
+      BUNDLE: ${{ matrix.bundle }}
+      EXTENSION: ${{ matrix.extension }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Check release version
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$RELEASE_TAG" != "v$version" ]]; then
+            echo "::error::The release tag must match the v-prefixed version in src-tauri/tauri.conf.json."
+            exit 1
+          fi
+
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --target "$RUST_TARGET"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build installer
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
+        run: pnpm tauri build --ci --target "$RUST_TARGET" --bundles "$BUNDLE" -- --locked
+
+      - name: Stage installer
+        shell: bash
+        run: |
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          shopt -s nullglob
+          installers=(src-tauri/target/"$RUST_TARGET"/release/bundle/"$BUNDLE"/*."$EXTENSION")
+          if [[ "${#installers[@]}" -ne 1 ]]; then
+            echo "::error::Expected one $BUNDLE installer and found ${#installers[@]}."
+            exit 1
+          fi
+          mkdir -p release-files
+          cp "${installers[0]}" "release-files/Beam-$version-$PLATFORM.$EXTENSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: beam-${{ matrix.platform }}
+          path: release-files/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: beam-*
+          path: release-files
+          merge-multiple: true
+
+      - name: Publish installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          assets=(
+            "release-files/Beam-$version-macos-arm64.dmg"
+            "release-files/Beam-$version-macos-x64.dmg"
+            "release-files/Beam-$version-windows-x64.exe"
+          )
+          for asset in "${assets[@]}"; do
+            if [[ ! -s "$asset" ]]; then
+              echo "::error::Missing installer $asset."
+              exit 1
+            fi
+          done
+
+          if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"; then
+            if [[ "$draft" == "false" ]]; then
+              names="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
+              for asset in "${assets[@]}"; do
+                if ! grep -Fxq "${asset##*/}" <<< "$names"; then
+                  echo "::error::The published release is missing ${asset##*/}."
+                  exit 1
+                fi
+              done
+              echo "Beam $RELEASE_TAG is already published."
+              exit 0
+            fi
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag --draft \
+              --title "Beam $RELEASE_TAG" --generate-notes
+          fi
+          gh release edit "$RELEASE_TAG" --draft=false

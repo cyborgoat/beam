@@ -1,0 +1,261 @@
+use std::sync::{
+    atomic::{AtomicBool, AtomicU32, Ordering},
+    Mutex,
+};
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{AppHandle, Emitter, Manager, Theme, WebviewWindow};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+
+use crate::{db::Database, error_message, index::Index};
+
+pub const WINDOW_LABEL: &str = "preferences";
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    Dark,
+    Light,
+    System,
+}
+
+impl Appearance {
+    pub fn from_storage(value: &str) -> Self {
+        match value {
+            "light" => Self::Light,
+            "system" => Self::System,
+            _ => Self::Dark,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dark => "dark",
+            Self::Light => "light",
+            Self::System => "system",
+        }
+    }
+
+    fn apply(self, app: &AppHandle) {
+        let theme = match self {
+            Self::Dark => Some(Theme::Dark),
+            Self::Light => Some(Theme::Light),
+            Self::System => None,
+        };
+        app.set_theme(theme);
+        for window in app.webview_windows().into_values() {
+            let _ = window.set_theme(theme);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PreferencesSection {
+    Hotkeys,
+    Appearance,
+    Indexing,
+}
+
+#[derive(Clone, Serialize, Type)]
+pub struct Preferences {
+    appearance: Appearance,
+    configured_shortcut: Option<String>,
+    active_shortcut: Option<String>,
+    section: PreferencesSection,
+}
+
+struct Settings {
+    data: Preferences,
+    active: Option<Shortcut>,
+}
+
+pub struct PreferenceState {
+    settings: Mutex<Settings>,
+    active_id: AtomicU32,
+    pub recording: AtomicBool,
+}
+
+fn default_shortcuts() -> [Shortcut; 2] {
+    [Modifiers::ALT, Modifiers::ALT | Modifiers::SHIFT]
+        .map(|modifiers| Shortcut::new(Some(modifiers), Code::Space))
+}
+
+fn register_first(
+    app: &AppHandle,
+    candidates: impl IntoIterator<Item = Shortcut>,
+    active: Option<Shortcut>,
+) -> Option<Shortcut> {
+    candidates.into_iter().find(|candidate| {
+        active == Some(*candidate) || app.global_shortcut().register(*candidate).is_ok()
+    })
+}
+
+fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
+    let shortcut: Shortcut = text
+        .parse()
+        .map_err(|_| "That shortcut is not supported.")?;
+    if !shortcut
+        .mods
+        .intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::SUPER)
+    {
+        return Err("Include Alt, Control, or Command/Windows in the shortcut.".into());
+    }
+    Ok(shortcut)
+}
+
+impl PreferenceState {
+    pub fn load(app: &AppHandle, db: &Database) -> rusqlite::Result<Self> {
+        let (appearance, configured_shortcut) = db.preferences()?;
+        let configured = configured_shortcut
+            .as_deref()
+            .and_then(|text| parse_shortcut(text).ok());
+        let active = register_first(app, configured.into_iter().chain(default_shortcuts()), None);
+        appearance.apply(app);
+        Ok(Self {
+            settings: Mutex::new(Settings {
+                data: Preferences {
+                    appearance,
+                    configured_shortcut,
+                    active_shortcut: active.map(|shortcut| shortcut.to_string()),
+                    section: PreferencesSection::Hotkeys,
+                },
+                active,
+            }),
+            active_id: AtomicU32::new(active.map_or(0, |shortcut| shortcut.id())),
+            recording: AtomicBool::new(false),
+        })
+    }
+
+    pub fn accepts_shortcut(&self, shortcut: &Shortcut) -> bool {
+        self.active_id.load(Ordering::Acquire) == shortcut.id()
+            && !self.recording.load(Ordering::Acquire)
+    }
+}
+
+fn publish(app: &AppHandle, data: &Preferences) {
+    let _ = app.emit("beam://preferences-changed", data.clone());
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn preferences(app: AppHandle) -> Preferences {
+    app.state::<PreferenceState>()
+        .settings
+        .lock()
+        .unwrap()
+        .data
+        .clone()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(), String> {
+    let window = app
+        .get_webview_window(WINDOW_LABEL)
+        .ok_or("Preferences window is unavailable.")?;
+    let state = app.state::<PreferenceState>();
+    state.settings.lock().unwrap().data.section = section;
+    state.recording.store(false, Ordering::Release);
+    window.show().map_err(error_message)?;
+    window.set_focus().map_err(error_message)?;
+    let _ = window.emit("beam://preferences-section", section);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_appearance(app: AppHandle, appearance: Appearance) -> Result<Preferences, String> {
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    app.state::<Index>()
+        .db
+        .lock()
+        .unwrap()
+        .save_preferences(appearance, settings.data.configured_shortcut.as_deref())
+        .map_err(error_message)?;
+    settings.data.appearance = appearance;
+    let data = settings.data.clone();
+    drop(settings);
+    appearance.apply(&app);
+    publish(&app, &data);
+    Ok(data)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_shortcut_recording(window: WebviewWindow, recording: bool) {
+    if window.label() == WINDOW_LABEL {
+        window
+            .state::<PreferenceState>()
+            .recording
+            .store(recording, Ordering::Release);
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_launcher_shortcut(
+    app: AppHandle,
+    shortcut: Option<String>,
+) -> Result<Preferences, String> {
+    let candidate = shortcut.as_deref().map(parse_shortcut).transpose()?;
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    let previous = settings.active;
+    let next = match candidate {
+        Some(candidate) => register_first(&app, [candidate], previous)
+            .ok_or("Could not register that shortcut. It may be in use by another app.")?,
+        None => register_first(&app, default_shortcuts(), previous)
+            .ok_or("Both default shortcuts are in use. Choose another shortcut.")?,
+    };
+    let changed = previous != Some(next);
+    let manager = app.global_shortcut();
+    let configured = candidate.map(|shortcut| shortcut.to_string());
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    if let Err(error) = db.save_preferences(settings.data.appearance, configured.as_deref()) {
+        if changed {
+            let _ = manager.unregister(next);
+        }
+        return Err(error_message(error));
+    }
+
+    settings.active = Some(next);
+    state.active_id.store(next.id(), Ordering::Release);
+    settings.data.configured_shortcut = configured;
+    settings.data.active_shortcut = Some(next.to_string());
+    let data = settings.data.clone();
+    drop(db);
+    drop(settings);
+    if changed {
+        if let Some(previous) = previous {
+            // The handler only accepts the active ID, even if the OS fails to release the old one.
+            let _ = manager.unregister(previous);
+        }
+    }
+    publish(&app, &data);
+    Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn preferences_persist_a_valid_shortcut_and_theme() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        assert_eq!(db.preferences().unwrap(), (Appearance::Dark, None));
+        assert!(parse_shortcut("KeyK").is_err());
+        let shortcut = parse_shortcut("Control+Alt+KeyK").unwrap().to_string();
+        assert_eq!(parse_shortcut(&shortcut).unwrap().to_string(), shortcut);
+        db.save_preferences(Appearance::System, Some(&shortcut))
+            .unwrap();
+        assert_eq!(
+            db.preferences().unwrap(),
+            (Appearance::System, Some(shortcut))
+        );
+    }
+}

@@ -23,12 +23,20 @@
         "shadow": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "resizable": false,
-        "theme": "Dark"
+        "resizable": false
+      },
+      {
+        "label": "preferences",
+        "title": "Beam Preferences",
+        "width": 650,
+        "height": 470,
+        "center": true,
+        "visible": false,
+        "resizable": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self'; img-src 'self' data:"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self'; img-src 'self' data: beam-icon: http://beam-icon.localhost"
     }
   },
   "bundle": {

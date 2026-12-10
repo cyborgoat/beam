@@ -6,7 +6,10 @@ use std::{
 
 use rusqlite::{params, Connection, OptionalExtension, Result, Transaction};
 
-use crate::core::search::{ItemKind, ItemRecord};
+use crate::{
+    core::search::{ItemKind, ItemRecord},
+    preferences::Appearance,
+};
 
 pub struct Database(Connection);
 
@@ -25,9 +28,36 @@ impl Database {
              CREATE TABLE IF NOT EXISTS recents (
                 path TEXT PRIMARY KEY NOT NULL,
                 last_open INTEGER NOT NULL
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS preferences (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
+                shortcut TEXT
+             );
+             INSERT OR IGNORE INTO preferences VALUES (1, 'dark', NULL);",
         )?;
         Ok(Self(connection))
+    }
+
+    pub fn preferences(&self) -> Result<(Appearance, Option<String>)> {
+        self.0.query_row(
+            "SELECT appearance, shortcut FROM preferences WHERE id = 1",
+            [],
+            |row| {
+                Ok((
+                    Appearance::from_storage(&row.get::<_, String>(0)?),
+                    row.get(1)?,
+                ))
+            },
+        )
+    }
+
+    pub fn save_preferences(&self, appearance: Appearance, shortcut: Option<&str>) -> Result<()> {
+        self.0.execute(
+            "UPDATE preferences SET appearance = ?1, shortcut = ?2 WHERE id = 1",
+            params![appearance.as_str(), shortcut],
+        )?;
+        Ok(())
     }
 
     pub fn roots(&self) -> Result<Vec<String>> {
