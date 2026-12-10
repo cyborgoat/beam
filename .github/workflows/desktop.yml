@@ -1,18 +1,15 @@
 name: Build and release Beam
 
 on:
-  pull_request:
   push:
-    branches: [main]
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -57,7 +54,6 @@ jobs:
           cache: pnpm
 
       - name: Check release version
-        if: github.ref_type == 'tag'
         shell: bash
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -102,7 +98,6 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

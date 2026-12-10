@@ -1,35 +1,61 @@
 # Beam
 
-Beam is a keyboard-first desktop launcher for finding and opening apps, files, and folders on macOS and Windows.
+Beam is a keyboard-first desktop launcher for macOS and Windows. Open one search bar to find and launch apps, files, and folders without leaving the keyboard.
 
 ## Download
 
-Get the installer for your Mac or Windows PC from [GitHub Releases](https://github.com/x21labs/beam/releases/latest). See [Releases](docs/releases.md) for the available builds and signing details.
+[GitHub Releases](https://github.com/x21labs/beam/releases) is where Beam publishes installers. Choose the Apple silicon or Intel `.dmg` for your Mac, or the x64 `.exe` for Windows. See the [release guide](docs/releases.md) for signing details.
 
-## Run locally
+## Installation from source
 
-Install Node.js (22.12+), pnpm, Rust, and the [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/). Then run:
+Install Node.js 22.12 or newer, the pnpm version in [package.json](package.json), Rust, and the [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/). From the repository root, run:
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Click the Beam menu bar or tray icon and select **Open Beam**, or use Option+Space on macOS and Alt+Space on Windows. Beam tries the same shortcut with Shift if the first combination is occupied. Open **Preferences…** from the same menu to change the shortcut, theme, or indexed folders.
+Beam starts in the background. Click its menu bar or tray icon and select **Open Beam** to show the search bar.
 
-Type a query to expand the results. Use the **Indexed folders** button at the right of the search bar to add a directory. Beam searches filenames and paths up to five levels deep and respects ignore rules. It refreshes the index at startup and watches indexed folders for files and folders that are created, renamed, moved, or deleted. **Refresh index** runs a full scan on demand.
+## Usage
 
-Results show native app and folder icons. File results use the icon of the app your OS opens them with. A question mark indicates an unavailable icon.
+Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. To include your own files, open **Preferences… → Indexing**, add a folder, and search for a filename or part of its path.
 
-Use the arrow keys to move between results, Enter to open the selected item, and Command+K or Ctrl+K to reveal it in Finder or File Explorer.
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Show or hide Beam | Option+Space | Alt+Space |
+| Move between results | ↑ / ↓ | ↑ / ↓ |
+| Open the selected result | Enter | Enter |
+| Open the Actions menu | Command+K | Ctrl+K |
+| Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
-## Checks and builds
+If the default shortcut is occupied, Beam tries the same combination with Shift. Use the **Actions** menu to reveal a result in Finder or File Explorer.
 
-- `pnpm build` checks types and builds the frontend.
-- `cargo check --manifest-path src-tauri/Cargo.toml` checks the Rust host.
-- `pnpm tauri build` builds desktop bundles for the host platform.
-- `cargo run --manifest-path src-tauri/Cargo.toml -- --export-bindings` regenerates the TypeScript IPC bindings.
+## Features and preferences
+
+- **Search apps alongside files and folders.** Use All, Apps, or Files to narrow the results. Apps and folders show native icons, and a file shows the icon of its default app. A question mark indicates unavailable artwork.
+- **Keep file results current.** Beam searches names and paths up to five levels deep in indexed folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh index** for a full scan on demand.
+- **Make the launcher yours.** Open **Preferences…** from the menu bar or tray to record or reset the global shortcut, choose Dark, Light, or System appearance, and manage indexed folders. Beam saves these settings across restarts.
+
+## Development
+
+Run these commands from the repository root.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm build` | Type-check and build the frontend |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |
+| `pnpm tauri build` | Build installers for the host platform |
+| `cargo run --manifest-path src-tauri/Cargo.toml -- --export-bindings` | Regenerate the TypeScript IPC bindings |
+
+For changes, open a pull request and run the frontend build and Rust tests locally. To report a bug, [open an issue](https://github.com/x21labs/beam/issues) with your OS and steps to reproduce.
 
 ## Project documentation
 
-See [Beam’s architecture and UI guidelines](docs/README.md) for the current implementation and design decisions.
+- [Architecture](docs/architecture.md) covers Tauri, search, indexing, and persistence.
+- [UI and UX](docs/ui-ux.md) records the visual and keyboard conventions.
+- [Releases](docs/releases.md) explains how pushing a version tag starts the installer builds and publishes them to GitHub.
+
+## License
+
+[MIT](LICENSE) © 2026 x21labs.

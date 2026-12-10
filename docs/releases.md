@@ -1,6 +1,6 @@
 # Releases
 
-The [desktop workflow](../.github/workflows/desktop.yml) builds installers for pull requests, pushes to `main`, and manual runs. Those installers are available as artifacts on the corresponding Actions run. A pushed version tag publishes the same installers to [GitHub Releases](https://github.com/x21labs/beam/releases).
+Pushing a version tag such as `v0.1.0` starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass.
 
 | Platform | Download |
 | --- | --- |
