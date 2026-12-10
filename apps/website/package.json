@@ -1,12 +1,17 @@
 {
   "name": "@x21labs/beam-site",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build --webpack" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack"
+  },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.0",
     "@fontsource-variable/geist-mono": "^5.2.0",
     "@radix-ui/react-slot": "^1.2.0",
+    "@radix-ui/react-tabs": "^1.2.4",
+    "@tabler/icons-react": "^3.56.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.577.0",

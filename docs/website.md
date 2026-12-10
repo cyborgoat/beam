@@ -2,6 +2,8 @@
 
 The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses shadcn/ui and the neutral x21labs palette. The download section looks up the latest public Beam release on GitHub. Each link remains usable through GitHub Releases when direct installer links are unavailable.
 
+The hero and example cards show Beam’s desktop frontend rendered with sample data. Platform detection only changes the download button’s label and icon. The installer choices are always available.
+
 ## Local development
 
 Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev` from the repository root. `pnpm --filter @x21labs/beam-site build` exports the site to `apps/website/out`.
