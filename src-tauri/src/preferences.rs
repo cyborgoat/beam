@@ -1,5 +1,5 @@
 use std::sync::{
-    atomic::{AtomicBool, AtomicU32, Ordering},
+    atomic::{AtomicU32, Ordering},
     Mutex,
 };
 
@@ -74,7 +74,13 @@ struct Settings {
 pub struct PreferenceState {
     settings: Mutex<Settings>,
     active_id: AtomicU32,
-    pub recording: AtomicBool,
+    recording_session: AtomicU32,
+}
+
+#[derive(Clone, Serialize)]
+struct RecordedShortcut {
+    session: u32,
+    shortcut: String,
 }
 
 fn default_shortcuts() -> [Shortcut; 2] {
@@ -124,13 +130,30 @@ impl PreferenceState {
                 active,
             }),
             active_id: AtomicU32::new(active.map_or(0, |shortcut| shortcut.id())),
-            recording: AtomicBool::new(false),
+            recording_session: AtomicU32::new(0),
         })
     }
 
-    pub fn accepts_shortcut(&self, shortcut: &Shortcut) -> bool {
-        self.active_id.load(Ordering::Acquire) == shortcut.id()
-            && !self.recording.load(Ordering::Acquire)
+    pub fn stop_recording(&self) {
+        self.recording_session.store(0, Ordering::Release);
+    }
+
+    pub fn should_toggle_launcher(&self, app: &AppHandle, shortcut: &Shortcut) -> bool {
+        if self.active_id.load(Ordering::Acquire) != shortcut.id() {
+            return false;
+        }
+        let session = self.recording_session.load(Ordering::Acquire);
+        if session != 0 {
+            let _ = app.emit_to(
+                tauri::EventTarget::webview_window(WINDOW_LABEL),
+                "beam://shortcut-recorded",
+                RecordedShortcut {
+                    session,
+                    shortcut: shortcut.to_string(),
+                },
+            );
+        }
+        session == 0
     }
 }
 
@@ -157,7 +180,7 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
         .ok_or("Preferences window is unavailable.")?;
     let state = app.state::<PreferenceState>();
     state.settings.lock().unwrap().data.section = section;
-    state.recording.store(false, Ordering::Release);
+    state.stop_recording();
     window.show().map_err(error_message)?;
     window.set_focus().map_err(error_message)?;
     let _ = window.emit("beam://preferences-section", section);
@@ -185,13 +208,18 @@ pub fn set_appearance(app: AppHandle, appearance: Appearance) -> Result<Preferen
 
 #[tauri::command]
 #[specta::specta]
-pub fn set_shortcut_recording(window: WebviewWindow, recording: bool) {
-    if window.label() == WINDOW_LABEL {
-        window
-            .state::<PreferenceState>()
-            .recording
-            .store(recording, Ordering::Release);
+pub fn set_shortcut_recording(window: WebviewWindow, session: Option<u32>) -> Result<(), String> {
+    if window.label() != WINDOW_LABEL {
+        return Err("Open Preferences to record a shortcut.".into());
     }
+    if session.is_some() && !window.is_focused().map_err(error_message)? {
+        return Err("Focus Preferences to record a shortcut.".into());
+    }
+    window
+        .state::<PreferenceState>()
+        .recording_session
+        .store(session.unwrap_or(0), Ordering::Release);
+    Ok(())
 }
 
 #[tauri::command]

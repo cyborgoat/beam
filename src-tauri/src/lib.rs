@@ -302,7 +302,7 @@ pub fn run() {
                     if event.state() == ShortcutState::Pressed
                         && app
                             .try_state::<PreferenceState>()
-                            .is_some_and(|state| state.accepts_shortcut(shortcut))
+                            .is_some_and(|state| state.should_toggle_launcher(app, shortcut))
                     {
                         show_launcher(app, true);
                     }
@@ -334,7 +334,7 @@ pub fn run() {
                     WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. }
                 ) {
                     if let Some(state) = window.try_state::<PreferenceState>() {
-                        state.recording.store(false, Ordering::Release);
+                        state.stop_recording();
                     }
                 }
                 if let WindowEvent::CloseRequested { api, .. } = event {

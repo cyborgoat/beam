@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Folder, FolderOpen, FolderPlus, Keyboard, Monitor, RefreshCw, X } from "lucide-react";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { commands, type Appearance, type IndexStatus, type Preferences, type PreferencesSection } from "./bindings";
 import { errorMessage, formatShortcut, mac } from "./preferences-client";
 
@@ -21,7 +22,7 @@ const themes: { value: Appearance; label: string; description: string }[] = [
 const modifierKeys = new Set(["Alt", "AltGraph", "Control", "Meta", "Shift"]);
 const browserReservedKeys = new Set(["Unidentified", "Process"]);
 
-function shortcutFromEvent(event: KeyboardEvent<HTMLElement>): string | undefined {
+function shortcutFromEvent(event: KeyboardEvent): string | undefined {
   if (modifierKeys.has(event.key) || browserReservedKeys.has(event.key) || !event.code) return;
   if (!event.ctrlKey && !event.altKey && !event.metaKey) return;
   return [
@@ -38,28 +39,18 @@ interface PreferencesProps {
   onChange: (settings: Preferences) => void;
 }
 
+interface RecordingSession {
+  id: number;
+  armed: ReturnType<typeof commands.setShortcutRecording>;
+}
+
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [section, setSection] = useState(settings.section);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    const openSection = listen<PreferencesSection>("beam://preferences-section", ({ payload }) => {
-      if (!active) return;
-      setRecording(false);
-      setError("");
-      setSection(payload);
-    });
-    const blur = () => setRecording(false);
-    window.addEventListener("blur", blur);
-    return () => {
-      active = false;
-      window.removeEventListener("blur", blur);
-      void openSection.then((stop) => stop()).catch(() => {});
-    };
-  }, []);
+  const recordingSession = useRef<RecordingSession>(null);
+  const nextSessionId = useRef(0);
 
   async function run(action: () => Promise<Preferences>) {
     setBusy(true);
@@ -73,35 +64,64 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     }
   }
 
-  async function setRecorder(enabled: boolean) {
+  async function finishRecording(shortcut?: string) {
+    const session = recordingSession.current;
+    if (!session) return;
+    recordingSession.current = null;
+    setRecording(false);
+    setBusy(true);
+    setError("");
     try {
-      await commands.setShortcutRecording(enabled);
-      setRecording(enabled);
+      await session.armed;
+      if (shortcut) onChange(await commands.setLauncherShortcut(shortcut));
     } catch (reason) {
       setError(errorMessage(reason));
+    } finally {
+      try {
+        await commands.setShortcutRecording(null);
+      } catch (reason) {
+        setError(errorMessage(reason));
+      }
+      setBusy(false);
     }
   }
 
   async function startRecording() {
     setBusy(true);
     setError("");
-    await setRecorder(true);
-    setBusy(false);
+    const id = (nextSessionId.current % 0xffffffff) + 1;
+    nextSessionId.current = id;
+    const session = { id, armed: commands.setShortcutRecording(id) };
+    recordingSession.current = session;
+    try {
+      await session.armed;
+      if (recordingSession.current === session) {
+        setRecording(true);
+        setBusy(false);
+      }
+    } catch (reason) {
+      if (recordingSession.current === session) {
+        recordingSession.current = null;
+        setBusy(false);
+        setError(errorMessage(reason));
+      }
+    }
   }
 
   function selectSection(next: PreferencesSection) {
-    if (recording) void setRecorder(false);
+    void finishRecording();
     setError("");
     setSection(next);
   }
 
-  function recordKey(event: KeyboardEvent<HTMLElement>) {
-    if (!recording || busy || event.nativeEvent.isComposing) return;
+  const recordKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!recording || !recordingSession.current || event.isComposing) return;
+    if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) return;
     event.preventDefault();
     event.stopPropagation();
 
     if (event.key === "Escape") {
-      void setRecorder(false);
+      void finishRecording();
       return;
     }
     if (event.repeat) return;
@@ -111,22 +131,44 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       return;
     }
 
-    setRecording(false);
-    void run(async () => {
-      try {
-        return await commands.setLauncherShortcut(shortcut);
-      } finally {
-        await commands.setShortcutRecording(false);
-      }
+    void finishRecording(shortcut);
+  });
+
+  const recordNativeShortcut = useEffectEvent(({ session, shortcut }: { session: number; shortcut: string }) => {
+    if (recordingSession.current?.id === session) void finishRecording(shortcut);
+  });
+
+  const cancelRecording = useEffectEvent(() => void finishRecording());
+  const openPreferencesSection = useEffectEvent(selectSection);
+
+  useEffect(() => {
+    let active = true;
+    const nativeWindow = getCurrentWebviewWindow();
+    const openSection = listen<PreferencesSection>("beam://preferences-section", ({ payload }) => {
+      if (active) openPreferencesSection(payload);
     });
-  }
+    const recorded = nativeWindow.listen<{ session: number; shortcut: string }>("beam://shortcut-recorded", ({ payload }) => {
+      if (active) recordNativeShortcut(payload);
+    });
+    const keydown = (event: KeyboardEvent) => recordKey(event);
+    const blur = () => cancelRecording();
+    window.addEventListener("keydown", keydown, true);
+    window.addEventListener("blur", blur);
+    return () => {
+      active = false;
+      window.removeEventListener("keydown", keydown, true);
+      window.removeEventListener("blur", blur);
+      void openSection.then((stop) => stop()).catch(() => {});
+      void recorded.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
 
   const unavailableShortcut = settings.active_shortcut !== settings.configured_shortcut
     ? settings.configured_shortcut
     : null;
 
   return (
-    <main className="preferences" onKeyDownCapture={recordKey}>
+    <main className="preferences">
       <nav className="preferences-nav" aria-label="Preferences">
         <div className="preferences-brand"><img src={logoUrl} alt="" /> Beam</div>
         {sections.map(({ value, label, icon: Icon }) => (
@@ -150,7 +192,9 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                 {settings.active_shortcut && <kbd>{formatShortcut(settings.active_shortcut)}</kbd>}
               </div>
               <div className="preference-buttons">
-                <button className="primary-button" disabled={busy} onClick={recording ? () => void setRecorder(false) : () => void startRecording()}>
+                <button className="primary-button" aria-disabled={busy} onClick={() => {
+                  if (!busy) void (recording ? finishRecording() : startRecording());
+                }}>
                   {recording ? "Cancel" : "Record shortcut"}
                 </button>
                 <button className="toolbar-button" disabled={busy || recording} onClick={() => void run(() => commands.setLauncherShortcut(null))}>

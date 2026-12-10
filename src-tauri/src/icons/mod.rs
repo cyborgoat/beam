@@ -30,6 +30,8 @@ enum IconSource {
     Path(String),
     #[cfg(target_os = "windows")]
     Packaged(String),
+    #[cfg(target_os = "windows")]
+    Executable(String),
 }
 
 #[derive(Default)]
@@ -53,25 +55,33 @@ impl ResultIcons {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             // Resolve the association afresh. Only the rendered source icon is cached.
-            let source = platform::source(&item)?;
-            if let Some(icon) = self.cache.lock().ok()?.bytes.get(&source).cloned() {
-                return Some(icon);
-            }
-            let icon: Arc<[u8]> = platform::render(&source)?.into();
-            let mut cache = self.cache.lock().ok()?;
-            if !cache.bytes.contains_key(&source) {
-                if cache.bytes.len() >= CACHE_LIMIT {
-                    if let Some(oldest) = cache.order.pop_front() {
-                        cache.bytes.remove(&oldest);
-                    }
-                }
-                cache.order.push_back(source.clone());
-                cache.bytes.insert(source, icon.clone());
-            }
-            Some(icon)
+            #[cfg(target_os = "macos")]
+            let mut sources = platform::source(&item).into_iter();
+            #[cfg(target_os = "windows")]
+            let mut sources = platform::sources(&item).into_iter();
+            sources.find_map(|source| self.render(source))
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         None
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn render(&self, source: IconSource) -> Option<Arc<[u8]>> {
+        if let Some(icon) = self.cache.lock().ok()?.bytes.get(&source).cloned() {
+            return Some(icon);
+        }
+        let icon: Arc<[u8]> = platform::render(&source)?.into();
+        let mut cache = self.cache.lock().ok()?;
+        if !cache.bytes.contains_key(&source) {
+            if cache.bytes.len() >= CACHE_LIMIT {
+                if let Some(oldest) = cache.order.pop_front() {
+                    cache.bytes.remove(&oldest);
+                }
+            }
+            cache.order.push_back(source.clone());
+            cache.bytes.insert(source, icon.clone());
+        }
+        Some(icon)
     }
 }
 
