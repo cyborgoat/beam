@@ -1,6 +1,16 @@
-# Beam
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="112" height="112" alt="Beam app icon">
+</p>
 
-Beam is a keyboard-first desktop launcher for macOS and Windows. Open one search bar to find and launch apps, files, and folders without leaving the keyboard.
+<h1 align="center">Beam</h1>
+
+<p align="center">
+  <a href="https://github.com/x21labs/beam/releases"><img src="https://img.shields.io/badge/GitHub-Releases-0F766E?style=flat-square&amp;logo=github" alt="GitHub Releases"></a>
+  <a href="docs/releases.md"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows-334155?style=flat-square" alt="Platforms: macOS and Windows"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="MIT license"></a>
+</p>
+
+<p align="center">Beam is a keyboard-first desktop launcher for macOS and Windows. Open one search bar to find and launch apps, files, and folders without leaving the keyboard.</p>
 
 ## Download
 
