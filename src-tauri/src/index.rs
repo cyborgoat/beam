@@ -1,0 +1,252 @@
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Arc, Mutex, RwLock,
+    },
+};
+
+use serde::Serialize;
+use specta::Type;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::{
+    core::{
+        indexer::{self, Changes},
+        search::{self, IndexedItem, ItemKind, SearchResponse, SearchScope},
+    },
+    db::Database,
+    watch::{FileWatch, Scan},
+};
+
+#[derive(Default)]
+struct Refresh {
+    running: bool,
+    indexing: bool,
+    pending: Option<Scan>,
+    error: Option<String>,
+    watch_error: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+pub struct IndexStatus {
+    roots: Vec<String>,
+    indexing: bool,
+    error: Option<String>,
+}
+
+pub struct Index {
+    pub db: Mutex<Database>,
+    pub roots: RwLock<Vec<String>>,
+    pub recents: RwLock<HashMap<String, i64>>,
+    entries: RwLock<Arc<Vec<Arc<IndexedItem>>>>,
+    refresh: Mutex<Refresh>,
+    latest_query: AtomicU32,
+}
+
+impl Index {
+    pub fn new(db: Database) -> rusqlite::Result<Self> {
+        let roots = db.roots()?;
+        let recents = db.recents()?;
+        Ok(Self {
+            db: Mutex::new(db),
+            roots: RwLock::new(roots),
+            recents: RwLock::new(recents),
+            entries: RwLock::default(),
+            refresh: Mutex::default(),
+            latest_query: AtomicU32::new(0),
+        })
+    }
+
+    pub fn status(&self) -> IndexStatus {
+        let refresh = self.refresh.lock().unwrap();
+        IndexStatus {
+            roots: self.roots.read().unwrap().clone(),
+            indexing: refresh.indexing,
+            error: refresh
+                .error
+                .clone()
+                .or_else(|| refresh.watch_error.clone()),
+        }
+    }
+
+    pub fn set_watch_error(&self, error: Option<String>) {
+        self.refresh.lock().unwrap().watch_error = error;
+    }
+
+    pub fn search(&self, query: &str, scope: SearchScope, id: u32) -> SearchResponse {
+        self.latest_query.fetch_max(id, Ordering::Relaxed);
+        let entries = Arc::clone(&self.entries.read().unwrap());
+        let roots = self.roots.read().unwrap().clone();
+        let recents = self.recents.read().unwrap().clone();
+        search::search(
+            &entries,
+            &roots,
+            &recents,
+            query,
+            scope,
+            id,
+            &self.latest_query,
+        )
+    }
+
+    pub fn queue_refresh(app: &AppHandle, load_cache: bool) {
+        Self::queue_scan(app, Scan::Full, load_cache);
+    }
+
+    pub fn queue_scan(app: &AppHandle, scan: Scan, load_cache: bool) {
+        let index = app.state::<Self>();
+        let full = matches!(scan, Scan::Full);
+        let (start_worker, announce) = {
+            let mut refresh = index.refresh.lock().unwrap();
+            if let Some(pending) = &mut refresh.pending {
+                pending.merge(scan);
+            } else {
+                refresh.pending = Some(scan);
+            }
+            let start_worker = !refresh.running;
+            let announce = full && !refresh.indexing;
+            refresh.running = true;
+            refresh.indexing |= full;
+            (start_worker, announce)
+        };
+        if announce {
+            emit_update(app);
+        }
+        if !start_worker {
+            return;
+        }
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let index = app.state::<Self>();
+            if load_cache {
+                let cached = index.db.lock().unwrap().items();
+                if let Ok(records) = cached {
+                    *index.entries.write().unwrap() = Arc::new(search::prepare(records));
+                    emit_update(&app);
+                }
+            }
+            loop {
+                let scan = index.refresh.lock().unwrap().pending.take().unwrap();
+                let full = matches!(scan, Scan::Full);
+                let (result, watch_changed) = index.scan(&app, scan);
+                let (changed, error) = match result {
+                    Ok(changed) => (changed, None),
+                    Err(error) => (false, Some(error.to_string())),
+                };
+                let mut refresh = index.refresh.lock().unwrap();
+                let mut should_notify = full || changed || watch_changed || refresh.error != error;
+                refresh.error = error;
+                let idle = refresh.pending.is_none();
+                if idle {
+                    should_notify |= refresh.indexing;
+                    refresh.running = false;
+                    refresh.indexing = false;
+                }
+                drop(refresh);
+                if should_notify {
+                    emit_update(&app);
+                }
+                if idle {
+                    break;
+                }
+            }
+        });
+    }
+
+    fn scan(&self, app: &AppHandle, scan: Scan) -> (rusqlite::Result<bool>, bool) {
+        let roots = self.roots.read().unwrap().clone();
+        let watcher = app.try_state::<FileWatch>();
+        let (changes, paths) = match scan {
+            Scan::Full => (None, None),
+            Scan::Paths(paths) => {
+                let expanded = match &watcher {
+                    Some(watcher) => watcher.expand_paths(paths),
+                    None => paths,
+                };
+                let changes = Changes::from_events(&roots, &expanded);
+                if changes.is_empty() {
+                    return (Ok(false), false);
+                }
+                (Some(Arc::new(changes)), Some(expanded))
+            }
+        };
+        let should_sync = paths.as_ref().is_none_or(|paths| {
+            roots.iter().any(|root| {
+                Path::new(root)
+                    .ancestors()
+                    .any(|ancestor| paths.contains(ancestor))
+            })
+        });
+        let watch_changed = watcher.filter(|_| should_sync).is_some_and(|watcher| {
+            let error = watcher.sync(&roots, paths.as_ref());
+            let mut refresh = self.refresh.lock().unwrap();
+            let changed = refresh.watch_error != error;
+            refresh.watch_error = error;
+            changed
+        });
+        let result = match changes {
+            Some(changes) if !should_sync => self.reconcile(&roots, changes),
+            _ => self.rebuild(&roots),
+        };
+        (result, watch_changed)
+    }
+
+    fn rebuild(&self, roots: &[String]) -> rusqlite::Result<bool> {
+        let records = indexer::discover(roots);
+        let entries = search::prepare(records.clone());
+        let mut db = self.db.lock().unwrap();
+        if *self.roots.read().unwrap() != roots {
+            return Ok(false);
+        }
+        db.replace_items(&records)?;
+        *self.entries.write().unwrap() = Arc::new(entries);
+        Ok(true)
+    }
+
+    pub(crate) fn reconcile(
+        &self,
+        roots: &[String],
+        changes: Arc<Changes>,
+    ) -> rusqlite::Result<bool> {
+        let previous = Arc::clone(&self.entries.read().unwrap());
+        let mut discovered = indexer::discover_changes(roots, changes.clone());
+        let mut entries = Vec::with_capacity(previous.len());
+        let mut removed = Vec::new();
+        let mut updated = Vec::new();
+        for item in previous.iter() {
+            let record = &item.record;
+            if record.kind == ItemKind::App {
+                discovered.remove(&record.path);
+                entries.push(item.clone());
+            } else if !changes.affects(Path::new(&record.path)) {
+                entries.push(item.clone());
+            } else {
+                match discovered.remove(&record.path) {
+                    Some(current) if current == *record => entries.push(item.clone()),
+                    Some(current) => updated.push(current),
+                    None => removed.push(record.path.as_str()),
+                }
+            }
+        }
+        updated.extend(discovered.into_values());
+        if removed.is_empty() && updated.is_empty() {
+            return Ok(false);
+        }
+        entries.extend(search::prepare(updated.clone()));
+        search::sort_items(&mut entries);
+
+        let mut db = self.db.lock().unwrap();
+        if *self.roots.read().unwrap() != roots {
+            return Ok(false);
+        }
+        db.apply_changes(&removed, &updated)?;
+        *self.entries.write().unwrap() = Arc::new(entries);
+        Ok(true)
+    }
+}
+
+fn emit_update(app: &AppHandle) {
+    let _ = app.emit("launcher://index-updated", ());
+}

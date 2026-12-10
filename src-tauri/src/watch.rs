@@ -1,0 +1,359 @@
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{
+        mpsc::{self, Receiver, Sender},
+        Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use notify::{event::ModifyKind, Config, Event, EventKind, PollWatcher, RecursiveMode, Watcher};
+use tauri::{AppHandle, Manager};
+
+use crate::index::Index;
+
+const BATCH_WINDOW: Duration = Duration::from_millis(250);
+const MAX_BATCH_PATHS: usize = 1_024;
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+pub struct FileWatch(Mutex<WatchSet>);
+
+pub enum Scan {
+    Full,
+    Paths(HashSet<PathBuf>),
+}
+
+impl Scan {
+    pub fn merge(&mut self, scan: Self) {
+        if let Self::Paths(existing) = self {
+            if let Self::Paths(paths) = scan {
+                existing.extend(paths);
+                if existing.len() <= MAX_BATCH_PATHS {
+                    return;
+                }
+            }
+            *self = Self::Full;
+        }
+    }
+}
+
+impl FileWatch {
+    pub fn start(app: &AppHandle) -> Result<(), String> {
+        let (sender, receiver) = mpsc::channel();
+        let watch = WatchSet::new(sender).map_err(|error| error.to_string())?;
+        let app_handle = app.clone();
+        thread::Builder::new()
+            .name("beam-file-watch".into())
+            .spawn(move || {
+                while let Ok(first) = receiver.recv() {
+                    let scan = receive_batch(&receiver, first);
+                    if !matches!(&scan, Scan::Paths(paths) if paths.is_empty()) {
+                        Index::queue_scan(&app_handle, scan, false);
+                    }
+                }
+            })
+            .map_err(|error| error.to_string())?;
+        app.manage(Self(Mutex::new(watch)));
+        Ok(())
+    }
+
+    pub fn sync(
+        &self,
+        roots: &[String],
+        changed_paths: Option<&HashSet<PathBuf>>,
+    ) -> Option<String> {
+        self.0.lock().unwrap().sync(roots, changed_paths)
+    }
+
+    pub fn expand_paths(&self, paths: HashSet<PathBuf>) -> HashSet<PathBuf> {
+        self.0.lock().unwrap().expand_paths(paths)
+    }
+}
+
+struct WatchSet {
+    watcher: Box<dyn Watcher + Send>,
+    sender: Sender<notify::Result<Event>>,
+    registered: BTreeMap<PathBuf, RecursiveMode>,
+    aliases: Vec<(PathBuf, PathBuf)>,
+}
+
+impl WatchSet {
+    fn new(sender: Sender<notify::Result<Event>>) -> notify::Result<Self> {
+        let watcher: Box<dyn Watcher + Send> = match notify::recommended_watcher(sender.clone()) {
+            Ok(watcher) => Box::new(watcher),
+            Err(_) => Box::new(polling_watcher(sender.clone())?),
+        };
+        Ok(Self {
+            watcher,
+            sender,
+            registered: BTreeMap::new(),
+            aliases: Vec::new(),
+        })
+    }
+
+    fn sync(
+        &mut self,
+        roots: &[String],
+        changed_paths: Option<&HashSet<PathBuf>>,
+    ) -> Option<String> {
+        use RecursiveMode::{NonRecursive, Recursive};
+
+        let mut desired = BTreeMap::new();
+        self.aliases.clear();
+        for root in roots.iter().map(Path::new) {
+            // Watching the parent lets us reattach when the selected folder is replaced.
+            for (directory, mode) in [
+                (root, Recursive),
+                (root.parent().unwrap_or(root), NonRecursive),
+            ] {
+                let Some(directory) = directory.ancestors().find(|path| path.is_dir()) else {
+                    continue;
+                };
+                let mode = if directory == root {
+                    mode
+                } else {
+                    NonRecursive
+                };
+                let native = native_watch_path(directory);
+                if native != directory {
+                    self.aliases.push((native.clone(), directory.to_path_buf()));
+                }
+                desired
+                    .entry(native)
+                    .and_modify(|current| {
+                        if mode == Recursive {
+                            *current = Recursive;
+                        }
+                    })
+                    .or_insert(mode);
+            }
+        }
+
+        let remove: Vec<_> = self
+            .registered
+            .iter()
+            .filter(|(path, mode)| {
+                desired.get(*path) != Some(*mode)
+                    || changed_paths.is_some_and(|paths| {
+                        path.ancestors().any(|ancestor| paths.contains(ancestor))
+                    })
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        if remove.is_empty() && desired == self.registered {
+            return None;
+        }
+
+        let result = self.apply_registrations(&desired, remove).or_else(|_| {
+            self.watcher = Box::new(polling_watcher(self.sender.clone())?);
+            self.registered.clear();
+            self.apply_registrations(&desired, Vec::new())
+        });
+        match result {
+            Ok(error) => error,
+            Err(reason) => {
+                self.registered.clear();
+                Some(format!("Live file indexing is unavailable: {reason}"))
+            }
+        }
+    }
+
+    fn apply_registrations(
+        &mut self,
+        desired: &BTreeMap<PathBuf, RecursiveMode>,
+        remove: Vec<PathBuf>,
+    ) -> notify::Result<Option<String>> {
+        let mut error = None;
+        let mut registrations = self.watcher.paths_mut();
+        for path in remove {
+            if let Err(reason) = registrations.remove(&path) {
+                if !matches!(reason.kind, notify::ErrorKind::WatchNotFound) {
+                    error = Some(format!(
+                        "Could not stop watching {}: {reason}",
+                        path.display()
+                    ));
+                }
+            }
+            self.registered.remove(&path);
+        }
+        for (path, mode) in desired {
+            if self.registered.contains_key(path) {
+                continue;
+            }
+            match registrations.add(path, *mode) {
+                Ok(()) => {
+                    self.registered.insert(path.clone(), *mode);
+                }
+                Err(reason) => {
+                    error = Some(format!("Could not watch {}: {reason}", path.display()))
+                }
+            }
+        }
+        registrations.commit()?;
+        Ok(error)
+    }
+
+    fn expand_paths(&self, paths: HashSet<PathBuf>) -> HashSet<PathBuf> {
+        if self.aliases.is_empty() {
+            return paths;
+        }
+
+        let mut expanded = paths.clone();
+        for path in &paths {
+            for (native, logical) in &self.aliases {
+                if let Ok(relative) = path.strip_prefix(native) {
+                    expanded.insert(logical.join(relative));
+                }
+            }
+        }
+        expanded
+    }
+}
+
+fn polling_watcher(sender: Sender<notify::Result<Event>>) -> notify::Result<PollWatcher> {
+    PollWatcher::new(
+        sender,
+        Config::default()
+            .with_poll_interval(POLL_INTERVAL)
+            .with_follow_symlinks(false),
+    )
+}
+
+fn native_watch_path(path: &Path) -> PathBuf {
+    // FSEvents reports canonical paths, including for watches opened through an alias.
+    #[cfg(target_os = "macos")]
+    if let Ok(path) = path.canonicalize() {
+        return path;
+    }
+    path.to_path_buf()
+}
+
+fn receive_batch(events: &Receiver<notify::Result<Event>>, first: notify::Result<Event>) -> Scan {
+    let deadline = Instant::now() + BATCH_WINDOW;
+    let mut batch = Scan::Paths(HashSet::new());
+    add_event(&mut batch, first);
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        let Ok(event) = events.recv_timeout(remaining) else {
+            break;
+        };
+        add_event(&mut batch, event);
+    }
+    batch
+}
+
+fn add_event(batch: &mut Scan, event: notify::Result<Event>) {
+    let Ok(event) = event else {
+        batch.merge(Scan::Full);
+        return;
+    };
+    if event.need_rescan() {
+        batch.merge(Scan::Full);
+        return;
+    }
+
+    let changes_names = matches!(
+        event.kind,
+        EventKind::Any
+            | EventKind::Other
+            | EventKind::Create(_)
+            | EventKind::Remove(_)
+            | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any | ModifyKind::Other)
+    );
+    if changes_names {
+        if event.paths.is_empty() {
+            batch.merge(Scan::Full);
+        } else {
+            batch.merge(Scan::Paths(event.paths.into_iter().collect()));
+        }
+    } else if matches!(event.kind, EventKind::Modify(_)) {
+        let ignore_files: HashSet<_> = event
+            .paths
+            .into_iter()
+            .filter(|path| {
+                path.ends_with(".gitignore")
+                    || path.ends_with(".ignore")
+                    || path.ends_with(".git/info/exclude")
+            })
+            .collect();
+        batch.merge(Scan::Paths(ignore_files));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        core::{indexer::Changes, search::SearchScope},
+        db::Database,
+    };
+    use std::{fs, sync::Arc};
+
+    #[test]
+    fn filesystem_events_update_search_and_keep_unaffected_items() {
+        let sandbox = tempfile::tempdir().unwrap();
+        let root = sandbox.path().join("indexed");
+        fs::create_dir(&root).unwrap();
+        let roots = [root.to_str().unwrap().to_owned()];
+        let anchor = root.join("Beam Anchor.txt");
+        fs::write(&anchor, "").unwrap();
+
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        db.add_root(&roots[0]).unwrap();
+        let index = Index::new(db).unwrap();
+        let initial = Changes::from_events(&roots, &HashSet::from([root.clone()]));
+        assert!(index.reconcile(&roots, Arc::new(initial)).unwrap());
+
+        let (sender, receiver) = mpsc::channel();
+        let mut watch = WatchSet::new(sender).unwrap();
+        assert_eq!(watch.sync(&roots, None), None);
+
+        let wait_for_results = |expected: &[&Path]| {
+            let deadline = Instant::now() + Duration::from_secs(8);
+            loop {
+                let result = index.search("beam", SearchScope::Files, 1);
+                let actual: HashSet<_> = result
+                    .items
+                    .iter()
+                    .map(|item| Path::new(&item.path))
+                    .collect();
+                if actual == expected.iter().copied().collect() {
+                    break;
+                }
+                let event = receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("timed out waiting for search results to reflect a file change");
+                let paths = match receive_batch(&receiver, event) {
+                    Scan::Paths(paths) => watch.expand_paths(paths),
+                    Scan::Full => HashSet::from([root.clone()]),
+                };
+                let changes = Changes::from_events(&roots, &paths);
+                index.reconcile(&roots, Arc::new(changes)).unwrap();
+            }
+        };
+
+        let before = root.join("Before");
+        fs::create_dir(&before).unwrap();
+        fs::write(before.join("Beam Notes.txt"), "").unwrap();
+        wait_for_results(&[&anchor, &before.join("Beam Notes.txt")]);
+
+        let after = root.join("After");
+        fs::rename(&before, &after).unwrap();
+        let renamed_file = after.join("Beam Notes.txt");
+        wait_for_results(&[&anchor, &renamed_file]);
+        assert!(index
+            .db
+            .lock()
+            .unwrap()
+            .item(before.join("Beam Notes.txt").to_str().unwrap())
+            .unwrap()
+            .is_none());
+
+        let moved_file = root.join("Beam Follow-up.txt");
+        fs::rename(&renamed_file, &moved_file).unwrap();
+        wait_for_results(&[&anchor, &moved_file]);
+        fs::remove_file(moved_file).unwrap();
+        wait_for_results(&[&anchor]);
+    }
+}

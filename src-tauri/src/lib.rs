@@ -1,0 +1,367 @@
+mod core;
+mod db;
+mod index;
+mod watch;
+
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use serde::Deserialize;
+use specta::Type;
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, LogicalSize, Manager, WebviewWindow, WindowEvent,
+};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_opener::OpenerExt;
+use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
+
+use crate::{
+    core::search::{in_scope, SearchResponse, SearchScope},
+    db::Database,
+    index::{Index, IndexStatus},
+    watch::FileWatch,
+};
+
+struct NativeState {
+    shortcut: Option<String>,
+    picking_folder: AtomicBool,
+}
+
+struct FolderPicker<'a>(&'a AtomicBool);
+
+impl Drop for FolderPicker<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+enum ItemAction {
+    Open,
+    Reveal,
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn search_query(
+    app: AppHandle,
+    query: String,
+    scope: SearchScope,
+    query_id: u32,
+) -> Result<SearchResponse, String> {
+    if query.chars().count() > 256 {
+        return Err("Search queries are limited to 256 characters.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Index>().search(&query, scope, query_id)
+    })
+    .await
+    .map_err(error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+fn index_status(app: AppHandle) -> IndexStatus {
+    app.state::<Index>().status()
+}
+
+#[tauri::command]
+#[specta::specta]
+fn global_shortcut(app: AppHandle) -> Option<String> {
+    app.state::<NativeState>().shortcut.clone()
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn choose_folder(window: WebviewWindow) -> Result<(), String> {
+    let app = window.app_handle().clone();
+    let native = app.state::<NativeState>();
+    if native.picking_folder.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    let _picker = FolderPicker(&native.picking_folder);
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        window
+            .dialog()
+            .file()
+            .set_title("Choose a folder to index")
+            .set_parent(&window)
+            .blocking_pick_folder()
+            .map(|path| path.into_path())
+            .transpose()
+    })
+    .await
+    .map_err(error_message)?
+    .map_err(error_message)?;
+
+    let Some(path) = selected else { return Ok(()) };
+    let path = path
+        .to_str()
+        .ok_or("Beam could not read this folder’s path.")?;
+    update_folder(&app, path, true)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn remove_folder(app: AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || update_folder(&app, &path, false))
+        .await
+        .map_err(error_message)?
+}
+
+fn update_folder(app: &AppHandle, path: &str, add: bool) -> Result<(), String> {
+    let index = app.state::<Index>();
+    {
+        let db = index.db.lock().unwrap();
+        if add {
+            db.add_root(path).map_err(error_message)?;
+        } else {
+            db.remove_root(path).map_err(error_message)?;
+        }
+        *index.roots.write().unwrap() = db.roots().map_err(error_message)?;
+    }
+    Index::queue_refresh(app, false);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+fn refresh_index(app: AppHandle) {
+    Index::queue_refresh(&app, false);
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn execute_action(app: AppHandle, path: String, action: ItemAction) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let index = app.state::<Index>();
+        {
+            let db = index.db.lock().unwrap();
+            let item = db.item(&path).map_err(error_message)?;
+            if !item.is_some_and(|item| in_scope(&item, &index.roots.read().unwrap())) {
+                return Err("This item is no longer indexed.".into());
+            }
+        }
+        let item_path = PathBuf::from(&path);
+        if !item_path.exists() {
+            Index::queue_refresh(&app, false);
+            return Err("This item moved or was deleted. Beam is refreshing the index.".into());
+        }
+        match action {
+            ItemAction::Open => {
+                app.opener()
+                    .open_path(&path, None::<&str>)
+                    .map_err(error_message)?;
+                let mut db = index.db.lock().unwrap();
+                if let Ok(recents) = db.record_open(&path) {
+                    *index.recents.write().unwrap() = recents;
+                }
+            }
+            ItemAction::Reveal => {
+                app.opener()
+                    .reveal_item_in_dir(&item_path)
+                    .map_err(error_message)?;
+            }
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.hide();
+        }
+        Ok(())
+    })
+    .await
+    .map_err(error_message)?
+}
+
+#[tauri::command]
+#[specta::specta]
+fn hide_window(window: WebviewWindow) -> Result<(), String> {
+    window.hide().map_err(error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
+    let scale = window.scale_factor().map_err(error_message)?;
+    let size = window
+        .inner_size()
+        .map_err(error_message)?
+        .to_logical::<f64>(scale);
+    let height = f64::from(height.clamp(96, 472));
+    if (size.height - height).abs() < 1.0 {
+        return Ok(());
+    }
+
+    let position = window.outer_position().map_err(error_message)?;
+    window
+        .set_size(LogicalSize::new(size.width, height))
+        .map_err(error_message)?;
+    // Keep the search field in place as content below it expands or collapses.
+    window.set_position(position).map_err(error_message)
+}
+
+fn show_launcher(app: &AppHandle, toggle: bool) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if app
+        .try_state::<NativeState>()
+        .is_some_and(|state| state.picking_folder.load(Ordering::Acquire))
+    {
+        return;
+    }
+    if toggle && window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = window.emit("launcher://summoned", ());
+}
+
+fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
+    let hotkey = if cfg!(target_os = "macos") {
+        "⌥ Space"
+    } else {
+        "Alt + Space"
+    };
+    let fallback = if cfg!(target_os = "macos") {
+        "⌥⇧ Space"
+    } else {
+        "Alt + Shift + Space"
+    };
+    let shortcut = [
+        (Modifiers::ALT, hotkey),
+        (Modifiers::ALT | Modifiers::SHIFT, fallback),
+    ]
+    .into_iter()
+    .find_map(|(modifiers, label)| {
+        let shortcut = Shortcut::new(Some(modifiers), Code::Space);
+        app.global_shortcut()
+            .register(shortcut)
+            .ok()
+            .map(|_| label.to_owned())
+    });
+    app.manage(NativeState {
+        shortcut,
+        picking_folder: AtomicBool::new(false),
+    });
+
+    let show = MenuItem::with_id(app, "show", "Open Beam", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Beam", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let mut tray = TrayIconBuilder::new()
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .tooltip("Beam")
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_launcher(app, false),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                show_launcher(tray.app_handle(), false);
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+fn error_message(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+pub fn run() {
+    let bindings = Builder::new()
+        .error_handling(ErrorHandlingMode::Throw)
+        .commands(collect_commands![
+            search_query,
+            index_status,
+            global_shortcut,
+            choose_folder,
+            remove_folder,
+            refresh_index,
+            execute_action,
+            hide_window,
+            resize_launcher
+        ]);
+    #[cfg(debug_assertions)]
+    if std::env::args().any(|arg| arg == "--export-bindings") {
+        bindings
+            .export(
+                specta_typescript::Typescript::default(),
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../src/bindings.ts"),
+            )
+            .expect("Could not export Beam’s IPC bindings");
+        return;
+    }
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_launcher(app, false)
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        show_launcher(app, true);
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(bindings.invoke_handler())
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let data = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data)?;
+            app.manage(Index::new(Database::open(&data.join("beam.sqlite"))?)?);
+            setup_launcher(app.handle())?;
+            if let Err(error) = FileWatch::start(app.handle()) {
+                app.state::<Index>()
+                    .set_watch_error(Some(format!("Live file indexing is unavailable: {error}")));
+            }
+            Index::queue_refresh(app.handle(), true);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                WindowEvent::Focused(false) => {
+                    if window
+                        .try_state::<NativeState>()
+                        .is_some_and(|state| !state.picking_folder.load(Ordering::Acquire))
+                    {
+                        let _ = window.hide();
+                    }
+                }
+                _ => {}
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Could not start Beam");
+}
