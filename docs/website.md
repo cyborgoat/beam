@@ -2,13 +2,13 @@
 
 The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses shadcn/ui and the neutral x21labs palette. The download section looks up the latest public Beam release on GitHub. Each link remains usable through GitHub Releases when direct installer links are unavailable.
 
-Platform detection only changes the download button’s label and icon. The installer choices are always available.
+Platform detection updates the hero download button’s label and icon; the navbar download button stays compact with just the detected OS icon and `Download`. The site displays the latest release version (fetched from GitHub Releases with a built-in fallback) in both the hero and Download section, and all installer choices remain available.
 
 ## Visual design
 
 Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header, hero, examples, highlights, and downloads to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
 
-Keep the example screenshots visually synced with the hero demo video (translucent search bar and dropdown, muted scattered-beam glyph, smooth `Helvetica Neue` typography). Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow and keep the gallery still until the visitor selects a tab or swipes.
+Keep the example screenshots visually synced with the hero demo video (unified expanding charcoal shell, categorized result groups, searchable Actions panel, muted scattered-beam glyph, smooth `Helvetica Neue` typography) and keep website icons synced with `src-tauri/icons/icon.png`. Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow (`Apps`, `Files`, `Actions`) and auto-scroll smoothly between tabs while pausing on hover, focus, or reduced motion.
 
 ## Local development
 

@@ -25,10 +25,10 @@ Use the system sans-serif stack and Lucide icons. Use 6 px radii for keycaps, 9 
 
 ## Views and states
 
-- **Search** shows a standalone translucent bar when the query is empty or contains only whitespace. The muted, background-free scattered-beam glyph anchors the left edge, and the Search scope button opens Preferences at Search Scope. A query opens the matching translucent dropdown with All, Apps, and Files filters and keyboard actions. A soft accent leading edge and neutral highlight identify the current result.
+- **Search** shows a standalone translucent bar when the query is empty or contains only whitespace. The muted, background-free scattered-beam glyph anchors the left edge, and the Search scope button opens Preferences at Search Scope. Typing expands the single unified frosted-glass shell downward (`launcher-shell`) with `All`, `Apps`, and `Files` scope pills, categorized result groups (`Applications`, `Folders`, `Documents`, `Text & Code`, `Images`, `Audio & Video`, `Archives`, `Other Files`) with item counts, single-line rows (icon, name, inline truncated parent path, and short category label), and a neutral selection highlight.
 - **Result icons** use the native app or folder artwork, or the default opener’s icon for a file. Show a question mark when artwork is unavailable. Icons are decorative, and their asynchronous loading leaves row dimensions and keyboard focus stable.
-- **Preferences** opens from the menu bar or tray in a spacious, resizable `840×640` window (`740×540` minimum) using hairline-bordered cards and a quiet sidebar. **Hotkeys** contains the global shortcut recorder, reset control, and grouped shortcut reference. **Appearance** presents a three-column visual theme picker (Dark, Light, System) with mini search-bar previews. **Search Scope** groups a live Index Overview card (status pill and watched folder / app / file counts), a Result Types card (preset checkboxes, removable custom extension chips, and a **Search all file types** switch), and a Watched Folders card with **Add folder** and **Reset defaults**.
-- **Actions** is a non-modal menu anchored above the footer. It acts on the path captured when it opens. A reindex that removes the item from the results dismisses the menu.
+- **Preferences** opens from the menu bar or tray in a spacious, resizable `840×640` window (`740×540` minimum) using hairline-bordered cards and a quiet sidebar. **Hotkeys** pairs a sleek **Global** row (click the `<kbd>` shortcut field directly to open an opaque recording dialog with live held-modifier preview, `Esc` cancel, and confirmation toast, plus a compact reset icon) with the **In the launcher** shortcut reference. **Appearance** presents a three-column visual theme picker (Dark, Light, System) with mini search-bar previews. **Search Scope** groups a live Index Overview card (status pill and watched folder / app / file counts), a Result Types card (preset checkboxes, removable custom extension chips, and a **Search all file types** switch), and a Watched Folders card with **Add folder** and **Reset defaults**.
+- **Actions** is a searchable non-modal panel anchored above the footer. It shows the selected item’s name, grouped actions with icons and shortcut keycaps (`Open`, `Reveal in Finder`/`File Explorer`, `Copy Path`, `Copy Name`, and `Search Scope…`), and a live `Search for actions…` filter input. Copying displays an inline toast in the subbar. A reindex that removes the item from the results dismisses the panel.
 - **Feedback** distinguishes indexing, searching, empty results, and errors. Show errors above the footer in panels or as a compact alert in the collapsed bar. Give disabled controls a distinct style and respect reduced motion for progress indicators.
 
 ## Keyboard and focus
@@ -38,7 +38,9 @@ Use the system sans-serif stack and Lucide icons. Use 6 px radii for keycaps, 9 
 | Global shortcut | Summon Beam and select the current search text |
 | ↑ / ↓ or Ctrl+P / Ctrl+N | Move the highlight with focus in the search field |
 | Enter | Open the highlighted result |
-| ⌘K / Ctrl+K | Toggle the highlighted result's Actions menu |
+| ⌘K / Ctrl+K | Toggle the highlighted result's searchable Actions panel |
+| ⇧⌘R / Ctrl+Shift+R | Reveal the highlighted result in Finder / File Explorer |
+| ⇧⌘C / Ctrl+Shift+C | Copy the highlighted result's full path |
 | Escape | Close Actions, clear the query, hide Beam, or cancel shortcut recording |
 | Click / double-click on a row | Highlight / open the result |
 
