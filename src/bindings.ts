@@ -28,12 +28,16 @@ export type IndexStatus = IndexStatus_Serialize | IndexStatus_Deserialize;
 export type IndexStatus_Deserialize = {
 	roots: string[],
 	indexing: boolean,
+	app_count: number,
+	file_count: number,
 	error?: string | null,
 };
 
 export type IndexStatus_Serialize = {
 	roots: string[],
 	indexing: boolean,
+	app_count: number,
+	file_count: number,
 	error: string | null,
 };
 

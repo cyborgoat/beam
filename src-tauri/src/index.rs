@@ -33,6 +33,8 @@ struct Refresh {
 pub struct IndexStatus {
     roots: Vec<String>,
     indexing: bool,
+    app_count: u32,
+    file_count: u32,
     error: Option<String>,
 }
 
@@ -61,9 +63,20 @@ impl Index {
 
     pub fn status(&self) -> IndexStatus {
         let refresh = self.refresh.lock().unwrap();
+        let entries = self.entries.read().unwrap();
+        let mut app_count = 0u32;
+        let mut file_count = 0u32;
+        for item in entries.iter() {
+            match item.record.kind {
+                ItemKind::App => app_count += 1,
+                ItemKind::File | ItemKind::Folder => file_count += 1,
+            }
+        }
         IndexStatus {
             roots: self.roots.read().unwrap().clone(),
             indexing: refresh.indexing,
+            app_count,
+            file_count,
             error: refresh
                 .error
                 .clone()

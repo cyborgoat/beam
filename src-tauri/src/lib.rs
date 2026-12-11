@@ -13,7 +13,7 @@ use std::{
 use serde::Deserialize;
 use specta::Type;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Emitter, LogicalSize, Manager, WebviewWindow, WindowEvent,
 };
@@ -228,10 +228,37 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
         picking_folder: AtomicBool::new(false),
     });
 
+    let about = PredefinedMenuItem::about(
+        app,
+        Some("About Beam"),
+        Some(AboutMetadata {
+            name: Some("Beam".into()),
+            version: Some(env!("CARGO_PKG_VERSION").into()),
+            copyright: Some("© 2026 x21labs".into()),
+            website: Some("https://beam.x21labs.com".into()),
+            website_label: Some("beam.x21labs.com".into()),
+            license: Some("MIT".into()),
+            icon: app.default_window_icon().cloned(),
+            ..Default::default()
+        }),
+    )?;
+    let separator_top = PredefinedMenuItem::separator(app)?;
     let show = MenuItem::with_id(app, "show", "Open Beam", true, None::<&str>)?;
     let preferences = MenuItem::with_id(app, "preferences", "Preferences…", true, None::<&str>)?;
+    let separator_bottom = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Beam", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &preferences, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &about,
+            &separator_top,
+            &show,
+            &preferences,
+            &separator_bottom,
+            &quit,
+        ],
+    )?;
+
     let mut tray = TrayIconBuilder::new()
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -244,6 +271,12 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         });
+    #[cfg(target_os = "macos")]
+    {
+        // Template glyph: macOS recolours from alpha to match the menu bar.
+        tray = tray.icon_templated(tauri::include_image!("icons/trayTemplate@2x.png"));
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
