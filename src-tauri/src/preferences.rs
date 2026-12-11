@@ -69,7 +69,6 @@ pub enum LauncherHotkey {
     Actions,
     Reveal,
     CopyPath,
-    Dismiss,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -78,7 +77,6 @@ pub struct LauncherShortcuts {
     pub actions: String,
     pub reveal: String,
     pub copy_path: String,
-    pub dismiss: String,
 }
 
 #[derive(Clone, Serialize, Type)]
@@ -149,24 +147,20 @@ fn default_launcher_shortcut(action: LauncherHotkey) -> Shortcut {
         LauncherHotkey::Actions => Shortcut::new(Some(primary), Code::KeyK),
         LauncherHotkey::Reveal => Shortcut::new(Some(primary | Modifiers::SHIFT), Code::KeyR),
         LauncherHotkey::CopyPath => Shortcut::new(Some(primary | Modifiers::SHIFT), Code::KeyC),
-        LauncherHotkey::Dismiss => Shortcut::new(None, Code::Escape),
     }
 }
 
-fn parse_launcher_shortcut(action: LauncherHotkey, text: &str) -> Result<Shortcut, String> {
+fn parse_launcher_shortcut(text: &str) -> Result<Shortcut, String> {
     let shortcut: Shortcut = text
         .parse()
         .map_err(|_| "That shortcut is not supported.")?;
     if shortcut.mods.is_empty()
         && matches!(
             shortcut.key,
-            Code::ArrowUp | Code::ArrowDown | Code::Enter | Code::NumpadEnter
+            Code::ArrowUp | Code::ArrowDown | Code::Enter | Code::NumpadEnter | Code::Escape
         )
     {
-        return Err("Up/Down arrows and Enter are reserved for result navigation.".into());
-    }
-    if action == LauncherHotkey::Dismiss && shortcut.mods.is_empty() && shortcut.key == Code::Escape {
-        return Ok(shortcut);
+        return Err("Up/Down arrows, Enter, and Esc are reserved for launcher navigation.".into());
     }
     if !shortcut
         .mods
@@ -180,7 +174,7 @@ fn parse_launcher_shortcut(action: LauncherHotkey, text: &str) -> Result<Shortcu
 fn resolve_launcher_shortcuts(stored: &StoredLauncherShortcuts) -> LauncherShortcuts {
     let resolve = |action: LauncherHotkey, raw: &Option<String>| {
         raw.as_deref()
-            .and_then(|text| parse_launcher_shortcut(action, text).ok())
+            .and_then(|text| parse_launcher_shortcut(text).ok())
             .unwrap_or_else(|| default_launcher_shortcut(action))
             .to_string()
     };
@@ -189,20 +183,18 @@ fn resolve_launcher_shortcuts(stored: &StoredLauncherShortcuts) -> LauncherShort
         actions: resolve(LauncherHotkey::Actions, &stored.actions),
         reveal: resolve(LauncherHotkey::Reveal, &stored.reveal),
         copy_path: resolve(LauncherHotkey::CopyPath, &stored.copy_path),
-        dismiss: resolve(LauncherHotkey::Dismiss, &stored.dismiss),
     }
 }
 
 fn ensure_unique_launcher_shortcuts(shortcuts: &LauncherShortcuts) -> Result<(), String> {
     let entries = [
-        (LauncherHotkey::SearchWeb, &shortcuts.search_web, "Search the web"),
-        (LauncherHotkey::Actions, &shortcuts.actions, "Show Actions panel"),
-        (LauncherHotkey::Reveal, &shortcuts.reveal, "Reveal item"),
-        (LauncherHotkey::CopyPath, &shortcuts.copy_path, "Copy path"),
-        (LauncherHotkey::Dismiss, &shortcuts.dismiss, "Dismiss or clear search"),
+        (&shortcuts.search_web, "Search the web"),
+        (&shortcuts.actions, "Show Actions panel"),
+        (&shortcuts.reveal, "Reveal item"),
+        (&shortcuts.copy_path, "Copy path"),
     ];
-    for (i, (_, left, left_label)) in entries.iter().enumerate() {
-        for (_, right, right_label) in entries.iter().skip(i + 1) {
+    for (i, (left, left_label)) in entries.iter().enumerate() {
+        for (right, right_label) in entries.iter().skip(i + 1) {
             if left == right {
                 return Err(format!(
                     "That shortcut is already used by “{left_label}” / “{right_label}”."
@@ -473,7 +465,7 @@ pub fn set_launcher_action_shortcut(
 ) -> Result<Preferences, String> {
     let parsed = shortcut
         .as_deref()
-        .map(|text| parse_launcher_shortcut(action, text))
+        .map(parse_launcher_shortcut)
         .transpose()?
         .map(|item| item.to_string());
     let default_str = default_launcher_shortcut(action).to_string();
@@ -487,7 +479,6 @@ pub fn set_launcher_action_shortcut(
         LauncherHotkey::Actions => next_stored.actions = stored_value,
         LauncherHotkey::Reveal => next_stored.reveal = stored_value,
         LauncherHotkey::CopyPath => next_stored.copy_path = stored_value,
-        LauncherHotkey::Dismiss => next_stored.dismiss = stored_value,
     }
     let next_resolved = resolve_launcher_shortcuts(&next_stored);
     ensure_unique_launcher_shortcuts(&next_resolved)?;
@@ -550,9 +541,9 @@ mod tests {
             (Appearance::System, Some(shortcut))
         );
 
-        assert!(parse_launcher_shortcut(LauncherHotkey::Actions, "ArrowDown").is_err());
-        assert!(parse_launcher_shortcut(LauncherHotkey::Actions, "Enter").is_err());
-        assert!(parse_launcher_shortcut(LauncherHotkey::Dismiss, "Escape").is_ok());
+        assert!(parse_launcher_shortcut("ArrowDown").is_err());
+        assert!(parse_launcher_shortcut("Enter").is_err());
+        assert!(parse_launcher_shortcut("Escape").is_err());
         let defaults = resolve_launcher_shortcuts(&StoredLauncherShortcuts::default());
         assert!(ensure_unique_launcher_shortcuts(&defaults).is_ok());
         let mut duplicate = defaults.clone();

@@ -60,14 +60,13 @@ export type ItemAction = "open" | "reveal";
 
 export type ItemKind = "app" | "file" | "folder";
 
-export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path" | "dismiss";
+export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path";
 
 export type LauncherShortcuts = {
 	search_web: string,
 	actions: string,
 	reveal: string,
 	copy_path: string,
-	dismiss: string,
 };
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;

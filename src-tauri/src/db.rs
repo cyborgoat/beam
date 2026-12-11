@@ -26,7 +26,6 @@ pub struct StoredLauncherShortcuts {
     pub actions: Option<String>,
     pub reveal: Option<String>,
     pub copy_path: Option<String>,
-    pub dismiss: Option<String>,
 }
 
 pub struct Database(Connection);
@@ -199,8 +198,7 @@ impl Database {
 
     pub fn launcher_shortcuts(&self) -> Result<StoredLauncherShortcuts> {
         self.0.query_row(
-            "SELECT shortcut_search_web, shortcut_actions, shortcut_reveal,
-                    shortcut_copy_path, shortcut_dismiss
+            "SELECT shortcut_search_web, shortcut_actions, shortcut_reveal, shortcut_copy_path
              FROM preferences WHERE id = 1",
             [],
             |row| {
@@ -209,7 +207,6 @@ impl Database {
                     actions: row.get(1)?,
                     reveal: row.get(2)?,
                     copy_path: row.get(3)?,
-                    dismiss: row.get(4)?,
                 })
             },
         )
@@ -221,15 +218,13 @@ impl Database {
              SET shortcut_search_web = ?1,
                  shortcut_actions = ?2,
                  shortcut_reveal = ?3,
-                 shortcut_copy_path = ?4,
-                 shortcut_dismiss = ?5
+                 shortcut_copy_path = ?4
              WHERE id = 1",
             params![
                 shortcuts.search_web.as_deref(),
                 shortcuts.actions.as_deref(),
                 shortcuts.reveal.as_deref(),
                 shortcuts.copy_path.as_deref(),
-                shortcuts.dismiss.as_deref(),
             ],
         )?;
         Ok(())
@@ -438,7 +433,6 @@ mod tests {
             actions: Some("control+KeyJ".into()),
             reveal: None,
             copy_path: Some("control+shift+KeyP".into()),
-            dismiss: None,
         };
         db.save_launcher_shortcuts(&custom_shortcuts).unwrap();
 

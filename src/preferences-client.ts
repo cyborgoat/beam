@@ -13,7 +13,6 @@ export const defaultLauncherShortcuts: LauncherShortcuts = {
   actions: mac ? "super+KeyK" : "control+KeyK",
   reveal: mac ? "shift+super+KeyR" : "control+shift+KeyR",
   copy_path: mac ? "shift+super+KeyC" : "control+shift+KeyC",
-  dismiss: "Escape",
 };
 
 export function applyUiOpacity(value: number) {

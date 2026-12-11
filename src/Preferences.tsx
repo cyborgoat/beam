@@ -72,10 +72,10 @@ const launcherHotkeyItems: { key: LauncherHotkey; title: string; subtitle: strin
     subtitle: mac ? "Show selected item in Finder" : "Show selected item in File Explorer",
   },
   { key: "copy_path", title: "Copy path", subtitle: "Copy selected item’s full path" },
-  { key: "dismiss", title: "Dismiss or clear search", subtitle: "Close Actions, clear query, or hide Beam" },
 ];
 
 const defaultNavigationItems: { title: string; subtitle: string; keys: string[] }[] = [
+  { title: "Dismiss or clear search", subtitle: "Close Actions, clear query, or hide Beam", keys: ["Esc"] },
   { title: "Move between results", subtitle: "Default list navigation", keys: ["↑", "↓"] },
   { title: "Open result", subtitle: "Default launch key", keys: ["↵"] },
 ];

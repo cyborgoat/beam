@@ -548,11 +548,7 @@ export function App({
 
   function handleActionPanelKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (
-      event.key === "Escape"
-      || matchesShortcut(event, launcherShortcuts.dismiss)
-      || matchesShortcut(event, launcherShortcuts.actions)
-    ) {
+    if (event.key === "Escape" || matchesShortcut(event, launcherShortcuts.actions)) {
       event.preventDefault();
       event.stopPropagation();
       closeMenu();
@@ -606,7 +602,7 @@ export function App({
       }
     }
 
-    if (matchesShortcut(event, launcherShortcuts.dismiss)) {
+    if (event.key === "Escape") {
       event.preventDefault();
       if (actionPath !== null) closeMenu();
       else if (query) changeQuery("");
