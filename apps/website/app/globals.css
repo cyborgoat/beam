@@ -125,7 +125,50 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 .examples-section,
+.highlights-section,
 .download-section { border-top: 1px solid var(--border); }
+
+.highlights-section {
+  padding-block: clamp(2.25rem, 5vw, 3.75rem);
+}
+
+.highlights-grid {
+  display: grid;
+  gap: 1.5rem 2rem;
+}
+
+.highlight-card {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+.highlight-icon {
+  display: grid;
+  width: 2.125rem;
+  height: 2.125rem;
+  place-items: center;
+  margin-bottom: .2rem;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+.highlight-card h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+
+.highlight-card p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: .885rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
 
 .examples-section { padding-block: clamp(2rem, 4vw, 3.5rem) clamp(2.75rem, 6vw, 5rem); }
 
@@ -190,6 +233,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 
 @media (min-width: 900px) {
   .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .highlights-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .download-section { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 
