@@ -268,22 +268,17 @@ kbd {
 .index-status svg { color: var(--accent); }
 .launcher-toast svg { color: var(--status-ready); }
 
-.results-area {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
 .results {
   display: flex;
   flex: 1;
+  min-height: 0;
   flex-direction: column;
   gap: 1px;
   width: 100%;
-  margin: 0;
-  padding: 2px 10px 8px;
+  margin: 0 0 6px;
+  padding: 2px 10px 0;
   overflow: auto;
+  scroll-padding-bottom: 44px;
   list-style: none;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
@@ -291,25 +286,29 @@ kbd {
 
 .results:empty { display: none; }
 
-.web-result-pin {
-  flex: none;
-  margin: 0;
-  padding: 6px 10px 8px;
-  list-style: none;
-  border-top: 1px solid var(--divider);
-  background: linear-gradient(to bottom, rgb(28 30 34 / 0%), var(--search-bg) 28%);
+.result-web-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
 }
 
-:root[data-theme="light"] .web-result-pin {
-  background: linear-gradient(to bottom, rgb(255 255 255 / 0%), var(--search-bg) 28%);
+.result-web-sticky.is-stuck {
+  background: rgb(var(--panel-rgb) / var(--panel-opacity));
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 -6px 14px rgb(0 0 0 / 20%), inset 0 1px 0 var(--divider);
 }
 
-.web-result-pin .result {
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+:root[data-theme="light"] .result-web-sticky.is-stuck {
+  box-shadow: 0 -6px 14px rgb(16 20 28 / 8%), inset 0 1px 0 var(--divider);
 }
 
-.web-result-pin .result[aria-selected="true"] {
-  box-shadow: inset 0 0 0 1px var(--search-outline);
+.result-web-sticky.is-stuck:hover {
+  background: var(--raised);
+}
+
+.result-web-sticky.is-stuck[aria-selected="true"] {
+  background: var(--selected);
 }
 
 .web-result-shortcut {

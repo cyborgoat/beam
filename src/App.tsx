@@ -4,7 +4,7 @@ import {
   ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Command, Copy,
   CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe, LoaderCircle, SlidersHorizontal, X,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   commands,
   type FileCategory,
@@ -174,10 +174,12 @@ export function App({
   const [actionPath, setActionPath] = useState<string | null>(null);
   const [actionFilter, setActionFilter] = useState("");
   const [actionIndex, setActionIndex] = useState(0);
+  const [webStuck, setWebStuck] = useState(false);
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
 
   const launcher = useRef<HTMLElement>(null);
+  const resultsListRef = useRef<HTMLUListElement>(null);
   const actionPanelRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionInputRef = useRef<HTMLInputElement>(null);
@@ -326,6 +328,20 @@ export function App({
     if (!selected || isWebSearchItem(selected)) return;
     document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
   }, [selected?.path, selectedPosition]);
+
+  function syncWebSticky() {
+    const list = resultsListRef.current;
+    if (!list) {
+      setWebStuck(false);
+      return;
+    }
+    const stuck = list.scrollHeight - list.scrollTop - list.clientHeight > 2;
+    setWebStuck((prev) => (prev === stuck ? prev : stuck));
+  }
+
+  useLayoutEffect(() => {
+    syncWebSticky();
+  }, [orderedItems.length, searchKey, actionItem]);
 
   useEffect(() => {
     if (actionPath === null) return;
@@ -697,48 +713,48 @@ export function App({
                   )}
                 </div>
 
-                <div
+                <ul
                   id="beam-results"
-                  className="results-area"
+                  ref={resultsListRef}
+                  className="results"
                   role="listbox"
                   aria-label="Search results"
                   aria-busy={awaitingResults}
+                  onScroll={syncWebSticky}
                 >
-                  <ul className="results" role="group" aria-label="Local results">
-                    {groups.map((group) => (
-                      <Fragment key={group.category}>
-                        <li role="presentation" className="result-group-title">
-                          <span>{group.label}</span>
-                          <span className="result-group-count">{group.items.length}</span>
-                        </li>
-                        {group.items.map((item) => {
-                          const position = optionCursor++;
-                          return (
-                            <li key={item.path} id={"beam-option-" + position} role="option"
-                              aria-selected={selectedPosition === position} className="result"
-                              onMouseDown={(event) => event.preventDefault()}
-                              onClick={() => { setSelection(item.path); if (actionItem) closeMenu(); }}
-                              onDoubleClick={() => void execute("open", item)}>
-                              <ResultIcon path={item.path} revision={iconRevision} />
-                              <span className="item-text">
-                                <strong>{item.name}</strong>
-                                <span title={item.path}>{location(item.path)}</span>
-                              </span>
-                              <span className="item-kind">{categoryShortLabels[item.category]}</span>
-                            </li>
-                          );
-                        })}
-                      </Fragment>
-                    ))}
-                  </ul>
+                  {groups.map((group) => (
+                    <Fragment key={group.category}>
+                      <li role="presentation" className="result-group-title">
+                        <span>{group.label}</span>
+                        <span className="result-group-count">{group.items.length}</span>
+                      </li>
+                      {group.items.map((item) => {
+                        const position = optionCursor++;
+                        return (
+                          <li key={item.path} id={"beam-option-" + position} role="option"
+                            aria-selected={selectedPosition === position} className="result"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => { setSelection(item.path); if (actionItem) closeMenu(); }}
+                            onDoubleClick={() => void execute("open", item)}>
+                            <ResultIcon path={item.path} revision={iconRevision} />
+                            <span className="item-text">
+                              <strong>{item.name}</strong>
+                              <span title={item.path}>{location(item.path)}</span>
+                            </span>
+                            <span className="item-kind">{categoryShortLabels[item.category]}</span>
+                          </li>
+                        );
+                      })}
+                    </Fragment>
+                  ))}
                   {localCount === 0 && (resultsPending || showAddFolder) && (
-                    <div className="empty-state">
+                    <li role="presentation" className="empty-state">
                       {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
                       <p role="status">{noResultsTitle}</p>
                       {showAddFolder && !resultsPending && (
                         <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
                       )}
-                    </div>
+                    </li>
                   )}
                   {webItem && (() => {
                     const position = optionCursor++;
@@ -746,27 +762,26 @@ export function App({
                       ? <><kbd>⌘</kbd><kbd>↵</kbd></>
                       : <><kbd>Ctrl</kbd><span aria-hidden="true">+</span><kbd>↵</kbd></>;
                     return (
-                      <ul className="web-result-pin" role="group" aria-label="Web">
-                        <li
-                          id={"beam-option-" + position}
-                          role="option"
-                          aria-selected={selectedPosition === position}
-                          className="result"
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => { setSelection(webItem.path); if (actionItem) closeMenu(); }}
-                          onDoubleClick={() => void searchWeb(searchTerm)}
-                        >
-                          <ResultIcon path={webItem.path} revision={iconRevision} />
-                          <span className="item-text">
-                            <strong>{webItem.name}</strong>
-                            <span>{looksLikeUrl(searchTerm) ? "Default browser" : "Google in your browser"}</span>
-                          </span>
-                          <span className="web-result-shortcut" aria-hidden="true">{webShortcut}</span>
-                        </li>
-                      </ul>
+                      <li
+                        key={webItem.path}
+                        id={"beam-option-" + position}
+                        role="option"
+                        aria-selected={selectedPosition === position}
+                        className={"result result-web-sticky" + (webStuck ? " is-stuck" : "")}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => { setSelection(webItem.path); if (actionItem) closeMenu(); }}
+                        onDoubleClick={() => void searchWeb(searchTerm)}
+                      >
+                        <ResultIcon path={webItem.path} revision={iconRevision} />
+                        <span className="item-text">
+                          <strong>{webItem.name}</strong>
+                          <span>{looksLikeUrl(searchTerm) ? "Default browser" : "Google in your browser"}</span>
+                        </span>
+                        <span className="web-result-shortcut" aria-hidden="true">{webShortcut}</span>
+                      </li>
                     );
                   })()}
-                </div>
+                </ul>
 
                 {notice}
                 <footer className="footer">
