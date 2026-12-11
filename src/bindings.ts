@@ -20,6 +20,7 @@ export const commands = {
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
 	executeAction: (path: string, action: ItemAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action }, options),
+	searchWeb: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("search_web", { query }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	resizeLauncher: (height: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height }, options),
 };

@@ -382,6 +382,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             <dl className="preference-card shortcut-reference">
               <div><dt>Move between results</dt><dd><KbdGroup keys={["↑", "↓"]} size="sm" /></dd></div>
               <div><dt>Open result</dt><dd><KbdGroup keys={["↵"]} size="sm" /></dd></div>
+              <div><dt>Search the web</dt><dd><KbdGroup keys={mac ? ["⌘", "↵"] : ["Ctrl", "↵"]} size="sm" /></dd></div>
               <div><dt>Show Actions panel</dt><dd><KbdGroup keys={mac ? ["⌘", "K"] : ["Ctrl", "K"]} size="sm" /></dd></div>
               <div><dt>{mac ? "Reveal in Finder" : "Reveal in File Explorer"}</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "R"] : ["Ctrl", "Shift", "R"]} size="sm" /></dd></div>
               <div><dt>Copy path</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "C"] : ["Ctrl", "Shift", "C"]} size="sm" /></dd></div>

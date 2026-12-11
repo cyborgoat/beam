@@ -2,7 +2,7 @@ import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Command, Copy,
-  CornerDownLeft, FileText, FolderOpen, FolderPlus, LoaderCircle, SlidersHorizontal, X,
+  CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe, LoaderCircle, SlidersHorizontal, X,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
@@ -65,8 +65,35 @@ const emptyIndex: IndexStatus = {
   error: null,
 };
 const emptyItems: SearchItem[] = [];
+const WEB_SEARCH_PATH = "beam:web-search";
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
+
+function looksLikeUrl(query: string): boolean {
+  const trimmed = query.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (trimmed.includes("://")) return false;
+  const host = trimmed.split(/[/?#]/)[0]?.split("@").pop()?.replace(/:\d+$/, "") ?? "";
+  if (/^localhost$/i.test(host)) return true;
+  const parts = host.split(".");
+  const tld = parts.at(-1) ?? "";
+  return parts.length >= 2 && tld.length >= 2 && /^[a-z]+$/i.test(tld)
+    && /^[a-z0-9.-]+$/i.test(host);
+}
+
+function webSearchItem(query: string): SearchItem {
+  return {
+    name: looksLikeUrl(query) ? `Open “${query}”` : `Search Web for “${query}”`,
+    path: WEB_SEARCH_PATH,
+    kind: "file",
+    category: "other",
+  };
+}
+
+function isWebSearchItem(item: SearchItem | undefined): boolean {
+  return item?.path === WEB_SEARCH_PATH;
+}
 
 interface ResultGroup {
   category: FileCategory;
@@ -105,6 +132,13 @@ function location(path: string): string {
 
 function ResultIcon({ path, revision }: { path: string; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
+  if (path === WEB_SEARCH_PATH) {
+    return (
+      <span className="result-icon result-icon-glyph" aria-hidden="true">
+        <Globe size={16} />
+      </span>
+    );
+  }
   const source = native ? convertFileSrc(path, "beam-icon") + "?revision=" + revision : "";
   const failed = !source || (image?.source === source && !image.loaded);
   return (
@@ -155,12 +189,17 @@ export function App({
   const rawItems = hasQuery && response?.key === searchKey ? response.items : emptyItems;
 
   const groups = useMemo(() => groupResults(rawItems), [rawItems]);
-  const orderedItems = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const webItem = useMemo(() => hasQuery ? webSearchItem(searchTerm) : null, [hasQuery, searchTerm]);
+  const orderedItems = useMemo(() => {
+    const local = groups.flatMap((group) => group.items);
+    return webItem ? [...local, webItem] : local;
+  }, [groups, webItem]);
 
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => item.path === selection));
   const selected = orderedItems[selectedPosition];
   const actionItem = actionPath === null ? undefined : orderedItems.find((item) => item.path === actionPath);
   const awaitingResults = native && hasQuery && response?.key !== searchKey;
+  const webSelected = isWebSearchItem(selected);
 
   function showToast(message: string) {
     setToast(message);
@@ -244,7 +283,10 @@ export function App({
     commands.searchQuery(searchTerm, scope, id).then((result) => {
       if (active && result.query_id === id) {
         setResponse({ key: searchKey, items: result.items });
-        const nextOrdered = groupResults(result.items).flatMap((group) => group.items);
+        const nextOrdered = [
+          ...groupResults(result.items).flatMap((group) => group.items),
+          webSearchItem(searchTerm),
+        ];
         setSelection((current) => nextOrdered.some((item) => item.path === current)
           ? current
           : nextOrdered[0]?.path ?? null);
@@ -252,6 +294,7 @@ export function App({
     }).catch((reason: unknown) => {
       if (active) {
         setResponse({ key: searchKey, items: [] });
+        setSelection(WEB_SEARCH_PATH);
         setError(errorMessage(reason));
       }
     });
@@ -264,7 +307,8 @@ export function App({
   }, [showTutorial]);
 
   useEffect(() => {
-    if (selected) document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
+    if (!selected || isWebSearchItem(selected)) return;
+    document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
   }, [selected?.path, selectedPosition]);
 
   useEffect(() => {
@@ -331,8 +375,26 @@ export function App({
     input.current?.focus();
   }
 
+  async function searchWeb(text = searchTerm) {
+    if (!text || actionPending.current) return;
+    actionPending.current = true;
+    closeMenu();
+    setError("");
+    try {
+      await commands.searchWeb(text);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      actionPending.current = false;
+    }
+  }
+
   async function execute(action: ItemAction, item = selected) {
     if (!item || actionPending.current) return;
+    if (isWebSearchItem(item)) {
+      if (action === "open") void searchWeb(searchTerm);
+      return;
+    }
     actionPending.current = true;
     closeMenu();
     setError("");
@@ -359,6 +421,32 @@ export function App({
   const allActions: LauncherAction[] = useMemo(() => {
     if (!actionItem) return [];
     const mod = mac ? "⌘" : "Ctrl";
+    if (isWebSearchItem(actionItem)) {
+      return [
+        {
+          id: "open",
+          label: looksLikeUrl(searchTerm) ? "Open in Browser" : "Search Web",
+          group: 0,
+          shortcut: ["↵"],
+          icon: Globe,
+          run: () => void searchWeb(searchTerm),
+        },
+        {
+          id: "copy-query",
+          label: "Copy Query",
+          group: 1,
+          icon: Copy,
+          run: () => void copyText(searchTerm, "Copied query"),
+        },
+        {
+          id: "scope",
+          label: "Search Scope…",
+          group: 2,
+          icon: SlidersHorizontal,
+          run: () => openFolders(),
+        },
+      ];
+    }
     return [
       {
         id: "open",
@@ -375,6 +463,14 @@ export function App({
         shortcut: mac ? ["⇧", "⌘", "R"] : ["Ctrl", "⇧", "R"],
         icon: FolderOpen,
         run: () => void execute("reveal", actionItem),
+      },
+      {
+        id: "search-web",
+        label: "Search Web",
+        group: 0,
+        shortcut: mac ? ["⌘", "↵"] : ["Ctrl", "↵"],
+        icon: Globe,
+        run: () => void searchWeb(searchTerm),
       },
       {
         id: "copy-path",
@@ -399,7 +495,7 @@ export function App({
         run: () => openFolders(),
       },
     ];
-  }, [actionItem]);
+  }, [actionItem, searchTerm]);
 
   const filteredActions = useMemo(() => {
     const q = actionFilter.trim().toLowerCase();
@@ -451,7 +547,13 @@ export function App({
       return;
     }
 
-    if (modifier && event.shiftKey && selected) {
+    if (modifier && event.key === "Enter" && hasQuery) {
+      event.preventDefault();
+      void searchWeb(searchTerm);
+      return;
+    }
+
+    if (modifier && event.shiftKey && selected && !webSelected) {
       if (key === "r") {
         event.preventDefault();
         void execute("reveal", selected);
@@ -488,14 +590,18 @@ export function App({
   }
 
   const resultsPending = native && (index.indexing || awaitingResults);
+  const localCount = orderedItems.length - (webItem ? 1 : 0);
   const noResultsTitle = !native ? "Open the Beam desktop app"
-    : index.indexing && !orderedItems.length ? "Indexing…"
+    : index.indexing && localCount === 0 ? "Indexing…"
     : awaitingResults ? "Searching…"
     : scope === "files" && index.roots.length === 0 ? "Add a folder to search files"
-    : "No results";
-  const showAddFolder = native && !resultsPending && index.roots.length === 0;
+    : "No local results";
+  const showAddFolder = native && !resultsPending && index.roots.length === 0 && localCount === 0;
   const displayError = error || index.error;
   const notice = displayError && <div className="notice" role="alert">{displayError}</div>;
+  const openLabel = webSelected
+    ? (looksLikeUrl(searchTerm) ? "Open" : "Search Web")
+    : "Open";
 
   let optionCursor = 0;
 
@@ -570,8 +676,14 @@ export function App({
                   )}
                 </div>
 
-                <div className="results-area">
-                  <ul id="beam-results" className="results" role="listbox" aria-label="Search results" aria-busy={awaitingResults}>
+                <div
+                  id="beam-results"
+                  className="results-area"
+                  role="listbox"
+                  aria-label="Search results"
+                  aria-busy={awaitingResults}
+                >
+                  <ul className="results" role="group" aria-label="Local results">
                     {groups.map((group) => (
                       <Fragment key={group.category}>
                         <li role="presentation" className="result-group-title">
@@ -598,15 +710,41 @@ export function App({
                       </Fragment>
                     ))}
                   </ul>
-                  {orderedItems.length === 0 && (
+                  {localCount === 0 && (resultsPending || showAddFolder) && (
                     <div className="empty-state">
                       {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
                       <p role="status">{noResultsTitle}</p>
-                      {showAddFolder && (
+                      {showAddFolder && !resultsPending && (
                         <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
                       )}
                     </div>
                   )}
+                  {webItem && (() => {
+                    const position = optionCursor++;
+                    const webShortcut = mac
+                      ? <><kbd>⌘</kbd><kbd>↵</kbd></>
+                      : <><kbd>Ctrl</kbd><span aria-hidden="true">+</span><kbd>↵</kbd></>;
+                    return (
+                      <ul className="web-result-pin" role="group" aria-label="Web">
+                        <li
+                          id={"beam-option-" + position}
+                          role="option"
+                          aria-selected={selectedPosition === position}
+                          className="result"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => { setSelection(webItem.path); if (actionItem) closeMenu(); }}
+                          onDoubleClick={() => void searchWeb(searchTerm)}
+                        >
+                          <ResultIcon path={webItem.path} revision={iconRevision} />
+                          <span className="item-text">
+                            <strong>{webItem.name}</strong>
+                            <span>{looksLikeUrl(searchTerm) ? "Default browser" : "Google in your browser"}</span>
+                          </span>
+                          <span className="web-result-shortcut" aria-hidden="true">{webShortcut}</span>
+                        </li>
+                      </ul>
+                    );
+                  })()}
                 </div>
 
                 {notice}
@@ -618,7 +756,7 @@ export function App({
                   </div>
                   <div className="footer-actions">
                     <button className="open-button" disabled={!selected} onClick={() => void execute("open")}>
-                      Open <kbd><CornerDownLeft size={12} /></kbd>
+                      {openLabel} <kbd><CornerDownLeft size={12} /></kbd>
                     </button>
                     <span className="footer-divider" aria-hidden="true" />
                     <button

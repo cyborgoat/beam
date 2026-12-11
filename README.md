@@ -38,6 +38,7 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Show or hide Beam | Option+Space | Alt+Space |
 | Move between results | ↑ / ↓ | ↑ / ↓ |
 | Open the selected result | Enter | Enter |
+| Search the query in your browser | Command+Enter | Ctrl+Enter |
 | Open the searchable Actions panel | Command+K | Ctrl+K |
 | Reveal in Finder / File Explorer | Shift+Command+R | Ctrl+Shift+R |
 | Copy path | Shift+Command+C | Ctrl+Shift+C |
@@ -48,7 +49,7 @@ If the default shortcut is occupied, Beam tries the same combination with Shift.
 ## Features and preferences
 
 - **Unified expanding launcher with grouped results.** Typing expands the translucent search bar into a single shell and organizes matches by category (`Applications`, `Folders`, `Documents`, `Text & Code`, `Images`, `Audio & Video`, `Archives`) with item counts and native app or file-opener icons.
-- **Searchable Actions panel and quick shortcuts.** Press `Command+K` (`Ctrl+K` on Windows) to open the anchored Actions panel and filter actions by typing, or trigger **Reveal** (`Shift+Command+R` / `Ctrl+Shift+R`) and **Copy Path** (`Shift+Command+C` / `Ctrl+Shift+C`) directly with inline toast confirmation.
+- **Searchable Actions panel and quick shortcuts.** Press `Command+K` (`Ctrl+K` on Windows) to open the anchored Actions panel and filter actions by typing, or trigger **Reveal** (`Shift+Command+R` / `Ctrl+Shift+R`) and **Copy Path** (`Shift+Command+C` / `Ctrl+Shift+C`) directly with inline toast confirmation. Every query keeps a pinned **Search Web** row under the scrolling results (Google in your default browser); press `Command+Enter` / `Ctrl+Enter`, or open a typed URL such as `example.com`.
 - **Ready out of the box.** On first launch, Beam indexes installed apps plus existing `Desktop`, `Documents`, and `Downloads` folders on both macOS and Windows, and shows an interactive tip so you can practice search and Actions without leaving the launcher.
 - **Custom search scope and file types.** Open **Preferences… → Search Scope** to view live index counts, toggle preset result types, add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
 - **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
