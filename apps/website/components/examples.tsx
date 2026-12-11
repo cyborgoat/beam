@@ -34,9 +34,12 @@ const examples = [
   },
 ];
 
+const AUTO_SCROLL_MS = 4500;
+
 export function Examples() {
   const track = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(examples[0].id);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     const rail = track.current;
@@ -67,14 +70,47 @@ export function Examples() {
     };
   }, []);
 
-  function selectTab(id: string) {
+  function scrollToTab(id: string) {
     setSelected(id);
     const rail = track.current;
-    if (rail) rail.scrollLeft = examples.findIndex((example) => example.id === id) * rail.clientWidth;
+    if (!rail) return;
+    const index = examples.findIndex((example) => example.id === id);
+    if (index < 0) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    rail.scrollTo({
+      left: index * rail.clientWidth,
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
   }
 
+  useEffect(() => {
+    if (paused) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState !== "visible") return;
+      const currentIndex = examples.findIndex((example) => example.id === selected);
+      const next = examples[(currentIndex + 1) % examples.length];
+      if (next) scrollToTab(next.id);
+    }, AUTO_SCROLL_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [selected, paused]);
+
   return (
-    <Tabs value={selected} onValueChange={selectTab} orientation="horizontal">
+    <Tabs
+      value={selected}
+      onValueChange={scrollToTab}
+      orientation="horizontal"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setPaused(false);
+        }
+      }}
+    >
       <div className="example-header">
         <h2 id="features-title" className="section-title">See Beam at work</h2>
         <TabsList aria-label="Beam examples">

@@ -72,12 +72,35 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 .hero-availability {
-  margin-top: .8rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  margin-top: .85rem;
   color: var(--muted-foreground);
   font-size: .8125rem;
 }
 
-.hero-availability span { margin-inline: .2em; }
+.hero-availability span { margin-inline: .1em; }
+
+.version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .12rem .5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.version-badge:hover {
+  background: var(--muted);
+}
 
 .launcher-stage {
   position: relative;
@@ -231,9 +254,14 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 .example-track {
   display: flex;
   overflow-x: auto;
+  scroll-behavior: smooth;
   scroll-snap-type: x mandatory;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .example-track { scroll-behavior: auto; }
 }
 
 .example-panel {

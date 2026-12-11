@@ -38,18 +38,21 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Show or hide Beam | Option+Space | Alt+Space |
 | Move between results | ↑ / ↓ | ↑ / ↓ |
 | Open the selected result | Enter | Enter |
-| Open the Actions menu | Command+K | Ctrl+K |
+| Open the searchable Actions panel | Command+K | Ctrl+K |
+| Reveal in Finder / File Explorer | Shift+Command+R | Ctrl+Shift+R |
+| Copy path | Shift+Command+C | Ctrl+Shift+C |
 | Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
-If the default shortcut is occupied, Beam tries the same combination with Shift. Use the **Actions** menu to reveal a result in Finder or File Explorer.
+If the default shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open, reveal, copy a result's path or name, or jump straight to **Search Scope…**.
 
 ## Features and preferences
 
+- **Unified expanding launcher with grouped results.** Typing expands the translucent search bar into a single shell and organizes matches by category (`Applications`, `Folders`, `Documents`, `Text & Code`, `Images`, `Audio & Video`, `Archives`) with item counts and native app or file-opener icons.
+- **Searchable Actions panel and quick shortcuts.** Press `Command+K` (`Ctrl+K` on Windows) to open the anchored Actions panel and filter actions by typing, or trigger **Reveal** (`Shift+Command+R` / `Ctrl+Shift+R`) and **Copy Path** (`Shift+Command+C` / `Ctrl+Shift+C`) directly with inline toast confirmation.
 - **Ready out of the box.** On first launch, Beam indexes installed apps plus existing `Desktop`, `Documents`, and `Downloads` folders on both macOS and Windows.
-- **Custom search scope and file types.** Open **Preferences… → Search Scope** to view live index counts, toggle preset result types (Applications, Folders, Documents, Text & Code, Images, Audio & Video, Archives), add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
-- **Search apps alongside files and folders.** Use All, Apps, or Files to narrow results. Apps and folders show native icons, and files show their default app's icon.
+- **Custom search scope and file types.** Open **Preferences… → Search Scope** to view live index counts, toggle preset result types, add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
 - **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
-- **Make the launcher yours.** Open **Preferences…** from the menu bar or tray to record or reset the global shortcut, choose Dark, Light, or System appearance, and configure Search Scope. Beam persists all settings across restarts.
+- **Make the launcher yours.** Open **Preferences…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, and configure Search Scope. Beam persists all settings across restarts.
 
 ## Development
 

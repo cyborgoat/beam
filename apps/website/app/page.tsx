@@ -4,6 +4,7 @@ import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
 import { HeroShowcase } from "@/components/hero-showcase";
+import { VersionBadge } from "@/components/version-badge";
 
 const repository = "https://github.com/x21labs/beam";
 
@@ -34,8 +35,7 @@ export default function Home() {
           <a href="/" className="flex items-center gap-2 text-[1.125rem] font-semibold tracking-tight">
             <Image src="/beam-icon.png" width={28} height={28} alt="" /> Beam
           </a>
-          <nav aria-label="Main navigation" className="flex items-center gap-1.5 text-sm font-medium sm:gap-4">
-            <a className="hidden rounded px-2 py-2 text-muted-foreground hover:text-foreground sm:inline" href="#features">Examples</a>
+          <nav aria-label="Main navigation" className="flex items-center gap-1.5 text-sm font-medium sm:gap-3">
             <a aria-label="Beam repository on GitHub" className="grid size-10 shrink-0 place-items-center rounded-md hover:bg-muted" href={repository}><Github size={19} aria-hidden="true" /></a>
             <DownloadButton navbar />
           </nav>
@@ -44,10 +44,12 @@ export default function Home() {
       <main id="main" className="site-wrap">
         <section aria-labelledby="hero-title" className="hero">
           <div className="hero-intro">
-            <h1 id="hero-title">Open apps and files from the keyboard.</h1>
-            <p className="hero-description">Press one shortcut, type a name, and hit Enter.</p>
+            <h1 id="hero-title">Your desktop, one keystroke away.</h1>
+            <p className="hero-description">Apps, files, and actions—grouped and ready before you lift your hands.</p>
             <DownloadButton />
-            <p className="hero-availability">Free and open source <span aria-hidden="true">·</span> macOS and Windows</p>
+            <p className="hero-availability">
+              <VersionBadge /> <span aria-hidden="true">·</span> Free and open source <span aria-hidden="true">·</span> macOS and Windows
+            </p>
           </div>
           <HeroShowcase />
         </section>
@@ -69,6 +71,7 @@ export default function Home() {
           <div>
             <h2 id="download-title" className="section-title">Download Beam</h2>
             <p className="mt-2 text-muted-foreground">Choose the installer for your computer.</p>
+            <p className="mt-3"><VersionBadge prefix="Latest release" /></p>
           </div>
           <Downloads />
         </section>
