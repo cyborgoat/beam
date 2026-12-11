@@ -364,6 +364,10 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const unavailableShortcut = settings.active_shortcut !== settings.configured_shortcut
     ? settings.configured_shortcut
     : null;
+  const hasCustomShortcuts = settings.configured_shortcut !== null
+    || launcherHotkeyItems.some(
+      ({ key }) => settings.launcher_shortcuts[key].toLowerCase() !== defaultLauncherShortcuts[key].toLowerCase(),
+    );
 
   return (
     <main className="preferences">
@@ -392,9 +396,26 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       <div className="preferences-content">
         {section === "hotkeys" && (
           <>
-            <header className="preferences-header">
-              <h1>Hotkeys</h1>
-              <p className="preferences-description">Configure how you summon and navigate Beam.</p>
+            <header className="preferences-header preferences-header-row">
+              <div>
+                <h1>Hotkeys</h1>
+                <p className="preferences-description">Configure how you summon and navigate Beam.</p>
+              </div>
+              <button
+                type="button"
+                className="toolbar-button"
+                disabled={busy || recording || !hasCustomShortcuts}
+                title="Reset all hotkeys to defaults"
+                onClick={() =>
+                  void run(
+                    () => commands.resetAllShortcuts(),
+                    () => showToast("Reset all hotkeys to defaults"),
+                  )
+                }
+              >
+                <RotateCcw size={13} aria-hidden="true" />
+                Reset defaults
+              </button>
             </header>
 
             <h2 className="preferences-section-label preferences-section-label-first">Global</h2>
@@ -428,25 +449,6 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                       <span className="hotkey-input-placeholder">Record…</span>
                     )}
                   </button>
-                  <button
-                    type="button"
-                    className="hotkey-reset-button"
-                    title="Reset to default shortcut"
-                    aria-label="Reset to default shortcut"
-                    disabled={busy || recording}
-                    onClick={() =>
-                      void run(
-                        () => commands.setLauncherShortcut(null),
-                        (updated) =>
-                          showToast(
-                            "Reset to default",
-                            updated.active_shortcut ? formatShortcutParts(updated.active_shortcut) : undefined,
-                          ),
-                      )
-                    }
-                  >
-                    <RotateCcw size={13} aria-hidden="true" />
-                  </button>
                 </div>
               </div>
               {unavailableShortcut && (
@@ -464,9 +466,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             <div className={"preference-card hotkey-card" + (recording && recordingTarget !== "global" ? " is-recording" : "")}>
               {launcherHotkeyItems.map(({ key, title, subtitle }) => {
                 const activeValue = settings.launcher_shortcuts[key];
-                const defaultValue = defaultLauncherShortcuts[key];
                 const isRowRecording = recordingTarget === key;
-                const isDefault = activeValue.toLowerCase() === defaultValue.toLowerCase();
                 return (
                   <div key={key} className="hotkey-row">
                     <div className="hotkey-row-meta">
@@ -490,25 +490,6 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                         ) : (
                           <KbdGroup keys={formatShortcutParts(activeValue)} size="sm" />
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        className="hotkey-reset-button"
-                        title={`Reset ${title} to default`}
-                        aria-label={`Reset ${title} to default shortcut`}
-                        disabled={busy || recording || isDefault}
-                        onClick={() =>
-                          void run(
-                            () => commands.setLauncherActionShortcut(key, null),
-                            (updated) =>
-                              showToast(
-                                `Reset ${title}`,
-                                formatShortcutParts(updated.launcher_shortcuts[key]),
-                              ),
-                          )
-                        }
-                      >
-                        <RotateCcw size={13} aria-hidden="true" />
                       </button>
                     </div>
                   </div>

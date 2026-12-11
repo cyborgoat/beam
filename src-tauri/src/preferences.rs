@@ -417,6 +417,49 @@ pub fn set_launcher_shortcut(
 
 #[tauri::command]
 #[specta::specta]
+pub fn reset_all_shortcuts(app: AppHandle) -> Result<Preferences, String> {
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    let previous = settings.active;
+    let next = register_first(&app, default_shortcuts(), previous)
+        .ok_or("Both default shortcuts are in use. Choose another shortcut.")?;
+    let changed = previous != Some(next);
+    let manager = app.global_shortcut();
+    let default_stored = StoredLauncherShortcuts::default();
+    let default_resolved = resolve_launcher_shortcuts(&default_stored);
+
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    if let Err(error) = db
+        .save_preferences(settings.data.appearance, None)
+        .and_then(|()| db.save_launcher_shortcuts(&default_stored))
+    {
+        if changed {
+            let _ = manager.unregister(next);
+        }
+        return Err(error_message(error));
+    }
+
+    settings.active = Some(next);
+    state.active_id.store(next.id(), Ordering::Release);
+    settings.data.configured_shortcut = None;
+    settings.data.active_shortcut = Some(next.to_string());
+    settings.stored_launcher_shortcuts = default_stored;
+    settings.data.launcher_shortcuts = default_resolved;
+    let data = settings.data.clone();
+    drop(db);
+    drop(settings);
+    if changed {
+        if let Some(previous) = previous {
+            let _ = manager.unregister(previous);
+        }
+    }
+    publish(&app, &data);
+    Ok(data)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn complete_tutorial(app: AppHandle) -> Result<Preferences, String> {
     set_tutorial_completed(app, true)
 }

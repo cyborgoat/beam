@@ -799,6 +799,13 @@ kbd {
   margin-bottom: 24px;
 }
 
+.preferences-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .preferences-content h1 {
   margin: 0;
   font-size: 22px;
@@ -952,7 +959,7 @@ kbd {
   display: inline-flex;
   flex: none;
   align-items: center;
-  padding-right: 36px;
+  padding-right: 6px;
 }
 
 .hotkey-row-meta {

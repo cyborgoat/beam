@@ -15,6 +15,7 @@ export const commands = {
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
 	setLauncherShortcut: (shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
 	setLauncherActionShortcut: (action: LauncherHotkey, shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_action_shortcut", { action, shortcut }, options),
+	resetAllShortcuts: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("reset_all_shortcuts", undefined, options),
 	setShortcutRecording: (session: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shortcut_recording", { session }, options),
 	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
 	restartTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("restart_tutorial", undefined, options),

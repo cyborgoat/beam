@@ -573,6 +573,7 @@ pub fn run() {
             preferences::set_opacity,
             preferences::set_launcher_shortcut,
             preferences::set_launcher_action_shortcut,
+            preferences::reset_all_shortcuts,
             preferences::set_shortcut_recording,
             preferences::complete_tutorial,
             preferences::restart_tutorial,
