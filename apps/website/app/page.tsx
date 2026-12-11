@@ -3,6 +3,7 @@ import { FolderSearch, Github, SlidersHorizontal, Sparkles } from "lucide-react"
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
+import { HeroShowcase } from "@/components/hero-showcase";
 
 const repository = "https://github.com/x21labs/beam";
 
@@ -48,19 +49,7 @@ export default function Home() {
             <DownloadButton />
             <p className="hero-availability">Free and open source <span aria-hidden="true">·</span> macOS and Windows</p>
           </div>
-          <figure className="launcher-stage hero-stage">
-            <picture className="hero-preview">
-              <source media="(max-width: 639px)" srcSet="/launcher/notes-compact.webp" />
-              <Image
-                src="/launcher/notes.webp"
-                alt="A single Beam search for notes returns the Notes app, a Meeting Notes PDF, and a Notes folder."
-                width={1152}
-                height={688}
-                loading="eager"
-                fetchPriority="high"
-              />
-            </picture>
-          </figure>
+          <HeroShowcase />
         </section>
         <section id="features" aria-labelledby="features-title" className="examples-section">
           <Examples />

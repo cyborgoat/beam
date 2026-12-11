@@ -81,8 +81,10 @@ button svg { flex: none; }
   max-height: var(--panel-height);
   overflow: hidden;
   border-radius: var(--radius-panel);
-  background: var(--window);
-  box-shadow: 0 6px 18px #070c1880, 0 2px 5px #070c1840;
+  background: var(--search-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 6px 18px #070c1880, 0 2px 5px #070c1840, inset 0 0 0 1px var(--search-border);
 }
 
 .toolbar-button, .text-button, .primary-button, .footer-actions button {
@@ -331,7 +333,8 @@ kbd {
   justify-content: space-between;
   gap: 10px;
   padding: 0 var(--gutter);
-  background: var(--panel);
+  border-top: 1px solid var(--divider);
+  background: transparent;
 }
 
 .navigation-hint {
@@ -354,8 +357,10 @@ kbd {
   max-width: var(--available-width);
   padding: 5px;
   border-radius: var(--radius-panel);
-  background: var(--raised);
-  box-shadow: 0 12px 30px #080d1bc2;
+  background: var(--search-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 12px 30px #080d1bc2, inset 0 0 0 1px var(--search-border);
 }
 
 .action-item {
