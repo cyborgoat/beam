@@ -38,8 +38,8 @@ const filterOptions: { key: FilterKey; label: string; hint: string; fileExtensio
 ];
 
 const themes: { value: Appearance; label: string; description: string }[] = [
-  { value: "dark", label: "Dark", description: "Beam’s midnight-blue theme." },
-  { value: "light", label: "Light", description: "Cool white surfaces with blue accents." },
+  { value: "dark", label: "Dark", description: "Beam’s neutral charcoal theme." },
+  { value: "light", label: "Light", description: "Clean light surfaces with subtle contrast." },
   { value: "system", label: "System", description: "Follow your operating system." },
 ];
 
