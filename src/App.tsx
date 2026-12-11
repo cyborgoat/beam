@@ -156,10 +156,12 @@ function ResultIcon({ path, revision }: { path: string; revision: number }) {
 export function App({
   shortcut,
   tutorialCompleted,
+  preferencesReady,
   onPreferencesChange,
 }: {
   shortcut: string | null;
   tutorialCompleted: boolean;
+  preferencesReady: boolean;
   onPreferencesChange: (settings: Preferences) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -179,6 +181,7 @@ export function App({
   const actionPanelRef = useRef<HTMLDivElement>(null);
   const actionInputRef = useRef<HTMLInputElement>(null);
   const actionPending = useRef(false);
+  const readySignaled = useRef(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const showTutorial = !tutorialCompleted;
@@ -305,6 +308,15 @@ export function App({
   useEffect(() => {
     input.current?.focus();
   }, [showTutorial]);
+
+  useEffect(() => {
+    if (!native || !preferencesReady || readySignaled.current) return;
+    readySignaled.current = true;
+    const frame = requestAnimationFrame(() => {
+      void commands.launcherReady();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [preferencesReady]);
 
   useEffect(() => {
     if (!selected || isWebSearchItem(selected)) return;

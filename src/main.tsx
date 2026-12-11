@@ -18,6 +18,7 @@ function Beam() {
     <App
       shortcut={settings?.active_shortcut ?? null}
       tutorialCompleted={settings?.tutorial_completed ?? true}
+      preferencesReady={settings !== undefined || error !== ""}
       onPreferencesChange={setSettings}
     />
   );

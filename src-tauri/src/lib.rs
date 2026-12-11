@@ -8,7 +8,11 @@ mod watch;
 
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::{Duration, Instant},
 };
 
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
@@ -32,8 +36,52 @@ use crate::{
     watch::FileWatch,
 };
 
+#[cfg(target_os = "windows")]
+const BLUR_GRACE_PERIOD: Duration = Duration::from_millis(800);
+#[cfg(not(target_os = "windows"))]
+const BLUR_GRACE_PERIOD: Duration = Duration::from_millis(300);
+
 struct NativeState {
     picking_folder: AtomicBool,
+    pending_initial_show: AtomicBool,
+    ignore_blur_until: Mutex<Option<Instant>>,
+}
+
+impl NativeState {
+    fn new(show_on_launch: bool) -> Self {
+        Self {
+            picking_folder: AtomicBool::new(false),
+            pending_initial_show: AtomicBool::new(show_on_launch),
+            ignore_blur_until: Mutex::new(None),
+        }
+    }
+
+    fn arm_blur_grace(&self, duration: Duration) {
+        if let Ok(mut until) = self.ignore_blur_until.lock() {
+            *until = Some(Instant::now() + duration);
+        }
+    }
+
+    fn should_ignore_blur(&self) -> bool {
+        if self.picking_folder.load(Ordering::Acquire) {
+            return true;
+        }
+        self.ignore_blur_until
+            .lock()
+            .ok()
+            .and_then(|until| *until)
+            .is_some_and(|deadline| Instant::now() < deadline)
+    }
+}
+
+fn should_show_on_launch<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    !args
+        .into_iter()
+        .any(|arg| matches!(arg.as_ref(), "--background" | "--hidden"))
 }
 
 struct FolderPicker<'a>(&'a AtomicBool);
@@ -323,6 +371,17 @@ fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
     window.set_position(position).map_err(error_message)
 }
 
+#[tauri::command]
+#[specta::specta]
+fn launcher_ready(app: AppHandle) {
+    if app
+        .try_state::<NativeState>()
+        .is_some_and(|state| state.pending_initial_show.swap(false, Ordering::AcqRel))
+    {
+        show_launcher(&app, false);
+    }
+}
+
 pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -340,15 +399,17 @@ pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
         let _ = window.hide();
         return;
     }
+    if let Some(state) = app.try_state::<NativeState>() {
+        state.arm_blur_grace(BLUR_GRACE_PERIOD);
+    }
+    let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
     let _ = window.emit("launcher://summoned", ());
 }
 
 fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
-    app.manage(NativeState {
-        picking_folder: AtomicBool::new(false),
-    });
+    app.manage(NativeState::new(should_show_on_launch(std::env::args().skip(1))));
 
     let about = PredefinedMenuItem::about(
         app,
@@ -412,7 +473,9 @@ fn error_message(error: impl std::fmt::Display) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{browser_target, normalize_browser_url};
+    use std::time::Duration;
+
+    use super::{browser_target, normalize_browser_url, should_show_on_launch, NativeState};
 
     #[test]
     fn browser_target_builds_google_search_and_normalizes_urls() {
@@ -434,6 +497,20 @@ mod tests {
             browser_target("github.com/x21labs/beam").unwrap(),
             "https://github.com/x21labs/beam"
         );
+    }
+
+    #[test]
+    fn launch_visibility_respects_background_flags_and_blur_grace() {
+        assert!(should_show_on_launch(["--verbose"]));
+        assert!(!should_show_on_launch(["--background"]));
+        assert!(!should_show_on_launch(["--hidden"]));
+
+        let state = NativeState::new(true);
+        assert!(!state.should_ignore_blur());
+        state.arm_blur_grace(Duration::from_secs(5));
+        assert!(state.should_ignore_blur());
+        state.arm_blur_grace(Duration::ZERO);
+        assert!(!state.should_ignore_blur());
     }
 }
 
@@ -458,7 +535,8 @@ pub fn run() {
             execute_action,
             search_web,
             hide_window,
-            resize_launcher
+            resize_launcher,
+            launcher_ready
         ]);
     #[cfg(debug_assertions)]
     if std::env::args().any(|arg| arg == "--export-bindings") {
@@ -512,7 +590,6 @@ pub fn run() {
                 }
                 db.mark_defaults_seeded()?;
             }
-            let show_tutorial = !db.tutorial_completed()?;
             app.manage(PreferenceState::load(app.handle(), &db)?);
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
@@ -522,9 +599,6 @@ pub fn run() {
                     .set_watch_error(Some(format!("Live file indexing is unavailable: {error}")));
             }
             Index::queue_refresh(app.handle(), true);
-            if show_tutorial {
-                show_launcher(app.handle(), false);
-            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -554,7 +628,7 @@ pub fn run() {
                 WindowEvent::Focused(false) => {
                     if window
                         .try_state::<NativeState>()
-                        .is_some_and(|state| !state.picking_folder.load(Ordering::Acquire))
+                        .is_some_and(|state| !state.should_ignore_blur())
                     {
                         let _ = window.hide();
                     }

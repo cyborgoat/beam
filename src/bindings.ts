@@ -23,6 +23,7 @@ export const commands = {
 	searchWeb: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("search_web", { query }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	resizeLauncher: (height: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height }, options),
+	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
 };
 
 /* Types */
