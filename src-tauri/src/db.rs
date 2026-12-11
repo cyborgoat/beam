@@ -7,7 +7,7 @@ use std::{
 use rusqlite::{params, Connection, OptionalExtension, Result, Transaction};
 
 use crate::{
-    core::search::{ItemKind, ItemRecord},
+    core::search::{ItemKind, ItemRecord, SearchFilters},
     preferences::Appearance,
 };
 
@@ -34,9 +34,95 @@ impl Database {
                 appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
                 shortcut TEXT
              );
-             INSERT OR IGNORE INTO preferences VALUES (1, 'dark', NULL);",
+             INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'dark', NULL);",
         )?;
+        migrate_preferences(&connection)?;
         Ok(Self(connection))
+    }
+
+    pub fn search_filters(&self) -> Result<SearchFilters> {
+        self.0.query_row(
+            "SELECT include_applications, include_folders, include_documents, include_text,
+                    include_images, include_media, include_archives, search_all_files,
+                    custom_extensions
+             FROM preferences WHERE id = 1",
+            [],
+            |row| {
+                let raw_extensions: String = row.get(8)?;
+                let custom_extensions = if raw_extensions.is_empty() {
+                    Vec::new()
+                } else {
+                    raw_extensions.split(',').map(str::to_owned).collect()
+                };
+                Ok(SearchFilters {
+                    applications: row.get::<_, i64>(0)? != 0,
+                    folders: row.get::<_, i64>(1)? != 0,
+                    documents: row.get::<_, i64>(2)? != 0,
+                    text: row.get::<_, i64>(3)? != 0,
+                    images: row.get::<_, i64>(4)? != 0,
+                    media: row.get::<_, i64>(5)? != 0,
+                    archives: row.get::<_, i64>(6)? != 0,
+                    search_all_files: row.get::<_, i64>(7)? != 0,
+                    custom_extensions,
+                }
+                .normalized())
+            },
+        )
+    }
+
+    pub fn save_search_filters(&self, filters: &SearchFilters) -> Result<()> {
+        let extensions = filters.custom_extensions.join(",");
+        self.0.execute(
+            "UPDATE preferences
+             SET include_applications = ?1,
+                 include_folders = ?2,
+                 include_documents = ?3,
+                 include_text = ?4,
+                 include_images = ?5,
+                 include_media = ?6,
+                 include_archives = ?7,
+                 search_all_files = ?8,
+                 custom_extensions = ?9
+             WHERE id = 1",
+            params![
+                i64::from(filters.applications),
+                i64::from(filters.folders),
+                i64::from(filters.documents),
+                i64::from(filters.text),
+                i64::from(filters.images),
+                i64::from(filters.media),
+                i64::from(filters.archives),
+                i64::from(filters.search_all_files),
+                extensions,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn defaults_seeded(&self) -> Result<bool> {
+        self.0.query_row(
+            "SELECT defaults_seeded FROM preferences WHERE id = 1",
+            [],
+            |row| Ok(row.get::<_, i64>(0)? != 0),
+        )
+    }
+
+    pub fn mark_defaults_seeded(&self) -> Result<()> {
+        self.0
+            .execute("UPDATE preferences SET defaults_seeded = 1 WHERE id = 1", [])?;
+        Ok(())
+    }
+
+    pub fn replace_roots(&mut self, paths: &[String]) -> Result<()> {
+        let transaction = self.0.transaction()?;
+        transaction.execute("DELETE FROM roots", [])?;
+        {
+            let mut insert = transaction.prepare("INSERT OR IGNORE INTO roots VALUES (?1)")?;
+            for path in paths {
+                insert.execute([path])?;
+            }
+        }
+        transaction.commit()
     }
 
     pub fn preferences(&self) -> Result<(Appearance, Option<String>)> {
@@ -154,6 +240,36 @@ fn write_items(transaction: &Transaction<'_>, items: &[ItemRecord]) -> Result<()
     Ok(())
 }
 
+fn migrate_preferences(connection: &Connection) -> Result<()> {
+    let mut statement = connection.prepare("PRAGMA table_info(preferences)")?;
+    let existing: Vec<String> = statement
+        .query_map([], |row| row.get(1))?
+        .collect::<Result<Vec<_>>>()?;
+    drop(statement);
+
+    let columns = [
+        ("include_applications", "INTEGER NOT NULL DEFAULT 1"),
+        ("include_folders", "INTEGER NOT NULL DEFAULT 1"),
+        ("include_documents", "INTEGER NOT NULL DEFAULT 1"),
+        ("include_text", "INTEGER NOT NULL DEFAULT 1"),
+        ("include_images", "INTEGER NOT NULL DEFAULT 1"),
+        ("include_media", "INTEGER NOT NULL DEFAULT 0"),
+        ("include_archives", "INTEGER NOT NULL DEFAULT 0"),
+        ("search_all_files", "INTEGER NOT NULL DEFAULT 0"),
+        ("custom_extensions", "TEXT NOT NULL DEFAULT ''"),
+        ("defaults_seeded", "INTEGER NOT NULL DEFAULT 0"),
+    ];
+    for (name, definition) in columns {
+        if !existing.iter().any(|column| column == name) {
+            connection.execute(
+                &format!("ALTER TABLE preferences ADD COLUMN {name} {definition}"),
+                [],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 fn read_item(row: &rusqlite::Row<'_>) -> Result<ItemRecord> {
     let kind = match row.get::<_, String>(2)?.as_str() {
         "app" => ItemKind::App,
@@ -165,4 +281,52 @@ fn read_item(row: &rusqlite::Row<'_>) -> Result<ItemRecord> {
         name: row.get(1)?,
         kind,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[test]
+    fn migrates_existing_preferences_and_persists_search_filters() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("beam.sqlite");
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE preferences (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
+                    shortcut TEXT
+                );
+                INSERT INTO preferences VALUES (1, 'light', NULL);",
+            )
+            .unwrap();
+        }
+
+        let db = Database::open(&db_path).unwrap();
+        assert!(!db.defaults_seeded().unwrap());
+        assert_eq!(db.search_filters().unwrap(), SearchFilters::default());
+
+        let updated = SearchFilters {
+            applications: true,
+            folders: false,
+            documents: true,
+            text: false,
+            images: true,
+            media: true,
+            archives: false,
+            search_all_files: false,
+            custom_extensions: vec![".Sketch".into(), "blend".into()],
+        }
+        .normalized();
+        db.save_search_filters(&updated).unwrap();
+        db.mark_defaults_seeded().unwrap();
+
+        let reopened = Database::open(&db_path).unwrap();
+        assert!(reopened.defaults_seeded().unwrap());
+        assert_eq!(reopened.search_filters().unwrap(), updated);
+    }
 }

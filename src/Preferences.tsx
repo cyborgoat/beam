@@ -1,8 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Check, Folder, FolderOpen, FolderPlus, Keyboard, Monitor, RefreshCw, X } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { commands, type Appearance, type IndexStatus, type Preferences, type PreferencesSection } from "./bindings";
+import { Check, Folder, FolderOpen, FolderPlus, Keyboard, Monitor, Plus, RefreshCw, RotateCcw, X } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { commands, type Appearance, type IndexStatus, type Preferences, type PreferencesSection, type SearchFilters } from "./bindings";
 import { errorMessage, formatShortcut, mac } from "./preferences-client";
 
 const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.meta.url).href;
@@ -10,8 +10,32 @@ const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.met
 const sections = [
   { value: "hotkeys", label: "Hotkeys", icon: Keyboard },
   { value: "appearance", label: "Appearance", icon: Monitor },
-  { value: "indexing", label: "Indexing", icon: FolderOpen },
+  { value: "indexing", label: "Search Scope", icon: FolderOpen },
 ] as const;
+
+const defaultFilters: SearchFilters = {
+  applications: true,
+  folders: true,
+  documents: true,
+  text: true,
+  images: true,
+  media: false,
+  archives: false,
+  search_all_files: false,
+  custom_extensions: [],
+};
+
+type FilterKey = Exclude<keyof SearchFilters, "custom_extensions" | "search_all_files">;
+
+const filterOptions: { key: FilterKey; label: string; hint: string; fileExtension?: boolean }[] = [
+  { key: "applications", label: "Applications", hint: mac ? "macOS apps" : "Start Menu apps" },
+  { key: "folders", label: "Folders", hint: "Directories in scope" },
+  { key: "documents", label: "Documents", hint: "PDF, Office, Pages, CSV", fileExtension: true },
+  { key: "text", label: "Text & Code", hint: "TXT, Markdown, source files", fileExtension: true },
+  { key: "images", label: "Images", hint: "PNG, JPG, SVG, WebP, PSD", fileExtension: true },
+  { key: "media", label: "Audio & Video", hint: "MP3, WAV, MP4, MOV", fileExtension: true },
+  { key: "archives", label: "Archives", hint: "ZIP, TAR, DMG, 7Z, ISO", fileExtension: true },
+];
 
 const themes: { value: Appearance; label: string; description: string }[] = [
   { value: "dark", label: "Dark", description: "Beam’s midnight-blue theme." },
@@ -296,11 +320,14 @@ function splitFolderPath(path: string): { name: string; parent: string } {
 function IndexingPreferences() {
   const [index, setIndex] = useState<IndexStatus>({
     roots: [],
+    application_roots: [],
     indexing: true,
     app_count: 0,
     file_count: 0,
+    filters: defaultFilters,
     error: null,
   });
+  const [extensionDraft, setExtensionDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -338,16 +365,51 @@ function IndexingPreferences() {
     }
   }
 
+  async function saveFilters(next: SearchFilters) {
+    setBusy(true);
+    setError("");
+    try {
+      setIndex(await commands.setSearchFilters(next));
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleFilter(key: FilterKey | "search_all_files", checked: boolean) {
+    void saveFilters({ ...index.filters, [key]: checked });
+  }
+
+  function addCustomExtensions(event: FormEvent) {
+    event.preventDefault();
+    const raw = extensionDraft.trim();
+    if (!raw || busy) return;
+    setExtensionDraft("");
+    void saveFilters({
+      ...index.filters,
+      custom_extensions: [...index.filters.custom_extensions, raw],
+    });
+  }
+
+  function removeCustomExtension(extension: string) {
+    void saveFilters({
+      ...index.filters,
+      custom_extensions: index.filters.custom_extensions.filter((item) => item !== extension),
+    });
+  }
+
   const statusTone = (error || index.error) ? "error" : index.indexing ? "indexing" : "ready";
   const statusLabel = statusTone === "error" ? "Attention needed"
     : statusTone === "indexing" ? "Indexing…"
     : "Index ready";
+  const allFiles = index.filters.search_all_files;
 
   return (
     <>
       <header className="preferences-header">
-        <h1>Indexing</h1>
-        <p className="preferences-description">Beam searches installed apps along with filenames and paths in your watched folders.</p>
+        <h1>Search Scope</h1>
+        <p className="preferences-description">Choose which file types and folders Beam includes in search results.</p>
       </header>
 
       <div className="preference-card index-overview">
@@ -360,9 +422,6 @@ function IndexingPreferences() {
             <button className="toolbar-button" disabled={busy || index.indexing} onClick={() => void updateFolders(commands.refreshIndex)}>
               <RefreshCw size={13} className={index.indexing ? "spin" : undefined} aria-hidden="true" />
               {index.indexing ? "Indexing…" : "Refresh"}
-            </button>
-            <button className="primary-button" disabled={busy} onClick={() => void updateFolders(commands.chooseFolder)}>
-              <FolderPlus size={14} aria-hidden="true" /> Add folder
             </button>
           </div>
         </div>
@@ -385,7 +444,96 @@ function IndexingPreferences() {
 
       {(error || index.error) && <p className="preferences-error" role="alert">{error || index.error}</p>}
 
-      <h2 className="preferences-section-label">Watched folders</h2>
+      <h2 className="preferences-section-label">Result types</h2>
+      <div className="preference-card filters-card">
+        <div className="filter-grid">
+          {filterOptions.map(({ key, label, hint, fileExtension }) => {
+            const dimmed = Boolean(fileExtension && allFiles);
+            const checked = dimmed ? true : index.filters[key];
+            return (
+              <label key={key} className={"filter-option" + (dimmed ? " is-dimmed" : "")}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={busy || dimmed}
+                  onChange={(event) => toggleFilter(key, event.target.checked)}
+                />
+                <span>
+                  <strong>{label}</strong>
+                  <small>{hint}</small>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+
+        <div className={"custom-ext-section" + (allFiles ? " is-dimmed" : "")}>
+          <div className="custom-ext-header">
+            <strong>Custom file types</strong>
+            <small>Include extra extensions (e.g. sketch, blend, drawio)</small>
+          </div>
+          {index.filters.custom_extensions.length > 0 && (
+            <div className="custom-ext-chips">
+              {index.filters.custom_extensions.map((ext) => (
+                <span key={ext} className="custom-ext-chip">
+                  .{ext}
+                  <button
+                    type="button"
+                    disabled={busy || allFiles}
+                    aria-label={"Remove ." + ext}
+                    onClick={() => removeCustomExtension(ext)}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <form className="custom-ext-form" onSubmit={addCustomExtensions}>
+            <input
+              type="text"
+              value={extensionDraft}
+              disabled={busy || allFiles}
+              placeholder="Add extensions, e.g. sketch, blend"
+              aria-label="Custom file extensions"
+              onChange={(event) => setExtensionDraft(event.target.value)}
+            />
+            <button className="toolbar-button" type="submit" disabled={busy || allFiles || !extensionDraft.trim()}>
+              <Plus size={13} aria-hidden="true" /> Add
+            </button>
+          </form>
+        </div>
+
+        <label className="toggle-row">
+          <span>
+            <strong>Search all file types</strong>
+            <small>Include every file extension in your watched folders; may add noise to results.</small>
+          </span>
+          <span className="toggle-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={allFiles}
+              disabled={busy}
+              onChange={(event) => toggleFilter("search_all_files", event.target.checked)}
+            />
+            <span className="toggle-track" aria-hidden="true" />
+          </span>
+        </label>
+      </div>
+
+      <div className="scope-section-header">
+        <h2 className="preferences-section-label">Watched folders</h2>
+        <div className="scope-section-actions">
+          <button className="toolbar-button" disabled={busy} onClick={() => void updateFolders(commands.resetSearchScope)}>
+            <RotateCcw size={13} aria-hidden="true" /> Reset defaults
+          </button>
+          <button className="primary-button" disabled={busy} onClick={() => void updateFolders(commands.chooseFolder)}>
+            <FolderPlus size={14} aria-hidden="true" /> Add folder
+          </button>
+        </div>
+      </div>
+
       {index.roots.length ? (
         <ul className="preference-card folder-list">
           {index.roots.map((path) => {
@@ -406,8 +554,14 @@ function IndexingPreferences() {
       ) : (
         <div className="preference-card folders-empty">
           <FolderOpen size={20} aria-hidden="true" />
-          <p>No folders watched yet. Add a folder to search files alongside your apps.</p>
+          <p>No folders watched yet. Add a folder or reset defaults to search files alongside your apps.</p>
         </div>
+      )}
+
+      {index.filters.applications && index.application_roots.length > 0 && (
+        <p className="scope-apps-note">
+          Applications are automatically scanned from {index.application_roots.join(" · ")}.
+        </p>
       )}
     </>
   );

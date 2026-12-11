@@ -16,7 +16,26 @@ const scopeOptions: { value: SearchScope; label: string }[] = [
   { value: "apps", label: "Apps" },
   { value: "files", label: "Files" },
 ];
-const emptyIndex: IndexStatus = { roots: [], indexing: native, app_count: 0, file_count: 0, error: null };
+const defaultFilters = {
+  applications: true,
+  folders: true,
+  documents: true,
+  text: true,
+  images: true,
+  media: false,
+  archives: false,
+  search_all_files: false,
+  custom_extensions: [],
+};
+const emptyIndex: IndexStatus = {
+  roots: [],
+  application_roots: [],
+  indexing: native,
+  app_count: 0,
+  file_count: 0,
+  filters: defaultFilters,
+  error: null,
+};
 const emptyItems: ItemRecord[] = [];
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 const actionsTriggerId = "beam-actions-trigger";
@@ -302,7 +321,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
             <CircleAlert size={16} aria-hidden="true" />
           </span>
         )}
-        <button className="icon-button" type="button" title="Indexed folders" aria-label="Indexed folders" disabled={!native} onClick={openFolders}>
+        <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native} onClick={openFolders}>
           <FolderOpen size={17} aria-hidden="true" />
         </button>
       </div>
