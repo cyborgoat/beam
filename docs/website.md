@@ -1,8 +1,8 @@
 # Beam website
 
-The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses shadcn/ui and the neutral x21labs palette. The download section looks up the latest public Beam release on GitHub. Each link remains usable through GitHub Releases when direct installer links are unavailable.
+The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses shadcn/ui and the neutral x21labs palette. During deployment, `apps/website/scripts/stage-release-assets.mjs` mirrors the latest published GitHub Release installers into `apps/website/out/downloads/<tag>/` along with `/downloads/latest.json` and `/downloads/latest/<platform>` redirects so visitors download directly from Cloudflare Pages' global CDN (falling back to GitHub Releases in local dev or if the CDN manifest is unavailable).
 
-Platform detection updates the hero download button’s label and icon; the navbar download button stays compact with just the detected OS icon and `Download`. The site displays the latest release version (fetched from GitHub Releases with a built-in fallback) in both the hero and Download section, and all installer choices remain available.
+Platform detection updates the hero download button’s label, icon, and direct installer link; the navbar download button stays compact with just the detected OS icon and `Download`. The site displays the latest release version in both the hero and Download section, and all installer choices remain available.
 
 ## Visual design
 
@@ -22,7 +22,7 @@ Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev
 
 ## Publish the website
 
-Pushing or merging a PR into `main` on `x21labs/beam` automatically builds and deploys the website to Cloudflare Pages via [.github/workflows/website.yml](../.github/workflows/website.yml) (workflow jobs are guarded to `x21labs/beam` so forks do not run deployments). Versioned `site-v*` tags are also supported when you want to tag a specific website release.
+Pushing or merging a PR into `main` on `x21labs/beam` automatically builds, stages the latest release installers, and deploys the website to Cloudflare Pages via [.github/workflows/website.yml](../.github/workflows/website.yml) (workflow jobs are guarded to `x21labs/beam` so forks do not run deployments). Completing the `Build and release Beam` desktop workflow also triggers a website redeploy automatically so new releases are mirrored to the CDN right away. Versioned `site-v*` tags and manual `workflow_dispatch` runs are also supported.
 
 ```sh
 git tag -a site-v0.2.0 -m "Beam website v0.2.0"
