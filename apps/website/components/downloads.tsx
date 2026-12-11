@@ -2,7 +2,7 @@
 
 import { ArrowDownToLine, ArrowUpRight } from "lucide-react";
 import { PlatformIcon, type Platform } from "@/components/platform-icon";
-import { RELEASES_URL, useLatestRelease } from "@/lib/release";
+import { getInstallerUrl, RELEASES_URL, useLatestRelease } from "@/lib/release";
 
 const platforms: { title: Platform; detail: string; suffix: string }[] = [
   { title: "macOS", detail: "Apple silicon", suffix: "macos-arm64.dmg" },
@@ -17,10 +17,7 @@ export function Downloads() {
     <div>
       <ul className="divide-y divide-border border-y border-border">
         {platforms.map(({ title, detail, suffix }) => {
-          const name = release && `Beam-${release.tag_name.slice(1)}-${suffix}`;
-          const tag = release?.tag_name;
-          const hasInstaller = name && release?.assets.some((asset) => asset?.name === name);
-          const href = hasInstaller ? `${RELEASES_URL}/download/${tag}/${name}` : `${RELEASES_URL}/latest`;
+          const { href, hasInstaller } = getInstallerUrl(release, suffix);
           return (
             <li key={suffix}>
               <a href={href} aria-label={`${hasInstaller ? "Download Beam for" : "View Beam releases for"} ${title} ${detail}`} className="flex min-h-17 items-center gap-3.5 px-2.5 py-3 hover:bg-muted focus-visible:-outline-offset-2 sm:px-4">

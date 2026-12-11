@@ -5,6 +5,31 @@ import { useEffect, useState } from "react";
 export const LATEST_VERSION_FALLBACK = "v0.1.3";
 export const RELEASES_URL = "https://github.com/x21labs/beam/releases";
 
+export function getInstallerUrl(release: Release | undefined, suffix: string, fallbackToDirect = false): {
+  href: string;
+  hasInstaller: boolean;
+} {
+  if (release) {
+    const name = `Beam-${release.tag_name.slice(1)}-${suffix}`;
+    const hasInstaller = release.assets.some((asset) => asset?.name === name);
+    return {
+      href: hasInstaller ? `${RELEASES_URL}/download/${release.tag_name}/${name}` : `${RELEASES_URL}/latest`,
+      hasInstaller,
+    };
+  }
+  if (fallbackToDirect) {
+    const name = `Beam-${LATEST_VERSION_FALLBACK.slice(1)}-${suffix}`;
+    return {
+      href: `${RELEASES_URL}/download/${LATEST_VERSION_FALLBACK}/${name}`,
+      hasInstaller: true,
+    };
+  }
+  return {
+    href: `${RELEASES_URL}/latest`,
+    hasInstaller: false,
+  };
+}
+
 export interface Release {
   tag_name: string;
   assets: { name: string }[];
