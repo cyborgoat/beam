@@ -74,12 +74,6 @@ const launcherHotkeyItems: { key: LauncherHotkey; title: string; subtitle: strin
   { key: "copy_path", title: "Copy path", subtitle: "Copy selected item’s full path" },
 ];
 
-const defaultNavigationItems: { title: string; subtitle: string; keys: string[] }[] = [
-  { title: "Dismiss or clear search", subtitle: "Close Actions, clear query, or hide Beam", keys: ["Esc"] },
-  { title: "Move between results", subtitle: "Default list navigation", keys: ["↑", "↓"] },
-  { title: "Open result", subtitle: "Default launch key", keys: ["↵"] },
-];
-
 const modifierKeys = new Set(["Alt", "AltGraph", "Control", "Meta", "Shift"]);
 const browserReservedKeys = new Set(["Unidentified", "Process"]);
 
@@ -495,18 +489,6 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                   </div>
                 );
               })}
-
-              {defaultNavigationItems.map(({ title, subtitle, keys }) => (
-                <div key={title} className="hotkey-row hotkey-row-static">
-                  <div className="hotkey-row-meta">
-                    <span className="hotkey-row-title">{title}</span>
-                    <span className="hotkey-row-subtitle">{subtitle}</span>
-                  </div>
-                  <div className="hotkey-static-controls">
-                    <KbdGroup keys={keys} size="sm" />
-                  </div>
-                </div>
-              ))}
             </div>
 
             <h2 className="preferences-section-label">Tutorial</h2>

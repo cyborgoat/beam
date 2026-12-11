@@ -955,13 +955,6 @@ kbd {
   border-top: 1px solid var(--divider);
 }
 
-.hotkey-static-controls {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  padding-right: 6px;
-}
-
 .hotkey-row-meta {
   display: flex;
   flex-direction: column;
