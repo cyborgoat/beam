@@ -2,9 +2,18 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Check, Folder, FolderOpen, FolderPlus, Keyboard, Monitor, Plus, RefreshCw, RotateCcw, X } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
-import { commands, type Appearance, type IndexStatus, type Preferences, type PreferencesSection, type SearchFilters } from "./bindings";
+import {
+  commands,
+  type Appearance,
+  type IndexStatus,
+  type LauncherHotkey,
+  type Preferences,
+  type PreferencesSection,
+  type SearchFilters,
+} from "./bindings";
 import {
   applyUiOpacity,
+  defaultLauncherShortcuts,
   DEFAULT_OPACITY,
   errorMessage,
   formatShortcut,
@@ -52,6 +61,25 @@ const themes: { value: Appearance; label: string; description: string }[] = [
   { value: "system", label: "System", description: "Follow your operating system." },
 ];
 
+type RecordingTarget = "global" | LauncherHotkey;
+
+const launcherHotkeyItems: { key: LauncherHotkey; title: string; subtitle: string }[] = [
+  { key: "search_web", title: "Search the web", subtitle: "Open query or URL in default browser" },
+  { key: "actions", title: "Show Actions panel", subtitle: "Toggle actions for the selected result" },
+  {
+    key: "reveal",
+    title: mac ? "Reveal in Finder" : "Reveal in File Explorer",
+    subtitle: mac ? "Show selected item in Finder" : "Show selected item in File Explorer",
+  },
+  { key: "copy_path", title: "Copy path", subtitle: "Copy selected item’s full path" },
+  { key: "dismiss", title: "Dismiss or clear search", subtitle: "Close Actions, clear query, or hide Beam" },
+];
+
+const defaultNavigationItems: { title: string; subtitle: string; keys: string[] }[] = [
+  { title: "Move between results", subtitle: "Default list navigation", keys: ["↑", "↓"] },
+  { title: "Open result", subtitle: "Default launch key", keys: ["↵"] },
+];
+
 const modifierKeys = new Set(["Alt", "AltGraph", "Control", "Meta", "Shift"]);
 const browserReservedKeys = new Set(["Unidentified", "Process"]);
 
@@ -96,12 +124,13 @@ interface PreferencesProps {
 
 interface RecordingSession {
   id: number;
+  target: RecordingTarget;
   armed: ReturnType<typeof commands.setShortcutRecording>;
 }
 
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [section, setSection] = useState(settings.section);
-  const [recording, setRecording] = useState(false);
+  const [recordingTarget, setRecordingTarget] = useState<RecordingTarget | null>(null);
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
   const [recordHint, setRecordHint] = useState("");
   const [toast, setToast] = useState<{ label: string; keys?: string[] } | null>(null);
@@ -113,6 +142,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const toastTimer = useRef<number | undefined>(undefined);
   const opacityQueue = useRef<{ pending: number | null; saving: boolean }>({ pending: null, saving: false });
 
+  const recording = recordingTarget !== null;
   const shownOpacity = opacityDraft ?? settings.opacity;
 
   function updateOpacity(next: number, notifyLabel?: string) {
@@ -171,7 +201,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     const session = recordingSession.current;
     if (!session) return;
     recordingSession.current = null;
-    setRecording(false);
+    setRecordingTarget(null);
     setHeldModifiers([]);
     setRecordHint("");
     setBusy(true);
@@ -179,10 +209,19 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     try {
       await session.armed;
       if (shortcut) {
-        const updated = await commands.setLauncherShortcut(shortcut);
-        onChange(updated);
-        const shown = updated.active_shortcut ?? shortcut;
-        showToast("Shortcut updated", formatShortcutParts(shown));
+        if (session.target === "global") {
+          const updated = await commands.setLauncherShortcut(shortcut);
+          onChange(updated);
+          const shown = updated.active_shortcut ?? shortcut;
+          showToast("Shortcut updated", formatShortcutParts(shown));
+        } else {
+          const action = session.target;
+          const updated = await commands.setLauncherActionShortcut(action, shortcut);
+          onChange(updated);
+          const shown = updated.launcher_shortcuts[action];
+          const item = launcherHotkeyItems.find((entry) => entry.key === action);
+          showToast(`${item?.title ?? "Shortcut"} updated`, formatShortcutParts(shown));
+        }
       }
     } catch (reason) {
       setError(errorMessage(reason));
@@ -196,7 +235,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     }
   }
 
-  async function startRecording() {
+  async function startRecording(target: RecordingTarget) {
     if (busy || recording) return;
     setBusy(true);
     setError("");
@@ -204,12 +243,12 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     setHeldModifiers([]);
     const id = (nextSessionId.current % 0xffffffff) + 1;
     nextSessionId.current = id;
-    const session = { id, armed: commands.setShortcutRecording(id) };
+    const session = { id, target, armed: commands.setShortcutRecording(id) };
     recordingSession.current = session;
     try {
       await session.armed;
       if (recordingSession.current === session) {
-        setRecording(true);
+        setRecordingTarget(target);
         setBusy(false);
       }
     } catch (reason) {
@@ -359,7 +398,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             </header>
 
             <h2 className="preferences-section-label preferences-section-label-first">Global</h2>
-            <div className={"preference-card hotkey-card" + (recording ? " is-recording" : "")}>
+            <div className={"preference-card hotkey-card" + (recordingTarget === "global" ? " is-recording" : "")}>
               <div className="hotkey-row">
                 <div className="hotkey-row-meta">
                   <span className="hotkey-row-title">Open Beam</span>
@@ -368,7 +407,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                 <div className="hotkey-controls">
                   <button
                     type="button"
-                    className={"hotkey-input" + (recording ? " is-recording" : "")}
+                    className={"hotkey-input" + (recordingTarget === "global" ? " is-recording" : "")}
                     disabled={busy}
                     title="Click to record a new shortcut"
                     aria-label={
@@ -376,9 +415,9 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                         ? `Open Beam shortcut ${formatShortcut(settings.active_shortcut)}. Click to record a new shortcut.`
                         : "No Open Beam shortcut set. Click to record a shortcut."
                     }
-                    onClick={() => void startRecording()}
+                    onClick={() => void startRecording("global")}
                   >
-                    {recording ? (
+                    {recordingTarget === "global" ? (
                       <span className="hotkey-input-recording">
                         <span className="record-dot" aria-hidden="true" />
                         Recording…
@@ -422,15 +461,72 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             {error && <p className="preferences-error" role="alert">{error}</p>}
 
             <h2 className="preferences-section-label">In the launcher</h2>
-            <dl className="preference-card shortcut-reference">
-              <div><dt>Move between results</dt><dd><KbdGroup keys={["↑", "↓"]} size="sm" /></dd></div>
-              <div><dt>Open result</dt><dd><KbdGroup keys={["↵"]} size="sm" /></dd></div>
-              <div><dt>Search the web</dt><dd><KbdGroup keys={mac ? ["⌘", "↵"] : ["Ctrl", "↵"]} size="sm" /></dd></div>
-              <div><dt>Show Actions panel</dt><dd><KbdGroup keys={mac ? ["⌘", "K"] : ["Ctrl", "K"]} size="sm" /></dd></div>
-              <div><dt>{mac ? "Reveal in Finder" : "Reveal in File Explorer"}</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "R"] : ["Ctrl", "Shift", "R"]} size="sm" /></dd></div>
-              <div><dt>Copy path</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "C"] : ["Ctrl", "Shift", "C"]} size="sm" /></dd></div>
-              <div><dt>Dismiss or clear search</dt><dd><KbdGroup keys={["Esc"]} size="sm" /></dd></div>
-            </dl>
+            <div className={"preference-card hotkey-card" + (recording && recordingTarget !== "global" ? " is-recording" : "")}>
+              {launcherHotkeyItems.map(({ key, title, subtitle }) => {
+                const activeValue = settings.launcher_shortcuts[key];
+                const defaultValue = defaultLauncherShortcuts[key];
+                const isRowRecording = recordingTarget === key;
+                const isDefault = activeValue.toLowerCase() === defaultValue.toLowerCase();
+                return (
+                  <div key={key} className="hotkey-row">
+                    <div className="hotkey-row-meta">
+                      <span className="hotkey-row-title">{title}</span>
+                      <span className="hotkey-row-subtitle">{subtitle}</span>
+                    </div>
+                    <div className="hotkey-controls">
+                      <button
+                        type="button"
+                        className={"hotkey-input" + (isRowRecording ? " is-recording" : "")}
+                        disabled={busy}
+                        title="Click to record a new shortcut"
+                        aria-label={`${title} shortcut ${formatShortcut(activeValue)}. Click to record a new shortcut.`}
+                        onClick={() => void startRecording(key)}
+                      >
+                        {isRowRecording ? (
+                          <span className="hotkey-input-recording">
+                            <span className="record-dot" aria-hidden="true" />
+                            Recording…
+                          </span>
+                        ) : (
+                          <KbdGroup keys={formatShortcutParts(activeValue)} size="sm" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="hotkey-reset-button"
+                        title={`Reset ${title} to default`}
+                        aria-label={`Reset ${title} to default shortcut`}
+                        disabled={busy || recording || isDefault}
+                        onClick={() =>
+                          void run(
+                            () => commands.setLauncherActionShortcut(key, null),
+                            (updated) =>
+                              showToast(
+                                `Reset ${title}`,
+                                formatShortcutParts(updated.launcher_shortcuts[key]),
+                              ),
+                          )
+                        }
+                      >
+                        <RotateCcw size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {defaultNavigationItems.map(({ title, subtitle, keys }) => (
+                <div key={title} className="hotkey-row hotkey-row-static">
+                  <div className="hotkey-row-meta">
+                    <span className="hotkey-row-title">{title}</span>
+                    <span className="hotkey-row-subtitle">{subtitle}</span>
+                  </div>
+                  <div className="hotkey-static-controls">
+                    <KbdGroup keys={keys} size="sm" />
+                  </div>
+                </div>
+              ))}
+            </div>
 
             <h2 className="preferences-section-label">Tutorial</h2>
             <div className="preference-card tutorial-replay-card">
@@ -567,7 +663,11 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                 <span className="record-dot" aria-hidden="true" />
                 Recording
               </span>
-              <span className="record-dialog-target">Open Beam</span>
+              <span className="record-dialog-target">
+                {recordingTarget === "global"
+                  ? "Open Beam"
+                  : launcherHotkeyItems.find((item) => item.key === recordingTarget)?.title ?? "Shortcut"}
+              </span>
             </div>
             <h2 id="record-dialog-title">Press your new shortcut</h2>
             <p id="record-dialog-desc">

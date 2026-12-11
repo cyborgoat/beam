@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, Theme, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
 use crate::{
-    db::{clamp_opacity, Database},
+    db::{clamp_opacity, Database, StoredLauncherShortcuts},
     error_message,
     index::Index,
 };
@@ -62,18 +62,39 @@ pub enum PreferencesSection {
     Indexing,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LauncherHotkey {
+    SearchWeb,
+    Actions,
+    Reveal,
+    CopyPath,
+    Dismiss,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+pub struct LauncherShortcuts {
+    pub search_web: String,
+    pub actions: String,
+    pub reveal: String,
+    pub copy_path: String,
+    pub dismiss: String,
+}
+
 #[derive(Clone, Serialize, Type)]
 pub struct Preferences {
     appearance: Appearance,
     opacity: u8,
     configured_shortcut: Option<String>,
     active_shortcut: Option<String>,
+    launcher_shortcuts: LauncherShortcuts,
     tutorial_completed: bool,
     section: PreferencesSection,
 }
 
 struct Settings {
     data: Preferences,
+    stored_launcher_shortcuts: StoredLauncherShortcuts,
     active: Option<Shortcut>,
 }
 
@@ -117,10 +138,87 @@ fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
+fn default_launcher_shortcut(action: LauncherHotkey) -> Shortcut {
+    #[cfg(target_os = "macos")]
+    let primary = Modifiers::SUPER;
+    #[cfg(not(target_os = "macos"))]
+    let primary = Modifiers::CONTROL;
+
+    match action {
+        LauncherHotkey::SearchWeb => Shortcut::new(Some(primary), Code::Enter),
+        LauncherHotkey::Actions => Shortcut::new(Some(primary), Code::KeyK),
+        LauncherHotkey::Reveal => Shortcut::new(Some(primary | Modifiers::SHIFT), Code::KeyR),
+        LauncherHotkey::CopyPath => Shortcut::new(Some(primary | Modifiers::SHIFT), Code::KeyC),
+        LauncherHotkey::Dismiss => Shortcut::new(None, Code::Escape),
+    }
+}
+
+fn parse_launcher_shortcut(action: LauncherHotkey, text: &str) -> Result<Shortcut, String> {
+    let shortcut: Shortcut = text
+        .parse()
+        .map_err(|_| "That shortcut is not supported.")?;
+    if shortcut.mods.is_empty()
+        && matches!(
+            shortcut.key,
+            Code::ArrowUp | Code::ArrowDown | Code::Enter | Code::NumpadEnter
+        )
+    {
+        return Err("Up/Down arrows and Enter are reserved for result navigation.".into());
+    }
+    if action == LauncherHotkey::Dismiss && shortcut.mods.is_empty() && shortcut.key == Code::Escape {
+        return Ok(shortcut);
+    }
+    if !shortcut
+        .mods
+        .intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::SUPER)
+    {
+        return Err("Include Alt, Control, or Command/Windows in the shortcut.".into());
+    }
+    Ok(shortcut)
+}
+
+fn resolve_launcher_shortcuts(stored: &StoredLauncherShortcuts) -> LauncherShortcuts {
+    let resolve = |action: LauncherHotkey, raw: &Option<String>| {
+        raw.as_deref()
+            .and_then(|text| parse_launcher_shortcut(action, text).ok())
+            .unwrap_or_else(|| default_launcher_shortcut(action))
+            .to_string()
+    };
+    LauncherShortcuts {
+        search_web: resolve(LauncherHotkey::SearchWeb, &stored.search_web),
+        actions: resolve(LauncherHotkey::Actions, &stored.actions),
+        reveal: resolve(LauncherHotkey::Reveal, &stored.reveal),
+        copy_path: resolve(LauncherHotkey::CopyPath, &stored.copy_path),
+        dismiss: resolve(LauncherHotkey::Dismiss, &stored.dismiss),
+    }
+}
+
+fn ensure_unique_launcher_shortcuts(shortcuts: &LauncherShortcuts) -> Result<(), String> {
+    let entries = [
+        (LauncherHotkey::SearchWeb, &shortcuts.search_web, "Search the web"),
+        (LauncherHotkey::Actions, &shortcuts.actions, "Show Actions panel"),
+        (LauncherHotkey::Reveal, &shortcuts.reveal, "Reveal item"),
+        (LauncherHotkey::CopyPath, &shortcuts.copy_path, "Copy path"),
+        (LauncherHotkey::Dismiss, &shortcuts.dismiss, "Dismiss or clear search"),
+    ];
+    for (i, (_, left, left_label)) in entries.iter().enumerate() {
+        for (_, right, right_label) in entries.iter().skip(i + 1) {
+            if left == right {
+                return Err(format!(
+                    "That shortcut is already used by “{left_label}” / “{right_label}”."
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl PreferenceState {
     pub fn load(app: &AppHandle, db: &Database) -> rusqlite::Result<Self> {
         let (appearance, configured_shortcut) = db.preferences()?;
         let opacity = db.opacity()?;
+        let stored_launcher_shortcuts = db.launcher_shortcuts()?;
+        let launcher_shortcuts = resolve_launcher_shortcuts(&stored_launcher_shortcuts);
         let tutorial_completed = db.tutorial_completed()?;
         let configured = configured_shortcut
             .as_deref()
@@ -134,9 +232,11 @@ impl PreferenceState {
                     opacity,
                     configured_shortcut,
                     active_shortcut: active.map(|shortcut| shortcut.to_string()),
+                    launcher_shortcuts,
                     tutorial_completed,
                     section: PreferencesSection::Hotkeys,
                 },
+                stored_launcher_shortcuts,
                 active,
             }),
             active_id: AtomicU32::new(active.map_or(0, |shortcut| shortcut.id())),
@@ -323,6 +423,49 @@ pub fn complete_tutorial(app: AppHandle) -> Result<Preferences, String> {
 
 #[tauri::command]
 #[specta::specta]
+pub fn set_launcher_action_shortcut(
+    app: AppHandle,
+    action: LauncherHotkey,
+    shortcut: Option<String>,
+) -> Result<Preferences, String> {
+    let parsed = shortcut
+        .as_deref()
+        .map(|text| parse_launcher_shortcut(action, text))
+        .transpose()?
+        .map(|item| item.to_string());
+    let default_str = default_launcher_shortcut(action).to_string();
+    let stored_value = parsed.filter(|value| value != &default_str);
+
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    let mut next_stored = settings.stored_launcher_shortcuts.clone();
+    match action {
+        LauncherHotkey::SearchWeb => next_stored.search_web = stored_value,
+        LauncherHotkey::Actions => next_stored.actions = stored_value,
+        LauncherHotkey::Reveal => next_stored.reveal = stored_value,
+        LauncherHotkey::CopyPath => next_stored.copy_path = stored_value,
+        LauncherHotkey::Dismiss => next_stored.dismiss = stored_value,
+    }
+    let next_resolved = resolve_launcher_shortcuts(&next_stored);
+    ensure_unique_launcher_shortcuts(&next_resolved)?;
+
+    app.state::<Index>()
+        .db
+        .lock()
+        .unwrap()
+        .save_launcher_shortcuts(&next_stored)
+        .map_err(error_message)?;
+
+    settings.stored_launcher_shortcuts = next_stored;
+    settings.data.launcher_shortcuts = next_resolved;
+    let data = settings.data.clone();
+    drop(settings);
+    publish(&app, &data);
+    Ok(data)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn restart_tutorial(app: AppHandle) -> Result<Preferences, String> {
     let data = set_tutorial_completed(app.clone(), false)?;
     crate::show_launcher(&app, false);
@@ -363,5 +506,14 @@ mod tests {
             db.preferences().unwrap(),
             (Appearance::System, Some(shortcut))
         );
+
+        assert!(parse_launcher_shortcut(LauncherHotkey::Actions, "ArrowDown").is_err());
+        assert!(parse_launcher_shortcut(LauncherHotkey::Actions, "Enter").is_err());
+        assert!(parse_launcher_shortcut(LauncherHotkey::Dismiss, "Escape").is_ok());
+        let defaults = resolve_launcher_shortcuts(&StoredLauncherShortcuts::default());
+        assert!(ensure_unique_launcher_shortcuts(&defaults).is_ok());
+        let mut duplicate = defaults.clone();
+        duplicate.reveal = duplicate.actions.clone();
+        assert!(ensure_unique_launcher_shortcuts(&duplicate).is_err());
     }
 }

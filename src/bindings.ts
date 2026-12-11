@@ -14,6 +14,7 @@ export const commands = {
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
 	setLauncherShortcut: (shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
+	setLauncherActionShortcut: (action: LauncherHotkey, shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_action_shortcut", { action, shortcut }, options),
 	setShortcutRecording: (session: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shortcut_recording", { session }, options),
 	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
 	restartTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("restart_tutorial", undefined, options),
@@ -58,6 +59,16 @@ export type ItemAction = "open" | "reveal";
 
 export type ItemKind = "app" | "file" | "folder";
 
+export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path" | "dismiss";
+
+export type LauncherShortcuts = {
+	search_web: string,
+	actions: string,
+	reveal: string,
+	copy_path: string,
+	dismiss: string,
+};
+
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
 export type PreferencesSection = "hotkeys" | "appearance" | "indexing";
@@ -67,6 +78,7 @@ export type Preferences_Deserialize = {
 	opacity: number,
 	configured_shortcut?: string | null,
 	active_shortcut?: string | null,
+	launcher_shortcuts: LauncherShortcuts,
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
@@ -76,6 +88,7 @@ export type Preferences_Serialize = {
 	opacity: number,
 	configured_shortcut: string | null,
 	active_shortcut: string | null,
+	launcher_shortcuts: LauncherShortcuts,
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };

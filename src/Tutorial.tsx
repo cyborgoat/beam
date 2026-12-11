@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { commands, type Preferences } from "./bindings";
-import { errorMessage, formatShortcutParts, mac } from "./preferences-client";
+import { errorMessage, formatShortcut, formatShortcutParts, mac } from "./preferences-client";
 
 function KbdGroup({ keys }: { keys: string[] }) {
   return (
@@ -24,8 +24,9 @@ interface TutorialStep {
 const SEARCH_STEP = 1;
 const ACTIONS_STEP = 2;
 
-function stepsFor(shortcut: string | null): TutorialStep[] {
+function stepsFor(shortcut: string | null, actionsShortcut: string): TutorialStep[] {
   const openKeys = shortcut ? [formatShortcutParts(shortcut)] : undefined;
+  const actionsLabel = formatShortcut(actionsShortcut);
   return [
     {
       title: "Welcome to Beam",
@@ -41,10 +42,8 @@ function stepsFor(shortcut: string | null): TutorialStep[] {
     },
     {
       title: "Actions",
-      body: mac
-        ? "Select a result and press ⌘K to open Actions for Reveal, Copy Path, and more."
-        : "Select a result and press Ctrl+K to open Actions for Reveal, Copy Path, and more.",
-      keys: [mac ? ["⌘", "K"] : ["Ctrl", "K"]],
+      body: `Select a result and press ${actionsLabel} to open Actions for Reveal, Copy Path, and more.`,
+      keys: [formatShortcutParts(actionsShortcut)],
     },
     {
       title: "Make it yours",
@@ -57,18 +56,19 @@ function stepsFor(shortcut: string | null): TutorialStep[] {
 
 interface TutorialProps {
   shortcut: string | null;
+  actionsShortcut: string;
   hasQuery: boolean;
   actionsOpen: boolean;
   onComplete: (settings: Preferences) => void;
   onError: (message: string) => void;
 }
 
-export function Tutorial({ shortcut, hasQuery, actionsOpen, onComplete, onError }: TutorialProps) {
+export function Tutorial({ shortcut, actionsShortcut, hasQuery, actionsOpen, onComplete, onError }: TutorialProps) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const advancedSearch = useRef(false);
   const advancedActions = useRef(false);
-  const steps = stepsFor(shortcut);
+  const steps = stepsFor(shortcut, actionsShortcut);
   const last = step >= steps.length - 1;
   const current = steps[step];
 

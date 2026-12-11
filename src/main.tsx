@@ -3,7 +3,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { PreferencesPanel } from "./Preferences";
-import { usePreferences } from "./preferences-client";
+import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";
 import "./styles.css";
 
 const preferencesWindow = isTauri() && getCurrentWebviewWindow().label === "preferences";
@@ -17,6 +17,7 @@ function Beam() {
   return (
     <App
       shortcut={settings?.active_shortcut ?? null}
+      launcherShortcuts={settings?.launcher_shortcuts ?? defaultLauncherShortcuts}
       tutorialCompleted={settings?.tutorial_completed ?? true}
       preferencesReady={settings !== undefined || error !== ""}
       onPreferencesChange={setSettings}

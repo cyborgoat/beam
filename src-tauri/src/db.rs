@@ -20,6 +20,15 @@ pub fn clamp_opacity(value: i64) -> u8 {
     value.clamp(i64::from(MIN_OPACITY), i64::from(MAX_OPACITY)) as u8
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StoredLauncherShortcuts {
+    pub search_web: Option<String>,
+    pub actions: Option<String>,
+    pub reveal: Option<String>,
+    pub copy_path: Option<String>,
+    pub dismiss: Option<String>,
+}
+
 pub struct Database(Connection);
 
 impl Database {
@@ -188,6 +197,44 @@ impl Database {
         Ok(())
     }
 
+    pub fn launcher_shortcuts(&self) -> Result<StoredLauncherShortcuts> {
+        self.0.query_row(
+            "SELECT shortcut_search_web, shortcut_actions, shortcut_reveal,
+                    shortcut_copy_path, shortcut_dismiss
+             FROM preferences WHERE id = 1",
+            [],
+            |row| {
+                Ok(StoredLauncherShortcuts {
+                    search_web: row.get(0)?,
+                    actions: row.get(1)?,
+                    reveal: row.get(2)?,
+                    copy_path: row.get(3)?,
+                    dismiss: row.get(4)?,
+                })
+            },
+        )
+    }
+
+    pub fn save_launcher_shortcuts(&self, shortcuts: &StoredLauncherShortcuts) -> Result<()> {
+        self.0.execute(
+            "UPDATE preferences
+             SET shortcut_search_web = ?1,
+                 shortcut_actions = ?2,
+                 shortcut_reveal = ?3,
+                 shortcut_copy_path = ?4,
+                 shortcut_dismiss = ?5
+             WHERE id = 1",
+            params![
+                shortcuts.search_web.as_deref(),
+                shortcuts.actions.as_deref(),
+                shortcuts.reveal.as_deref(),
+                shortcuts.copy_path.as_deref(),
+                shortcuts.dismiss.as_deref(),
+            ],
+        )?;
+        Ok(())
+    }
+
     pub fn roots(&self) -> Result<Vec<String>> {
         let mut statement = self.0.prepare("SELECT path FROM roots ORDER BY path")?;
         let paths = statement.query_map([], |row| row.get(0))?.collect();
@@ -303,6 +350,11 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("defaults_seeded", "INTEGER NOT NULL DEFAULT 0"),
         ("tutorial_completed", "INTEGER NOT NULL DEFAULT 0"),
         ("opacity", "INTEGER NOT NULL DEFAULT 85"),
+        ("shortcut_search_web", "TEXT"),
+        ("shortcut_actions", "TEXT"),
+        ("shortcut_reveal", "TEXT"),
+        ("shortcut_copy_path", "TEXT"),
+        ("shortcut_dismiss", "TEXT"),
     ];
     for (name, definition) in columns {
         if !existing.iter().any(|column| column == name) {
@@ -362,6 +414,7 @@ mod tests {
         assert!(!db.defaults_seeded().unwrap());
         assert!(!db.tutorial_completed().unwrap());
         assert_eq!(db.opacity().unwrap(), DEFAULT_OPACITY);
+        assert_eq!(db.launcher_shortcuts().unwrap(), StoredLauncherShortcuts::default());
         assert_eq!(db.search_filters().unwrap(), SearchFilters::default());
 
         let updated = SearchFilters {
@@ -380,11 +433,20 @@ mod tests {
         db.mark_defaults_seeded().unwrap();
         db.set_tutorial_completed(true).unwrap();
         db.save_opacity(72).unwrap();
+        let custom_shortcuts = StoredLauncherShortcuts {
+            search_web: Some("alt+Enter".into()),
+            actions: Some("control+KeyJ".into()),
+            reveal: None,
+            copy_path: Some("control+shift+KeyP".into()),
+            dismiss: None,
+        };
+        db.save_launcher_shortcuts(&custom_shortcuts).unwrap();
 
         let reopened = Database::open(&db_path).unwrap();
         assert!(reopened.defaults_seeded().unwrap());
         assert!(reopened.tutorial_completed().unwrap());
         assert_eq!(reopened.opacity().unwrap(), 72);
+        assert_eq!(reopened.launcher_shortcuts().unwrap(), custom_shortcuts);
         reopened.save_opacity(10).unwrap();
         assert_eq!(reopened.opacity().unwrap(), MIN_OPACITY);
         assert_eq!(reopened.search_filters().unwrap(), updated);

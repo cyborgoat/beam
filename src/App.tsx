@@ -1,7 +1,7 @@
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Command, Copy,
+  ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Copy,
   CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe, LoaderCircle, SlidersHorizontal, X,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -10,11 +10,12 @@ import {
   type FileCategory,
   type IndexStatus,
   type ItemAction,
+  type LauncherShortcuts,
   type Preferences,
   type SearchItem,
   type SearchScope,
 } from "./bindings";
-import { errorMessage, formatShortcut, mac } from "./preferences-client";
+import { errorMessage, formatShortcut, formatShortcutParts, mac, matchesShortcut } from "./preferences-client";
 import { Tutorial } from "./Tutorial";
 
 const native = isTauri();
@@ -155,11 +156,13 @@ function ResultIcon({ path, revision }: { path: string; revision: number }) {
 
 export function App({
   shortcut,
+  launcherShortcuts,
   tutorialCompleted,
   preferencesReady,
   onPreferencesChange,
 }: {
   shortcut: string | null;
+  launcherShortcuts: LauncherShortcuts;
   tutorialCompleted: boolean;
   preferencesReady: boolean;
   onPreferencesChange: (settings: Preferences) => void;
@@ -457,7 +460,6 @@ export function App({
 
   const allActions: LauncherAction[] = useMemo(() => {
     if (!actionItem) return [];
-    const mod = mac ? "⌘" : "Ctrl";
     if (isWebSearchItem(actionItem)) {
       return [
         {
@@ -497,7 +499,7 @@ export function App({
         id: "reveal",
         label: revealLabel,
         group: 0,
-        shortcut: mac ? ["⇧", "⌘", "R"] : ["Ctrl", "⇧", "R"],
+        shortcut: formatShortcutParts(launcherShortcuts.reveal),
         icon: FolderOpen,
         run: () => void execute("reveal", actionItem),
       },
@@ -505,7 +507,7 @@ export function App({
         id: "search-web",
         label: "Search Web",
         group: 0,
-        shortcut: mac ? ["⌘", "↵"] : ["Ctrl", "↵"],
+        shortcut: formatShortcutParts(launcherShortcuts.search_web),
         icon: Globe,
         run: () => void searchWeb(searchTerm),
       },
@@ -513,7 +515,7 @@ export function App({
         id: "copy-path",
         label: "Copy Path",
         group: 1,
-        shortcut: mac ? ["⇧", mod, "C"] : ["Ctrl", "⇧", "C"],
+        shortcut: formatShortcutParts(launcherShortcuts.copy_path),
         icon: Copy,
         run: () => void copyText(actionItem.path, "Copied path"),
       },
@@ -532,7 +534,7 @@ export function App({
         run: () => openFolders(),
       },
     ];
-  }, [actionItem, searchTerm]);
+  }, [actionItem, searchTerm, launcherShortcuts]);
 
   const filteredActions = useMemo(() => {
     const q = actionFilter.trim().toLowerCase();
@@ -546,7 +548,11 @@ export function App({
 
   function handleActionPanelKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape") {
+    if (
+      event.key === "Escape"
+      || matchesShortcut(event, launcherShortcuts.dismiss)
+      || matchesShortcut(event, launcherShortcuts.actions)
+    ) {
       event.preventDefault();
       event.stopPropagation();
       closeMenu();
@@ -574,36 +580,33 @@ export function App({
   function handleKey(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
 
-    const modifier = mac ? event.metaKey : event.ctrlKey;
-    const key = event.key.toLowerCase();
-
-    if (modifier && key === "k" && selected) {
+    if (matchesShortcut(event, launcherShortcuts.actions) && selected) {
       event.preventDefault();
       if (actionItem) closeMenu();
       else openMenu(selected);
       return;
     }
 
-    if (modifier && event.key === "Enter" && hasQuery) {
+    if (matchesShortcut(event, launcherShortcuts.search_web) && hasQuery) {
       event.preventDefault();
       void searchWeb(searchTerm);
       return;
     }
 
-    if (modifier && event.shiftKey && selected && !webSelected) {
-      if (key === "r") {
+    if (selected && !webSelected) {
+      if (matchesShortcut(event, launcherShortcuts.reveal)) {
         event.preventDefault();
         void execute("reveal", selected);
         return;
       }
-      if (key === "c") {
+      if (matchesShortcut(event, launcherShortcuts.copy_path)) {
         event.preventDefault();
         void copyText(selected.path, "Copied path");
         return;
       }
     }
 
-    if (event.key === "Escape") {
+    if (matchesShortcut(event, launcherShortcuts.dismiss)) {
       event.preventDefault();
       if (actionPath !== null) closeMenu();
       else if (query) changeQuery("");
@@ -686,6 +689,7 @@ export function App({
             {showTutorial && (
               <Tutorial
                 shortcut={shortcut}
+                actionsShortcut={launcherShortcuts.actions}
                 hasQuery={hasQuery}
                 actionsOpen={Boolean(actionItem)}
                 onComplete={(settings) => {
@@ -758,9 +762,13 @@ export function App({
                   )}
                   {webItem && (() => {
                     const position = optionCursor++;
-                    const webShortcut = mac
-                      ? <><kbd>⌘</kbd><kbd>↵</kbd></>
-                      : <><kbd>Ctrl</kbd><span aria-hidden="true">+</span><kbd>↵</kbd></>;
+                    const webParts = formatShortcutParts(launcherShortcuts.search_web);
+                    const webShortcut = webParts.map((part, idx) => (
+                      <Fragment key={`${part}-${idx}`}>
+                        {!mac && idx > 0 && <span aria-hidden="true">+</span>}
+                        <kbd>{part}</kbd>
+                      </Fragment>
+                    ));
                     return (
                       <li
                         key={webItem.path}
@@ -802,10 +810,10 @@ export function App({
                       disabled={!selected}
                       aria-haspopup="menu"
                       aria-expanded={Boolean(actionItem)}
-                      aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
+                      aria-keyshortcuts={launcherShortcuts.actions}
                       onClick={() => { if (actionItem) closeMenu(); else openMenu(selected); }}
                     >
-                      Actions <kbd>{mac ? <Command size={11} /> : "Ctrl"} K</kbd>
+                      Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd>
                     </button>
                   </div>
                 </footer>

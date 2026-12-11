@@ -944,6 +944,17 @@ kbd {
   padding: 9px 14px 9px 18px;
 }
 
+.hotkey-row + .hotkey-row {
+  border-top: 1px solid var(--divider);
+}
+
+.hotkey-static-controls {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding-right: 36px;
+}
+
 .hotkey-row-meta {
   display: flex;
   flex-direction: column;
