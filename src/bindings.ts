@@ -13,8 +13,8 @@ export const commands = {
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
-	setLauncherShortcut: (shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
-	setLauncherActionShortcut: (action: LauncherHotkey, shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_action_shortcut", { action, shortcut }, options),
+	setLauncherShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
+	setLauncherActionShortcut: (action: LauncherHotkey, shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_action_shortcut", { action, shortcut }, options),
 	resetAllShortcuts: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("reset_all_shortcuts", undefined, options),
 	setShortcutRecording: (session: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shortcut_recording", { session }, options),
 	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
@@ -42,6 +42,7 @@ export type IndexStatus_Deserialize = {
 	indexing: boolean,
 	app_count: number,
 	file_count: number,
+	available_scopes: SearchScope[],
 	filters: SearchFilters,
 	error?: string | null,
 };
@@ -52,13 +53,12 @@ export type IndexStatus_Serialize = {
 	indexing: boolean,
 	app_count: number,
 	file_count: number,
+	available_scopes: SearchScope[],
 	filters: SearchFilters,
 	error: string | null,
 };
 
 export type ItemAction = "open" | "reveal";
-
-export type ItemKind = "app" | "file" | "folder";
 
 export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path";
 
@@ -109,7 +109,6 @@ export type SearchFilters = {
 export type SearchItem = {
 	name: string,
 	path: string,
-	kind: ItemKind,
 	category: FileCategory,
 };
 

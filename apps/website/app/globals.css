@@ -24,7 +24,6 @@
   --border: #dfe3ea;
   --stage: #151b25;
   --light: 158 181 216;
-  --ease-settle: cubic-bezier(.22, 1, .36, 1);
 }
 
 html { scroll-padding-top: 5rem; }
@@ -174,12 +173,6 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   outline-offset: 2px;
 }
 
-.hero-preview {
-  display: block;
-  width: min(100%, 36rem);
-}
-
-.hero-preview img,
 .example-stage img {
   display: block;
   width: 100%;
@@ -311,17 +304,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
     padding: .75rem .4rem;
   }
 
-  .hero-preview img { aspect-ratio: 352 / 344; }
   .example-stage { min-height: 0; padding: .7rem .4rem; }
   .example-stage img { aspect-ratio: 352 / 310; }
   .example-header { align-items: start; flex-direction: column; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .hero-preview { animation: beam-reveal 440ms var(--ease-settle) both; }
-}
-
-@keyframes beam-reveal {
-  from { opacity: .82; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
 }

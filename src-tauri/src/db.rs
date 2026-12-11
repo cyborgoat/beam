@@ -11,8 +11,7 @@ use crate::{
     preferences::Appearance,
 };
 
-#[cfg_attr(not(test), allow(dead_code))]
-pub const DEFAULT_OPACITY: u8 = 85;
+const DEFAULT_OPACITY: u8 = 85;
 pub const MIN_OPACITY: u8 = 35;
 pub const MAX_OPACITY: u8 = 100;
 
@@ -235,6 +234,20 @@ impl Database {
         Ok(())
     }
 
+    pub fn reset_shortcuts(&self) -> Result<()> {
+        self.0.execute(
+            "UPDATE preferences
+             SET shortcut = NULL,
+                 shortcut_search_web = NULL,
+                 shortcut_actions = NULL,
+                 shortcut_reveal = NULL,
+                 shortcut_copy_path = NULL
+             WHERE id = 1",
+            [],
+        )?;
+        Ok(())
+    }
+
     pub fn roots(&self) -> Result<Vec<String>> {
         let mut statement = self.0.prepare("SELECT path FROM roots ORDER BY path")?;
         let paths = statement.query_map([], |row| row.get(0))?.collect();
@@ -340,6 +353,7 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
     let had_media = existing.iter().any(|column| column == "include_media");
     let had_audio = existing.iter().any(|column| column == "include_audio");
     let had_videos = existing.iter().any(|column| column == "include_videos");
+    let opacity_definition = format!("INTEGER NOT NULL DEFAULT {DEFAULT_OPACITY}");
     let columns = [
         ("include_applications", "INTEGER NOT NULL DEFAULT 1"),
         ("include_folders", "INTEGER NOT NULL DEFAULT 1"),
@@ -354,12 +368,11 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("custom_extensions", "TEXT NOT NULL DEFAULT ''"),
         ("defaults_seeded", "INTEGER NOT NULL DEFAULT 0"),
         ("tutorial_completed", "INTEGER NOT NULL DEFAULT 0"),
-        ("opacity", "INTEGER NOT NULL DEFAULT 85"),
+        ("opacity", opacity_definition.as_str()),
         ("shortcut_search_web", "TEXT"),
         ("shortcut_actions", "TEXT"),
         ("shortcut_reveal", "TEXT"),
         ("shortcut_copy_path", "TEXT"),
-        ("shortcut_dismiss", "TEXT"),
     ];
     for (name, definition) in columns {
         if !existing.iter().any(|column| column == name) {
@@ -448,7 +461,7 @@ mod tests {
         let custom_shortcuts = StoredLauncherShortcuts {
             search_web: Some("alt+Enter".into()),
             actions: Some("control+KeyJ".into()),
-            reveal: None,
+            reveal: Some("control+shift+KeyR".into()),
             copy_path: Some("control+shift+KeyP".into()),
         };
         db.save_launcher_shortcuts(&custom_shortcuts).unwrap();
@@ -461,6 +474,11 @@ mod tests {
         reopened.save_opacity(10).unwrap();
         assert_eq!(reopened.opacity().unwrap(), MIN_OPACITY);
         assert_eq!(reopened.search_filters().unwrap(), updated);
+
+        reopened.save_preferences(Appearance::Light, Some("alt+Space")).unwrap();
+        reopened.reset_shortcuts().unwrap();
+        assert_eq!(reopened.preferences().unwrap(), (Appearance::Light, None));
+        assert_eq!(reopened.launcher_shortcuts().unwrap(), StoredLauncherShortcuts::default());
     }
 
     #[test]

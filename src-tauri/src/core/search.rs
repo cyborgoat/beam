@@ -36,7 +36,7 @@ impl ItemKind {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum SearchScope {
     All,
@@ -58,7 +58,6 @@ pub struct ItemRecord {
 pub struct SearchItem {
     pub name: String,
     pub path: String,
-    pub kind: ItemKind,
     pub category: FileCategory,
 }
 
@@ -114,6 +113,42 @@ impl Default for SearchFilters {
 }
 
 impl SearchFilters {
+    pub fn available_scopes(&self) -> Vec<SearchScope> {
+        let media_scopes = [
+            (SearchScope::Images, FileCategory::Image, self.images),
+            (SearchScope::Audio, FileCategory::Audio, self.audio),
+            (SearchScope::Videos, FileCategory::Video, self.videos),
+        ];
+        let mut scopes = vec![SearchScope::All];
+        if self.applications {
+            scopes.push(SearchScope::Apps);
+        }
+        if self.folders
+            || self.documents
+            || self.text
+            || self.images
+            || self.audio
+            || self.videos
+            || self.archives
+            || self.search_all_files
+            || !self.custom_extensions.is_empty()
+        {
+            scopes.push(SearchScope::Files);
+        }
+        for (scope, category, enabled) in media_scopes {
+            if enabled
+                || self.search_all_files
+                || self
+                    .custom_extensions
+                    .iter()
+                    .any(|extension| classify_file(ItemKind::File, Some(extension)) == category)
+            {
+                scopes.push(scope);
+            }
+        }
+        scopes
+    }
+
     pub fn normalized(mut self) -> Self {
         let mut seen = Vec::with_capacity(self.custom_extensions.len());
         for raw in self.custom_extensions.drain(..) {
@@ -325,7 +360,6 @@ pub fn search(
             SearchItem {
                 name: entry.record.name.clone(),
                 path: entry.record.path.clone(),
-                kind: entry.record.kind,
                 category: entry.category,
             }
         })
@@ -466,6 +500,10 @@ mod tests {
         }
         .normalized();
         assert_eq!(custom.custom_extensions, vec!["sketch"]);
+        assert_eq!(
+            custom.available_scopes(),
+            [SearchScope::All, SearchScope::Files, SearchScope::Images]
+        );
         let names: Vec<_> = search(&entries, &roots, &recents, &custom, "", SearchScope::All, 1, &latest)
             .items
             .into_iter()
@@ -483,6 +521,16 @@ mod tests {
             search_all_files: true,
             ..SearchFilters::default()
         };
+        assert_eq!(
+            all_files.available_scopes(),
+            [
+                SearchScope::All,
+                SearchScope::Files,
+                SearchScope::Images,
+                SearchScope::Audio,
+                SearchScope::Videos,
+            ]
+        );
         let names: Vec<_> = search(&entries, &roots, &recents, &all_files, "", SearchScope::All, 1, &latest)
             .items
             .into_iter()
@@ -496,10 +544,21 @@ mod tests {
         // Media scope tabs filter specifically to Images, Audio (voice), and Videos
         let media_enabled = SearchFilters {
             images: true,
-            audio: true,
             videos: true,
+            custom_extensions: vec!["m4a".into()],
             ..SearchFilters::default()
         };
+        assert_eq!(
+            media_enabled.available_scopes(),
+            [
+                SearchScope::All,
+                SearchScope::Apps,
+                SearchScope::Files,
+                SearchScope::Images,
+                SearchScope::Audio,
+                SearchScope::Videos,
+            ]
+        );
         let audio_names: Vec<_> =
             search(&entries, &roots, &recents, &media_enabled, "", SearchScope::Audio, 1, &latest)
                 .items

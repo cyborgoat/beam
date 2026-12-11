@@ -20,6 +20,7 @@ export function applyUiOpacity(value: number) {
   const panel = Math.min(100, clamped + 8);
   document.documentElement.style.setProperty("--ui-opacity", `${clamped}%`);
   document.documentElement.style.setProperty("--panel-opacity", `${panel}%`);
+  return clamped;
 }
 
 export function errorMessage(reason: unknown): string {

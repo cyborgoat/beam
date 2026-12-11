@@ -1,19 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands, type Preferences } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, mac } from "./preferences-client";
-
-function KbdGroup({ keys }: { keys: string[] }) {
-  return (
-    <span className="kbd-group kbd-group-sm">
-      {keys.map((key, index) => (
-        <Fragment key={`${key}-${index}`}>
-          {!mac && index > 0 && <span className="kbd-sep" aria-hidden="true">+</span>}
-          <kbd className="kbd kbd-sm">{key}</kbd>
-        </Fragment>
-      ))}
-    </span>
-  );
-}
+import { ShortcutKeys } from "./ShortcutKeys";
 
 interface TutorialStep {
   title: string;
@@ -128,7 +116,7 @@ export function Tutorial({ shortcut, actionsShortcut, hasQuery, actionsOpen, onC
           {current.keys && current.keys.length > 0 && (
             <div className="tutorial-keys" aria-hidden="true">
               {current.keys.map((keys, index) => (
-                <KbdGroup key={index} keys={keys} />
+                <ShortcutKeys key={index} keys={keys} />
               ))}
             </div>
           )}

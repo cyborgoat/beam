@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-export const LATEST_VERSION_FALLBACK = "v0.1.3";
+const LATEST_VERSION_FALLBACK = "v0.1.3";
 export const RELEASES_URL = "https://github.com/x21labs/beam/releases";
 const CDN_MANIFEST_URL = "/downloads/latest.json";
 const GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/x21labs/beam/releases/latest";
 
-export interface Release {
+interface Release {
   tag_name: string;
   assets: { name: string }[];
   source: "cdn" | "github";
@@ -27,12 +27,8 @@ export function getInstallerUrl(release: Release | undefined, suffix: string, fa
           : `${RELEASES_URL}/download/${release.tag_name}/${name}`;
       return { href, hasInstaller: true };
     }
-    return {
-      href: `${RELEASES_URL}/latest`,
-      hasInstaller: false,
-    };
   }
-  if (fallbackToDirect) {
+  if (!release && fallbackToDirect) {
     return {
       href: `/downloads/latest/${suffix}`,
       hasInstaller: true,

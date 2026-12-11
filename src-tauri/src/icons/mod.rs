@@ -78,8 +78,8 @@ fn candidate_icon_paths(path: &str) -> Vec<String> {
     paths
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn expand_windows_env_with<F>(input: &str, mut lookup: F) -> String
+#[cfg(any(target_os = "windows", test))]
+fn expand_windows_env_with<F>(input: &str, mut lookup: F) -> String
 where
     F: FnMut(&str) -> Option<String>,
 {
@@ -111,8 +111,8 @@ where
     out
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn expand_windows_env(input: &str) -> String {
+#[cfg(target_os = "windows")]
+fn expand_windows_env(input: &str) -> String {
     expand_windows_env_with(input, |name| std::env::var(name).ok())
 }
 

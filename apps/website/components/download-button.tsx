@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Button } from "@/components/ui/button";
 import { PlatformIcon, type Platform } from "@/components/platform-icon";
 import { getInstallerUrl, useLatestRelease } from "@/lib/release";
 
@@ -79,13 +78,18 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
   const suffix =
     platform === "Windows" ? "windows-x64.exe" : platform === "macOS" ? `macos-${macArch}.dmg` : undefined;
   const href = suffix ? getInstallerUrl(release, suffix, true).href : "#download";
+  const appearance = navbar
+    ? "min-h-10 border border-border bg-background px-4 hover:bg-muted"
+    : "min-h-12 bg-primary px-5 text-primary-foreground hover:bg-neutral-800";
 
   return (
-    <Button asChild size={navbar ? "default" : "lg"} variant={navbar ? "outline" : "default"}>
-      <a href={href} aria-label={label}>
-        <PlatformIcon platform={platform} />
-        {navbar ? "Download" : label}
-      </a>
-    </Button>
+    <a
+      href={href}
+      aria-label={label}
+      className={`inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black [&_svg]:size-4 ${appearance}`}
+    >
+      <PlatformIcon platform={platform} />
+      {navbar ? "Download" : label}
+    </a>
   );
 }

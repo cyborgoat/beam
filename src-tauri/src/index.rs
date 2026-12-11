@@ -36,6 +36,7 @@ pub struct IndexStatus {
     indexing: bool,
     app_count: u32,
     file_count: u32,
+    available_scopes: Vec<SearchScope>,
     filters: SearchFilters,
     error: Option<String>,
 }
@@ -92,6 +93,7 @@ impl Index {
             indexing: refresh.indexing,
             app_count,
             file_count,
+            available_scopes: filters.available_scopes(),
             filters,
             error: refresh
                 .error
