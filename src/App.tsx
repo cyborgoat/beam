@@ -1,12 +1,18 @@
-import { Menu } from "@base-ui/react/menu";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, CircleAlert, Command,
-  CornerDownLeft, FolderOpen, FolderPlus, LoaderCircle, X,
+  ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Command, Copy,
+  CornerDownLeft, FileText, FolderOpen, FolderPlus, LoaderCircle, SlidersHorizontal, X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { commands, type IndexStatus, type ItemAction, type ItemRecord, type SearchScope } from "./bindings";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  commands,
+  type FileCategory,
+  type IndexStatus,
+  type ItemAction,
+  type SearchItem,
+  type SearchScope,
+} from "./bindings";
 import { errorMessage, formatShortcut, mac } from "./preferences-client";
 
 const native = isTauri();
@@ -16,6 +22,26 @@ const scopeOptions: { value: SearchScope; label: string }[] = [
   { value: "apps", label: "Apps" },
   { value: "files", label: "Files" },
 ];
+const categoryLabels: Record<FileCategory, string> = {
+  app: "Applications",
+  folder: "Folders",
+  document: "Documents",
+  text: "Text & Code",
+  image: "Images",
+  media: "Audio & Video",
+  archive: "Archives",
+  other: "Other Files",
+};
+const categoryShortLabels: Record<FileCategory, string> = {
+  app: "App",
+  folder: "Folder",
+  document: "Document",
+  text: "Text",
+  image: "Image",
+  media: "Media",
+  archive: "Archive",
+  other: "File",
+};
 const defaultFilters = {
   applications: true,
   folders: true,
@@ -36,10 +62,37 @@ const emptyIndex: IndexStatus = {
   filters: defaultFilters,
   error: null,
 };
-const emptyItems: ItemRecord[] = [];
+const emptyItems: SearchItem[] = [];
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
-const actionsTriggerId = "beam-actions-trigger";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
+
+interface ResultGroup {
+  category: FileCategory;
+  label: string;
+  items: SearchItem[];
+}
+
+interface LauncherAction {
+  id: string;
+  label: string;
+  group: number;
+  shortcut?: string[];
+  icon: typeof ArrowUpRight;
+  run: () => void;
+}
+
+function groupResults(items: SearchItem[]): ResultGroup[] {
+  const map = new Map<FileCategory, ResultGroup>();
+  for (const item of items) {
+    let group = map.get(item.category);
+    if (!group) {
+      group = { category: item.category, label: categoryLabels[item.category], items: [] };
+      map.set(item.category, group);
+    }
+    group.items.push(item);
+  }
+  return Array.from(map.values());
+}
 
 function location(path: string): string {
   const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
@@ -70,23 +123,41 @@ export function App({ shortcut }: { shortcut: string | null }) {
   const [index, setIndex] = useState(emptyIndex);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
-  const [response, setResponse] = useState<{ key: string; items: ItemRecord[] }>();
+  const [response, setResponse] = useState<{ key: string; items: SearchItem[] }>();
   const [selection, setSelection] = useState<string | null>(null);
   const [actionPath, setActionPath] = useState<string | null>(null);
+  const [actionFilter, setActionFilter] = useState("");
+  const [actionIndex, setActionIndex] = useState(0);
+  const [toast, setToast] = useState("");
   const [error, setError] = useState("");
+
   const launcher = useRef<HTMLElement>(null);
+  const actionPanelRef = useRef<HTMLDivElement>(null);
+  const actionInputRef = useRef<HTMLInputElement>(null);
   const actionPending = useRef(false);
+  const toastTimer = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
-  const firstAction = useRef<HTMLDivElement>(null);
-  const focusActionOnOpen = useRef(false);
+
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
   const searchKey = scope + ":" + searchTerm;
-  const items = hasQuery && response?.key === searchKey ? response.items : emptyItems;
-  const selectedPosition = Math.max(0, items.findIndex((item) => item.path === selection));
-  const selected = items[selectedPosition];
-  const actionItem = actionPath === null ? undefined : items.find((item) => item.path === actionPath);
+  const rawItems = hasQuery && response?.key === searchKey ? response.items : emptyItems;
+
+  const groups = useMemo(() => groupResults(rawItems), [rawItems]);
+  const orderedItems = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+
+  const selectedPosition = Math.max(0, orderedItems.findIndex((item) => item.path === selection));
+  const selected = orderedItems[selectedPosition];
+  const actionItem = actionPath === null ? undefined : orderedItems.find((item) => item.path === actionPath);
   const awaitingResults = native && hasQuery && response?.key !== searchKey;
+
+  function showToast(message: string) {
+    setToast(message);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 1600);
+  }
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   useEffect(() => {
     if (!native) return;
@@ -113,6 +184,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
       setActionPath(null);
+      setActionFilter("");
       setIconRevision((value) => value + 1);
       update();
       requestAnimationFrame(() => {
@@ -161,9 +233,10 @@ export function App({ shortcut }: { shortcut: string | null }) {
     commands.searchQuery(searchTerm, scope, id).then((result) => {
       if (active && result.query_id === id) {
         setResponse({ key: searchKey, items: result.items });
-        setSelection((current) => result.items.some((item) => item.path === current)
+        const nextOrdered = groupResults(result.items).flatMap((group) => group.items);
+        setSelection((current) => nextOrdered.some((item) => item.path === current)
           ? current
-          : result.items[0]?.path ?? null);
+          : nextOrdered[0]?.path ?? null);
       }
     }).catch((reason: unknown) => {
       if (active) {
@@ -186,16 +259,23 @@ export function App({ shortcut }: { shortcut: string | null }) {
   useEffect(() => {
     if (actionPath === null) return;
     if (!actionItem) {
-      focusActionOnOpen.current = false;
       setActionPath(null);
+      setActionFilter("");
       input.current?.focus();
-    } else if (focusActionOnOpen.current) {
-      const frame = requestAnimationFrame(() => {
-        focusActionOnOpen.current = false;
-        firstAction.current?.focus();
-      });
-      return () => cancelAnimationFrame(frame);
+      return;
     }
+    const frame = requestAnimationFrame(() => actionInputRef.current?.focus());
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node | null;
+      if (actionPanelRef.current && target && !actionPanelRef.current.contains(target)) {
+        closeMenu();
+      }
+    }
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
   }, [actionPath, actionItem]);
 
   function changeQuery(value: string) {
@@ -204,6 +284,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
     setResponse(undefined);
     setSelection(null);
     setActionPath(null);
+    setActionFilter("");
     setError("");
   }
 
@@ -211,6 +292,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
     setScope(value);
     setSelection(null);
     setActionPath(null);
+    setActionFilter("");
     setError("");
     input.current?.focus();
   }
@@ -218,14 +300,23 @@ export function App({ shortcut }: { shortcut: string | null }) {
   function openFolders() {
     setError("");
     setActionPath(null);
+    setActionFilter("");
     if (native) {
       void commands.openPreferences("indexing").catch((reason: unknown) => setError(errorMessage(reason)));
     }
   }
 
+  function openMenu(item = selected) {
+    if (!item) return;
+    setActionPath(item.path);
+    setActionFilter("");
+    setActionIndex(0);
+  }
+
   function closeMenu() {
-    focusActionOnOpen.current = false;
     setActionPath(null);
+    setActionFilter("");
+    setActionIndex(0);
     input.current?.focus();
   }
 
@@ -244,8 +335,123 @@ export function App({ shortcut }: { shortcut: string | null }) {
     }
   }
 
+  async function copyText(text: string, label: string) {
+    closeMenu();
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
+
+  const allActions: LauncherAction[] = useMemo(() => {
+    if (!actionItem) return [];
+    const mod = mac ? "⌘" : "Ctrl";
+    return [
+      {
+        id: "open",
+        label: "Open",
+        group: 0,
+        shortcut: ["↵"],
+        icon: ArrowUpRight,
+        run: () => void execute("open", actionItem),
+      },
+      {
+        id: "reveal",
+        label: revealLabel,
+        group: 0,
+        shortcut: mac ? ["⇧", "⌘", "R"] : ["Ctrl", "⇧", "R"],
+        icon: FolderOpen,
+        run: () => void execute("reveal", actionItem),
+      },
+      {
+        id: "copy-path",
+        label: "Copy Path",
+        group: 1,
+        shortcut: mac ? ["⇧", mod, "C"] : ["Ctrl", "⇧", "C"],
+        icon: Copy,
+        run: () => void copyText(actionItem.path, "Copied path"),
+      },
+      {
+        id: "copy-name",
+        label: "Copy Name",
+        group: 1,
+        icon: FileText,
+        run: () => void copyText(actionItem.name, "Copied name"),
+      },
+      {
+        id: "scope",
+        label: "Search Scope…",
+        group: 2,
+        icon: SlidersHorizontal,
+        run: () => openFolders(),
+      },
+    ];
+  }, [actionItem]);
+
+  const filteredActions = useMemo(() => {
+    const q = actionFilter.trim().toLowerCase();
+    if (!q) return allActions;
+    return allActions.filter((action) => action.label.toLowerCase().includes(q));
+  }, [allActions, actionFilter]);
+
+  const safeActionIndex = filteredActions.length
+    ? Math.min(actionIndex, filteredActions.length - 1)
+    : 0;
+
+  function handleActionPanelKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+      return;
+    }
+    if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (filteredActions.length) setActionIndex((i) => (i + 1) % filteredActions.length);
+      return;
+    }
+    if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (filteredActions.length) setActionIndex((i) => (i - 1 + filteredActions.length) % filteredActions.length);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      filteredActions[safeActionIndex]?.run();
+    }
+  }
+
   function handleKey(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+
+    const modifier = mac ? event.metaKey : event.ctrlKey;
+    const key = event.key.toLowerCase();
+
+    if (modifier && key === "k" && selected) {
+      event.preventDefault();
+      if (actionItem) closeMenu();
+      else openMenu(selected);
+      return;
+    }
+
+    if (modifier && event.shiftKey && selected) {
+      if (key === "r") {
+        event.preventDefault();
+        void execute("reveal", selected);
+        return;
+      }
+      if (key === "c") {
+        event.preventDefault();
+        void copyText(selected.path, "Copied path");
+        return;
+      }
+    }
 
     if (event.key === "Escape") {
       event.preventDefault();
@@ -255,26 +461,15 @@ export function App({ shortcut }: { shortcut: string | null }) {
       return;
     }
 
-    const modifier = mac ? event.metaKey : event.ctrlKey;
-    if (modifier && event.key.toLowerCase() === "k" && selected) {
-      event.preventDefault();
-      if (actionItem) closeMenu();
-      else {
-        focusActionOnOpen.current = true;
-        setActionPath(selected.path);
-      }
-      return;
-    }
-
     if (actionItem || event.target !== input.current) return;
 
     const nav = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n") ? 1
       : event.key === "ArrowUp" || (event.ctrlKey && event.key === "p") ? -1
       : 0;
-    if (nav && items.length) {
+    if (nav && orderedItems.length) {
       event.preventDefault();
-      const next = (selectedPosition + nav + items.length) % items.length;
-      setSelection(items[next].path);
+      const next = (selectedPosition + nav + orderedItems.length) % orderedItems.length;
+      setSelection(orderedItems[next].path);
     } else if (event.key === "Enter") {
       event.preventDefault();
       void execute("open");
@@ -283,7 +478,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
 
   const resultsPending = native && (index.indexing || awaitingResults);
   const noResultsTitle = !native ? "Open the Beam desktop app"
-    : index.indexing && !items.length ? "Indexing…"
+    : index.indexing && !orderedItems.length ? "Indexing…"
     : awaitingResults ? "Searching…"
     : scope === "files" && index.roots.length === 0 ? "Add a folder to search files"
     : "No results";
@@ -291,115 +486,187 @@ export function App({ shortcut }: { shortcut: string | null }) {
   const displayError = error || index.error;
   const notice = displayError && <div className="notice" role="alert">{displayError}</div>;
 
+  let optionCursor = 0;
+
   return (
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
-      <div className="search-field">
-        <span className="search-logo" aria-hidden="true">
-          <span
-            className="search-logo-glyph"
-            style={{
-              WebkitMaskImage: `url(${logoMaskUrl})`,
-              maskImage: `url(${logoMaskUrl})`,
-            }}
-          />
-        </span>
-        <input ref={input} type="text" role="combobox"
-          autoComplete="off" spellCheck={false} maxLength={256}
-          aria-label="Search apps, files, and folders"
-          aria-autocomplete="list" aria-expanded={hasQuery}
-          aria-controls={hasQuery ? "beam-results" : undefined}
-          aria-activedescendant={selected ? "beam-option-" + selectedPosition : undefined}
-          placeholder="Search apps, files, and folders"
-          value={query} onChange={(event) => changeQuery(event.target.value)} />
-        {query ? (
-          <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
-            <X size={17} />
-          </button>
-        ) : shortcut && <kbd className="shortcut">{formatShortcut(shortcut)}</kbd>}
-        {!hasQuery && displayError && (
-          <span className="compact-error" role="alert" title={displayError} aria-label={displayError}>
-            <CircleAlert size={16} aria-hidden="true" />
+      <div className={"launcher-shell" + (hasQuery ? " is-expanded" : "")}>
+        <div className="search-field">
+          <span className="search-logo" aria-hidden="true">
+            <span
+              className="search-logo-glyph"
+              style={{
+                WebkitMaskImage: `url(${logoMaskUrl})`,
+                maskImage: `url(${logoMaskUrl})`,
+              }}
+            />
           </span>
-        )}
-        <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native} onClick={openFolders}>
-          <FolderOpen size={17} aria-hidden="true" />
-        </button>
-      </div>
+          <input ref={input} type="text" role="combobox"
+            autoComplete="off" spellCheck={false} maxLength={256}
+            aria-label="Search apps, files, and folders"
+            aria-autocomplete="list" aria-expanded={hasQuery}
+            aria-controls={hasQuery ? "beam-results" : undefined}
+            aria-activedescendant={selected ? "beam-option-" + selectedPosition : undefined}
+            placeholder="Search apps, files, and folders…"
+            value={query} onChange={(event) => changeQuery(event.target.value)} />
+          {query ? (
+            <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
+              <X size={16} />
+            </button>
+          ) : shortcut && <kbd className="shortcut">{formatShortcut(shortcut)}</kbd>}
+          {!hasQuery && displayError && (
+            <span className="compact-error" role="alert" title={displayError} aria-label={displayError}>
+              <CircleAlert size={16} aria-hidden="true" />
+            </span>
+          )}
+          <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native} onClick={openFolders}>
+            <FolderOpen size={16} aria-hidden="true" />
+          </button>
+        </div>
 
-      {hasQuery && (
-        <section className="dropdown">
-          <div className="subbar">
-            <div className="scopes" role="group" aria-label="Search scope">
-              {scopeOptions.map((option) => (
-                <button key={option.value} aria-pressed={scope === option.value}
-                  onClick={() => changeScope(option.value)}>{option.label}</button>
-              ))}
-            </div>
-            {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> Indexing</span>}
-          </div>
+        <div className="launcher-expand" aria-hidden={!hasQuery}>
+          <div className="launcher-expand-inner">
+            {hasQuery && (
+              <section className="launcher-body">
+                <div className="subbar">
+                  <div className="scopes" role="group" aria-label="Search scope">
+                    {scopeOptions.map((option) => (
+                      <button key={option.value} aria-pressed={scope === option.value}
+                        onClick={() => changeScope(option.value)}>{option.label}</button>
+                    ))}
+                  </div>
+                  {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> Indexing</span>}
+                  {!index.indexing && toast && (
+                    <span className="launcher-toast" role="status"><Check size={12} aria-hidden="true" /> {toast}</span>
+                  )}
+                </div>
 
-          <div className="results-area">
-            <ul id="beam-results" className="results" role="listbox" aria-label="Search results" aria-busy={awaitingResults}>
-              {items.map((item, position) => {
-                return (
-                  <li key={item.path} id={"beam-option-" + position} role="option"
-                    aria-selected={selectedPosition === position} className="result"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => { setSelection(item.path); closeMenu(); }}
-                    onDoubleClick={() => void execute("open", item)}>
-                    <ResultIcon path={item.path} revision={iconRevision} />
-                    <span className="item-text"><strong>{item.name}</strong><span title={item.path}>{location(item.path)}</span></span>
-                    <span className="item-kind">{item.kind}</span>
-                    <ChevronRight className="result-chevron" size={15} aria-hidden="true" />
-                  </li>
-                );
-              })}
-            </ul>
-            {items.length === 0 && (
-              <div className="empty-state">
-                {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
-                <p role="status">{noResultsTitle}</p>
-                {showAddFolder && (
-                  <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
+                <div className="results-area">
+                  <ul id="beam-results" className="results" role="listbox" aria-label="Search results" aria-busy={awaitingResults}>
+                    {groups.map((group) => (
+                      <Fragment key={group.category}>
+                        <li role="presentation" className="result-group-title">
+                          <span>{group.label}</span>
+                          <span className="result-group-count">{group.items.length}</span>
+                        </li>
+                        {group.items.map((item) => {
+                          const position = optionCursor++;
+                          return (
+                            <li key={item.path} id={"beam-option-" + position} role="option"
+                              aria-selected={selectedPosition === position} className="result"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => { setSelection(item.path); if (actionItem) closeMenu(); }}
+                              onDoubleClick={() => void execute("open", item)}>
+                              <ResultIcon path={item.path} revision={iconRevision} />
+                              <span className="item-text">
+                                <strong>{item.name}</strong>
+                                <span title={item.path}>{location(item.path)}</span>
+                              </span>
+                              <span className="item-kind">{categoryShortLabels[item.category]}</span>
+                            </li>
+                          );
+                        })}
+                      </Fragment>
+                    ))}
+                  </ul>
+                  {orderedItems.length === 0 && (
+                    <div className="empty-state">
+                      {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
+                      <p role="status">{noResultsTitle}</p>
+                      {showAddFolder && (
+                        <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {notice}
+                <footer className="footer">
+                  <div className="navigation-hint">
+                    <kbd><ArrowUp size={11} /></kbd>
+                    <kbd><ArrowDown size={11} /></kbd>
+                    <span>Navigate</span>
+                  </div>
+                  <div className="footer-actions">
+                    <button className="open-button" disabled={!selected} onClick={() => void execute("open")}>
+                      Open <kbd><CornerDownLeft size={12} /></kbd>
+                    </button>
+                    <span className="footer-divider" aria-hidden="true" />
+                    <button
+                      type="button"
+                      className={"actions-trigger" + (actionItem ? " is-open" : "")}
+                      disabled={!selected}
+                      aria-haspopup="menu"
+                      aria-expanded={Boolean(actionItem)}
+                      aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
+                      onClick={() => { if (actionItem) closeMenu(); else openMenu(selected); }}
+                    >
+                      Actions <kbd>{mac ? <Command size={11} /> : "Ctrl"} K</kbd>
+                    </button>
+                  </div>
+                </footer>
+
+                {actionItem && (
+                  <div
+                    ref={actionPanelRef}
+                    className="action-panel"
+                    role="dialog"
+                    aria-label="Actions"
+                    onKeyDown={handleActionPanelKey}
+                  >
+                    <div className="action-panel-header" title={actionItem.name}>
+                      {actionItem.name}
+                    </div>
+                    <div className="action-panel-list" role="menu">
+                      {filteredActions.length > 0 ? filteredActions.map((action, idx) => {
+                        const Icon = action.icon;
+                        const prev = filteredActions[idx - 1];
+                        const showDivider = prev && prev.group !== action.group;
+                        const active = idx === safeActionIndex;
+                        return (
+                          <Fragment key={action.id}>
+                            {showDivider && <div className="action-panel-divider" role="separator" />}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={"action-panel-item" + (active ? " is-active" : "")}
+                              onMouseEnter={() => setActionIndex(idx)}
+                              onClick={() => action.run()}
+                            >
+                              <Icon size={15} aria-hidden="true" />
+                              <span className="action-panel-label">{action.label}</span>
+                              {action.shortcut && (
+                                <span className="action-panel-keys">
+                                  {action.shortcut.map((part, keyIdx) => <kbd key={keyIdx}>{part}</kbd>)}
+                                </span>
+                              )}
+                            </button>
+                          </Fragment>
+                        );
+                      }) : (
+                        <div className="action-panel-empty">No matching actions</div>
+                      )}
+                    </div>
+                    <div className="action-panel-search">
+                      <input
+                        ref={actionInputRef}
+                        type="text"
+                        value={actionFilter}
+                        placeholder="Search for actions…"
+                        aria-label="Search for actions"
+                        onChange={(event) => {
+                          setActionFilter(event.target.value);
+                          setActionIndex(0);
+                        }}
+                      />
+                    </div>
+                  </div>
                 )}
-              </div>
+              </section>
             )}
           </div>
-
-          {notice}
-          <footer className="footer">
-            <div className="navigation-hint"><kbd><ArrowUp size={12} /></kbd><kbd><ArrowDown size={12} /></kbd> Navigate</div>
-            <div className="footer-actions">
-              <button className="open-button" disabled={!selected} onClick={() => void execute("open")}>
-                Open <kbd><CornerDownLeft size={13} /></kbd>
-              </button>
-              <Menu.Root modal={false} open={Boolean(actionItem)} triggerId={actionsTriggerId}
-                onOpenChange={(open) => setActionPath(open ? selected?.path ?? null : null)}>
-                <Menu.Trigger id={actionsTriggerId} disabled={!selected} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
-                  Actions <kbd>{mac ? <Command size={12} /> : "Ctrl"} K</kbd>
-                </Menu.Trigger>
-                <Menu.Portal>
-                  <Menu.Positioner className="action-positioner" side="top" align="end" sideOffset={9}>
-                    <Menu.Popup className="action-menu" aria-label="Result actions" finalFocus={input}
-                      onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
-                      {actionItem && (
-                        <>
-                          <Menu.Item className="action-item" ref={firstAction} onClick={() => void execute("open", actionItem)}>
-                            <ArrowUpRight size={16} /> Open
-                          </Menu.Item>
-                          <Menu.Item className="action-item" onClick={() => void execute("reveal", actionItem)}>
-                            <FolderOpen size={16} /> {revealLabel}
-                          </Menu.Item>
-                        </>
-                      )}
-                    </Menu.Popup>
-                  </Menu.Positioner>
-                </Menu.Portal>
-              </Menu.Root>
-            </div>
-          </footer>
-        </section>
-      )}
+        </div>
+      </div>
     </main>
   );
 }

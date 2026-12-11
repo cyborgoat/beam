@@ -9,28 +9,28 @@ const examples = [
     id: "apps",
     label: "Apps",
     title: "Launch Calendar",
-    description: "Type the app name and press Enter.",
+    description: "Type an app name in the unified search bar and press Enter.",
     image: "/examples/calendar.webp",
     compactImage: "/examples/calendar-compact.webp",
-    alt: "Beam filtered to apps, with Calendar selected",
+    alt: "Beam launcher filtered to Apps, with Calendar selected under Applications",
   },
   {
     id: "files",
     label: "Files",
-    title: "Find a project brief",
-    description: "Searches Desktop, Documents, and Downloads out of the box—with preset and custom file-type filters.",
+    title: "Find files by category",
+    description: "Results are grouped into Documents, Text & Code, Folders, and more—with preset and custom file-type filters.",
     image: "/examples/brief.webp",
     compactImage: "/examples/brief-compact.webp",
-    alt: "Beam filtered to files, with Project Brief.pdf selected",
+    alt: "Beam launcher filtered to Files, with Project Brief.pdf selected under Documents and Briefs under Folders",
   },
   {
-    id: "shortcuts",
-    label: "Shortcuts",
-    title: "Reveal a file",
-    description: "Open Actions with ⌘ K on Mac or Ctrl K on Windows.",
+    id: "actions",
+    label: "Actions",
+    title: "Searchable Actions panel",
+    description: "Press ⌘ K (Ctrl K on Windows) to open, reveal, copy path or name, or type to filter actions.",
     image: "/examples/reveal.webp",
     compactImage: "/examples/reveal-compact.webp",
-    alt: "Beam’s Actions menu with the Reveal in Finder command",
+    alt: "Beam’s searchable Actions panel showing Open, Reveal in Finder, Copy Path, Copy Name, and Search Scope",
   },
 ];
 
@@ -90,7 +90,7 @@ export function Examples() {
                 <div className="launcher-stage example-stage">
                   <picture>
                     <source media="(max-width: 639px)" srcSet={compactImage} />
-                    <Image src={image} alt={alt} width={1392} height={520} draggable={false} />
+                    <Image src={image} alt={alt} width={1392} height={720} draggable={false} />
                   </picture>
                 </div>
                 <figcaption className="example-caption">
