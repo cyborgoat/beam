@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { FolderSearch, Github, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Command, FolderSearch, SlidersHorizontal, Github } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
@@ -10,18 +10,18 @@ const repository = "https://github.com/x21labs/beam";
 const highlights = [
   {
     icon: FolderSearch,
-    title: "Ready out of the box",
-    description: "Indexes installed apps plus Desktop, Documents, and Downloads on macOS and Windows from first launch.",
+    title: "Grouped, instant results",
+    description: "Indexes installed apps plus Desktop, Documents, and Downloads on macOS and Windows—organized into Applications, Documents, Folders, and more.",
+  },
+  {
+    icon: Command,
+    title: "Searchable Actions & shortcuts",
+    description: "Press ⌘ K (Ctrl K on Windows) to filter actions by typing, or jump straight to Reveal (⇧ ⌘ R) and Copy Path (⇧ ⌘ C).",
   },
   {
     icon: SlidersHorizontal,
-    title: "Custom search scope",
-    description: "Filter by Documents, Text & Code, Images, Media, or Archives—add custom extensions like .sketch, or search all files.",
-  },
-  {
-    icon: Sparkles,
-    title: "Calm, native feel",
-    description: "Translucent search bar, native macOS menu bar glyph, Dark/Light/System themes, and custom global shortcuts.",
+    title: "Custom scope, native feel",
+    description: "Filter by preset or custom file types in Preferences, switch Dark/Light/System themes, and set your own global shortcut.",
   },
 ];
 
