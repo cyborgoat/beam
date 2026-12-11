@@ -33,7 +33,7 @@
   --radius-row: 10px;
   --radius-panel: 14px;
   --gutter: 16px;
-  --panel-height: 356px;
+  --panel-height: 384px;
 
   color: var(--text);
   background: transparent;
@@ -90,7 +90,7 @@ button svg { flex: none; }
   transition: box-shadow 180ms ease;
 }
 
-.launcher-shell.has-tutorial .launcher-body {
+.launcher-shell.has-tutorial .launcher-body:not(.has-actions) {
   max-height: calc(var(--panel-height) - 128px);
 }
 
@@ -125,6 +125,10 @@ button svg { flex: none; }
   flex-direction: column;
   max-height: var(--panel-height);
   border-top: 1px solid var(--divider);
+}
+
+.launcher-body.has-actions {
+  min-height: var(--panel-height);
 }
 
 .toolbar-button, .text-button, .primary-button, .footer-actions button {
@@ -481,11 +485,13 @@ kbd {
 }
 
 .action-panel {
-  position: relative;
+  position: absolute;
+  right: 10px;
+  bottom: 48px;
   z-index: 10;
   display: flex;
-  width: 300px;
-  margin: 8px 0 0 auto;
+  width: 284px;
+  max-height: calc(100% - 92px);
   flex-direction: column;
   overflow: hidden;
   border-radius: 13px;
@@ -493,7 +499,7 @@ kbd {
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   backdrop-filter: blur(22px) saturate(150%);
   box-shadow: 0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 28%), inset 0 0 0 1px var(--search-border);
-  transform-origin: top right;
+  transform-origin: bottom right;
   animation: action-panel-in 130ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
@@ -502,7 +508,7 @@ kbd {
 }
 
 @keyframes action-panel-in {
-  from { opacity: 0; transform: translateY(-6px) scale(.985); }
+  from { opacity: 0; transform: translateY(6px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
@@ -511,8 +517,9 @@ kbd {
 }
 
 .action-panel-header {
+  flex: none;
   overflow: hidden;
-  padding: 9px 12px 6px;
+  padding: 8px 12px 5px;
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 560;
@@ -522,11 +529,12 @@ kbd {
 
 .action-panel-list {
   display: flex;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
   gap: 2px;
-  max-height: 220px;
-  padding: 6px;
-  overflow: auto;
+  padding: 0 6px 6px;
+  overflow-y: auto;
 }
 
 .action-panel-divider {
@@ -537,7 +545,7 @@ kbd {
 
 .action-panel-item {
   display: flex;
-  min-height: 34px;
+  min-height: 33px;
   align-items: center;
   gap: 9px;
   padding: 6px 8px;
@@ -568,8 +576,9 @@ kbd {
 }
 
 .action-panel-search {
-  border-bottom: 1px solid var(--divider);
-  padding: 2px 10px 8px;
+  flex: none;
+  border-top: 1px solid var(--divider);
+  padding: 6px 10px;
 }
 
 .action-panel-search input {

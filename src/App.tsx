@@ -683,7 +683,7 @@ export function App({
               />
             )}
             {hasQuery && (
-              <section className="launcher-body">
+              <section className={"launcher-body" + (actionItem ? " has-actions" : "")}>
                 <div className="subbar">
                   <div className="scopes" role="group" aria-label="Search scope">
                     {scopeOptions.map((option) => (
@@ -794,68 +794,68 @@ export function App({
                     </button>
                   </div>
                 </footer>
+
+                {actionItem && (
+                  <div
+                    ref={actionPanelRef}
+                    className="action-panel"
+                    role="dialog"
+                    aria-label="Actions"
+                    onKeyDown={handleActionPanelKey}
+                  >
+                    <div className="action-panel-header" title={actionItem.name}>
+                      {actionItem.name}
+                    </div>
+                    <div className="action-panel-list" role="menu">
+                      {filteredActions.length > 0 ? filteredActions.map((action, idx) => {
+                        const Icon = action.icon;
+                        const prev = filteredActions[idx - 1];
+                        const showDivider = prev && prev.group !== action.group;
+                        const active = idx === safeActionIndex;
+                        return (
+                          <Fragment key={action.id}>
+                            {showDivider && <div className="action-panel-divider" role="separator" />}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={"action-panel-item" + (active ? " is-active" : "")}
+                              onMouseEnter={() => setActionIndex(idx)}
+                              onClick={() => action.run()}
+                            >
+                              <Icon size={15} aria-hidden="true" />
+                              <span className="action-panel-label">{action.label}</span>
+                              {action.shortcut && (
+                                <span className="action-panel-keys">
+                                  {action.shortcut.map((part, keyIdx) => <kbd key={keyIdx}>{part}</kbd>)}
+                                </span>
+                              )}
+                            </button>
+                          </Fragment>
+                        );
+                      }) : (
+                        <div className="action-panel-empty">No matching actions</div>
+                      )}
+                    </div>
+                    <div className="action-panel-search">
+                      <input
+                        ref={actionInputRef}
+                        type="text"
+                        value={actionFilter}
+                        placeholder="Search for actions…"
+                        aria-label="Search for actions"
+                        onChange={(event) => {
+                          setActionFilter(event.target.value);
+                          setActionIndex(0);
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </section>
             )}
           </div>
         </div>
       </div>
-
-      {hasQuery && actionItem && (
-        <div
-          ref={actionPanelRef}
-          className="action-panel"
-          role="dialog"
-          aria-label="Actions"
-          onKeyDown={handleActionPanelKey}
-        >
-          <div className="action-panel-header" title={actionItem.name}>
-            {actionItem.name}
-          </div>
-          <div className="action-panel-search">
-            <input
-              ref={actionInputRef}
-              type="text"
-              value={actionFilter}
-              placeholder="Search for actions…"
-              aria-label="Search for actions"
-              onChange={(event) => {
-                setActionFilter(event.target.value);
-                setActionIndex(0);
-              }}
-            />
-          </div>
-          <div className="action-panel-list" role="menu">
-            {filteredActions.length > 0 ? filteredActions.map((action, idx) => {
-              const Icon = action.icon;
-              const prev = filteredActions[idx - 1];
-              const showDivider = prev && prev.group !== action.group;
-              const active = idx === safeActionIndex;
-              return (
-                <Fragment key={action.id}>
-                  {showDivider && <div className="action-panel-divider" role="separator" />}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={"action-panel-item" + (active ? " is-active" : "")}
-                    onMouseEnter={() => setActionIndex(idx)}
-                    onClick={() => action.run()}
-                  >
-                    <Icon size={15} aria-hidden="true" />
-                    <span className="action-panel-label">{action.label}</span>
-                    {action.shortcut && (
-                      <span className="action-panel-keys">
-                        {action.shortcut.map((part, keyIdx) => <kbd key={keyIdx}>{part}</kbd>)}
-                      </span>
-                    )}
-                  </button>
-                </Fragment>
-              );
-            }) : (
-              <div className="action-panel-empty">No matching actions</div>
-            )}
-          </div>
-        </div>
-      )}
     </main>
   );
 }
