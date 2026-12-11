@@ -10,13 +10,32 @@ import { commands, type IndexStatus, type ItemAction, type ItemRecord, type Sear
 import { errorMessage, formatShortcut, mac } from "./preferences-client";
 
 const native = isTauri();
-const logoUrl = new URL("../src-tauri/icons/64x64.png", import.meta.url).href;
+const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.meta.url).href;
 const scopeOptions: { value: SearchScope; label: string }[] = [
   { value: "all", label: "All" },
   { value: "apps", label: "Apps" },
   { value: "files", label: "Files" },
 ];
-const emptyIndex: IndexStatus = { roots: [], indexing: native, error: null };
+const defaultFilters = {
+  applications: true,
+  folders: true,
+  documents: true,
+  text: true,
+  images: true,
+  media: false,
+  archives: false,
+  search_all_files: false,
+  custom_extensions: [],
+};
+const emptyIndex: IndexStatus = {
+  roots: [],
+  application_roots: [],
+  indexing: native,
+  app_count: 0,
+  file_count: 0,
+  filters: defaultFilters,
+  error: null,
+};
 const emptyItems: ItemRecord[] = [];
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 const actionsTriggerId = "beam-actions-trigger";
@@ -275,7 +294,15 @@ export function App({ shortcut }: { shortcut: string | null }) {
   return (
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
       <div className="search-field">
-        <span className="search-logo"><img src={logoUrl} alt="" /></span>
+        <span className="search-logo" aria-hidden="true">
+          <span
+            className="search-logo-glyph"
+            style={{
+              WebkitMaskImage: `url(${logoMaskUrl})`,
+              maskImage: `url(${logoMaskUrl})`,
+            }}
+          />
+        </span>
         <input ref={input} type="text" role="combobox"
           autoComplete="off" spellCheck={false} maxLength={256}
           aria-label="Search apps, files, and folders"
@@ -294,7 +321,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
             <CircleAlert size={16} aria-hidden="true" />
           </span>
         )}
-        <button className="icon-button" type="button" title="Indexed folders" aria-label="Indexed folders" disabled={!native} onClick={openFolders}>
+        <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native} onClick={openFolders}>
           <FolderOpen size={17} aria-hidden="true" />
         </button>
       </div>

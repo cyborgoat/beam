@@ -18,7 +18,7 @@ const examples = [
     id: "files",
     label: "Files",
     title: "Find a project brief",
-    description: "Search the folders you’ve added to Beam.",
+    description: "Searches Desktop, Documents, and Downloads out of the box—with preset and custom file-type filters.",
     image: "/examples/brief.webp",
     compactImage: "/examples/brief-compact.webp",
     alt: "Beam filtered to files, with Project Brief.pdf selected",

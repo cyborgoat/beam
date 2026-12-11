@@ -6,9 +6,9 @@ Platform detection only changes the download button’s label and icon. The inst
 
 ## Visual design
 
-Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header, hero, examples, and downloads to the same content width. The hero pairs one primary action with a mixed app, file, and folder search.
+Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header, hero, examples, highlights, and downloads to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
 
-Capture the desktop frontend with sample paths and native icons. Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow and keep the gallery still until the visitor selects a tab or swipes.
+Keep the example screenshots visually synced with the hero demo video (translucent search bar and dropdown, muted scattered-beam glyph, smooth `Helvetica Neue` typography). Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow and keep the gallery still until the visitor selects a tab or swipes.
 
 ## Local development
 
@@ -20,13 +20,13 @@ Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev
 2. In the Pages project’s Custom domains settings, attach `beam.x21labs.com`. If Cloudflare prompts for a DNS record, add a CNAME from `beam` to `beam-9x9.pages.dev` in the `x21labs.com` zone, then select **Check DNS records** in Pages to start certificate validation.
 3. Add `CLOUDFLARE_ACCOUNT_ID` and a Cloudflare API token with account-scoped Cloudflare Pages Edit access as `CLOUDFLARE_API_TOKEN` to the repository’s `website-production` GitHub environment.
 
-## Publish a website version
+## Publish the website
 
-Update `apps/website/package.json`, commit the site changes, and push a matching `site-v` tag. For the initial version, use `site-v0.1.0`.
+Pushing or merging a PR into `main` on `x21labs/beam` automatically builds and deploys the website to Cloudflare Pages via [.github/workflows/website.yml](../.github/workflows/website.yml) (workflow jobs are guarded to `x21labs/beam` so forks do not run deployments). Versioned `site-v*` tags are also supported when you want to tag a specific website release.
 
 ```sh
-git tag -a site-v0.1.0 -m "Beam website v0.1.0"
-git push origin site-v0.1.0
+git tag -a site-v0.2.0 -m "Beam website v0.2.0"
+git push upstream site-v0.2.0
 ```
 
 The website workflow builds and deploys the tagged commit. Desktop installer releases continue to use `v` tags. To roll back the site, promote an earlier production deployment from Cloudflare Pages, then ship the correction with a new website tag.

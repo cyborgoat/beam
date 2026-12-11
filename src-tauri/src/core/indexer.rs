@@ -192,11 +192,18 @@ fn app_extension(path: &Path) -> bool {
     }
 }
 
-fn application_roots() -> Vec<PathBuf> {
+pub fn application_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     #[cfg(target_os = "macos")]
     {
-        roots.extend(["/Applications", "/System/Applications"].map(PathBuf::from));
+        roots.extend(
+            [
+                "/Applications",
+                "/System/Applications",
+                "/System/Library/CoreServices/Applications",
+            ]
+            .map(PathBuf::from),
+        );
         if let Some(home) = std::env::var_os("HOME") {
             roots.push(PathBuf::from(home).join("Applications"));
         }
@@ -207,5 +214,5 @@ fn application_roots() -> Vec<PathBuf> {
             roots.push(PathBuf::from(base).join("Microsoft/Windows/Start Menu/Programs"));
         }
     }
-    roots
+    roots.into_iter().filter(|path| path.is_dir()).collect()
 }

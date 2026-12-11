@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::{
     core::{
         indexer::{self, Changes},
-        search::{self, IndexedItem, ItemKind, SearchResponse, SearchScope},
+        search::{self, IndexedItem, ItemKind, SearchFilters, SearchResponse, SearchScope},
     },
     db::Database,
     watch::{FileWatch, Scan},
@@ -32,7 +32,11 @@ struct Refresh {
 #[derive(Serialize, Type)]
 pub struct IndexStatus {
     roots: Vec<String>,
+    application_roots: Vec<String>,
     indexing: bool,
+    app_count: u32,
+    file_count: u32,
+    filters: SearchFilters,
     error: Option<String>,
 }
 
@@ -40,6 +44,7 @@ pub struct Index {
     pub db: Mutex<Database>,
     pub roots: RwLock<Vec<String>>,
     pub recents: RwLock<HashMap<String, i64>>,
+    pub filters: RwLock<SearchFilters>,
     entries: RwLock<Arc<Vec<Arc<IndexedItem>>>>,
     refresh: Mutex<Refresh>,
     latest_query: AtomicU32,
@@ -49,10 +54,12 @@ impl Index {
     pub fn new(db: Database) -> rusqlite::Result<Self> {
         let roots = db.roots()?;
         let recents = db.recents()?;
+        let filters = db.search_filters()?;
         Ok(Self {
             db: Mutex::new(db),
             roots: RwLock::new(roots),
             recents: RwLock::new(recents),
+            filters: RwLock::new(filters),
             entries: RwLock::default(),
             refresh: Mutex::default(),
             latest_query: AtomicU32::new(0),
@@ -61,14 +68,63 @@ impl Index {
 
     pub fn status(&self) -> IndexStatus {
         let refresh = self.refresh.lock().unwrap();
+        let entries = self.entries.read().unwrap();
+        let filters = self.filters.read().unwrap().clone();
+        let roots = self.roots.read().unwrap().clone();
+        let mut app_count = 0u32;
+        let mut file_count = 0u32;
+        for item in entries.iter() {
+            if !filters.matches(item) || !search::in_scope(&item.record, &roots) {
+                continue;
+            }
+            match item.record.kind {
+                ItemKind::App => app_count += 1,
+                ItemKind::File | ItemKind::Folder => file_count += 1,
+            }
+        }
+        let application_roots = indexer::application_roots()
+            .into_iter()
+            .filter_map(|path| path.to_str().map(str::to_owned))
+            .collect();
         IndexStatus {
-            roots: self.roots.read().unwrap().clone(),
+            roots,
+            application_roots,
             indexing: refresh.indexing,
+            app_count,
+            file_count,
+            filters,
             error: refresh
                 .error
                 .clone()
                 .or_else(|| refresh.watch_error.clone()),
         }
+    }
+
+    pub fn set_filters(
+        &self,
+        app: &AppHandle,
+        filters: SearchFilters,
+    ) -> rusqlite::Result<IndexStatus> {
+        let normalized = filters.normalized();
+        self.db.lock().unwrap().save_search_filters(&normalized)?;
+        *self.filters.write().unwrap() = normalized;
+        emit_update(app);
+        Ok(self.status())
+    }
+
+    pub fn reset_default_roots(
+        &self,
+        app: &AppHandle,
+        defaults: Vec<String>,
+    ) -> rusqlite::Result<IndexStatus> {
+        {
+            let mut db = self.db.lock().unwrap();
+            db.replace_roots(&defaults)?;
+            *self.roots.write().unwrap() = db.roots()?;
+        }
+        Self::queue_refresh(app, false);
+        emit_update(app);
+        Ok(self.status())
     }
 
     pub fn set_watch_error(&self, error: Option<String>) {
@@ -80,10 +136,12 @@ impl Index {
         let entries = Arc::clone(&self.entries.read().unwrap());
         let roots = self.roots.read().unwrap().clone();
         let recents = self.recents.read().unwrap().clone();
+        let filters = self.filters.read().unwrap().clone();
         search::search(
             &entries,
             &roots,
             &recents,
+            &filters,
             query,
             scope,
             id,

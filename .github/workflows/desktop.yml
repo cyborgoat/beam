@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository == 'x21labs/beam'
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -97,6 +98,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: github.repository == 'x21labs/beam'
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-24.04

@@ -13,7 +13,7 @@ use std::{
 use serde::Deserialize;
 use specta::Type;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Emitter, LogicalSize, Manager, WebviewWindow, WindowEvent,
 };
@@ -23,7 +23,7 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
 
 use crate::{
-    core::search::{in_scope, SearchResponse, SearchScope},
+    core::search::{in_scope, SearchFilters, SearchResponse, SearchScope},
     db::Database,
     index::{Index, IndexStatus},
     preferences::{PreferenceState, PreferencesSection},
@@ -71,6 +71,49 @@ async fn search_query(
 #[specta::specta]
 fn index_status(app: AppHandle) -> IndexStatus {
     app.state::<Index>().status()
+}
+
+#[tauri::command]
+#[specta::specta]
+fn set_search_filters(app: AppHandle, filters: SearchFilters) -> Result<IndexStatus, String> {
+    app.state::<Index>()
+        .set_filters(&app, filters)
+        .map_err(error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn reset_search_scope(app: AppHandle) -> Result<IndexStatus, String> {
+    let defaults = default_user_roots(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Index>()
+            .reset_default_roots(&app, defaults)
+            .map_err(error_message)
+    })
+    .await
+    .map_err(error_message)?
+}
+
+fn default_user_roots(app: &AppHandle) -> Vec<String> {
+    let resolver = app.path();
+    let candidates = [
+        resolver.desktop_dir().ok(),
+        resolver.document_dir().ok(),
+        resolver.download_dir().ok(),
+    ];
+    let mut roots = Vec::new();
+    for path in candidates.into_iter().flatten() {
+        if !path.is_dir() {
+            continue;
+        }
+        if let Some(text) = path.to_str() {
+            let owned = text.to_owned();
+            if !roots.contains(&owned) {
+                roots.push(owned);
+            }
+        }
+    }
+    roots
 }
 
 #[tauri::command]
@@ -228,10 +271,37 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
         picking_folder: AtomicBool::new(false),
     });
 
+    let about = PredefinedMenuItem::about(
+        app,
+        Some("About Beam"),
+        Some(AboutMetadata {
+            name: Some("Beam".into()),
+            version: Some(env!("CARGO_PKG_VERSION").into()),
+            copyright: Some("© 2026 x21labs".into()),
+            website: Some("https://beam.x21labs.com".into()),
+            website_label: Some("beam.x21labs.com".into()),
+            license: Some("MIT".into()),
+            icon: app.default_window_icon().cloned(),
+            ..Default::default()
+        }),
+    )?;
+    let separator_top = PredefinedMenuItem::separator(app)?;
     let show = MenuItem::with_id(app, "show", "Open Beam", true, None::<&str>)?;
     let preferences = MenuItem::with_id(app, "preferences", "Preferences…", true, None::<&str>)?;
+    let separator_bottom = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Beam", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &preferences, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &about,
+            &separator_top,
+            &show,
+            &preferences,
+            &separator_bottom,
+            &quit,
+        ],
+    )?;
+
     let mut tray = TrayIconBuilder::new()
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -244,6 +314,12 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         });
+    #[cfg(target_os = "macos")]
+    {
+        // Template glyph: macOS recolours from alpha to match the menu bar.
+        tray = tray.icon_templated(tauri::include_image!("icons/trayTemplate@2x.png"));
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
@@ -261,6 +337,8 @@ pub fn run() {
         .commands(collect_commands![
             search_query,
             index_status,
+            set_search_filters,
+            reset_search_scope,
             preferences::preferences,
             preferences::open_preferences,
             preferences::set_appearance,
@@ -315,7 +393,16 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
-            let db = Database::open(&data.join("beam.sqlite"))?;
+            let mut db = Database::open(&data.join("beam.sqlite"))?;
+            if !db.defaults_seeded()? {
+                if db.roots()?.is_empty() {
+                    let defaults = default_user_roots(app.handle());
+                    if !defaults.is_empty() {
+                        db.replace_roots(&defaults)?;
+                    }
+                }
+                db.mark_defaults_seeded()?;
+            }
             app.manage(PreferenceState::load(app.handle(), &db)?);
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());

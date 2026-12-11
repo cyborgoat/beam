@@ -1,10 +1,29 @@
 import Image from "next/image";
-import { Github } from "lucide-react";
+import { FolderSearch, Github, SlidersHorizontal, Sparkles } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
+import { HeroShowcase } from "@/components/hero-showcase";
 
 const repository = "https://github.com/x21labs/beam";
+
+const highlights = [
+  {
+    icon: FolderSearch,
+    title: "Ready out of the box",
+    description: "Indexes installed apps plus Desktop, Documents, and Downloads on macOS and Windows from first launch.",
+  },
+  {
+    icon: SlidersHorizontal,
+    title: "Custom search scope",
+    description: "Filter by Documents, Text & Code, Images, Media, or Archives—add custom extensions like .sketch, or search all files.",
+  },
+  {
+    icon: Sparkles,
+    title: "Calm, native feel",
+    description: "Translucent search bar, native macOS menu bar glyph, Dark/Light/System themes, and custom global shortcuts.",
+  },
+];
 
 export default function Home() {
   return (
@@ -30,22 +49,21 @@ export default function Home() {
             <DownloadButton />
             <p className="hero-availability">Free and open source <span aria-hidden="true">·</span> macOS and Windows</p>
           </div>
-          <figure className="launcher-stage hero-stage">
-            <picture className="hero-preview">
-              <source media="(max-width: 639px)" srcSet="/launcher/notes-compact.webp" />
-              <Image
-                src="/launcher/notes.webp"
-                alt="A single Beam search for notes returns the Notes app, a Meeting Notes PDF, and a Notes folder."
-                width={1152}
-                height={688}
-                loading="eager"
-                fetchPriority="high"
-              />
-            </picture>
-          </figure>
+          <HeroShowcase />
         </section>
         <section id="features" aria-labelledby="features-title" className="examples-section">
           <Examples />
+        </section>
+        <section aria-label="Highlights" className="highlights-section">
+          <div className="highlights-grid">
+            {highlights.map(({ icon: Icon, title, description }) => (
+              <div key={title} className="highlight-card">
+                <span className="highlight-icon" aria-hidden="true"><Icon size={17} /></span>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </div>
+            ))}
+          </div>
         </section>
         <section id="download" aria-labelledby="download-title" className="download-section">
           <div>

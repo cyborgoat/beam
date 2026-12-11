@@ -7,6 +7,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResponse>("search_query", { query, scope, queryId }, options),
 	indexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("index_status", undefined, options),
+	setSearchFilters: (filters: SearchFilters, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("set_search_filters", { filters }, options),
+	resetSearchScope: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("reset_search_scope", undefined, options),
 	preferences: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("preferences", undefined, options),
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
@@ -27,13 +29,21 @@ export type IndexStatus = IndexStatus_Serialize | IndexStatus_Deserialize;
 
 export type IndexStatus_Deserialize = {
 	roots: string[],
+	application_roots: string[],
 	indexing: boolean,
+	app_count: number,
+	file_count: number,
+	filters: SearchFilters,
 	error?: string | null,
 };
 
 export type IndexStatus_Serialize = {
 	roots: string[],
+	application_roots: string[],
 	indexing: boolean,
+	app_count: number,
+	file_count: number,
+	filters: SearchFilters,
 	error: string | null,
 };
 
@@ -63,6 +73,18 @@ export type Preferences_Serialize = {
 	configured_shortcut: string | null,
 	active_shortcut: string | null,
 	section: PreferencesSection,
+};
+
+export type SearchFilters = {
+	applications: boolean,
+	folders: boolean,
+	documents: boolean,
+	text: boolean,
+	images: boolean,
+	media: boolean,
+	archives: boolean,
+	search_all_files: boolean,
+	custom_extensions: string[],
 };
 
 export type SearchResponse = {

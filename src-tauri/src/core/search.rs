@@ -57,8 +57,133 @@ pub struct SearchResponse {
     pub items: Vec<ItemRecord>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileCategory {
+    App,
+    Folder,
+    Document,
+    Text,
+    Image,
+    Media,
+    Archive,
+    Other,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, Type)]
+pub struct SearchFilters {
+    pub applications: bool,
+    pub folders: bool,
+    pub documents: bool,
+    pub text: bool,
+    pub images: bool,
+    pub media: bool,
+    pub archives: bool,
+    pub search_all_files: bool,
+    pub custom_extensions: Vec<String>,
+}
+
+impl Default for SearchFilters {
+    fn default() -> Self {
+        Self {
+            applications: true,
+            folders: true,
+            documents: true,
+            text: true,
+            images: true,
+            media: false,
+            archives: false,
+            search_all_files: false,
+            custom_extensions: Vec::new(),
+        }
+    }
+}
+
+impl SearchFilters {
+    pub fn normalized(mut self) -> Self {
+        let mut seen = Vec::with_capacity(self.custom_extensions.len());
+        for raw in self.custom_extensions.drain(..) {
+            for part in raw.split(|ch: char| ch == ',' || ch.is_whitespace() || ch == ';') {
+                let cleaned = part.trim().trim_start_matches('.').to_ascii_lowercase();
+                if cleaned.is_empty()
+                    || cleaned.len() > 32
+                    || !cleaned
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == '+')
+                {
+                    continue;
+                }
+                if !seen.contains(&cleaned) {
+                    seen.push(cleaned);
+                }
+            }
+        }
+        self.custom_extensions = seen;
+        self
+    }
+
+    pub fn matches(&self, item: &IndexedItem) -> bool {
+        match item.category {
+            FileCategory::App => self.applications,
+            FileCategory::Folder => self.folders,
+            _ if self.search_all_files => true,
+            category => {
+                let preset = match category {
+                    FileCategory::Document => self.documents,
+                    FileCategory::Text => self.text,
+                    FileCategory::Image => self.images,
+                    FileCategory::Media => self.media,
+                    FileCategory::Archive => self.archives,
+                    FileCategory::Other => false,
+                    FileCategory::App | FileCategory::Folder => unreachable!(),
+                };
+                preset
+                    || item
+                        .extension
+                        .as_deref()
+                        .is_some_and(|ext| self.custom_extensions.iter().any(|custom| custom == ext))
+            }
+        }
+    }
+}
+
+fn classify_file(kind: ItemKind, extension: Option<&str>) -> FileCategory {
+    match kind {
+        ItemKind::App => return FileCategory::App,
+        ItemKind::Folder => return FileCategory::Folder,
+        ItemKind::File => {}
+    }
+    match extension {
+        Some(
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "pages" | "numbers"
+            | "key" | "odt" | "ods" | "odp" | "rtf" | "epub" | "csv",
+        ) => FileCategory::Document,
+        Some(
+            "txt" | "md" | "markdown" | "json" | "yaml" | "yml" | "toml" | "xml" | "html" | "htm"
+            | "css" | "scss" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "py" | "rs" | "go"
+            | "java" | "kt" | "c" | "cc" | "cpp" | "h" | "hpp" | "cs" | "swift" | "rb" | "php"
+            | "sh" | "zsh" | "bash" | "ps1" | "bat" | "cmd" | "sql" | "log" | "ini" | "cfg"
+            | "conf",
+        ) => FileCategory::Text,
+        Some(
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "heic" | "heif" | "bmp" | "tif"
+            | "tiff" | "ico" | "icns" | "avif" | "psd" | "fig",
+        ) => FileCategory::Image,
+        Some(
+            "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" | "opus" | "mp4" | "mov" | "mkv"
+            | "avi" | "webm" | "wmv",
+        ) => FileCategory::Media,
+        Some(
+            "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "bz2" | "xz" | "dmg" | "pkg" | "iso"
+            | "msi",
+        ) => FileCategory::Archive,
+        _ => FileCategory::Other,
+    }
+}
+
 pub struct IndexedItem {
     pub record: ItemRecord,
+    pub category: FileCategory,
+    pub extension: Option<String>,
     sort_name: String,
     name: Utf32String,
     path: Utf32String,
@@ -68,10 +193,21 @@ pub fn prepare(records: Vec<ItemRecord>) -> Vec<Arc<IndexedItem>> {
     let mut items: Vec<_> = records
         .into_iter()
         .map(|record| {
+            let extension = if record.kind == ItemKind::File {
+                Path::new(&record.path)
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(|ext| ext.to_ascii_lowercase())
+            } else {
+                None
+            };
+            let category = classify_file(record.kind, extension.as_deref());
             Arc::new(IndexedItem {
                 sort_name: record.name.to_lowercase(),
                 name: Utf32String::from(record.name.as_str()),
                 path: Utf32String::from(record.path.as_str()),
+                category,
+                extension,
                 record,
             })
         })
@@ -103,6 +239,7 @@ pub fn search(
     entries: &[Arc<IndexedItem>],
     roots: &[String],
     recents: &HashMap<String, i64>,
+    filters: &SearchFilters,
     query: &str,
     scope: SearchScope,
     query_id: u32,
@@ -132,7 +269,7 @@ pub fn search(
                             SearchScope::Apps => kind == ItemKind::App,
                             SearchScope::Files => kind != ItemKind::App,
                         };
-                        if !included || !in_scope(&item.record, roots) {
+                        if !included || !filters.matches(item) || !in_scope(&item.record, roots) {
                             return None;
                         }
                         let recent = recents.get(&item.record.path).copied().unwrap_or(0);
@@ -190,11 +327,13 @@ mod tests {
         ]);
         let roots = ["/Projects".to_owned()];
         let recents = HashMap::new();
+        let filters = SearchFilters::default();
         let latest = AtomicU32::new(1);
         let response = search(
             &entries,
             &roots,
             &recents,
+            &filters,
             "calculator",
             SearchScope::All,
             1,
@@ -212,6 +351,7 @@ mod tests {
                 &entries,
                 &roots,
                 &recents,
+                &filters,
                 "budget",
                 SearchScope::Files,
                 1,
@@ -225,6 +365,7 @@ mod tests {
             &entries,
             &[],
             &recents,
+            &filters,
             "budget",
             SearchScope::Files,
             1,
@@ -232,5 +373,80 @@ mod tests {
         )
         .items
         .is_empty());
+    }
+
+    #[test]
+    fn search_filters_respect_presets_custom_extensions_and_all_files() {
+        let entries = prepare(vec![
+            ItemRecord {
+                name: "Finder".into(),
+                path: "/System/Applications/Finder.app".into(),
+                kind: ItemKind::App,
+            },
+            ItemRecord {
+                name: "Designs".into(),
+                path: "/Work/Designs".into(),
+                kind: ItemKind::Folder,
+            },
+            ItemRecord {
+                name: "Hero.png".into(),
+                path: "/Work/Hero.png".into(),
+                kind: ItemKind::File,
+            },
+            ItemRecord {
+                name: "Backup.zip".into(),
+                path: "/Work/Backup.zip".into(),
+                kind: ItemKind::File,
+            },
+            ItemRecord {
+                name: "Mockup.sketch".into(),
+                path: "/Work/Mockup.sketch".into(),
+                kind: ItemKind::File,
+            },
+        ]);
+        let roots = ["/Work".to_owned()];
+        let recents = HashMap::new();
+        let latest = AtomicU32::new(1);
+
+        // Default filters include Apps, Folders, Images; exclude Archives & custom .sketch
+        let defaults = SearchFilters::default();
+        let names: Vec<_> = search(&entries, &roots, &recents, &defaults, "", SearchScope::All, 1, &latest)
+            .items
+            .into_iter()
+            .map(|item| item.name)
+            .collect();
+        assert_eq!(names, ["Finder", "Designs", "Hero.png"]);
+
+        // Adding a custom extension with leading dot and uppercase matches .sketch
+        let custom = SearchFilters {
+            applications: false,
+            custom_extensions: vec![".SKETCH".into(), "sketch".into()],
+            ..SearchFilters::default()
+        }
+        .normalized();
+        assert_eq!(custom.custom_extensions, vec!["sketch"]);
+        let names: Vec<_> = search(&entries, &roots, &recents, &custom, "", SearchScope::All, 1, &latest)
+            .items
+            .into_iter()
+            .map(|item| item.name)
+            .collect();
+        assert_eq!(names, ["Designs", "Hero.png", "Mockup.sketch"]);
+
+        // Enabling search_all_files includes .zip and .sketch even when presets are off
+        let all_files = SearchFilters {
+            applications: false,
+            folders: false,
+            documents: false,
+            text: false,
+            images: false,
+            search_all_files: true,
+            ..SearchFilters::default()
+        };
+        let names: Vec<_> = search(&entries, &roots, &recents, &all_files, "", SearchScope::All, 1, &latest)
+            .items
+            .into_iter()
+            .map(|item| item.name)
+            .collect();
+        assert_eq!(names, ["Backup.zip", "Hero.png", "Mockup.sketch"]);
     }
 }
