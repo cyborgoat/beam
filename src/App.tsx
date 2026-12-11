@@ -179,6 +179,7 @@ export function App({
 
   const launcher = useRef<HTMLElement>(null);
   const actionPanelRef = useRef<HTMLDivElement>(null);
+  const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionInputRef = useRef<HTMLInputElement>(null);
   const actionPending = useRef(false);
   const readySignaled = useRef(false);
@@ -312,10 +313,13 @@ export function App({
   useEffect(() => {
     if (!native || !preferencesReady || readySignaled.current) return;
     readySignaled.current = true;
-    const frame = requestAnimationFrame(() => {
-      void commands.launcherReady();
-    });
-    return () => cancelAnimationFrame(frame);
+    const initialHeight = Math.ceil(launcher.current?.getBoundingClientRect().height ?? 0);
+    void (async () => {
+      if (initialHeight > 0) {
+        await commands.resizeLauncher(initialHeight).catch(() => {});
+      }
+      await commands.launcherReady();
+    })();
   }, [preferencesReady]);
 
   useEffect(() => {
@@ -334,7 +338,12 @@ export function App({
     const frame = requestAnimationFrame(() => actionInputRef.current?.focus());
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node | null;
-      if (actionPanelRef.current && target && !actionPanelRef.current.contains(target)) {
+      if (
+        actionPanelRef.current
+        && target
+        && !actionPanelRef.current.contains(target)
+        && !actionsTriggerRef.current?.contains(target)
+      ) {
         closeMenu();
       }
     }
@@ -772,6 +781,7 @@ export function App({
                     </button>
                     <span className="footer-divider" aria-hidden="true" />
                     <button
+                      ref={actionsTriggerRef}
                       type="button"
                       className={"actions-trigger" + (actionItem ? " is-open" : "")}
                       disabled={!selected}
@@ -784,68 +794,68 @@ export function App({
                     </button>
                   </div>
                 </footer>
-
-                {actionItem && (
-                  <div
-                    ref={actionPanelRef}
-                    className="action-panel"
-                    role="dialog"
-                    aria-label="Actions"
-                    onKeyDown={handleActionPanelKey}
-                  >
-                    <div className="action-panel-header" title={actionItem.name}>
-                      {actionItem.name}
-                    </div>
-                    <div className="action-panel-list" role="menu">
-                      {filteredActions.length > 0 ? filteredActions.map((action, idx) => {
-                        const Icon = action.icon;
-                        const prev = filteredActions[idx - 1];
-                        const showDivider = prev && prev.group !== action.group;
-                        const active = idx === safeActionIndex;
-                        return (
-                          <Fragment key={action.id}>
-                            {showDivider && <div className="action-panel-divider" role="separator" />}
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className={"action-panel-item" + (active ? " is-active" : "")}
-                              onMouseEnter={() => setActionIndex(idx)}
-                              onClick={() => action.run()}
-                            >
-                              <Icon size={15} aria-hidden="true" />
-                              <span className="action-panel-label">{action.label}</span>
-                              {action.shortcut && (
-                                <span className="action-panel-keys">
-                                  {action.shortcut.map((part, keyIdx) => <kbd key={keyIdx}>{part}</kbd>)}
-                                </span>
-                              )}
-                            </button>
-                          </Fragment>
-                        );
-                      }) : (
-                        <div className="action-panel-empty">No matching actions</div>
-                      )}
-                    </div>
-                    <div className="action-panel-search">
-                      <input
-                        ref={actionInputRef}
-                        type="text"
-                        value={actionFilter}
-                        placeholder="Search for actions…"
-                        aria-label="Search for actions"
-                        onChange={(event) => {
-                          setActionFilter(event.target.value);
-                          setActionIndex(0);
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
               </section>
             )}
           </div>
         </div>
       </div>
+
+      {hasQuery && actionItem && (
+        <div
+          ref={actionPanelRef}
+          className="action-panel"
+          role="dialog"
+          aria-label="Actions"
+          onKeyDown={handleActionPanelKey}
+        >
+          <div className="action-panel-header" title={actionItem.name}>
+            {actionItem.name}
+          </div>
+          <div className="action-panel-search">
+            <input
+              ref={actionInputRef}
+              type="text"
+              value={actionFilter}
+              placeholder="Search for actions…"
+              aria-label="Search for actions"
+              onChange={(event) => {
+                setActionFilter(event.target.value);
+                setActionIndex(0);
+              }}
+            />
+          </div>
+          <div className="action-panel-list" role="menu">
+            {filteredActions.length > 0 ? filteredActions.map((action, idx) => {
+              const Icon = action.icon;
+              const prev = filteredActions[idx - 1];
+              const showDivider = prev && prev.group !== action.group;
+              const active = idx === safeActionIndex;
+              return (
+                <Fragment key={action.id}>
+                  {showDivider && <div className="action-panel-divider" role="separator" />}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={"action-panel-item" + (active ? " is-active" : "")}
+                    onMouseEnter={() => setActionIndex(idx)}
+                    onClick={() => action.run()}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    <span className="action-panel-label">{action.label}</span>
+                    {action.shortcut && (
+                      <span className="action-panel-keys">
+                        {action.shortcut.map((part, keyIdx) => <kbd key={keyIdx}>{part}</kbd>)}
+                      </span>
+                    )}
+                  </button>
+                </Fragment>
+              );
+            }) : (
+              <div className="action-panel-empty">No matching actions</div>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }

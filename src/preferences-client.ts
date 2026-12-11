@@ -4,6 +4,16 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { commands, type Preferences } from "./bindings";
 
 export const mac = /Mac/.test(navigator.platform);
+export const DEFAULT_OPACITY = 85;
+export const MIN_OPACITY = 35;
+export const MAX_OPACITY = 100;
+
+export function applyUiOpacity(value: number) {
+  const clamped = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, Math.round(value)));
+  const panel = Math.min(100, clamped + 8);
+  document.documentElement.style.setProperty("--ui-opacity", `${clamped}%`);
+  document.documentElement.style.setProperty("--panel-opacity", `${panel}%`);
+}
 
 export function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
@@ -58,6 +68,11 @@ export function usePreferences() {
   }, []);
 
   const appearance = settings?.appearance ?? "dark";
+  const opacity = settings?.opacity ?? DEFAULT_OPACITY;
+  useLayoutEffect(() => {
+    applyUiOpacity(opacity);
+  }, [opacity]);
+
   useLayoutEffect(() => {
     const scheme = window.matchMedia("(prefers-color-scheme: light)");
     function apply() {

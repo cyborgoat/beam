@@ -3,7 +3,16 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Check, Folder, FolderOpen, FolderPlus, Keyboard, Monitor, Plus, RefreshCw, RotateCcw, X } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { commands, type Appearance, type IndexStatus, type Preferences, type PreferencesSection, type SearchFilters } from "./bindings";
-import { errorMessage, formatShortcut, formatShortcutParts, mac } from "./preferences-client";
+import {
+  applyUiOpacity,
+  DEFAULT_OPACITY,
+  errorMessage,
+  formatShortcut,
+  formatShortcutParts,
+  mac,
+  MAX_OPACITY,
+  MIN_OPACITY,
+} from "./preferences-client";
 
 const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.meta.url).href;
 
@@ -98,9 +107,43 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [toast, setToast] = useState<{ label: string; keys?: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [opacityDraft, setOpacityDraft] = useState<number | null>(null);
   const recordingSession = useRef<RecordingSession>(null);
   const nextSessionId = useRef(0);
   const toastTimer = useRef<number | undefined>(undefined);
+  const opacityQueue = useRef<{ pending: number | null; saving: boolean }>({ pending: null, saving: false });
+
+  const shownOpacity = opacityDraft ?? settings.opacity;
+
+  function updateOpacity(next: number, notifyLabel?: string) {
+    const clamped = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, Math.round(next)));
+    setOpacityDraft(clamped);
+    applyUiOpacity(clamped);
+    setError("");
+    opacityQueue.current.pending = clamped;
+    if (opacityQueue.current.saving) return;
+
+    opacityQueue.current.saving = true;
+    void (async () => {
+      try {
+        while (opacityQueue.current.pending !== null) {
+          const target = opacityQueue.current.pending;
+          opacityQueue.current.pending = null;
+          const updated = await commands.setOpacity(target);
+          if (opacityQueue.current.pending === null) {
+            onChange(updated);
+            setOpacityDraft(null);
+            if (notifyLabel) showToast(notifyLabel);
+          }
+        }
+      } catch (reason) {
+        setOpacityDraft(null);
+        setError(errorMessage(reason));
+      } finally {
+        opacityQueue.current.saving = false;
+      }
+    })();
+  }
 
   function showToast(label: string, keys?: string[]) {
     setToast({ label, keys });
@@ -448,6 +491,56 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                 })}
               </div>
             </fieldset>
+
+            <h2 className="preferences-section-label">Transparency</h2>
+            <div className="preference-card opacity-card">
+              <div className="opacity-header">
+                <div className="hotkey-row-meta">
+                  <label htmlFor="beam-ui-opacity" className="hotkey-row-title">Launcher opacity</label>
+                  <span className="hotkey-row-subtitle">Adjust background translucency for the search bar and Actions menu</span>
+                </div>
+                <div className="opacity-controls">
+                  <output htmlFor="beam-ui-opacity" className="opacity-value">{shownOpacity}%</output>
+                  <button
+                    type="button"
+                    className="hotkey-reset-button"
+                    title="Reset to default opacity (85%)"
+                    aria-label="Reset to default opacity"
+                    disabled={busy || shownOpacity === DEFAULT_OPACITY}
+                    onClick={() => updateOpacity(DEFAULT_OPACITY, `Reset opacity to ${DEFAULT_OPACITY}%`)}
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="opacity-preview" aria-hidden="true">
+                <div className="opacity-preview-shell">
+                  <span className="theme-preview-dot" />
+                  <span className="opacity-preview-text">Search apps, files, and folders…</span>
+                  <span className="opacity-preview-badge">{shownOpacity}%</span>
+                </div>
+              </div>
+
+              <div className="opacity-slider-wrap">
+                <input
+                  id="beam-ui-opacity"
+                  type="range"
+                  className="opacity-slider"
+                  min={MIN_OPACITY}
+                  max={MAX_OPACITY}
+                  step={1}
+                  value={shownOpacity}
+                  disabled={busy}
+                  onChange={(event) => updateOpacity(Number(event.target.value))}
+                />
+                <div className="opacity-scale" aria-hidden="true">
+                  <span>Translucent ({MIN_OPACITY}%)</span>
+                  <span>Default ({DEFAULT_OPACITY}%)</span>
+                  <span>Solid ({MAX_OPACITY}%)</span>
+                </div>
+              </div>
+            </div>
             {error && <p className="preferences-error" role="alert">{error}</p>}
           </>
         )}

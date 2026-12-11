@@ -8,7 +8,11 @@ use specta::Type;
 use tauri::{AppHandle, Emitter, Manager, Theme, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
-use crate::{db::Database, error_message, index::Index};
+use crate::{
+    db::{clamp_opacity, Database},
+    error_message,
+    index::Index,
+};
 
 pub const WINDOW_LABEL: &str = "preferences";
 
@@ -61,6 +65,7 @@ pub enum PreferencesSection {
 #[derive(Clone, Serialize, Type)]
 pub struct Preferences {
     appearance: Appearance,
+    opacity: u8,
     configured_shortcut: Option<String>,
     active_shortcut: Option<String>,
     tutorial_completed: bool,
@@ -115,6 +120,7 @@ fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
 impl PreferenceState {
     pub fn load(app: &AppHandle, db: &Database) -> rusqlite::Result<Self> {
         let (appearance, configured_shortcut) = db.preferences()?;
+        let opacity = db.opacity()?;
         let tutorial_completed = db.tutorial_completed()?;
         let configured = configured_shortcut
             .as_deref()
@@ -125,6 +131,7 @@ impl PreferenceState {
             settings: Mutex::new(Settings {
                 data: Preferences {
                     appearance,
+                    opacity,
                     configured_shortcut,
                     active_shortcut: active.map(|shortcut| shortcut.to_string()),
                     tutorial_completed,
@@ -139,6 +146,13 @@ impl PreferenceState {
 
     pub fn is_recording(&self) -> bool {
         self.recording_session.load(Ordering::Acquire) != 0
+    }
+
+    pub(crate) fn is_tutorial_active(&self) -> bool {
+        self.settings
+            .lock()
+            .map(|settings| !settings.data.tutorial_completed)
+            .unwrap_or(false)
     }
 
     pub fn stop_recording(&self, app: &AppHandle) {
@@ -189,10 +203,30 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
     let state = app.state::<PreferenceState>();
     state.settings.lock().unwrap().data.section = section;
     state.stop_recording(&app);
+    crate::hide_launcher(&app);
     window.show().map_err(error_message)?;
     window.set_focus().map_err(error_message)?;
     let _ = window.emit("beam://preferences-section", section);
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_opacity(app: AppHandle, opacity: u8) -> Result<Preferences, String> {
+    let clamped = clamp_opacity(i64::from(opacity));
+    let state = app.state::<PreferenceState>();
+    app.state::<Index>()
+        .db
+        .lock()
+        .unwrap()
+        .save_opacity(clamped)
+        .map_err(error_message)?;
+    let mut settings = state.settings.lock().unwrap();
+    settings.data.opacity = clamped;
+    let data = settings.data.clone();
+    drop(settings);
+    publish(&app, &data);
+    Ok(data)
 }
 
 #[tauri::command]

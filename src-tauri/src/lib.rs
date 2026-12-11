@@ -21,7 +21,7 @@ use specta::Type;
 use tauri::{
     menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, LogicalSize, Manager, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::ShortcutState;
@@ -41,10 +41,18 @@ const BLUR_GRACE_PERIOD: Duration = Duration::from_millis(800);
 #[cfg(not(target_os = "windows"))]
 const BLUR_GRACE_PERIOD: Duration = Duration::from_millis(300);
 
+#[cfg(target_os = "windows")]
+const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(2500);
+#[cfg(not(target_os = "windows"))]
+const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(600);
+
+const INITIAL_SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(1500);
+
 struct NativeState {
     picking_folder: AtomicBool,
     pending_initial_show: AtomicBool,
     ignore_blur_until: Mutex<Option<Instant>>,
+    anchor_y: Mutex<Option<i32>>,
 }
 
 impl NativeState {
@@ -53,12 +61,19 @@ impl NativeState {
             picking_folder: AtomicBool::new(false),
             pending_initial_show: AtomicBool::new(show_on_launch),
             ignore_blur_until: Mutex::new(None),
+            anchor_y: Mutex::new(None),
         }
     }
 
     fn arm_blur_grace(&self, duration: Duration) {
         if let Ok(mut until) = self.ignore_blur_until.lock() {
             *until = Some(Instant::now() + duration);
+        }
+    }
+
+    fn reset_anchor_y(&self) {
+        if let Ok(mut anchor) = self.anchor_y.lock() {
+            *anchor = None;
         }
     }
 
@@ -320,7 +335,10 @@ fn looks_like_hostname(value: &str) -> bool {
         && host.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-')
 }
 
-fn hide_launcher(app: &AppHandle) {
+pub(crate) fn hide_launcher(app: &AppHandle) {
+    if let Some(state) = app.try_state::<NativeState>() {
+        state.reset_anchor_y();
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
@@ -358,31 +376,57 @@ fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
         .inner_size()
         .map_err(error_message)?
         .to_logical::<f64>(scale);
-    let height = f64::from(height.clamp(96, 472));
+    let height = f64::from(height.clamp(96, 780));
     if (size.height - height).abs() < 1.0 {
         return Ok(());
     }
 
     let position = window.outer_position().map_err(error_message)?;
+    let mut target_y = position.y;
+    if let Some(state) = window.try_state::<NativeState>() {
+        if let Ok(mut anchor) = state.anchor_y.lock() {
+            let base_y = *anchor.get_or_insert(position.y);
+            target_y = base_y;
+            if let Ok(Some(monitor)) = window.current_monitor() {
+                let monitor_top = monitor.position().y;
+                let monitor_bottom = monitor_top + monitor.size().height as i32;
+                let physical_height = (height * scale).round() as i32;
+                let max_y = (monitor_bottom - physical_height - 12).max(monitor_top);
+                target_y = base_y.min(max_y);
+            }
+        }
+    }
+
     window
         .set_size(LogicalSize::new(size.width, height))
         .map_err(error_message)?;
-    // Keep the search field in place as content below it expands or collapses.
-    window.set_position(position).map_err(error_message)
+    // Keep the search field in place as content below it expands or collapses,
+    // nudging upward only if a downward dropdown would overflow the screen bottom.
+    window
+        .set_position(PhysicalPosition::new(position.x, target_y))
+        .map_err(error_message)
+}
+
+fn trigger_initial_show(app: &AppHandle) {
+    if app
+        .try_state::<NativeState>()
+        .is_some_and(|state| state.pending_initial_show.swap(false, Ordering::AcqRel))
+    {
+        show_launcher_with_grace(app, false, INITIAL_BLUR_GRACE_PERIOD);
+    }
 }
 
 #[tauri::command]
 #[specta::specta]
 fn launcher_ready(app: AppHandle) {
-    if app
-        .try_state::<NativeState>()
-        .is_some_and(|state| state.pending_initial_show.swap(false, Ordering::AcqRel))
-    {
-        show_launcher(&app, false);
-    }
+    trigger_initial_show(&app);
 }
 
 pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
+    show_launcher_with_grace(app, toggle, BLUR_GRACE_PERIOD);
+}
+
+fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -396,11 +440,12 @@ pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
         return;
     }
     if toggle && window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
-        let _ = window.hide();
+        hide_launcher(app);
         return;
     }
     if let Some(state) = app.try_state::<NativeState>() {
-        state.arm_blur_grace(BLUR_GRACE_PERIOD);
+        state.reset_anchor_y();
+        state.arm_blur_grace(grace);
     }
     let _ = window.unminimize();
     let _ = window.show();
@@ -525,6 +570,7 @@ pub fn run() {
             preferences::preferences,
             preferences::open_preferences,
             preferences::set_appearance,
+            preferences::set_opacity,
             preferences::set_launcher_shortcut,
             preferences::set_shortcut_recording,
             preferences::complete_tutorial,
@@ -599,6 +645,16 @@ pub fn run() {
                     .set_watch_error(Some(format!("Live file indexing is unavailable: {error}")));
             }
             Index::queue_refresh(app.handle(), true);
+            if app
+                .try_state::<NativeState>()
+                .is_some_and(|state| state.pending_initial_show.load(Ordering::Acquire))
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(INITIAL_SHOW_FALLBACK_DELAY);
+                    trigger_initial_show(&handle);
+                });
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -626,11 +682,15 @@ pub fn run() {
                     let _ = window.hide();
                 }
                 WindowEvent::Focused(false) => {
-                    if window
-                        .try_state::<NativeState>()
-                        .is_some_and(|state| !state.should_ignore_blur())
+                    let tutorial_active = window
+                        .try_state::<PreferenceState>()
+                        .is_some_and(|prefs| prefs.is_tutorial_active());
+                    if !tutorial_active
+                        && window
+                            .try_state::<NativeState>()
+                            .is_some_and(|state| !state.should_ignore_blur())
                     {
-                        let _ = window.hide();
+                        hide_launcher(window.app_handle());
                     }
                 }
                 _ => {}

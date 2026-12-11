@@ -12,6 +12,7 @@ export const commands = {
 	preferences: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("preferences", undefined, options),
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
+	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
 	setLauncherShortcut: (shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
 	setShortcutRecording: (session: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shortcut_recording", { session }, options),
 	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
@@ -63,6 +64,7 @@ export type PreferencesSection = "hotkeys" | "appearance" | "indexing";
 
 export type Preferences_Deserialize = {
 	appearance: Appearance,
+	opacity: number,
 	configured_shortcut?: string | null,
 	active_shortcut?: string | null,
 	tutorial_completed: boolean,
@@ -71,6 +73,7 @@ export type Preferences_Deserialize = {
 
 export type Preferences_Serialize = {
 	appearance: Appearance,
+	opacity: number,
 	configured_shortcut: string | null,
 	active_shortcut: string | null,
 	tutorial_completed: boolean,

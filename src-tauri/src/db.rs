@@ -11,6 +11,15 @@ use crate::{
     preferences::Appearance,
 };
 
+#[cfg_attr(not(test), allow(dead_code))]
+pub const DEFAULT_OPACITY: u8 = 85;
+pub const MIN_OPACITY: u8 = 35;
+pub const MAX_OPACITY: u8 = 100;
+
+pub fn clamp_opacity(value: i64) -> u8 {
+    value.clamp(i64::from(MIN_OPACITY), i64::from(MAX_OPACITY)) as u8
+}
+
 pub struct Database(Connection);
 
 impl Database {
@@ -125,6 +134,23 @@ impl Database {
         self.0.execute(
             "UPDATE preferences SET tutorial_completed = ?1 WHERE id = 1",
             params![i64::from(completed)],
+        )?;
+        Ok(())
+    }
+
+    pub fn opacity(&self) -> Result<u8> {
+        self.0.query_row(
+            "SELECT opacity FROM preferences WHERE id = 1",
+            [],
+            |row| Ok(clamp_opacity(row.get::<_, i64>(0)?)),
+        )
+    }
+
+    pub fn save_opacity(&self, opacity: u8) -> Result<()> {
+        let clamped = clamp_opacity(i64::from(opacity));
+        self.0.execute(
+            "UPDATE preferences SET opacity = ?1 WHERE id = 1",
+            params![i64::from(clamped)],
         )?;
         Ok(())
     }
@@ -276,6 +302,7 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("custom_extensions", "TEXT NOT NULL DEFAULT ''"),
         ("defaults_seeded", "INTEGER NOT NULL DEFAULT 0"),
         ("tutorial_completed", "INTEGER NOT NULL DEFAULT 0"),
+        ("opacity", "INTEGER NOT NULL DEFAULT 85"),
     ];
     for (name, definition) in columns {
         if !existing.iter().any(|column| column == name) {
@@ -334,6 +361,7 @@ mod tests {
         let db = Database::open(&db_path).unwrap();
         assert!(!db.defaults_seeded().unwrap());
         assert!(!db.tutorial_completed().unwrap());
+        assert_eq!(db.opacity().unwrap(), DEFAULT_OPACITY);
         assert_eq!(db.search_filters().unwrap(), SearchFilters::default());
 
         let updated = SearchFilters {
@@ -351,10 +379,14 @@ mod tests {
         db.save_search_filters(&updated).unwrap();
         db.mark_defaults_seeded().unwrap();
         db.set_tutorial_completed(true).unwrap();
+        db.save_opacity(72).unwrap();
 
         let reopened = Database::open(&db_path).unwrap();
         assert!(reopened.defaults_seeded().unwrap());
         assert!(reopened.tutorial_completed().unwrap());
+        assert_eq!(reopened.opacity().unwrap(), 72);
+        reopened.save_opacity(10).unwrap();
+        assert_eq!(reopened.opacity().unwrap(), MIN_OPACITY);
         assert_eq!(reopened.search_filters().unwrap(), updated);
     }
 
