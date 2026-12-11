@@ -32,7 +32,7 @@ export const commands = {
 /* Types */
 export type Appearance = "dark" | "light" | "system";
 
-export type FileCategory = "app" | "folder" | "document" | "text" | "image" | "media" | "archive" | "other";
+export type FileCategory = "app" | "folder" | "document" | "text" | "image" | "audio" | "video" | "archive" | "other";
 
 export type IndexStatus = IndexStatus_Serialize | IndexStatus_Deserialize;
 
@@ -99,7 +99,8 @@ export type SearchFilters = {
 	documents: boolean,
 	text: boolean,
 	images: boolean,
-	media: boolean,
+	audio: boolean,
+	videos: boolean,
 	archives: boolean,
 	search_all_files: boolean,
 	custom_extensions: string[],
@@ -117,4 +118,4 @@ export type SearchResponse = {
 	items: SearchItem[],
 };
 
-export type SearchScope = "all" | "apps" | "files";
+export type SearchScope = "all" | "apps" | "files" | "images" | "audio" | "videos";

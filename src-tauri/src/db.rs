@@ -60,12 +60,12 @@ impl Database {
     pub fn search_filters(&self) -> Result<SearchFilters> {
         self.0.query_row(
             "SELECT include_applications, include_folders, include_documents, include_text,
-                    include_images, include_media, include_archives, search_all_files,
-                    custom_extensions
+                    include_images, include_audio, include_videos, include_archives,
+                    search_all_files, custom_extensions
              FROM preferences WHERE id = 1",
             [],
             |row| {
-                let raw_extensions: String = row.get(8)?;
+                let raw_extensions: String = row.get(9)?;
                 let custom_extensions = if raw_extensions.is_empty() {
                     Vec::new()
                 } else {
@@ -77,9 +77,10 @@ impl Database {
                     documents: row.get::<_, i64>(2)? != 0,
                     text: row.get::<_, i64>(3)? != 0,
                     images: row.get::<_, i64>(4)? != 0,
-                    media: row.get::<_, i64>(5)? != 0,
-                    archives: row.get::<_, i64>(6)? != 0,
-                    search_all_files: row.get::<_, i64>(7)? != 0,
+                    audio: row.get::<_, i64>(5)? != 0,
+                    videos: row.get::<_, i64>(6)? != 0,
+                    archives: row.get::<_, i64>(7)? != 0,
+                    search_all_files: row.get::<_, i64>(8)? != 0,
                     custom_extensions,
                 }
                 .normalized())
@@ -96,10 +97,12 @@ impl Database {
                  include_documents = ?3,
                  include_text = ?4,
                  include_images = ?5,
-                 include_media = ?6,
-                 include_archives = ?7,
-                 search_all_files = ?8,
-                 custom_extensions = ?9
+                 include_audio = ?6,
+                 include_videos = ?7,
+                 include_media = ?8,
+                 include_archives = ?9,
+                 search_all_files = ?10,
+                 custom_extensions = ?11
              WHERE id = 1",
             params![
                 i64::from(filters.applications),
@@ -107,7 +110,9 @@ impl Database {
                 i64::from(filters.documents),
                 i64::from(filters.text),
                 i64::from(filters.images),
-                i64::from(filters.media),
+                i64::from(filters.audio),
+                i64::from(filters.videos),
+                i64::from(filters.audio || filters.videos),
                 i64::from(filters.archives),
                 i64::from(filters.search_all_files),
                 extensions,
@@ -332,6 +337,9 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
     drop(statement);
 
     let had_tutorial = existing.iter().any(|column| column == "tutorial_completed");
+    let had_media = existing.iter().any(|column| column == "include_media");
+    let had_audio = existing.iter().any(|column| column == "include_audio");
+    let had_videos = existing.iter().any(|column| column == "include_videos");
     let columns = [
         ("include_applications", "INTEGER NOT NULL DEFAULT 1"),
         ("include_folders", "INTEGER NOT NULL DEFAULT 1"),
@@ -339,6 +347,8 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("include_text", "INTEGER NOT NULL DEFAULT 1"),
         ("include_images", "INTEGER NOT NULL DEFAULT 1"),
         ("include_media", "INTEGER NOT NULL DEFAULT 0"),
+        ("include_audio", "INTEGER NOT NULL DEFAULT 0"),
+        ("include_videos", "INTEGER NOT NULL DEFAULT 0"),
         ("include_archives", "INTEGER NOT NULL DEFAULT 0"),
         ("search_all_files", "INTEGER NOT NULL DEFAULT 0"),
         ("custom_extensions", "TEXT NOT NULL DEFAULT ''"),
@@ -363,6 +373,12 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
     if !had_tutorial {
         connection.execute(
             "UPDATE preferences SET tutorial_completed = 1 WHERE defaults_seeded = 1",
+            [],
+        )?;
+    }
+    if had_media && (!had_audio || !had_videos) {
+        connection.execute(
+            "UPDATE preferences SET include_audio = include_media, include_videos = include_media WHERE id = 1",
             [],
         )?;
     }
@@ -418,7 +434,8 @@ mod tests {
             documents: true,
             text: false,
             images: true,
-            media: true,
+            audio: true,
+            videos: false,
             archives: false,
             search_all_files: false,
             custom_extensions: vec![".Sketch".into(), "blend".into()],
@@ -468,5 +485,30 @@ mod tests {
         let db = Database::open(&db_path).unwrap();
         assert!(db.defaults_seeded().unwrap());
         assert!(db.tutorial_completed().unwrap());
+    }
+
+    #[test]
+    fn migrates_legacy_include_media_into_audio_and_videos() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("beam.sqlite");
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE preferences (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
+                    shortcut TEXT,
+                    include_media INTEGER NOT NULL DEFAULT 0
+                );
+                INSERT INTO preferences (id, appearance, shortcut, include_media)
+                VALUES (1, 'dark', NULL, 1);",
+            )
+            .unwrap();
+        }
+
+        let db = Database::open(&db_path).unwrap();
+        let filters = db.search_filters().unwrap();
+        assert!(filters.audio);
+        assert!(filters.videos);
     }
 }

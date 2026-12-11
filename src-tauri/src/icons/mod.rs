@@ -32,6 +32,11 @@ enum IconSource {
     Packaged(String),
     #[cfg(target_os = "windows")]
     Executable(String),
+    #[cfg(target_os = "windows")]
+    Resource {
+        path: String,
+        index: i32,
+    },
 }
 
 #[derive(Default)]
@@ -45,23 +50,89 @@ struct IconCache {
     order: VecDeque<IconSource>,
 }
 
-/// Paths that may identify the same indexed item after WebView2 rewrites the URL.
-///
-/// On Windows, `convertFileSrc` encodes `C:\foo\bar.lnk` into
-/// `http://beam-icon.localhost/C%3A%5Cfoo%5Cbar.lnk`. WebView2 can normalize the
-/// path to forward slashes before the protocol handler sees it, so the decoded
-/// request path may be `C:/foo/bar.lnk` while SQLite still stores backslashes.
+fn push_unique(paths: &mut Vec<String>, candidate: String) {
+    if !paths.contains(&candidate) {
+        paths.push(candidate);
+    }
+}
+
+/// Paths that may identify the same indexed item after WebView2 rewrites the URL,
+/// including legacy mixed-slash Windows Start Menu paths cached before upgrade.
 fn candidate_icon_paths(path: &str) -> Vec<String> {
     let mut paths = vec![path.to_owned()];
     if let Some((drive, _)) = path.split_once(':') {
-        if drive.len() == 1 && path.contains('/') {
+        if drive.len() == 1 {
             let native = path.replace('/', "\\");
-            if native != path {
-                paths.push(native);
+            push_unique(&mut paths, native.clone());
+            push_unique(&mut paths, path.replace('\\', "/"));
+            const START_MENU_NATIVE: &str = r"\Microsoft\Windows\Start Menu\Programs\";
+            const START_MENU_LEGACY: &str = r"\Microsoft/Windows/Start Menu/Programs\";
+            if native.contains(START_MENU_NATIVE) {
+                push_unique(
+                    &mut paths,
+                    native.replacen(START_MENU_NATIVE, START_MENU_LEGACY, 1),
+                );
             }
         }
     }
     paths
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn expand_windows_env_with<F>(input: &str, mut lookup: F) -> String
+where
+    F: FnMut(&str) -> Option<String>,
+{
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after_start = &rest[start + 1..];
+        if let Some(end) = after_start.find('%') {
+            let var_name = &after_start[..end];
+            if !var_name.is_empty() {
+                if let Some(val) = lookup(var_name) {
+                    out.push_str(&val);
+                } else {
+                    out.push('%');
+                    out.push_str(var_name);
+                    out.push('%');
+                }
+            } else {
+                out.push('%');
+            }
+            rest = &after_start[end + 1..];
+        } else {
+            out.push_str(&rest[start..]);
+            return out;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn expand_windows_env(input: &str) -> String {
+    expand_windows_env_with(input, |name| std::env::var(name).ok())
+}
+
+fn extract_request_path(uri: &tauri::http::Uri) -> Option<String> {
+    if let Some(query) = uri.query() {
+        for pair in query.split('&') {
+            if let Some(encoded) = pair.strip_prefix("path=") {
+                if let Ok(decoded) = percent_decode_str(encoded).decode_utf8() {
+                    if !decoded.is_empty() {
+                        return Some(decoded.into_owned());
+                    }
+                }
+            }
+        }
+    }
+    uri.path()
+        .strip_prefix('/')
+        .filter(|segment| !segment.is_empty())
+        .and_then(|segment| percent_decode_str(segment).decode_utf8().ok())
+        .map(|decoded| decoded.into_owned())
 }
 
 impl ResultIcons {
@@ -73,7 +144,11 @@ impl ResultIcons {
                 .into_iter()
                 .find_map(|candidate| db.item(&candidate).ok().flatten())?
         };
-        if !in_scope(&item, &index.roots.read().ok()?) || !Path::new(&item.path).exists() {
+        #[cfg(target_os = "windows")]
+        let exists = Path::new(&item.path.replace('/', "\\")).exists();
+        #[cfg(not(target_os = "windows"))]
+        let exists = Path::new(&item.path).exists();
+        if !in_scope(&item, &index.roots.read().ok()?) || !exists {
             return None;
         }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -121,11 +196,7 @@ pub fn response(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>>
             .body(Vec::new())
             .unwrap();
     }
-    let icon = request
-        .uri()
-        .path()
-        .strip_prefix('/')
-        .and_then(|path| percent_decode_str(path).decode_utf8().ok())
+    let icon = extract_request_path(request.uri())
         .and_then(|path| app.state::<ResultIcons>().icon(app, &path));
     match icon {
         Some(icon) => response
@@ -141,21 +212,44 @@ pub fn response(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>>
 
 #[cfg(test)]
 mod tests {
-    use super::candidate_icon_paths;
+    use tauri::http::Uri;
+
+    use super::{candidate_icon_paths, expand_windows_env_with, extract_request_path};
 
     #[test]
-    fn windows_webview_paths_keep_a_native_backslash_candidate() {
+    fn windows_webview_paths_keep_native_and_legacy_start_menu_candidates() {
+        let candidates =
+            candidate_icon_paths("C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk");
+        assert!(candidates.contains(
+            &"C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk".to_owned()
+        ));
+        assert!(candidates.contains(
+            &r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned()
+        ));
+        assert!(candidates.contains(
+            &r"C:\ProgramData\Microsoft/Windows/Start Menu/Programs\App.lnk".to_owned()
+        ));
+    }
+
+    #[test]
+    fn query_param_icon_path_preserves_backslashes_and_hash_characters() {
+        let uri: Uri =
+            "http://beam-icon.localhost/icon?path=C%3A%5CApps%5CC%23%20Pad.lnk&revision=2"
+                .parse()
+                .unwrap();
         assert_eq!(
-            candidate_icon_paths(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk"),
-            vec![r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned()]
+            extract_request_path(&uri).as_deref(),
+            Some(r"C:\Apps\C# Pad.lnk")
         );
-        assert_eq!(
-            candidate_icon_paths("C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk"),
-            vec![
-                "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk".to_owned(),
-                r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned(),
-            ]
+    }
+
+    #[test]
+    fn expands_windows_environment_placeholders() {
+        let expanded = expand_windows_env_with(
+            r"%SystemRoot%\System32\shell32.dll",
+            |name| (name == "SystemRoot").then(|| r"C:\Windows".to_owned()),
         );
+        assert_eq!(expanded, r"C:\Windows\System32\shell32.dll");
     }
 
     #[test]

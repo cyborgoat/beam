@@ -158,8 +158,11 @@ fn insert(items: &mut HashMap<String, ItemRecord>, path: &Path, kind: ItemKind) 
     let Some(path_string) = path.to_str() else {
         return;
     };
+    #[cfg(target_os = "windows")]
+    let key = path_string.replace('/', "\\");
+    #[cfg(not(target_os = "windows"))]
     let key = path_string.to_owned();
-    if let MapEntry::Vacant(entry) = items.entry(key) {
+    if let MapEntry::Vacant(entry) = items.entry(key.clone()) {
         let label = if kind == ItemKind::App {
             path.file_stem()
         } else {
@@ -168,9 +171,9 @@ fn insert(items: &mut HashMap<String, ItemRecord>, path: &Path, kind: ItemKind) 
         entry.insert(ItemRecord {
             name: label
                 .and_then(|name| name.to_str())
-                .unwrap_or(path_string)
+                .unwrap_or(&key)
                 .to_owned(),
-            path: path_string.to_owned(),
+            path: key,
             kind,
         });
     }
@@ -211,7 +214,13 @@ pub fn application_roots() -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
     for variable in ["ProgramData", "APPDATA"] {
         if let Some(base) = std::env::var_os(variable) {
-            roots.push(PathBuf::from(base).join("Microsoft/Windows/Start Menu/Programs"));
+            roots.push(
+                PathBuf::from(base)
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("Start Menu")
+                    .join("Programs"),
+            );
         }
     }
     roots.into_iter().filter(|path| path.is_dir()).collect()

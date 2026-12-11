@@ -42,6 +42,9 @@ pub enum SearchScope {
     All,
     Apps,
     Files,
+    Images,
+    Audio,
+    Videos,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
@@ -73,7 +76,8 @@ pub enum FileCategory {
     Document,
     Text,
     Image,
-    Media,
+    Audio,
+    Video,
     Archive,
     Other,
 }
@@ -85,7 +89,8 @@ pub struct SearchFilters {
     pub documents: bool,
     pub text: bool,
     pub images: bool,
-    pub media: bool,
+    pub audio: bool,
+    pub videos: bool,
     pub archives: bool,
     pub search_all_files: bool,
     pub custom_extensions: Vec<String>,
@@ -99,7 +104,8 @@ impl Default for SearchFilters {
             documents: true,
             text: true,
             images: true,
-            media: false,
+            audio: false,
+            videos: false,
             archives: false,
             search_all_files: false,
             custom_extensions: Vec::new(),
@@ -140,7 +146,8 @@ impl SearchFilters {
                     FileCategory::Document => self.documents,
                     FileCategory::Text => self.text,
                     FileCategory::Image => self.images,
-                    FileCategory::Media => self.media,
+                    FileCategory::Audio => self.audio,
+                    FileCategory::Video => self.videos,
                     FileCategory::Archive => self.archives,
                     FileCategory::Other => false,
                     FileCategory::App | FileCategory::Folder => unreachable!(),
@@ -175,12 +182,16 @@ fn classify_file(kind: ItemKind, extension: Option<&str>) -> FileCategory {
         ) => FileCategory::Text,
         Some(
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "heic" | "heif" | "bmp" | "tif"
-            | "tiff" | "ico" | "icns" | "avif" | "psd" | "fig",
+            | "tiff" | "ico" | "icns" | "avif" | "psd" | "fig" | "raw" | "cr2" | "nef" | "dng",
         ) => FileCategory::Image,
         Some(
-            "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" | "opus" | "mp4" | "mov" | "mkv"
-            | "avi" | "webm" | "wmv",
-        ) => FileCategory::Media,
+            "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" | "opus" | "wma" | "aiff" | "aif"
+            | "caf" | "amr",
+        ) => FileCategory::Audio,
+        Some(
+            "mp4" | "mov" | "mkv" | "avi" | "webm" | "wmv" | "m4v" | "mpeg" | "mpg" | "3gp"
+            | "flv",
+        ) => FileCategory::Video,
         Some(
             "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "bz2" | "xz" | "dmg" | "pkg" | "iso"
             | "msi",
@@ -277,6 +288,9 @@ pub fn search(
                             SearchScope::All => true,
                             SearchScope::Apps => kind == ItemKind::App,
                             SearchScope::Files => kind != ItemKind::App,
+                            SearchScope::Images => item.category == FileCategory::Image,
+                            SearchScope::Audio => item.category == FileCategory::Audio,
+                            SearchScope::Videos => item.category == FileCategory::Video,
                         };
                         if !included || !filters.matches(item) || !in_scope(&item.record, roots) {
                             return None;
@@ -420,6 +434,16 @@ mod tests {
                 path: "/Work/Mockup.sketch".into(),
                 kind: ItemKind::File,
             },
+            ItemRecord {
+                name: "VoiceMemo.m4a".into(),
+                path: "/Work/VoiceMemo.m4a".into(),
+                kind: ItemKind::File,
+            },
+            ItemRecord {
+                name: "Demo.mp4".into(),
+                path: "/Work/Demo.mp4".into(),
+                kind: ItemKind::File,
+            },
         ]);
         let roots = ["/Work".to_owned()];
         let recents = HashMap::new();
@@ -464,6 +488,40 @@ mod tests {
             .into_iter()
             .map(|item| item.name)
             .collect();
-        assert_eq!(names, ["Backup.zip", "Hero.png", "Mockup.sketch"]);
+        assert_eq!(
+            names,
+            ["Backup.zip", "Demo.mp4", "Hero.png", "Mockup.sketch", "VoiceMemo.m4a"]
+        );
+
+        // Media scope tabs filter specifically to Images, Audio (voice), and Videos
+        let media_enabled = SearchFilters {
+            images: true,
+            audio: true,
+            videos: true,
+            ..SearchFilters::default()
+        };
+        let audio_names: Vec<_> =
+            search(&entries, &roots, &recents, &media_enabled, "", SearchScope::Audio, 1, &latest)
+                .items
+                .into_iter()
+                .map(|item| item.name)
+                .collect();
+        assert_eq!(audio_names, ["VoiceMemo.m4a"]);
+
+        let video_names: Vec<_> =
+            search(&entries, &roots, &recents, &media_enabled, "", SearchScope::Videos, 1, &latest)
+                .items
+                .into_iter()
+                .map(|item| item.name)
+                .collect();
+        assert_eq!(video_names, ["Demo.mp4"]);
+
+        let image_names: Vec<_> =
+            search(&entries, &roots, &recents, &media_enabled, "", SearchScope::Images, 1, &latest)
+                .items
+                .into_iter()
+                .map(|item| item.name)
+                .collect();
+        assert_eq!(image_names, ["Hero.png"]);
     }
 }

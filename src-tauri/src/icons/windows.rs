@@ -17,14 +17,14 @@ use ::windows::{
         Storage::EnhancedStorage::PKEY_AppUserModel_ID,
         System::Com::{
             CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx,
-            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+            IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ,
         },
         UI::{
             Shell::{
                 BHID_AssociationArray, BHID_LinkTargetItem, ExtractIconExW, FOLDERID_AppsFolder,
-                IQueryAssociations, IShellItem, IShellItem2, IShellItemImageFactory,
-                SHCreateItemFromParsingName, SHCreateItemInKnownFolder, ASSOCF, ASSOCSTR,
-                ASSOCSTR_APPID, ASSOCSTR_EXECUTABLE, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
+                IQueryAssociations, IShellItem, IShellItem2, IShellItemImageFactory, IShellLinkW,
+                SHCreateItemFromParsingName, SHCreateItemInKnownFolder, ShellLink, ASSOCF,
+                ASSOCSTR, ASSOCSTR_APPID, ASSOCSTR_EXECUTABLE, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
                 SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
             },
             WindowsAndMessaging::{DestroyIcon, HICON},
@@ -71,8 +71,13 @@ impl Drop for EmbeddedIcon {
     }
 }
 
+fn normalize_win_path(path: &str) -> String {
+    path.replace('/', "\\")
+}
+
 fn shell_item(path: &str) -> Option<IShellItem> {
-    let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    let normalized = normalize_win_path(path);
+    let wide: Vec<u16> = normalized.encode_utf16().chain([0]).collect();
     unsafe { SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>) }.ok()
 }
 
@@ -134,23 +139,67 @@ fn association(associations: &IQueryAssociations, kind: ASSOCSTR) -> Option<Stri
 }
 
 pub fn sources(item: &ItemRecord) -> Vec<IconSource> {
+    let normalized_path = normalize_win_path(&item.path);
     match item.kind {
-        ItemKind::Folder => vec![IconSource::Path(item.path.clone())],
-        ItemKind::File => file_source(&item.path).into_iter().collect(),
-        ItemKind::App if item.path.to_ascii_lowercase().ends_with(".lnk") => {
-            let mut sources = shortcut_targets(&item.path).unwrap_or_default();
+        ItemKind::Folder => vec![IconSource::Path(normalized_path)],
+        ItemKind::File => file_source(&normalized_path).into_iter().collect(),
+        ItemKind::App if normalized_path.to_ascii_lowercase().ends_with(".lnk") => {
+            let mut sources = shortcut_targets(&normalized_path).unwrap_or_default();
             // The shortcut can have its own artwork even when the shell cannot bind to its target.
-            sources.push(IconSource::Path(item.path.clone()));
+            let direct = IconSource::Path(normalized_path);
+            if !sources.contains(&direct) {
+                sources.push(direct);
+            }
             sources
         }
-        ItemKind::App => vec![IconSource::Executable(item.path.clone())],
+        ItemKind::App => vec![IconSource::Executable(normalized_path)],
     }
+}
+
+fn shortcut_icon_location(path: &str) -> Option<IconSource> {
+    let link: IShellLinkW =
+        unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }.ok()?;
+    let persist: IPersistFile = link.cast().ok()?;
+    let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    unsafe { persist.Load(PCWSTR(wide.as_ptr()), STGM_READ) }.ok()?;
+
+    let mut buffer = [0u16; 1024];
+    let mut index: i32 = 0;
+    unsafe { link.GetIconLocation(&mut buffer, &mut index) }.ok()?;
+    let end = buffer
+        .iter()
+        .position(|&ch| ch == 0)
+        .unwrap_or(buffer.len());
+    if end == 0 {
+        return None;
+    }
+    let raw = String::from_utf16(&buffer[..end]).ok()?;
+    let trimmed = raw.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let expanded = normalize_win_path(&super::expand_windows_env(trimmed));
+    if !Path::new(&expanded).is_file() {
+        return None;
+    }
+    Some(IconSource::Resource {
+        path: expanded,
+        index,
+    })
 }
 
 fn shortcut_targets(path: &str) -> Option<Vec<IconSource>> {
     let _apartment = ComApartment::new()?;
+    let mut sources = Vec::new();
+    if let Some(custom) = shortcut_icon_location(path) {
+        sources.push(custom);
+    }
     let shell = shell_item(path)?;
-    let mut sources: Vec<_> = packaged_source(&shell).into_iter().collect();
+    if let Some(packaged) = packaged_source(&shell) {
+        if !sources.contains(&packaged) {
+            sources.push(packaged);
+        }
+    }
     if let Ok(target) =
         unsafe { shell.BindToHandler::<_, IShellItem>(None::<&IBindCtx>, &BHID_LinkTargetItem) }
     {
@@ -164,7 +213,10 @@ fn shortcut_targets(path: &str) -> Option<Vec<IconSource>> {
             .and_then(take_string)
             .filter(|path| is_application_target(path))
         {
-            sources.push(IconSource::Executable(path));
+            let exe = IconSource::Executable(normalize_win_path(&path));
+            if !sources.contains(&exe) {
+                sources.push(exe);
+            }
         }
     }
     Some(sources)
@@ -223,7 +275,9 @@ pub fn render(source: &IconSource) -> Option<Vec<u8>> {
         IconSource::Path(path) => render_shell_item(&shell_item(path)?),
         IconSource::Executable(path) => shell_item(path)
             .and_then(|item| render_shell_item(&item))
-            .or_else(|| render_executable_icon(path)),
+            .or_else(|| render_executable_icon(path, 0)),
+        IconSource::Resource { path, index } => render_executable_icon(path, *index)
+            .or_else(|| (*index == 0).then(|| shell_item(path)).flatten().and_then(|item| render_shell_item(&item))),
     }
 }
 
@@ -250,7 +304,7 @@ fn render_shell_item(item: &IShellItem) -> Option<Vec<u8>> {
         )
     };
     let (width, height) = (metadata.bmWidth, metadata.bmHeight);
-    if read == 0 || !(1..=256).contains(&width) || !(1..=256).contains(&height) {
+    if read == 0 || !(1..=1024).contains(&width) || !(1..=1024).contains(&height) {
         return None;
     }
     let mut info = BITMAPINFO {
@@ -302,10 +356,14 @@ fn render_shell_item(item: &IShellItem) -> Option<Vec<u8>> {
     encode_png(width as u32, height as u32, &pixels)
 }
 
-fn render_executable_icon(path: &str) -> Option<Vec<u8>> {
-    let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+fn render_executable_icon(path: &str, index: i32) -> Option<Vec<u8>> {
+    let normalized = normalize_win_path(path);
+    let wide: Vec<u16> = normalized.encode_utf16().chain([0]).collect();
     let mut icon = EmbeddedIcon(HICON::default());
-    unsafe { ExtractIconExW(PCWSTR(wide.as_ptr()), 0, Some(&mut icon.0), None, 1) };
+    unsafe { ExtractIconExW(PCWSTR(wide.as_ptr()), index, Some(&mut icon.0), None, 1) };
+    if icon.0.is_invalid() {
+        unsafe { ExtractIconExW(PCWSTR(wide.as_ptr()), index, None, Some(&mut icon.0), 1) };
+    }
     if icon.0.is_invalid() {
         return None;
     }
@@ -326,7 +384,7 @@ fn render_executable_icon(path: &str) -> Option<Vec<u8>> {
     .ok()?;
     let (mut width, mut height) = (0, 0);
     unsafe { converter.GetSize(&mut width, &mut height) }.ok()?;
-    if !(1..=256).contains(&width) || !(1..=256).contains(&height) {
+    if !(1..=1024).contains(&width) || !(1..=1024).contains(&height) {
         return None;
     }
     let stride = width * 4;

@@ -37,7 +37,8 @@ const defaultFilters: SearchFilters = {
   documents: true,
   text: true,
   images: true,
-  media: false,
+  audio: false,
+  videos: false,
   archives: false,
   search_all_files: false,
   custom_extensions: [],
@@ -50,8 +51,9 @@ const filterOptions: { key: FilterKey; label: string; hint: string; fileExtensio
   { key: "folders", label: "Folders", hint: "Directories in scope" },
   { key: "documents", label: "Documents", hint: "PDF, Office, Pages, CSV", fileExtension: true },
   { key: "text", label: "Text & Code", hint: "TXT, Markdown, source files", fileExtension: true },
-  { key: "images", label: "Images", hint: "PNG, JPG, SVG, WebP, PSD", fileExtension: true },
-  { key: "media", label: "Audio & Video", hint: "MP3, WAV, MP4, MOV", fileExtension: true },
+  { key: "images", label: "Images", hint: "PNG, JPG, SVG, WebP, HEIC", fileExtension: true },
+  { key: "audio", label: "Audio", hint: "Voice, MP3, WAV, M4A, FLAC", fileExtension: true },
+  { key: "videos", label: "Videos", hint: "MP4, MOV, MKV, WebM, AVI", fileExtension: true },
   { key: "archives", label: "Archives", hint: "ZIP, TAR, DMG, 7Z, ISO", fileExtension: true },
 ];
 
