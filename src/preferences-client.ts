@@ -9,7 +9,7 @@ export function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-export function formatShortcut(shortcut: string): string {
+export function formatShortcutParts(shortcut: string): string[] {
   const labels: Record<string, string> = {
     control: mac ? "⌃" : "Ctrl",
     alt: mac ? "⌥" : "Alt",
@@ -20,8 +20,11 @@ export function formatShortcut(shortcut: string): string {
     ArrowLeft: "←",
     ArrowRight: "→",
   };
-  return shortcut.split("+").map((part) => labels[part] ?? part.replace(/^(Key|Digit)(?=.$)/, ""))
-    .join(mac ? " " : " + ");
+  return shortcut.split("+").map((part) => labels[part] ?? part.replace(/^(Key|Digit)(?=.$)/, ""));
+}
+
+export function formatShortcut(shortcut: string): string {
+  return formatShortcutParts(shortcut).join(mac ? " " : " + ");
 }
 
 export function usePreferences() {

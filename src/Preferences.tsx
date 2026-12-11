@@ -1,9 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Check, Folder, FolderOpen, FolderPlus, Keyboard, Monitor, Plus, RefreshCw, RotateCcw, X } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { commands, type Appearance, type IndexStatus, type Preferences, type PreferencesSection, type SearchFilters } from "./bindings";
-import { errorMessage, formatShortcut, mac } from "./preferences-client";
+import { errorMessage, formatShortcut, formatShortcutParts, mac } from "./preferences-client";
 
 const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.meta.url).href;
 
@@ -46,6 +46,28 @@ const themes: { value: Appearance; label: string; description: string }[] = [
 const modifierKeys = new Set(["Alt", "AltGraph", "Control", "Meta", "Shift"]);
 const browserReservedKeys = new Set(["Unidentified", "Process"]);
 
+function modifiersFromEvent(event: KeyboardEvent): string[] {
+  const active: string[] = [];
+  if (event.ctrlKey) active.push(mac ? "⌃" : "Ctrl");
+  if (event.altKey) active.push(mac ? "⌥" : "Alt");
+  if (event.shiftKey) active.push(mac ? "⇧" : "Shift");
+  if (event.metaKey) active.push(mac ? "⌘" : "Win");
+  return active;
+}
+
+function KbdGroup({ keys, size = "md" }: { keys: string[]; size?: "sm" | "md" | "lg" }) {
+  return (
+    <span className={"kbd-group" + (size !== "md" ? ` kbd-group-${size}` : "")}>
+      {keys.map((key, index) => (
+        <Fragment key={`${key}-${index}`}>
+          {!mac && index > 0 && <span className="kbd-sep" aria-hidden="true">+</span>}
+          <kbd className={"kbd" + (size !== "md" ? ` kbd-${size}` : "")}>{key}</kbd>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 function shortcutFromEvent(event: KeyboardEvent): string | undefined {
   if (modifierKeys.has(event.key) || browserReservedKeys.has(event.key) || !event.code) return;
   if (!event.ctrlKey && !event.altKey && !event.metaKey) return;
@@ -71,16 +93,30 @@ interface RecordingSession {
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [section, setSection] = useState(settings.section);
   const [recording, setRecording] = useState(false);
+  const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
+  const [recordHint, setRecordHint] = useState("");
+  const [toast, setToast] = useState<{ label: string; keys?: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const recordingSession = useRef<RecordingSession>(null);
   const nextSessionId = useRef(0);
+  const toastTimer = useRef<number | undefined>(undefined);
 
-  async function run(action: () => Promise<Preferences>) {
+  function showToast(label: string, keys?: string[]) {
+    setToast({ label, keys });
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
+  }
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  async function run(action: () => Promise<Preferences>, onSuccess?: (updated: Preferences) => void) {
     setBusy(true);
     setError("");
     try {
-      onChange(await action());
+      const updated = await action();
+      onChange(updated);
+      onSuccess?.(updated);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -93,11 +129,18 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     if (!session) return;
     recordingSession.current = null;
     setRecording(false);
+    setHeldModifiers([]);
+    setRecordHint("");
     setBusy(true);
     setError("");
     try {
       await session.armed;
-      if (shortcut) onChange(await commands.setLauncherShortcut(shortcut));
+      if (shortcut) {
+        const updated = await commands.setLauncherShortcut(shortcut);
+        onChange(updated);
+        const shown = updated.active_shortcut ?? shortcut;
+        showToast("Shortcut updated", formatShortcutParts(shown));
+      }
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -111,8 +154,11 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   }
 
   async function startRecording() {
+    if (busy || recording) return;
     setBusy(true);
     setError("");
+    setRecordHint("");
+    setHeldModifiers([]);
     const id = (nextSessionId.current % 0xffffffff) + 1;
     nextSessionId.current = id;
     const session = { id, armed: commands.setShortcutRecording(id) };
@@ -148,14 +194,30 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       void finishRecording();
       return;
     }
+
+    setHeldModifiers(modifiersFromEvent(event));
+
     if (event.repeat) return;
     const shortcut = shortcutFromEvent(event);
     if (!shortcut) {
-      if (!modifierKeys.has(event.key)) setError("Include a modifier such as Alt, Control, or Command.");
+      if (!modifierKeys.has(event.key)) {
+        setRecordHint(
+          mac
+            ? "Include a modifier key such as ⌘, ⌥, or ⌃."
+            : "Include a modifier key such as Ctrl, Alt, or Win.",
+        );
+      } else {
+        setRecordHint("");
+      }
       return;
     }
 
     void finishRecording(shortcut);
+  });
+
+  const releaseKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!recording || !recordingSession.current) return;
+    setHeldModifiers(modifiersFromEvent(event));
   });
 
   const recordNativeShortcut = useEffectEvent(({ session, shortcut }: { session: number; shortcut: string }) => {
@@ -175,12 +237,15 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       if (active) recordNativeShortcut(payload);
     });
     const keydown = (event: KeyboardEvent) => recordKey(event);
+    const keyup = (event: KeyboardEvent) => releaseKey(event);
     const blur = () => cancelRecording();
     window.addEventListener("keydown", keydown, true);
+    window.addEventListener("keyup", keyup, true);
     window.addEventListener("blur", blur);
     return () => {
       active = false;
       window.removeEventListener("keydown", keydown, true);
+      window.removeEventListener("keyup", keyup, true);
       window.removeEventListener("blur", blur);
       void openSection.then((stop) => stop()).catch(() => {});
       void recorded.then((stop) => stop()).catch(() => {});
@@ -223,25 +288,57 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               <p className="preferences-description">Configure how you summon and navigate Beam.</p>
             </header>
 
-            <div className={"preference-card" + (recording ? " is-recording" : "")}>
-              <div className="preference-row">
-                <div>
-                  <h2>Open Beam</h2>
-                  <p>{recording ? "Press your new shortcut. Press Escape to cancel." : "Summon or hide the launcher from any app."}</p>
+            <h2 className="preferences-section-label preferences-section-label-first">Global</h2>
+            <div className={"preference-card hotkey-card" + (recording ? " is-recording" : "")}>
+              <div className="hotkey-row">
+                <div className="hotkey-row-meta">
+                  <span className="hotkey-row-title">Open Beam</span>
+                  <span className="hotkey-row-subtitle">Summon from anywhere</span>
                 </div>
-                {settings.active_shortcut && (
-                  <kbd className="shortcut-badge">{formatShortcut(settings.active_shortcut)}</kbd>
-                )}
-              </div>
-              <div className="preference-card-footer">
-                <button className="primary-button" aria-disabled={busy} onClick={() => {
-                  if (!busy) void (recording ? finishRecording() : startRecording());
-                }}>
-                  {recording ? "Cancel" : "Record shortcut"}
-                </button>
-                <button className="toolbar-button" disabled={busy || recording} onClick={() => void run(() => commands.setLauncherShortcut(null))}>
-                  Reset default
-                </button>
+                <div className="hotkey-controls">
+                  <button
+                    type="button"
+                    className={"hotkey-input" + (recording ? " is-recording" : "")}
+                    disabled={busy}
+                    title="Click to record a new shortcut"
+                    aria-label={
+                      settings.active_shortcut
+                        ? `Open Beam shortcut ${formatShortcut(settings.active_shortcut)}. Click to record a new shortcut.`
+                        : "No Open Beam shortcut set. Click to record a shortcut."
+                    }
+                    onClick={() => void startRecording()}
+                  >
+                    {recording ? (
+                      <span className="hotkey-input-recording">
+                        <span className="record-dot" aria-hidden="true" />
+                        Recording…
+                      </span>
+                    ) : settings.active_shortcut ? (
+                      <KbdGroup keys={formatShortcutParts(settings.active_shortcut)} size="sm" />
+                    ) : (
+                      <span className="hotkey-input-placeholder">Record…</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="hotkey-reset-button"
+                    title="Reset to default shortcut"
+                    aria-label="Reset to default shortcut"
+                    disabled={busy || recording}
+                    onClick={() =>
+                      void run(
+                        () => commands.setLauncherShortcut(null),
+                        (updated) =>
+                          showToast(
+                            "Reset to default",
+                            updated.active_shortcut ? formatShortcutParts(updated.active_shortcut) : undefined,
+                          ),
+                      )
+                    }
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
               {unavailableShortcut && (
                 <p className="preference-feedback" role="status">
@@ -256,10 +353,12 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
             <h2 className="preferences-section-label">In the launcher</h2>
             <dl className="preference-card shortcut-reference">
-              <div><dt>Move between results</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd></div>
-              <div><dt>Open result</dt><dd><kbd>Enter</kbd></dd></div>
-              <div><dt>Show result actions</dt><dd><kbd>{mac ? "⌘ K" : "Ctrl + K"}</kbd></dd></div>
-              <div><dt>Dismiss or clear search</dt><dd><kbd>Esc</kbd></dd></div>
+              <div><dt>Move between results</dt><dd><KbdGroup keys={["↑", "↓"]} size="sm" /></dd></div>
+              <div><dt>Open result</dt><dd><KbdGroup keys={["↵"]} size="sm" /></dd></div>
+              <div><dt>Show Actions panel</dt><dd><KbdGroup keys={mac ? ["⌘", "K"] : ["Ctrl", "K"]} size="sm" /></dd></div>
+              <div><dt>{mac ? "Reveal in Finder" : "Reveal in File Explorer"}</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "R"] : ["Ctrl", "Shift", "R"]} size="sm" /></dd></div>
+              <div><dt>Copy path</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "C"] : ["Ctrl", "Shift", "C"]} size="sm" /></dd></div>
+              <div><dt>Dismiss or clear search</dt><dd><KbdGroup keys={["Esc"]} size="sm" /></dd></div>
             </dl>
           </>
         )}
@@ -304,6 +403,70 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
         {section === "indexing" && <IndexingPreferences />}
       </div>
+
+      {recording && (
+        <div
+          className="record-dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) void finishRecording();
+          }}
+        >
+          <div
+            className="record-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="record-dialog-title"
+            aria-describedby="record-dialog-desc"
+          >
+            <div className="record-dialog-header">
+              <span className="record-pill">
+                <span className="record-dot" aria-hidden="true" />
+                Recording
+              </span>
+              <span className="record-dialog-target">Open Beam</span>
+            </div>
+            <h2 id="record-dialog-title">Press your new shortcut</h2>
+            <p id="record-dialog-desc">
+              {mac
+                ? "Hold a modifier like ⌘, ⌥, or ⌃ together with a key."
+                : "Hold a modifier like Ctrl, Alt, or Win together with a key."}
+            </p>
+            <div className="record-dialog-stage" aria-live="polite">
+              {heldModifiers.length > 0 ? (
+                <span className="kbd-group kbd-group-lg">
+                  {heldModifiers.map((mod, idx) => (
+                    <Fragment key={`${mod}-${idx}`}>
+                      {!mac && idx > 0 && <span className="kbd-sep" aria-hidden="true">+</span>}
+                      <kbd className="kbd kbd-lg kbd-active">{mod}</kbd>
+                    </Fragment>
+                  ))}
+                  {!mac && <span className="kbd-sep" aria-hidden="true">+</span>}
+                  <kbd className="kbd kbd-lg kbd-pending">Key</kbd>
+                </span>
+              ) : (
+                <span className="record-dialog-waiting">Waiting for keystroke…</span>
+              )}
+            </div>
+            {recordHint && <p className="record-dialog-hint" role="alert">{recordHint}</p>}
+            <div className="record-dialog-footer">
+              <span className="record-dialog-esc">
+                Press <kbd className="kbd kbd-sm">Esc</kbd> to cancel
+              </span>
+              <button type="button" className="toolbar-button" onClick={() => void finishRecording()}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="preferences-toast" role="status" aria-live="polite">
+          <Check size={14} className="preferences-toast-icon" aria-hidden="true" />
+          <span>{toast.label}</span>
+          {toast.keys && <KbdGroup keys={toast.keys} size="sm" />}
+        </div>
+      )}
     </main>
   );
 }
