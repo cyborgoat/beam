@@ -387,6 +387,29 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               <div><dt>Copy path</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "C"] : ["Ctrl", "Shift", "C"]} size="sm" /></dd></div>
               <div><dt>Dismiss or clear search</dt><dd><KbdGroup keys={["Esc"]} size="sm" /></dd></div>
             </dl>
+
+            <h2 className="preferences-section-label">Tutorial</h2>
+            <div className="preference-card tutorial-replay-card">
+              <div className="hotkey-row">
+                <div className="hotkey-row-meta">
+                  <span className="hotkey-row-title">First-run guide</span>
+                  <span className="hotkey-row-subtitle">Replay the short walkthrough in the launcher</span>
+                </div>
+                <button
+                  type="button"
+                  className="toolbar-button"
+                  disabled={busy || recording}
+                  onClick={() =>
+                    void run(
+                      () => commands.restartTutorial(),
+                      () => showToast("Opened tutorial"),
+                    )
+                  }
+                >
+                  Show tutorial
+                </button>
+              </div>
+            </div>
           </>
         )}
 

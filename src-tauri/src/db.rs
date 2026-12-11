@@ -113,6 +113,22 @@ impl Database {
         Ok(())
     }
 
+    pub fn tutorial_completed(&self) -> Result<bool> {
+        self.0.query_row(
+            "SELECT tutorial_completed FROM preferences WHERE id = 1",
+            [],
+            |row| Ok(row.get::<_, i64>(0)? != 0),
+        )
+    }
+
+    pub fn set_tutorial_completed(&self, completed: bool) -> Result<()> {
+        self.0.execute(
+            "UPDATE preferences SET tutorial_completed = ?1 WHERE id = 1",
+            params![i64::from(completed)],
+        )?;
+        Ok(())
+    }
+
     pub fn replace_roots(&mut self, paths: &[String]) -> Result<()> {
         let transaction = self.0.transaction()?;
         transaction.execute("DELETE FROM roots", [])?;
@@ -247,6 +263,7 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     drop(statement);
 
+    let had_tutorial = existing.iter().any(|column| column == "tutorial_completed");
     let columns = [
         ("include_applications", "INTEGER NOT NULL DEFAULT 1"),
         ("include_folders", "INTEGER NOT NULL DEFAULT 1"),
@@ -258,6 +275,7 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("search_all_files", "INTEGER NOT NULL DEFAULT 0"),
         ("custom_extensions", "TEXT NOT NULL DEFAULT ''"),
         ("defaults_seeded", "INTEGER NOT NULL DEFAULT 0"),
+        ("tutorial_completed", "INTEGER NOT NULL DEFAULT 0"),
     ];
     for (name, definition) in columns {
         if !existing.iter().any(|column| column == name) {
@@ -266,6 +284,13 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
                 [],
             )?;
         }
+    }
+    // Existing installs that already seeded defaults should skip the first-run tour.
+    if !had_tutorial {
+        connection.execute(
+            "UPDATE preferences SET tutorial_completed = 1 WHERE defaults_seeded = 1",
+            [],
+        )?;
     }
     Ok(())
 }
@@ -308,6 +333,7 @@ mod tests {
 
         let db = Database::open(&db_path).unwrap();
         assert!(!db.defaults_seeded().unwrap());
+        assert!(!db.tutorial_completed().unwrap());
         assert_eq!(db.search_filters().unwrap(), SearchFilters::default());
 
         let updated = SearchFilters {
@@ -324,9 +350,35 @@ mod tests {
         .normalized();
         db.save_search_filters(&updated).unwrap();
         db.mark_defaults_seeded().unwrap();
+        db.set_tutorial_completed(true).unwrap();
 
         let reopened = Database::open(&db_path).unwrap();
         assert!(reopened.defaults_seeded().unwrap());
+        assert!(reopened.tutorial_completed().unwrap());
         assert_eq!(reopened.search_filters().unwrap(), updated);
+    }
+
+    #[test]
+    fn upgrades_skip_tutorial_when_defaults_already_seeded() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("beam.sqlite");
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE preferences (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
+                    shortcut TEXT,
+                    defaults_seeded INTEGER NOT NULL DEFAULT 0
+                );
+                INSERT INTO preferences (id, appearance, shortcut, defaults_seeded)
+                VALUES (1, 'dark', NULL, 1);",
+            )
+            .unwrap();
+        }
+
+        let db = Database::open(&db_path).unwrap();
+        assert!(db.defaults_seeded().unwrap());
+        assert!(db.tutorial_completed().unwrap());
     }
 }

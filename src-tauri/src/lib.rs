@@ -248,7 +248,7 @@ fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
     window.set_position(position).map_err(error_message)
 }
 
-fn show_launcher(app: &AppHandle, toggle: bool) {
+pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -348,6 +348,8 @@ pub fn run() {
             preferences::set_appearance,
             preferences::set_launcher_shortcut,
             preferences::set_shortcut_recording,
+            preferences::complete_tutorial,
+            preferences::restart_tutorial,
             choose_folder,
             remove_folder,
             refresh_index,
@@ -407,6 +409,7 @@ pub fn run() {
                 }
                 db.mark_defaults_seeded()?;
             }
+            let show_tutorial = !db.tutorial_completed()?;
             app.manage(PreferenceState::load(app.handle(), &db)?);
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
@@ -416,6 +419,9 @@ pub fn run() {
                     .set_watch_error(Some(format!("Live file indexing is unavailable: {error}")));
             }
             Index::queue_refresh(app.handle(), true);
+            if show_tutorial {
+                show_launcher(app.handle(), false);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

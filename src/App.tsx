@@ -10,10 +10,12 @@ import {
   type FileCategory,
   type IndexStatus,
   type ItemAction,
+  type Preferences,
   type SearchItem,
   type SearchScope,
 } from "./bindings";
 import { errorMessage, formatShortcut, mac } from "./preferences-client";
+import { Tutorial } from "./Tutorial";
 
 const native = isTauri();
 const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.meta.url).href;
@@ -117,7 +119,15 @@ function ResultIcon({ path, revision }: { path: string; revision: number }) {
   );
 }
 
-export function App({ shortcut }: { shortcut: string | null }) {
+export function App({
+  shortcut,
+  tutorialCompleted,
+  onPreferencesChange,
+}: {
+  shortcut: string | null;
+  tutorialCompleted: boolean;
+  onPreferencesChange: (settings: Preferences) => void;
+}) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   const [index, setIndex] = useState(emptyIndex);
@@ -137,6 +147,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
   const actionPending = useRef(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
+  const showTutorial = !tutorialCompleted;
 
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
@@ -250,7 +261,7 @@ export function App({ shortcut }: { shortcut: string | null }) {
 
   useEffect(() => {
     input.current?.focus();
-  }, []);
+  }, [showTutorial]);
 
   useEffect(() => {
     if (selected) document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
@@ -488,9 +499,11 @@ export function App({ shortcut }: { shortcut: string | null }) {
 
   let optionCursor = 0;
 
+  const shellExpanded = hasQuery || showTutorial;
+
   return (
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
-      <div className={"launcher-shell" + (hasQuery ? " is-expanded" : "")}>
+      <div className={"launcher-shell" + (shellExpanded ? " is-expanded" : "") + (showTutorial ? " has-tutorial" : "")}>
         <div className="search-field">
           <span className="search-logo" aria-hidden="true">
             <span
@@ -508,7 +521,8 @@ export function App({ shortcut }: { shortcut: string | null }) {
             aria-controls={hasQuery ? "beam-results" : undefined}
             aria-activedescendant={selected ? "beam-option-" + selectedPosition : undefined}
             placeholder="Search apps, files, and folders…"
-            value={query} onChange={(event) => changeQuery(event.target.value)} />
+            value={query}
+            onChange={(event) => changeQuery(event.target.value)} />
           {query ? (
             <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
               <X size={16} />
@@ -524,8 +538,23 @@ export function App({ shortcut }: { shortcut: string | null }) {
           </button>
         </div>
 
-        <div className="launcher-expand" aria-hidden={!hasQuery}>
+        <div className="launcher-expand" aria-hidden={!shellExpanded}>
           <div className="launcher-expand-inner">
+            {showTutorial && (
+              <Tutorial
+                shortcut={shortcut}
+                hasQuery={hasQuery}
+                actionsOpen={Boolean(actionItem)}
+                onComplete={(settings) => {
+                  onPreferencesChange(settings);
+                  requestAnimationFrame(() => {
+                    input.current?.focus();
+                    input.current?.select();
+                  });
+                }}
+                onError={setError}
+              />
+            )}
             {hasQuery && (
               <section className="launcher-body">
                 <div className="subbar">

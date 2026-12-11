@@ -14,6 +14,8 @@ export const commands = {
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
 	setLauncherShortcut: (shortcut: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
 	setShortcutRecording: (session: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shortcut_recording", { session }, options),
+	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
+	restartTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("restart_tutorial", undefined, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_folder", undefined, options),
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
@@ -61,6 +63,7 @@ export type Preferences_Deserialize = {
 	appearance: Appearance,
 	configured_shortcut?: string | null,
 	active_shortcut?: string | null,
+	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
 
@@ -68,6 +71,7 @@ export type Preferences_Serialize = {
 	appearance: Appearance,
 	configured_shortcut: string | null,
 	active_shortcut: string | null,
+	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
 
