@@ -31,7 +31,7 @@ Beam starts in the background. Click its menu bar or tray icon and select **Open
 
 ## Usage
 
-Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. To include your own files, open **Preferences… → Indexing**, add a folder, and search for a filename or part of its path.
+Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Preferences… → Search Scope** to add or remove folders, toggle file types, or add custom extensions.
 
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -45,9 +45,11 @@ If the default shortcut is occupied, Beam tries the same combination with Shift.
 
 ## Features and preferences
 
-- **Search apps alongside files and folders.** Use All, Apps, or Files to narrow the results. Apps and folders show native icons, and a file shows the icon of its default app. A question mark indicates unavailable artwork.
-- **Keep file results current.** Beam searches names and paths up to five levels deep in indexed folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh index** for a full scan on demand.
-- **Make the launcher yours.** Open **Preferences…** from the menu bar or tray to record or reset the global shortcut, choose Dark, Light, or System appearance, and manage indexed folders. Beam saves these settings across restarts.
+- **Ready out of the box.** On first launch, Beam indexes installed apps plus existing `Desktop`, `Documents`, and `Downloads` folders on both macOS and Windows.
+- **Custom search scope and file types.** Open **Preferences… → Search Scope** to view live index counts, toggle preset result types (Applications, Folders, Documents, Text & Code, Images, Audio & Video, Archives), add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
+- **Search apps alongside files and folders.** Use All, Apps, or Files to narrow results. Apps and folders show native icons, and files show their default app's icon.
+- **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
+- **Make the launcher yours.** Open **Preferences…** from the menu bar or tray to record or reset the global shortcut, choose Dark, Light, or System appearance, and configure Search Scope. Beam persists all settings across restarts.
 
 ## Development
 

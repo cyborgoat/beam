@@ -1,29 +1,33 @@
 # UI and UX
 
-Beam’s default Dark theme draws from the [app icon](../src-tauri/icons/icon.png). Light uses cool white panels and blue accents. System follows the OS appearance. Spot blue identifies focus, selection, and primary actions. The search field uses a soft diagonal gradient inspired by the logo. The rest of the app uses matte surfaces.
+Beam’s identity centers on a dotless five-ray scattered light beam: full-color on a dark squircle for the [app icon](../src-tauri/icons/icon.png), a pure-alpha template glyph for the macOS menu bar ([trayTemplate@2x.png](../src-tauri/icons/trayTemplate@2x.png)), and a quiet, background-free muted mask inside the search bar and Preferences sidebar.
+
+Beam’s default Dark theme uses calm neutral charcoal-gray surfaces with soft blue accents reserved for focus, selection indicators, and primary actions. Light uses clean neutral off-white surfaces with subtle gray contrast. System follows the OS appearance. The launcher search bar, results dropdown, and Actions popover share a unified translucent frosted-glass surface with hairline inset borders.
 
 ## Design tokens
 
-The [stylesheet](../src/styles.css) is the source for theme values. The [native window](../src-tauri/tauri.conf.json) is transparent. The search bar and dropdown provide their own surfaces and shadows.
+The [stylesheet](../src/styles.css) is the source for theme values. The [native window](../src-tauri/tauri.conf.json) is transparent. The search bar, dropdown, and Actions menu provide their own translucent glass surfaces, hairline borders, and shadows.
 
 | Dark theme role | Color |
 | --- | --- |
-| Dropdown | `#101522` |
-| Panel | `#161F30` |
-| Raised surface | `#1C2940` |
-| Primary text | `#EDF4FF` |
-| Secondary text | `#A7B8D2` |
-| Accent | `#8DBBFF` |
-| Keyboard focus | `#B2D4FF` |
-| Selected row | `#233654` |
+| Window canvas | `#16171A` |
+| Sidebar | `#191A1E` |
+| Panel | `#1E2024` |
+| Translucent launcher surface | `rgb(28 30 34 / 84%)` |
+| Raised surface | `#27292F` |
+| Primary text | `#F2F3F5` |
+| Secondary text | `#989CA6` |
+| Accent | `#8CB4F8` |
+| Keyboard focus | `#A8C7FA` |
+| Selected row | `#2D313A` |
 
 Use the system sans-serif stack and Lucide icons. Use 6 px radii for keycaps, 9 px for controls and icon tiles, 10 px for rows, and 14 px for panels and the search field. The 696 px-wide window fits the visible content up to 472 px tall. Let long result and folder lists scroll within their panels. Truncate long paths visually and keep the full path available in the tooltip.
 
 ## Views and states
 
-- **Search** shows a standalone bar when the query is empty or contains only whitespace. The app logo anchors the left edge, and the Indexed folders button opens Preferences at Indexing. A query opens the dropdown with All, Apps, and Files filters and keyboard actions. A blue leading edge and colored fill identify the current result.
+- **Search** shows a standalone translucent bar when the query is empty or contains only whitespace. The muted, background-free scattered-beam glyph anchors the left edge, and the Search scope button opens Preferences at Search Scope. A query opens the matching translucent dropdown with All, Apps, and Files filters and keyboard actions. A soft accent leading edge and neutral highlight identify the current result.
 - **Result icons** use the native app or folder artwork, or the default opener’s icon for a file. Show a question mark when artwork is unavailable. Icons are decorative, and their asynchronous loading leaves row dimensions and keyboard focus stable.
-- **Preferences** opens from the menu bar or tray. Hotkeys contains the global shortcut recorder, reset control, and shortcut reference. Appearance offers Dark, Light, and System. Indexing contains the folder list, Add folder, Refresh index, and Remove.
+- **Preferences** opens from the menu bar or tray in a spacious, resizable `840×640` window (`740×540` minimum) using hairline-bordered cards and a quiet sidebar. **Hotkeys** contains the global shortcut recorder, reset control, and grouped shortcut reference. **Appearance** presents a three-column visual theme picker (Dark, Light, System) with mini search-bar previews. **Search Scope** groups a live Index Overview card (status pill and watched folder / app / file counts), a Result Types card (preset checkboxes, removable custom extension chips, and a **Search all file types** switch), and a Watched Folders card with **Add folder** and **Reset defaults**.
 - **Actions** is a non-modal menu anchored above the footer. It acts on the path captured when it opens. A reindex that removes the item from the results dismisses the menu.
 - **Feedback** distinguishes indexing, searching, empty results, and errors. Show errors above the footer in panels or as a compact alert in the collapsed bar. Give disabled controls a distinct style and respect reduced motion for progress indicators.
 
