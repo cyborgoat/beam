@@ -14,7 +14,13 @@ function Beam() {
     return settings ? <PreferencesPanel settings={settings} onChange={setSettings} />
       : <p className="preferences-loading" role="status">{error || "Loading preferences…"}</p>;
   }
-  return <App shortcut={settings?.active_shortcut ?? null} />;
+  return (
+    <App
+      shortcut={settings?.active_shortcut ?? null}
+      tutorialCompleted={settings?.tutorial_completed ?? true}
+      onPreferencesChange={setSettings}
+    />
+  );
 }
 
 createRoot(document.getElementById("root")!).render(<Beam />);

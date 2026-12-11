@@ -63,6 +63,7 @@ pub struct Preferences {
     appearance: Appearance,
     configured_shortcut: Option<String>,
     active_shortcut: Option<String>,
+    tutorial_completed: bool,
     section: PreferencesSection,
 }
 
@@ -114,6 +115,7 @@ fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
 impl PreferenceState {
     pub fn load(app: &AppHandle, db: &Database) -> rusqlite::Result<Self> {
         let (appearance, configured_shortcut) = db.preferences()?;
+        let tutorial_completed = db.tutorial_completed()?;
         let configured = configured_shortcut
             .as_deref()
             .and_then(|text| parse_shortcut(text).ok());
@@ -125,6 +127,7 @@ impl PreferenceState {
                     appearance,
                     configured_shortcut,
                     active_shortcut: active.map(|shortcut| shortcut.to_string()),
+                    tutorial_completed,
                     section: PreferencesSection::Hotkeys,
                 },
                 active,
@@ -274,6 +277,36 @@ pub fn set_launcher_shortcut(
             let _ = manager.unregister(previous);
         }
     }
+    publish(&app, &data);
+    Ok(data)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn complete_tutorial(app: AppHandle) -> Result<Preferences, String> {
+    set_tutorial_completed(app, true)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn restart_tutorial(app: AppHandle) -> Result<Preferences, String> {
+    let data = set_tutorial_completed(app.clone(), false)?;
+    crate::show_launcher(&app, false);
+    Ok(data)
+}
+
+fn set_tutorial_completed(app: AppHandle, completed: bool) -> Result<Preferences, String> {
+    let state = app.state::<PreferenceState>();
+    app.state::<Index>()
+        .db
+        .lock()
+        .unwrap()
+        .set_tutorial_completed(completed)
+        .map_err(error_message)?;
+    let mut settings = state.settings.lock().unwrap();
+    settings.data.tutorial_completed = completed;
+    let data = settings.data.clone();
+    drop(settings);
     publish(&app, &data);
     Ok(data)
 }

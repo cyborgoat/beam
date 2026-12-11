@@ -382,11 +382,35 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             <dl className="preference-card shortcut-reference">
               <div><dt>Move between results</dt><dd><KbdGroup keys={["↑", "↓"]} size="sm" /></dd></div>
               <div><dt>Open result</dt><dd><KbdGroup keys={["↵"]} size="sm" /></dd></div>
+              <div><dt>Search the web</dt><dd><KbdGroup keys={mac ? ["⌘", "↵"] : ["Ctrl", "↵"]} size="sm" /></dd></div>
               <div><dt>Show Actions panel</dt><dd><KbdGroup keys={mac ? ["⌘", "K"] : ["Ctrl", "K"]} size="sm" /></dd></div>
               <div><dt>{mac ? "Reveal in Finder" : "Reveal in File Explorer"}</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "R"] : ["Ctrl", "Shift", "R"]} size="sm" /></dd></div>
               <div><dt>Copy path</dt><dd><KbdGroup keys={mac ? ["⇧", "⌘", "C"] : ["Ctrl", "Shift", "C"]} size="sm" /></dd></div>
               <div><dt>Dismiss or clear search</dt><dd><KbdGroup keys={["Esc"]} size="sm" /></dd></div>
             </dl>
+
+            <h2 className="preferences-section-label">Tutorial</h2>
+            <div className="preference-card tutorial-replay-card">
+              <div className="hotkey-row">
+                <div className="hotkey-row-meta">
+                  <span className="hotkey-row-title">First-run guide</span>
+                  <span className="hotkey-row-subtitle">Replay the short walkthrough in the launcher</span>
+                </div>
+                <button
+                  type="button"
+                  className="toolbar-button"
+                  disabled={busy || recording}
+                  onClick={() =>
+                    void run(
+                      () => commands.restartTutorial(),
+                      () => showToast("Opened tutorial"),
+                    )
+                  }
+                >
+                  Show tutorial
+                </button>
+              </div>
+            </div>
           </>
         )}
 
