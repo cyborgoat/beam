@@ -51,13 +51,22 @@ pub struct ItemRecord {
     pub kind: ItemKind,
 }
 
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+pub struct SearchItem {
+    pub name: String,
+    pub path: String,
+    pub kind: ItemKind,
+    pub category: FileCategory,
+}
+
 #[derive(Serialize, Type)]
 pub struct SearchResponse {
     pub query_id: u32,
-    pub items: Vec<ItemRecord>,
+    pub items: Vec<SearchItem>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
 pub enum FileCategory {
     App,
     Folder,
@@ -297,7 +306,15 @@ pub fn search(
     let items = ranked
         .into_iter()
         .take(RESULT_LIMIT)
-        .map(|(_, _, _, Reverse(index))| entries[index].record.clone())
+        .map(|(_, _, _, Reverse(index))| {
+            let entry = &entries[index];
+            SearchItem {
+                name: entry.record.name.clone(),
+                path: entry.record.path.clone(),
+                kind: entry.record.kind,
+                category: entry.category,
+            }
+        })
         .collect();
     SearchResponse { query_id, items }
 }

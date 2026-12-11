@@ -25,6 +25,8 @@ export const commands = {
 /* Types */
 export type Appearance = "dark" | "light" | "system";
 
+export type FileCategory = "app" | "folder" | "document" | "text" | "image" | "media" | "archive" | "other";
+
 export type IndexStatus = IndexStatus_Serialize | IndexStatus_Deserialize;
 
 export type IndexStatus_Deserialize = {
@@ -50,12 +52,6 @@ export type IndexStatus_Serialize = {
 export type ItemAction = "open" | "reveal";
 
 export type ItemKind = "app" | "file" | "folder";
-
-export type ItemRecord = {
-	name: string,
-	path: string,
-	kind: ItemKind,
-};
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
@@ -87,9 +83,16 @@ export type SearchFilters = {
 	custom_extensions: string[],
 };
 
+export type SearchItem = {
+	name: string,
+	path: string,
+	kind: ItemKind,
+	category: FileCategory,
+};
+
 export type SearchResponse = {
 	query_id: number,
-	items: ItemRecord[],
+	items: SearchItem[],
 };
 
 export type SearchScope = "all" | "apps" | "files";
