@@ -134,8 +134,13 @@ impl PreferenceState {
         })
     }
 
-    pub fn stop_recording(&self) {
+    pub fn is_recording(&self) -> bool {
+        self.recording_session.load(Ordering::Acquire) != 0
+    }
+
+    pub fn stop_recording(&self, app: &AppHandle) {
         self.recording_session.store(0, Ordering::Release);
+        crate::shortcut_capture::stop(app);
     }
 
     pub fn should_toggle_launcher(&self, app: &AppHandle, shortcut: &Shortcut) -> bool {
@@ -180,7 +185,7 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
         .ok_or("Preferences window is unavailable.")?;
     let state = app.state::<PreferenceState>();
     state.settings.lock().unwrap().data.section = section;
-    state.stop_recording();
+    state.stop_recording(&app);
     window.show().map_err(error_message)?;
     window.set_focus().map_err(error_message)?;
     let _ = window.emit("beam://preferences-section", section);
@@ -215,10 +220,16 @@ pub fn set_shortcut_recording(window: WebviewWindow, session: Option<u32>) -> Re
     if session.is_some() && !window.is_focused().map_err(error_message)? {
         return Err("Focus Preferences to record a shortcut.".into());
     }
-    window
-        .state::<PreferenceState>()
-        .recording_session
-        .store(session.unwrap_or(0), Ordering::Release);
+    let state = window.state::<PreferenceState>();
+    if let Some(id) = session {
+        state.recording_session.store(id, Ordering::Release);
+        if let Err(err) = crate::shortcut_capture::start(&window, id) {
+            state.recording_session.store(0, Ordering::Release);
+            return Err(err);
+        }
+    } else {
+        state.stop_recording(window.app_handle());
+    }
     Ok(())
 }
 

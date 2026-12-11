@@ -224,6 +224,21 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     if (recordingSession.current?.id === session) void finishRecording(shortcut);
   });
 
+  const recordNativeModifiers = useEffectEvent(({ session, modifiers }: { session: number; modifiers: string[] }) => {
+    if (recordingSession.current?.id === session) {
+      setHeldModifiers(modifiers);
+      if (modifiers.length > 0) setRecordHint("");
+    }
+  });
+
+  const recordNativeCancelled = useEffectEvent(({ session }: { session: number }) => {
+    if (recordingSession.current?.id === session) void finishRecording();
+  });
+
+  const recordNativeHint = useEffectEvent(({ session, message }: { session: number; message: string }) => {
+    if (recordingSession.current?.id === session) setRecordHint(message);
+  });
+
   const cancelRecording = useEffectEvent(() => void finishRecording());
   const openPreferencesSection = useEffectEvent(selectSection);
 
@@ -235,6 +250,15 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     });
     const recorded = nativeWindow.listen<{ session: number; shortcut: string }>("beam://shortcut-recorded", ({ payload }) => {
       if (active) recordNativeShortcut(payload);
+    });
+    const modifiers = nativeWindow.listen<{ session: number; modifiers: string[] }>("beam://shortcut-modifiers", ({ payload }) => {
+      if (active) recordNativeModifiers(payload);
+    });
+    const cancelled = nativeWindow.listen<{ session: number }>("beam://shortcut-recording-cancelled", ({ payload }) => {
+      if (active) recordNativeCancelled(payload);
+    });
+    const hint = nativeWindow.listen<{ session: number; message: string }>("beam://shortcut-recording-hint", ({ payload }) => {
+      if (active) recordNativeHint(payload);
     });
     const keydown = (event: KeyboardEvent) => recordKey(event);
     const keyup = (event: KeyboardEvent) => releaseKey(event);
@@ -249,6 +273,9 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       window.removeEventListener("blur", blur);
       void openSection.then((stop) => stop()).catch(() => {});
       void recorded.then((stop) => stop()).catch(() => {});
+      void modifiers.then((stop) => stop()).catch(() => {});
+      void cancelled.then((stop) => stop()).catch(() => {});
+      void hint.then((stop) => stop()).catch(() => {});
     };
   }, []);
 

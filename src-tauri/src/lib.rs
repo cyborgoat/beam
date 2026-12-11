@@ -3,6 +3,7 @@ mod db;
 mod icons;
 mod index;
 mod preferences;
+mod shortcut_capture;
 mod watch;
 
 use std::{
@@ -254,6 +255,9 @@ fn show_launcher(app: &AppHandle, toggle: bool) {
     if app
         .try_state::<NativeState>()
         .is_some_and(|state| state.picking_folder.load(Ordering::Acquire))
+        || app
+            .try_state::<PreferenceState>()
+            .is_some_and(|state| state.is_recording())
     {
         return;
     }
@@ -421,7 +425,7 @@ pub fn run() {
                     WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. }
                 ) {
                     if let Some(state) = window.try_state::<PreferenceState>() {
-                        state.stop_recording();
+                        state.stop_recording(window.app_handle());
                     }
                 }
                 if let WindowEvent::CloseRequested { api, .. } = event {
