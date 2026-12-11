@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "windows"))]
 use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
@@ -161,7 +162,7 @@ mod platform {
     };
 
     use serde::Serialize;
-    use tauri::{AppHandle, Emitter, EventTarget, WebviewWindow};
+    use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewWindow};
     use windows::Win32::{
         Foundation::{LPARAM, LRESULT, WPARAM},
         UI::{

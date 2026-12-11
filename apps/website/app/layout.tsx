@@ -5,7 +5,7 @@ import "@fontsource-variable/geist-mono";
 import "./globals.css";
 
 const title = "Beam — A keyboard-first desktop launcher";
-const description = "Find and open apps, files, and folders from one search bar. Free and open source for macOS and Windows.";
+const description = "Find and open apps, files, folders, and the web from one search bar. Free and open source for macOS and Windows.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://beam.x21labs.com"),

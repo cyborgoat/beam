@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { Command, FolderSearch, SlidersHorizontal, Github } from "lucide-react";
+import { Command, FolderSearch, Globe, SlidersHorizontal, Github } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
@@ -15,14 +15,19 @@ const highlights = [
     description: "Indexes installed apps plus Desktop, Documents, and Downloads on macOS and Windows—organized into Applications, Documents, Folders, and more.",
   },
   {
+    icon: Globe,
+    title: "Pinned web search & URLs",
+    description: "Every query keeps a pinned Search Web row at the bottom—press ⌘ Enter (Ctrl Enter on Windows) to search Google or open a typed URL directly.",
+  },
+  {
     icon: Command,
     title: "Searchable Actions & shortcuts",
     description: "Press ⌘ K (Ctrl K on Windows) to filter actions by typing, or jump straight to Reveal (⇧ ⌘ R) and Copy Path (⇧ ⌘ C).",
   },
   {
     icon: SlidersHorizontal,
-    title: "Custom scope, native feel",
-    description: "Filter by preset or custom file types in Preferences, switch Dark/Light/System themes, and set your own global shortcut.",
+    title: "Custom scope, ready from launch",
+    description: "Start with an interactive first-run tip, filter preset or custom file types in Preferences, switch Dark/Light/System themes, and record your own global shortcut.",
   },
 ];
 
@@ -45,7 +50,7 @@ export default function Home() {
         <section aria-labelledby="hero-title" className="hero">
           <div className="hero-intro">
             <h1 id="hero-title">Your desktop, one keystroke away.</h1>
-            <p className="hero-description">Apps, files, and actions—grouped and ready before you lift your hands.</p>
+            <p className="hero-description">Apps, files, actions, and web search—grouped and ready before you lift your hands.</p>
             <DownloadButton />
             <p className="hero-availability">
               <VersionBadge /> <span aria-hidden="true">·</span> Free and open source <span aria-hidden="true">·</span> macOS and Windows
