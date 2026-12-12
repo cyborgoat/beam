@@ -12,7 +12,7 @@ function Beam() {
   const { settings, setSettings, error } = usePreferences();
   if (preferencesWindow) {
     return settings ? <PreferencesPanel settings={settings} onChange={setSettings} />
-      : <p className="preferences-loading" role="status">{error || "Loading preferences…"}</p>;
+      : <p className="preferences-loading" role="status">{error || "Loading settings…"}</p>;
   }
   return (
     <App

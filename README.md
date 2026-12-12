@@ -27,11 +27,11 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Beam opens the search bar when it launches. Hide it with Esc, the global shortcut, or by clicking away; summon it again from the shortcut or **Open Beam** in the menu bar or tray. Pass `--background` or `--hidden` to start quietly in the tray only. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Preferences… → Hotkeys → Show tutorial**.
+Beam opens the search bar when it launches. Hide it with Esc, the global shortcut, or by clicking away; summon it again from the shortcut or **Open Beam** in the menu bar or tray. Pass `--background` or `--hidden` to start quietly in the tray only. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Settings… → General → Show tutorial**.
 
 ## Usage
 
-Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Preferences…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
+Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
 
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -46,14 +46,14 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 
 If the default shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open, reveal, copy a result's path or name, or jump straight to **Search Scope…**.
 
-## Features and preferences
+## Features and settings
 
 - **Unified expanding launcher with grouped results.** Typing expands the translucent search bar into a single shell and organizes matches by category (`Applications`, `Folders`, `Documents`, `Text & Code`, `Images`, `Audio & Video`, `Archives`) with item counts and native app or file-opener icons.
 - **Searchable Actions panel and quick shortcuts.** Press `Command+K` (`Ctrl+K` on Windows) to open the anchored Actions panel and filter actions by typing, or trigger **Reveal** (`Shift+Command+R` / `Ctrl+Shift+R`) and **Copy Path** (`Shift+Command+C` / `Ctrl+Shift+C`) directly with inline toast confirmation. Every query keeps a pinned **Search Web** row under the scrolling results (Google in your default browser); press `Command+Enter` / `Ctrl+Enter`, or open a typed URL such as `example.com`.
 - **Ready out of the box.** On first launch, Beam indexes installed apps plus existing `Desktop`, `Documents`, and `Downloads` folders on both macOS and Windows, and shows an interactive tip so you can practice search and Actions without leaving the launcher.
-- **Custom search scope and file types.** Open **Preferences… → Search Scope** to view live index counts, toggle preset result types, add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
+- **Custom search scope and file types.** Open **Settings… → Search Scope** to view live index counts, toggle preset result types, add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
 - **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
-- **Make the launcher yours.** Open **Preferences…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, and configure Search Scope. Beam persists all settings across restarts.
+- **Make the launcher yours.** Open **Settings…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, and configure Search Scope. Beam persists all settings across restarts.
 
 ## Development
 

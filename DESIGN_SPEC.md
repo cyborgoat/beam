@@ -86,7 +86,7 @@ launcher-app/
 │   │   ├── RootSearchView.tsx          # Primary command palette + grouped results
 │   │   ├── ClipboardHistoryView.tsx    # Split-pane clipboard list + rich preview
 │   │   ├── SnippetsView.tsx            # Snippet manager & dynamic placeholder editor
-│   │   └── SettingsView.tsx            # Preferences window / sub-view
+│   │   └── SettingsView.tsx            # Settings window / sub-view
 │   ├── components/
 │   │   ├── SearchHeader.tsx            # Input bar, back-navigation breadcrumb, loading bar
 │   │   ├── ResultList.tsx              # Virtualized list with section headers & icon caching

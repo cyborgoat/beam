@@ -279,7 +279,7 @@ pub fn preferences(app: AppHandle) -> Preferences {
 pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(), String> {
     let window = app
         .get_webview_window(WINDOW_LABEL)
-        .ok_or("Preferences window is unavailable.")?;
+        .ok_or("Settings window is unavailable.")?;
     let state = app.state::<PreferenceState>();
     state.settings.lock().unwrap().data.section = section;
     state.stop_recording(&app);
@@ -332,10 +332,10 @@ pub fn set_appearance(app: AppHandle, appearance: Appearance) -> Result<Preferen
 #[specta::specta]
 pub fn set_shortcut_recording(window: WebviewWindow, session: Option<u32>) -> Result<(), String> {
     if window.label() != WINDOW_LABEL {
-        return Err("Open Preferences to record a shortcut.".into());
+        return Err("Open Settings to record a shortcut.".into());
     }
     if session.is_some() && !window.is_focused().map_err(error_message)? {
-        return Err("Focus Preferences to record a shortcut.".into());
+        return Err("Focus Settings to record a shortcut.".into());
     }
     let state = window.state::<PreferenceState>();
     if let Some(id) = session {

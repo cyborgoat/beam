@@ -36,8 +36,8 @@ function stepsFor(shortcut: string | null, actionsShortcut: string): TutorialSte
     {
       title: "Make it yours",
       body: mac
-        ? "Open Preferences… from the menu bar icon, or click the folder button on the right of the search bar for Search Scope — change your shortcut, theme, and watched folders."
-        : "Open Preferences… from the tray icon, or click the folder button on the right of the search bar for Search Scope — change your shortcut, theme, and watched folders.",
+        ? "Open Settings… from the menu bar icon, or click the folder button on the right of the search bar for Search Scope — change your shortcut, theme, and watched folders."
+        : "Open Settings… from the tray icon, or click the folder button on the right of the search bar for Search Scope — change your shortcut, theme, and watched folders.",
     },
   ];
 }

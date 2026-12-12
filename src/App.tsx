@@ -59,7 +59,7 @@ let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
 const preferencesItem: SearchItem = {
   path: PREFERENCES_PATH,
-  name: "Beam Preferences",
+  name: "Beam Settings",
   category: "app",
 };
 const preferencesSubtitle = "Open Beam settings, hotkeys, appearance, and search scope";

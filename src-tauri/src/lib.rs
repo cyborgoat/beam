@@ -474,7 +474,7 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let separator_top = PredefinedMenuItem::separator(app)?;
     let show = MenuItem::with_id(app, "show", "Open Beam", true, None::<&str>)?;
-    let preferences = MenuItem::with_id(app, "preferences", "Preferences…", true, None::<&str>)?;
+    let preferences = MenuItem::with_id(app, "preferences", "Settings…", true, None::<&str>)?;
     let separator_bottom = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Beam", true, None::<&str>)?;
     let menu = Menu::with_items(

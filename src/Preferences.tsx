@@ -1,7 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Check, Folder, FolderOpen, FolderPlus, Keyboard, Monitor, Plus, RefreshCw, RotateCcw, X } from "lucide-react";
-import { Fragment, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import {
+  Check, Folder, FolderOpen, FolderPlus, Monitor, Plus, RefreshCw, RotateCcw, Search, Settings2, X,
+} from "lucide-react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   commands,
   type Appearance,
@@ -26,10 +28,27 @@ import { initialIndexStatus } from "./search-client";
 import { ShortcutKeys } from "./ShortcutKeys";
 
 const sections = [
-  { value: "hotkeys", label: "Hotkeys", icon: Keyboard },
-  { value: "appearance", label: "Appearance", icon: Monitor },
-  { value: "indexing", label: "Search Scope", icon: FolderOpen },
-] as const;
+  {
+    value: "hotkeys" as const,
+    label: "General",
+    icon: Settings2,
+    keywords: ["general", "hotkeys", "shortcut", "shortcuts", "open beam", "tutorial", "launcher"],
+  },
+  {
+    value: "appearance" as const,
+    label: "Appearance",
+    icon: Monitor,
+    keywords: ["appearance", "theme", "dark", "light", "system", "opacity", "transparency", "translucent"],
+  },
+  {
+    value: "indexing" as const,
+    label: "Search Scope",
+    icon: FolderOpen,
+    keywords: [
+      "search scope", "index", "indexing", "folders", "watched", "file types", "extensions", "filters", "refresh",
+    ],
+  },
+];
 
 type FilterKey = Exclude<keyof SearchFilters, "custom_extensions" | "search_all_files">;
 
@@ -66,6 +85,21 @@ const launcherHotkeyItems: { key: LauncherHotkey; title: string; subtitle: strin
 const modifierKeys = new Set(["Alt", "AltGraph", "Control", "Meta", "Shift"]);
 const browserReservedKeys = new Set(["Unidentified", "Process"]);
 
+function matchesSearch(query: string, ...terms: string[]): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return terms.some((term) => term.toLowerCase().includes(q));
+}
+
+function sectionMatches(query: string, section: (typeof sections)[number]): boolean {
+  return matchesSearch(query, section.label, ...section.keywords);
+}
+
+/** Row/group visible when idle, when the section label matches, or when any row term matches. */
+function settingVisible(query: string, sectionLabel: string, ...terms: string[]): boolean {
+  return matchesSearch(query, sectionLabel, ...terms);
+}
+
 function modifiersFromEvent(event: KeyboardEvent): string[] {
   const active: string[] = [];
   if (event.ctrlKey) active.push(mac ? "⌃" : "Ctrl");
@@ -100,6 +134,7 @@ interface RecordingSession {
 
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [section, setSection] = useState(settings.section);
+  const [navQuery, setNavQuery] = useState("");
   const [recordingTarget, setRecordingTarget] = useState<RecordingTarget | null>(null);
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
   const [recordHint, setRecordHint] = useState("");
@@ -111,9 +146,22 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const nextSessionId = useRef(0);
   const toastTimer = useRef<number | undefined>(undefined);
   const opacityQueue = useRef<{ pending: number | null; saving: boolean }>({ pending: null, saving: false });
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const recording = recordingTarget !== null;
   const shownOpacity = opacityDraft ?? settings.opacity;
+
+  const visibleSections = useMemo(
+    () => sections.filter((entry) => sectionMatches(navQuery, entry)),
+    [navQuery],
+  );
+
+  useEffect(() => {
+    if (visibleSections.length === 1 && visibleSections[0].value !== section) {
+      setSection(visibleSections[0].value);
+      setError("");
+    }
+  }, [visibleSections, section]);
 
   function updateOpacity(next: number, notifyLabel?: string) {
     const clamped = applyUiOpacity(next);
@@ -338,241 +386,328 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       ({ key }) => settings.launcher_shortcuts[key].toLowerCase() !== defaultLauncherShortcuts[key].toLowerCase(),
     );
 
+  const showGlobal = settingVisible(
+    navQuery,
+    "General",
+    "global", "open beam", "summon", "hotkey", "hotkeys", "shortcut", "shortcuts", "launcher shortcut",
+  );
+  const visibleLauncherHotkeys = launcherHotkeyItems.filter(({ title, subtitle }) =>
+    settingVisible(navQuery, "General", title, subtitle, "launcher", "hotkey", "hotkeys", "shortcut", "shortcuts"),
+  );
+  const showTutorial = settingVisible(
+    navQuery,
+    "General",
+    "tutorial", "first-run", "guide", "walkthrough", "show tutorial",
+  );
+  const visibleThemes = themes.filter(({ label, description }) =>
+    settingVisible(navQuery, "Appearance", label, description, "theme"),
+  );
+  const showOpacity = settingVisible(
+    navQuery,
+    "Appearance",
+    "opacity", "transparency", "translucent", "launcher opacity", "glass",
+  );
+  const sectionVisible = visibleSections.some((entry) => entry.value === section);
+  const generalHasRows = showGlobal || visibleLauncherHotkeys.length > 0 || showTutorial;
+  const appearanceHasRows = visibleThemes.length > 0 || showOpacity;
+
   return (
     <main className="preferences">
-      <nav className="preferences-nav" aria-label="Preferences">
-        <div className="preferences-brand">
-          <span className="preferences-brand-glyph" aria-hidden="true" />
-          <span>Beam</span>
-        </div>
+      <nav className="preferences-nav" aria-label="Settings">
+        <label className="preferences-search">
+          <Search size={14} aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="search"
+            value={navQuery}
+            placeholder="Search settings…"
+            aria-label="Search settings"
+            onChange={(event) => setNavQuery(event.target.value)}
+          />
+          {navQuery && (
+            <button
+              type="button"
+              className="preferences-search-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setNavQuery("");
+                searchRef.current?.focus();
+              }}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          )}
+        </label>
         <div className="preferences-nav-items">
-          {sections.map(({ value, label, icon: Icon }) => (
+          {visibleSections.map(({ value, label, icon: Icon }) => (
             <button key={value} type="button" onClick={() => selectSection(value)}
               aria-current={section === value ? "page" : undefined}>
-              <Icon size={16} aria-hidden="true" /> {label}
+              <Icon size={15} aria-hidden="true" /> {label}
             </button>
           ))}
+          {visibleSections.length === 0 && (
+            <p className="preferences-nav-empty">No matching settings</p>
+          )}
         </div>
       </nav>
 
       <div className="preferences-content">
-        {section === "hotkeys" && (
-          <>
-            <header className="preferences-header preferences-header-row">
-              <div>
-                <h1>Hotkeys</h1>
-                <p className="preferences-description">Configure how you summon and navigate Beam.</p>
-              </div>
-              <button
-                type="button"
-                className="toolbar-button"
-                disabled={busy || recording || !hasCustomShortcuts}
-                title="Reset all hotkeys to defaults"
-                onClick={() =>
-                  void run(
-                    () => commands.resetAllShortcuts(),
-                    () => showToast("Reset all hotkeys to defaults"),
-                  )
-                }
-              >
-                <RotateCcw size={13} aria-hidden="true" />
-                Reset defaults
-              </button>
-            </header>
+        {!sectionVisible && (
+          <div className="preferences-empty">
+            <Search size={18} aria-hidden="true" />
+            <p>No settings match “{navQuery.trim()}”.</p>
+          </div>
+        )}
 
-            <h2 className="preferences-section-label preferences-section-label-first">Global</h2>
-            <div className={"preference-card hotkey-card" + (recordingTarget === "global" ? " is-recording" : "")}>
-              <div className="hotkey-row">
-                <div className="hotkey-row-meta">
-                  <span className="hotkey-row-title">Open Beam</span>
-                  <span className="hotkey-row-subtitle">Summon from anywhere</span>
-                </div>
-                <div className="hotkey-controls">
-                  <button
-                    type="button"
-                    className={"hotkey-input" + (recordingTarget === "global" ? " is-recording" : "")}
-                    disabled={busy}
-                    title="Click to record a new shortcut"
-                    aria-label={
-                      settings.active_shortcut
-                        ? `Open Beam shortcut ${formatShortcut(settings.active_shortcut)}. Click to record a new shortcut.`
-                        : "No Open Beam shortcut set. Click to record a shortcut."
-                    }
-                    onClick={() => void startRecording("global")}
-                  >
-                    {recordingTarget === "global" ? (
-                      <span className="hotkey-input-recording">
-                        <span className="record-dot" aria-hidden="true" />
-                        Recording…
-                      </span>
-                    ) : settings.active_shortcut ? (
-                      <ShortcutKeys keys={formatShortcutParts(settings.active_shortcut)} />
-                    ) : (
-                      <span className="hotkey-input-placeholder">Record…</span>
-                    )}
-                  </button>
-                </div>
-              </div>
-              {unavailableShortcut && (
-                <p className="preference-feedback" role="status">
-                  {formatShortcut(unavailableShortcut)} is unavailable. {settings.active_shortcut ? `Using ${formatShortcut(settings.active_shortcut)} for now.` : "No launcher shortcut is active."}
-                </p>
-              )}
-              {!settings.active_shortcut && !unavailableShortcut && (
-                <p className="preference-feedback" role="status">No launcher shortcut is active.</p>
-              )}
-            </div>
-            {error && <p className="preferences-error" role="alert">{error}</p>}
-
-            <h2 className="preferences-section-label">In the launcher</h2>
-            <div className={"preference-card hotkey-card" + (recording && recordingTarget !== "global" ? " is-recording" : "")}>
-              {launcherHotkeyItems.map(({ key, title, subtitle }) => {
-                const activeValue = settings.launcher_shortcuts[key];
-                const isRowRecording = recordingTarget === key;
-                return (
-                  <div key={key} className="hotkey-row">
-                    <div className="hotkey-row-meta">
-                      <span className="hotkey-row-title">{title}</span>
-                      <span className="hotkey-row-subtitle">{subtitle}</span>
-                    </div>
-                    <div className="hotkey-controls">
-                      <button
-                        type="button"
-                        className={"hotkey-input" + (isRowRecording ? " is-recording" : "")}
-                        disabled={busy}
-                        title="Click to record a new shortcut"
-                        aria-label={`${title} shortcut ${formatShortcut(activeValue)}. Click to record a new shortcut.`}
-                        onClick={() => void startRecording(key)}
-                      >
-                        {isRowRecording ? (
-                          <span className="hotkey-input-recording">
-                            <span className="record-dot" aria-hidden="true" />
-                            Recording…
-                          </span>
-                        ) : (
-                          <ShortcutKeys keys={formatShortcutParts(activeValue)} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <h2 className="preferences-section-label">Tutorial</h2>
-            <div className="preference-card tutorial-replay-card">
-              <div className="hotkey-row">
-                <div className="hotkey-row-meta">
-                  <span className="hotkey-row-title">First-run guide</span>
-                  <span className="hotkey-row-subtitle">Replay the short walkthrough in the launcher</span>
+        {sectionVisible && section === "hotkeys" && (
+          generalHasRows ? (
+            <>
+              <header className="preferences-header preferences-header-row">
+                <div>
+                  <h1>General</h1>
+                  <p className="preferences-description">Configure how you summon and navigate Beam.</p>
                 </div>
                 <button
                   type="button"
                   className="toolbar-button"
-                  disabled={busy || recording}
+                  disabled={busy || recording || !hasCustomShortcuts}
+                  title="Reset all hotkeys to defaults"
                   onClick={() =>
                     void run(
-                      () => commands.restartTutorial(),
-                      () => showToast("Opened tutorial"),
+                      () => commands.resetAllShortcuts(),
+                      () => showToast("Reset all hotkeys to defaults"),
                     )
                   }
                 >
-                  Show tutorial
+                  <RotateCcw size={13} aria-hidden="true" />
+                  Reset defaults
                 </button>
-              </div>
+              </header>
+
+              {showGlobal && (
+                <>
+                  <h2 className="preferences-section-label preferences-section-label-first">Global</h2>
+                  <div className={"preference-card hotkey-card" + (recordingTarget === "global" ? " is-recording" : "")}>
+                    <div className="hotkey-row">
+                      <div className="hotkey-row-meta">
+                        <span className="hotkey-row-title">Open Beam</span>
+                        <span className="hotkey-row-subtitle">Summon from anywhere</span>
+                      </div>
+                      <div className="hotkey-controls">
+                        <button
+                          type="button"
+                          className={"hotkey-input" + (recordingTarget === "global" ? " is-recording" : "")}
+                          disabled={busy}
+                          title="Click to record a new shortcut"
+                          aria-label={
+                            settings.active_shortcut
+                              ? `Open Beam shortcut ${formatShortcut(settings.active_shortcut)}. Click to record a new shortcut.`
+                              : "No Open Beam shortcut set. Click to record a shortcut."
+                          }
+                          onClick={() => void startRecording("global")}
+                        >
+                          {recordingTarget === "global" ? (
+                            <span className="hotkey-input-recording">
+                              <span className="record-dot" aria-hidden="true" />
+                              Recording…
+                            </span>
+                          ) : settings.active_shortcut ? (
+                            <ShortcutKeys keys={formatShortcutParts(settings.active_shortcut)} />
+                          ) : (
+                            <span className="hotkey-input-placeholder">Record…</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    {unavailableShortcut && (
+                      <p className="preference-feedback" role="status">
+                        {formatShortcut(unavailableShortcut)} is unavailable. {settings.active_shortcut ? `Using ${formatShortcut(settings.active_shortcut)} for now.` : "No launcher shortcut is active."}
+                      </p>
+                    )}
+                    {!settings.active_shortcut && !unavailableShortcut && (
+                      <p className="preference-feedback" role="status">No launcher shortcut is active.</p>
+                    )}
+                  </div>
+                </>
+              )}
+              {error && <p className="preferences-error" role="alert">{error}</p>}
+
+              {visibleLauncherHotkeys.length > 0 && (
+                <>
+                  <h2 className="preferences-section-label">In the launcher</h2>
+                  <div className={"preference-card hotkey-card" + (recording && recordingTarget !== "global" ? " is-recording" : "")}>
+                    {visibleLauncherHotkeys.map(({ key, title, subtitle }) => {
+                      const activeValue = settings.launcher_shortcuts[key];
+                      const isRowRecording = recordingTarget === key;
+                      return (
+                        <div key={key} className="hotkey-row">
+                          <div className="hotkey-row-meta">
+                            <span className="hotkey-row-title">{title}</span>
+                            <span className="hotkey-row-subtitle">{subtitle}</span>
+                          </div>
+                          <div className="hotkey-controls">
+                            <button
+                              type="button"
+                              className={"hotkey-input" + (isRowRecording ? " is-recording" : "")}
+                              disabled={busy}
+                              title="Click to record a new shortcut"
+                              aria-label={`${title} shortcut ${formatShortcut(activeValue)}. Click to record a new shortcut.`}
+                              onClick={() => void startRecording(key)}
+                            >
+                              {isRowRecording ? (
+                                <span className="hotkey-input-recording">
+                                  <span className="record-dot" aria-hidden="true" />
+                                  Recording…
+                                </span>
+                              ) : (
+                                <ShortcutKeys keys={formatShortcutParts(activeValue)} />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {showTutorial && (
+                <>
+                  <h2 className="preferences-section-label">Tutorial</h2>
+                  <div className="preference-card tutorial-replay-card">
+                    <div className="hotkey-row">
+                      <div className="hotkey-row-meta">
+                        <span className="hotkey-row-title">First-run guide</span>
+                        <span className="hotkey-row-subtitle">Replay the short walkthrough in the launcher</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="toolbar-button"
+                        disabled={busy || recording}
+                        onClick={() =>
+                          void run(
+                            () => commands.restartTutorial(),
+                            () => showToast("Opened tutorial"),
+                          )
+                        }
+                      >
+                        Show tutorial
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <div className="preferences-empty">
+              <Search size={18} aria-hidden="true" />
+              <p>No settings match “{navQuery.trim()}” in General.</p>
             </div>
-          </>
+          )
         )}
 
-        {section === "appearance" && (
-          <>
-            <header className="preferences-header">
-              <h1>Appearance</h1>
-              <p className="preferences-description">Choose how Beam adapts to your workspace.</p>
-            </header>
+        {sectionVisible && section === "appearance" && (
+          appearanceHasRows ? (
+            <>
+              <header className="preferences-header">
+                <h1>Appearance</h1>
+                <p className="preferences-description">Choose how Beam adapts to your workspace.</p>
+              </header>
 
-            <fieldset className="theme-fieldset" disabled={busy}>
-              <legend className="preferences-section-label">Theme</legend>
-              <div className="theme-grid">
-                {themes.map(({ value, label, description }) => {
-                  const selected = settings.appearance === value;
-                  return (
-                    <label key={value} className={"theme-card" + (selected ? " is-selected" : "")}>
-                      <input className="sr-only" type="radio" name="appearance" value={value} checked={selected}
-                        onChange={() => void run(() => commands.setAppearance(value))} />
-                      <span className={"theme-preview theme-preview-" + value} aria-hidden="true">
-                        <span className="theme-preview-bar">
-                          <span className="theme-preview-dot" />
-                          <span className="theme-preview-line" />
-                        </span>
-                      </span>
-                      <span className="theme-card-meta">
-                        <span className="theme-card-title">
-                          <strong>{label}</strong>
-                          {selected && <Check size={14} className="theme-check" aria-hidden="true" />}
-                        </span>
-                        <small>{description}</small>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+              {visibleThemes.length > 0 && (
+                <fieldset className="theme-fieldset" disabled={busy}>
+                  <legend className="preferences-section-label">Theme</legend>
+                  <div className="theme-grid">
+                    {visibleThemes.map(({ value, label, description }) => {
+                      const selected = settings.appearance === value;
+                      return (
+                        <label key={value} className={"theme-card" + (selected ? " is-selected" : "")}>
+                          <input className="sr-only" type="radio" name="appearance" value={value} checked={selected}
+                            onChange={() => void run(() => commands.setAppearance(value))} />
+                          <span className={"theme-preview theme-preview-" + value} aria-hidden="true">
+                            <span className="theme-preview-bar">
+                              <span className="theme-preview-dot" />
+                              <span className="theme-preview-line" />
+                            </span>
+                          </span>
+                          <span className="theme-card-meta">
+                            <span className="theme-card-title">
+                              <strong>{label}</strong>
+                              {selected && <Check size={14} className="theme-check" aria-hidden="true" />}
+                            </span>
+                            <small>{description}</small>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
 
-            <h2 className="preferences-section-label">Transparency</h2>
-            <div className="preference-card opacity-card">
-              <div className="opacity-header">
-                <div className="hotkey-row-meta">
-                  <label htmlFor="beam-ui-opacity" className="hotkey-row-title">Launcher opacity</label>
-                  <span className="hotkey-row-subtitle">Adjust background translucency for the search bar and Actions menu</span>
-                </div>
-                <div className="opacity-controls">
-                  <output htmlFor="beam-ui-opacity" className="opacity-value">{shownOpacity}%</output>
-                  <button
-                    type="button"
-                    className="hotkey-reset-button"
-                    title="Reset to default opacity (85%)"
-                    aria-label="Reset to default opacity"
-                    disabled={busy || shownOpacity === DEFAULT_OPACITY}
-                    onClick={() => updateOpacity(DEFAULT_OPACITY, `Reset opacity to ${DEFAULT_OPACITY}%`)}
-                  >
-                    <RotateCcw size={13} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
+              {showOpacity && (
+                <>
+                  <h2 className="preferences-section-label">Transparency</h2>
+                  <div className="preference-card opacity-card">
+                    <div className="opacity-header">
+                      <div className="hotkey-row-meta">
+                        <label htmlFor="beam-ui-opacity" className="hotkey-row-title">Launcher opacity</label>
+                        <span className="hotkey-row-subtitle">Adjust background translucency for the search bar and Actions menu</span>
+                      </div>
+                      <div className="opacity-controls">
+                        <output htmlFor="beam-ui-opacity" className="opacity-value">{shownOpacity}%</output>
+                        <button
+                          type="button"
+                          className="hotkey-reset-button"
+                          title="Reset to default opacity (85%)"
+                          aria-label="Reset to default opacity"
+                          disabled={busy || shownOpacity === DEFAULT_OPACITY}
+                          onClick={() => updateOpacity(DEFAULT_OPACITY, `Reset opacity to ${DEFAULT_OPACITY}%`)}
+                        >
+                          <RotateCcw size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
 
-              <div className="opacity-preview" aria-hidden="true">
-                <div className="opacity-preview-shell">
-                  <span className="theme-preview-dot" />
-                  <span className="opacity-preview-text">Search apps, files, and folders…</span>
-                  <span className="opacity-preview-badge">{shownOpacity}%</span>
-                </div>
-              </div>
+                    <div className="opacity-preview" aria-hidden="true">
+                      <div className="opacity-preview-shell">
+                        <span className="theme-preview-dot" />
+                        <span className="opacity-preview-text">Search apps, files, and folders…</span>
+                        <span className="opacity-preview-badge">{shownOpacity}%</span>
+                      </div>
+                    </div>
 
-              <div className="opacity-slider-wrap">
-                <input
-                  id="beam-ui-opacity"
-                  type="range"
-                  className="opacity-slider"
-                  min={MIN_OPACITY}
-                  max={MAX_OPACITY}
-                  step={1}
-                  value={shownOpacity}
-                  disabled={busy}
-                  onChange={(event) => updateOpacity(Number(event.target.value))}
-                />
-                <div className="opacity-scale" aria-hidden="true">
-                  <span>Translucent ({MIN_OPACITY}%)</span>
-                  <span>Default ({DEFAULT_OPACITY}%)</span>
-                  <span>Solid ({MAX_OPACITY}%)</span>
-                </div>
-              </div>
+                    <div className="opacity-slider-wrap">
+                      <input
+                        id="beam-ui-opacity"
+                        type="range"
+                        className="opacity-slider"
+                        min={MIN_OPACITY}
+                        max={MAX_OPACITY}
+                        step={1}
+                        value={shownOpacity}
+                        disabled={busy}
+                        onChange={(event) => updateOpacity(Number(event.target.value))}
+                      />
+                      <div className="opacity-scale" aria-hidden="true">
+                        <span>Translucent ({MIN_OPACITY}%)</span>
+                        <span>Default ({DEFAULT_OPACITY}%)</span>
+                        <span>Solid ({MAX_OPACITY}%)</span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+              {error && <p className="preferences-error" role="alert">{error}</p>}
+            </>
+          ) : (
+            <div className="preferences-empty">
+              <Search size={18} aria-hidden="true" />
+              <p>No settings match “{navQuery.trim()}” in Appearance.</p>
             </div>
-            {error && <p className="preferences-error" role="alert">{error}</p>}
-          </>
+          )
         )}
 
-        {section === "indexing" && <IndexingPreferences />}
+        {sectionVisible && section === "indexing" && <IndexingPreferences query={navQuery} />}
       </div>
 
       {recording && (
@@ -655,7 +790,7 @@ function splitFolderPath(path: string): { name: string; parent: string } {
   return { name, parent };
 }
 
-function IndexingPreferences() {
+function IndexingPreferences({ query }: { query: string }) {
   const [index, setIndex] = useState(initialIndexStatus);
   const [extensionDraft, setExtensionDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -726,6 +861,42 @@ function IndexingPreferences() {
     : statusTone === "indexing" ? "Indexing…"
     : "Index ready";
   const allFiles = index.filters.search_all_files;
+  const scope = "Search Scope";
+
+  const showOverview = settingVisible(
+    query,
+    scope,
+    "index", "indexing", "refresh", "overview", "watched folders", "apps", "files", "status",
+  );
+  const visibleFilters = filterOptions.filter(({ label, hint }) =>
+    settingVisible(query, scope, label, hint, "result types", "file types", "filters"),
+  );
+  const showCustomExt = settingVisible(
+    query,
+    scope,
+    "custom", "extensions", "file types", "sketch", "blend", "custom file types",
+  );
+  const showAllFiles = settingVisible(
+    query,
+    scope,
+    "search all file types", "all files", "every extension", "noise",
+  );
+  const showFolders = settingVisible(
+    query,
+    scope,
+    "watched folders", "folders", "add folder", "reset defaults",
+  );
+  const showResultTypes = visibleFilters.length > 0 || showCustomExt || showAllFiles;
+  const hasRows = showOverview || showResultTypes || showFolders;
+
+  if (!hasRows) {
+    return (
+      <div className="preferences-empty">
+        <Search size={18} aria-hidden="true" />
+        <p>No settings match “{query.trim()}” in Search Scope.</p>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -734,156 +905,172 @@ function IndexingPreferences() {
         <p className="preferences-description">Choose which file types and folders Beam includes in search results.</p>
       </header>
 
-      <div className="preference-card index-overview">
-        <div className="index-overview-top">
-          <span className={"status-pill status-" + statusTone} role="status">
-            <span className="status-dot" aria-hidden="true" />
-            {statusLabel}
-          </span>
-          <div className="index-overview-actions">
-            <button className="toolbar-button" disabled={busy || index.indexing} onClick={() => void updateIndex(commands.refreshIndex)}>
-              <RefreshCw size={13} className={index.indexing ? "spin" : undefined} aria-hidden="true" />
-              {index.indexing ? "Indexing…" : "Refresh"}
-            </button>
-          </div>
-        </div>
-
-        <dl className="index-stats">
-          <div>
-            <dd>{index.roots.length.toLocaleString()}</dd>
-            <dt>{index.roots.length === 1 ? "Watched folder" : "Watched folders"}</dt>
-          </div>
-          <div>
-            <dd>{index.app_count.toLocaleString()}</dd>
-            <dt>{index.app_count === 1 ? "App" : "Apps"}</dt>
-          </div>
-          <div>
-            <dd>{index.file_count.toLocaleString()}</dd>
-            <dt>Files &amp; folders</dt>
-          </div>
-        </dl>
-      </div>
-
-      {(error || index.error) && <p className="preferences-error" role="alert">{error || index.error}</p>}
-
-      <h2 className="preferences-section-label">Result types</h2>
-      <div className="preference-card filters-card">
-        <div className="filter-grid">
-          {filterOptions.map(({ key, label, hint, fileExtension }) => {
-            const dimmed = Boolean(fileExtension && allFiles);
-            const checked = dimmed ? true : index.filters[key];
-            return (
-              <label key={key} className={"filter-option" + (dimmed ? " is-dimmed" : "")}>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={busy || dimmed}
-                  onChange={(event) => toggleFilter(key, event.target.checked)}
-                />
-                <span>
-                  <strong>{label}</strong>
-                  <small>{hint}</small>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-
-        <div className={"custom-ext-section" + (allFiles ? " is-dimmed" : "")}>
-          <div className="custom-ext-header">
-            <strong>Custom file types</strong>
-            <small>Include extra extensions (e.g. sketch, blend, drawio)</small>
-          </div>
-          {index.filters.custom_extensions.length > 0 && (
-            <div className="custom-ext-chips">
-              {index.filters.custom_extensions.map((ext) => (
-                <span key={ext} className="custom-ext-chip">
-                  .{ext}
-                  <button
-                    type="button"
-                    disabled={busy || allFiles}
-                    aria-label={"Remove ." + ext}
-                    onClick={() => removeCustomExtension(ext)}
-                  >
-                    <X size={11} aria-hidden="true" />
-                  </button>
-                </span>
-              ))}
+      {showOverview && (
+        <div className="preference-card index-overview">
+          <div className="index-overview-top">
+            <span className={"status-pill status-" + statusTone} role="status">
+              <span className="status-dot" aria-hidden="true" />
+              {statusLabel}
+            </span>
+            <div className="index-overview-actions">
+              <button className="toolbar-button" disabled={busy || index.indexing} onClick={() => void updateIndex(commands.refreshIndex)}>
+                <RefreshCw size={13} className={index.indexing ? "spin" : undefined} aria-hidden="true" />
+                {index.indexing ? "Indexing…" : "Refresh"}
+              </button>
             </div>
-          )}
-          <form className="custom-ext-form" onSubmit={addCustomExtensions}>
-            <input
-              type="text"
-              value={extensionDraft}
-              disabled={busy || allFiles}
-              placeholder="Add extensions, e.g. sketch, blend"
-              aria-label="Custom file extensions"
-              onChange={(event) => setExtensionDraft(event.target.value)}
-            />
-            <button className="toolbar-button" type="submit" disabled={busy || allFiles || !extensionDraft.trim()}>
-              <Plus size={13} aria-hidden="true" /> Add
-            </button>
-          </form>
-        </div>
+          </div>
 
-        <label className="toggle-row">
-          <span>
-            <strong>Search all file types</strong>
-            <small>Include every file extension in your watched folders; may add noise to results.</small>
-          </span>
-          <span className="toggle-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={allFiles}
-              disabled={busy}
-              onChange={(event) => toggleFilter("search_all_files", event.target.checked)}
-            />
-            <span className="toggle-track" aria-hidden="true" />
-          </span>
-        </label>
-      </div>
-
-      <div className="scope-section-header">
-        <h2 className="preferences-section-label">Watched folders</h2>
-        <div className="scope-section-actions">
-          <button className="toolbar-button" disabled={busy} onClick={() => void updateIndex(commands.resetSearchScope)}>
-            <RotateCcw size={13} aria-hidden="true" /> Reset defaults
-          </button>
-          <button className="primary-button" disabled={busy} onClick={() => void updateIndex(commands.chooseFolder)}>
-            <FolderPlus size={14} aria-hidden="true" /> Add folder
-          </button>
-        </div>
-      </div>
-
-      {index.roots.length ? (
-        <ul className="preference-card folder-list">
-          {index.roots.map((path) => {
-            const { name, parent } = splitFolderPath(path);
-            return (
-              <li key={path}>
-                <span className="item-icon folder"><Folder size={16} aria-hidden="true" /></span>
-                <span className="folder-meta" title={path}>
-                  <strong>{name}</strong>
-                  {parent && <small>{parent}</small>}
-                </span>
-                <button className="icon-button" disabled={busy} aria-label={"Remove " + path}
-                  onClick={() => void updateIndex(() => commands.removeFolder(path))}><X size={15} aria-hidden="true" /></button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <div className="preference-card folders-empty">
-          <FolderOpen size={20} aria-hidden="true" />
-          <p>No folders watched yet. Add a folder or reset defaults to search files alongside your apps.</p>
+          <dl className="index-stats">
+            <div>
+              <dd>{index.roots.length.toLocaleString()}</dd>
+              <dt>{index.roots.length === 1 ? "Watched folder" : "Watched folders"}</dt>
+            </div>
+            <div>
+              <dd>{index.app_count.toLocaleString()}</dd>
+              <dt>{index.app_count === 1 ? "App" : "Apps"}</dt>
+            </div>
+            <div>
+              <dd>{index.file_count.toLocaleString()}</dd>
+              <dt>Files &amp; folders</dt>
+            </div>
+          </dl>
         </div>
       )}
 
-      {index.filters.applications && index.application_roots.length > 0 && (
-        <p className="scope-apps-note">
-          Applications are automatically scanned from {index.application_roots.join(" · ")}.
-        </p>
+      {(error || index.error) && <p className="preferences-error" role="alert">{error || index.error}</p>}
+
+      {showResultTypes && (
+        <>
+          <h2 className="preferences-section-label">Result types</h2>
+          <div className="preference-card filters-card">
+            {visibleFilters.length > 0 && (
+              <div className="filter-grid">
+                {visibleFilters.map(({ key, label, hint, fileExtension }) => {
+                  const dimmed = Boolean(fileExtension && allFiles);
+                  const checked = dimmed ? true : index.filters[key];
+                  return (
+                    <label key={key} className={"filter-option" + (dimmed ? " is-dimmed" : "")}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={busy || dimmed}
+                        onChange={(event) => toggleFilter(key, event.target.checked)}
+                      />
+                      <span>
+                        <strong>{label}</strong>
+                        <small>{hint}</small>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {showCustomExt && (
+              <div className={"custom-ext-section" + (allFiles ? " is-dimmed" : "") + (visibleFilters.length > 0 ? "" : " is-first")}>
+                <div className="custom-ext-header">
+                  <strong>Custom file types</strong>
+                  <small>Include extra extensions (e.g. sketch, blend, drawio)</small>
+                </div>
+                {index.filters.custom_extensions.length > 0 && (
+                  <div className="custom-ext-chips">
+                    {index.filters.custom_extensions.map((ext) => (
+                      <span key={ext} className="custom-ext-chip">
+                        .{ext}
+                        <button
+                          type="button"
+                          disabled={busy || allFiles}
+                          aria-label={"Remove ." + ext}
+                          onClick={() => removeCustomExtension(ext)}
+                        >
+                          <X size={11} aria-hidden="true" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <form className="custom-ext-form" onSubmit={addCustomExtensions}>
+                  <input
+                    type="text"
+                    value={extensionDraft}
+                    disabled={busy || allFiles}
+                    placeholder="Add extensions, e.g. sketch, blend"
+                    aria-label="Custom file extensions"
+                    onChange={(event) => setExtensionDraft(event.target.value)}
+                  />
+                  <button className="toolbar-button" type="submit" disabled={busy || allFiles || !extensionDraft.trim()}>
+                    <Plus size={13} aria-hidden="true" /> Add
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {showAllFiles && (
+              <label className={"toggle-row" + ((visibleFilters.length > 0 || showCustomExt) ? "" : " is-first")}>
+                <span>
+                  <strong>Search all file types</strong>
+                  <small>Include every file extension in your watched folders; may add noise to results.</small>
+                </span>
+                <span className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={allFiles}
+                    disabled={busy}
+                    onChange={(event) => toggleFilter("search_all_files", event.target.checked)}
+                  />
+                  <span className="toggle-track" aria-hidden="true" />
+                </span>
+              </label>
+            )}
+          </div>
+        </>
+      )}
+
+      {showFolders && (
+        <>
+          <div className="scope-section-header">
+            <h2 className="preferences-section-label">Watched folders</h2>
+            <div className="scope-section-actions">
+              <button className="toolbar-button" disabled={busy} onClick={() => void updateIndex(commands.resetSearchScope)}>
+                <RotateCcw size={13} aria-hidden="true" /> Reset defaults
+              </button>
+              <button className="primary-button" disabled={busy} onClick={() => void updateIndex(commands.chooseFolder)}>
+                <FolderPlus size={14} aria-hidden="true" /> Add folder
+              </button>
+            </div>
+          </div>
+
+          {index.roots.length ? (
+            <ul className="preference-card folder-list">
+              {index.roots.map((path) => {
+                const { name, parent } = splitFolderPath(path);
+                return (
+                  <li key={path}>
+                    <span className="item-icon folder"><Folder size={16} aria-hidden="true" /></span>
+                    <span className="folder-meta" title={path}>
+                      <strong>{name}</strong>
+                      {parent && <small>{parent}</small>}
+                    </span>
+                    <button className="icon-button" disabled={busy} aria-label={"Remove " + path}
+                      onClick={() => void updateIndex(() => commands.removeFolder(path))}><X size={15} aria-hidden="true" /></button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="preference-card folders-empty">
+              <FolderOpen size={20} aria-hidden="true" />
+              <p>No folders watched yet. Add a folder or reset defaults to search files alongside your apps.</p>
+            </div>
+          )}
+
+          {index.filters.applications && index.application_roots.length > 0 && (
+            <p className="scope-apps-note">
+              Applications are automatically scanned from {index.application_roots.join(" · ")}.
+            </p>
+          )}
+        </>
       )}
     </>
   );

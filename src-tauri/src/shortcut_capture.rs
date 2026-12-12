@@ -392,7 +392,7 @@ mod platform {
             }
         }
 
-        // Swallow all keyup/keydown events while recording in the foreground Preferences window
+        // Swallow all keyup/keydown events while recording in the foreground Settings window
         // so Alt+Space, Alt+F4, Win+<key>, etc. never trigger the System Menu or other windows.
         LRESULT(1)
     }
