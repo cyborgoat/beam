@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const LATEST_VERSION_FALLBACK = "v0.1.3";
+const LATEST_VERSION_FALLBACK = "v0.1.4";
 export const RELEASES_URL = "https://github.com/x21labs/beam/releases";
 const CDN_MANIFEST_URL = "/downloads/latest.json";
 const GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/x21labs/beam/releases/latest";
