@@ -844,9 +844,10 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("Could not start Beam")
-        .run(|app, event| {
-            if let tauri::RunEvent::Reopen { .. } = event {
-                show_launcher(app, false);
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_launcher(_app, false);
             }
         });
 }
