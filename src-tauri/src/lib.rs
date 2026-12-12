@@ -447,6 +447,8 @@ fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
         state.reset_anchor_y();
         state.arm_blur_grace(grace);
     }
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
@@ -654,7 +656,8 @@ pub fn run() {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(INITIAL_SHOW_FALLBACK_DELAY);
-                    trigger_initial_show(&handle);
+                    let show = handle.clone();
+                    let _ = handle.run_on_main_thread(move || trigger_initial_show(&show));
                 });
             }
             Ok(())
@@ -698,6 +701,11 @@ pub fn run() {
                 _ => {}
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Could not start Beam");
+        .build(tauri::generate_context!())
+        .expect("Could not start Beam")
+        .run(|app, event| {
+            if let tauri::RunEvent::Reopen { .. } = event {
+                show_launcher(app, false);
+            }
+        });
 }
