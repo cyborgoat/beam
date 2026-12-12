@@ -27,7 +27,7 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Beam opens the search bar when it launches. Hide it with Esc, the global shortcut, or by clicking away; summon it again from the shortcut or **Open Beam** in the menu bar or tray. Pass `--background` or `--hidden` to start quietly in the tray only. Turn on **Settings… → General → Open at login** to start Beam in the tray when you sign in. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Settings… → General → Show tutorial**.
+Beam opens the search bar when it launches. Hide it with Esc, the global shortcut, or by clicking away; summon it again from the shortcut or **Open Beam** in the menu bar or tray. Pass `--background` or `--hidden` to start quietly in the tray only. Turn on **Settings… → General → Startup → Open at login** to start Beam in the tray when you sign in. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Settings… → General → Help → Tutorial**.
 
 ## Usage
 
@@ -47,7 +47,7 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 
 If the global launcher shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open or reveal a result, copy its path or name, or jump to **Search Scope…**.
 
-**Open in Terminal** starts in the selected folder or the folder containing a selected file. Set your **Default terminal** in **Settings → General**. Beam supports Apple Terminal, Alacritty, and Warp on macOS, and Windows Terminal, Command Prompt, Alacritty, and Warp on Windows. **Automatic** uses Apple Terminal on macOS and prefers Windows Terminal on Windows, with Command Prompt as a fallback. When using Windows Terminal, configure PowerShell or a WSL distribution as its default profile to use that shell from Beam.
+**Open in Terminal** starts in the selected folder or the folder containing a selected file. Set your **Default terminal** in **Settings → General → Startup**. Beam supports Apple Terminal, Alacritty, and Warp on macOS, and Windows Terminal, Command Prompt, Alacritty, and Warp on Windows. **Automatic** uses Apple Terminal on macOS and prefers Windows Terminal on Windows, with Command Prompt as a fallback. When using Windows Terminal, configure PowerShell or a WSL distribution as its default profile to use that shell from Beam.
 
 ## Features and settings
 
