@@ -123,19 +123,6 @@ fn register_first(
     })
 }
 
-fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
-    let shortcut: Shortcut = text
-        .parse()
-        .map_err(|_| "That shortcut is not supported.")?;
-    if !shortcut
-        .mods
-        .intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::SUPER)
-    {
-        return Err("Include Alt, Control, or Command/Windows in the shortcut.".into());
-    }
-    Ok(shortcut)
-}
-
 fn default_launcher_shortcut(action: LauncherHotkey) -> Shortcut {
     #[cfg(target_os = "macos")]
     let primary = Modifiers::SUPER;
@@ -150,11 +137,12 @@ fn default_launcher_shortcut(action: LauncherHotkey) -> Shortcut {
     }
 }
 
-fn parse_launcher_shortcut(text: &str) -> Result<Shortcut, String> {
+fn parse_shortcut(text: &str, reserve_navigation: bool) -> Result<Shortcut, String> {
     let shortcut: Shortcut = text
         .parse()
         .map_err(|_| "That shortcut is not supported.")?;
-    if shortcut.mods.is_empty()
+    if reserve_navigation
+        && shortcut.mods.is_empty()
         && matches!(
             shortcut.key,
             Code::ArrowUp | Code::ArrowDown | Code::Enter | Code::NumpadEnter | Code::Escape
@@ -174,7 +162,7 @@ fn parse_launcher_shortcut(text: &str) -> Result<Shortcut, String> {
 fn resolve_launcher_shortcuts(stored: &StoredLauncherShortcuts) -> LauncherShortcuts {
     let resolve = |action: LauncherHotkey, raw: &Option<String>| {
         raw.as_deref()
-            .and_then(|text| parse_launcher_shortcut(text).ok())
+            .and_then(|text| parse_shortcut(text, true).ok())
             .unwrap_or_else(|| default_launcher_shortcut(action))
             .to_string()
     };
@@ -214,7 +202,7 @@ impl PreferenceState {
         let tutorial_completed = db.tutorial_completed()?;
         let configured = configured_shortcut
             .as_deref()
-            .and_then(|text| parse_shortcut(text).ok());
+            .and_then(|text| parse_shortcut(text, false).ok());
         let active = register_first(app, configured.into_iter().chain(default_shortcuts()), None);
         appearance.apply(app);
         Ok(Self {
@@ -364,18 +352,27 @@ pub fn set_shortcut_recording(window: WebviewWindow, session: Option<u32>) -> Re
 
 #[tauri::command]
 #[specta::specta]
-pub fn set_launcher_shortcut(
-    app: AppHandle,
-    shortcut: Option<String>,
+pub fn set_launcher_shortcut(app: AppHandle, shortcut: String) -> Result<Preferences, String> {
+    update_launcher_shortcut(&app, Some(parse_shortcut(&shortcut, false)?))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn reset_all_shortcuts(app: AppHandle) -> Result<Preferences, String> {
+    update_launcher_shortcut(&app, None)
+}
+
+fn update_launcher_shortcut(
+    app: &AppHandle,
+    candidate: Option<Shortcut>,
 ) -> Result<Preferences, String> {
-    let candidate = shortcut.as_deref().map(parse_shortcut).transpose()?;
     let state = app.state::<PreferenceState>();
     let mut settings = state.settings.lock().unwrap();
     let previous = settings.active;
     let next = match candidate {
-        Some(candidate) => register_first(&app, [candidate], previous)
+        Some(candidate) => register_first(app, [candidate], previous)
             .ok_or("Could not register that shortcut. It may be in use by another app.")?,
-        None => register_first(&app, default_shortcuts(), previous)
+        None => register_first(app, default_shortcuts(), previous)
             .ok_or("Both default shortcuts are in use. Choose another shortcut.")?,
     };
     let changed = previous != Some(next);
@@ -383,7 +380,11 @@ pub fn set_launcher_shortcut(
     let configured = candidate.map(|shortcut| shortcut.to_string());
     let index = app.state::<Index>();
     let db = index.db.lock().unwrap();
-    if let Err(error) = db.save_preferences(settings.data.appearance, configured.as_deref()) {
+    let saved = match configured.as_deref() {
+        Some(shortcut) => db.save_preferences(settings.data.appearance, Some(shortcut)),
+        None => db.reset_shortcuts(),
+    };
+    if let Err(error) = saved {
         if changed {
             let _ = manager.unregister(next);
         }
@@ -394,6 +395,11 @@ pub fn set_launcher_shortcut(
     state.active_id.store(next.id(), Ordering::Release);
     settings.data.configured_shortcut = configured;
     settings.data.active_shortcut = Some(next.to_string());
+    if candidate.is_none() {
+        settings.stored_launcher_shortcuts = StoredLauncherShortcuts::default();
+        settings.data.launcher_shortcuts =
+            resolve_launcher_shortcuts(&settings.stored_launcher_shortcuts);
+    }
     let data = settings.data.clone();
     drop(db);
     drop(settings);
@@ -403,50 +409,7 @@ pub fn set_launcher_shortcut(
             let _ = manager.unregister(previous);
         }
     }
-    publish(&app, &data);
-    Ok(data)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn reset_all_shortcuts(app: AppHandle) -> Result<Preferences, String> {
-    let state = app.state::<PreferenceState>();
-    let mut settings = state.settings.lock().unwrap();
-    let previous = settings.active;
-    let next = register_first(&app, default_shortcuts(), previous)
-        .ok_or("Both default shortcuts are in use. Choose another shortcut.")?;
-    let changed = previous != Some(next);
-    let manager = app.global_shortcut();
-    let default_stored = StoredLauncherShortcuts::default();
-    let default_resolved = resolve_launcher_shortcuts(&default_stored);
-
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
-    if let Err(error) = db
-        .save_preferences(settings.data.appearance, None)
-        .and_then(|()| db.save_launcher_shortcuts(&default_stored))
-    {
-        if changed {
-            let _ = manager.unregister(next);
-        }
-        return Err(error_message(error));
-    }
-
-    settings.active = Some(next);
-    state.active_id.store(next.id(), Ordering::Release);
-    settings.data.configured_shortcut = None;
-    settings.data.active_shortcut = Some(next.to_string());
-    settings.stored_launcher_shortcuts = default_stored;
-    settings.data.launcher_shortcuts = default_resolved;
-    let data = settings.data.clone();
-    drop(db);
-    drop(settings);
-    if changed {
-        if let Some(previous) = previous {
-            let _ = manager.unregister(previous);
-        }
-    }
-    publish(&app, &data);
+    publish(app, &data);
     Ok(data)
 }
 
@@ -461,15 +424,10 @@ pub fn complete_tutorial(app: AppHandle) -> Result<Preferences, String> {
 pub fn set_launcher_action_shortcut(
     app: AppHandle,
     action: LauncherHotkey,
-    shortcut: Option<String>,
+    shortcut: String,
 ) -> Result<Preferences, String> {
-    let parsed = shortcut
-        .as_deref()
-        .map(parse_launcher_shortcut)
-        .transpose()?
-        .map(|item| item.to_string());
-    let default_str = default_launcher_shortcut(action).to_string();
-    let stored_value = parsed.filter(|value| value != &default_str);
+    let parsed = parse_shortcut(&shortcut, true)?;
+    let stored_value = (parsed != default_launcher_shortcut(action)).then(|| parsed.to_string());
 
     let state = app.state::<PreferenceState>();
     let mut settings = state.settings.lock().unwrap();
@@ -531,9 +489,9 @@ mod tests {
     fn preferences_persist_a_valid_shortcut_and_theme() {
         let db = Database::open(Path::new(":memory:")).unwrap();
         assert_eq!(db.preferences().unwrap(), (Appearance::Dark, None));
-        assert!(parse_shortcut("KeyK").is_err());
-        let shortcut = parse_shortcut("Control+Alt+KeyK").unwrap().to_string();
-        assert_eq!(parse_shortcut(&shortcut).unwrap().to_string(), shortcut);
+        assert!(parse_shortcut("KeyK", false).is_err());
+        let shortcut = parse_shortcut("Control+Alt+KeyK", false).unwrap().to_string();
+        assert_eq!(parse_shortcut(&shortcut, false).unwrap().to_string(), shortcut);
         db.save_preferences(Appearance::System, Some(&shortcut))
             .unwrap();
         assert_eq!(
@@ -541,9 +499,12 @@ mod tests {
             (Appearance::System, Some(shortcut))
         );
 
-        assert!(parse_launcher_shortcut("ArrowDown").is_err());
-        assert!(parse_launcher_shortcut("Enter").is_err());
-        assert!(parse_launcher_shortcut("Escape").is_err());
+        for key in ["ArrowDown", "Enter", "Escape"] {
+            assert_eq!(
+                parse_shortcut(key, true).unwrap_err(),
+                "Up/Down arrows, Enter, and Esc are reserved for launcher navigation."
+            );
+        }
         let defaults = resolve_launcher_shortcuts(&StoredLauncherShortcuts::default());
         assert!(ensure_unique_launcher_shortcuts(&defaults).is_ok());
         let mut duplicate = defaults.clone();

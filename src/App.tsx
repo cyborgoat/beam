@@ -2,13 +2,13 @@ import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Copy,
-  CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe, LoaderCircle, SlidersHorizontal, X,
+  CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe,
+  LoaderCircle, Settings, SlidersHorizontal, X,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   commands,
   type FileCategory,
-  type IndexStatus,
   type ItemAction,
   type LauncherShortcuts,
   type Preferences,
@@ -16,22 +16,27 @@ import {
   type SearchScope,
 } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, mac, matchesShortcut } from "./preferences-client";
+import { initialIndexStatus } from "./search-client";
 import { Tutorial } from "./Tutorial";
 
 const native = isTauri();
-const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.meta.url).href;
-const scopeOptions: { value: SearchScope; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "apps", label: "Apps" },
-  { value: "files", label: "Files" },
-];
+const scopeLabels: Record<SearchScope, string> = {
+  all: "All",
+  apps: "Apps",
+  files: "Files",
+  images: "Images",
+  audio: "Audio",
+  videos: "Videos",
+};
+
 const categoryLabels: Record<FileCategory, string> = {
   app: "Applications",
   folder: "Folders",
   document: "Documents",
   text: "Text & Code",
   image: "Images",
-  media: "Audio & Video",
+  audio: "Audio",
+  video: "Videos",
   archive: "Archives",
   other: "Other Files",
 };
@@ -41,34 +46,47 @@ const categoryShortLabels: Record<FileCategory, string> = {
   document: "Document",
   text: "Text",
   image: "Image",
-  media: "Media",
+  audio: "Audio",
+  video: "Video",
   archive: "Archive",
   other: "File",
 };
-const defaultFilters = {
-  applications: true,
-  folders: true,
-  documents: true,
-  text: true,
-  images: true,
-  media: false,
-  archives: false,
-  search_all_files: false,
-  custom_extensions: [],
-};
-const emptyIndex: IndexStatus = {
-  roots: [],
-  application_roots: [],
-  indexing: native,
-  app_count: 0,
-  file_count: 0,
-  filters: defaultFilters,
-  error: null,
-};
 const emptyItems: SearchItem[] = [];
 const WEB_SEARCH_PATH = "beam:web-search";
+const PREFERENCES_PATH = "beam:command:preferences";
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
+
+const preferencesItem: SearchItem = {
+  path: PREFERENCES_PATH,
+  name: "Beam Preferences",
+  category: "app",
+};
+const preferencesSubtitle = "Open Beam settings, hotkeys, appearance, and search scope";
+const preferencesSearchTerms = [
+  preferencesItem.name.toLowerCase(), "preferences", "settings", "options", "config", "configuration",
+  preferencesSubtitle.toLowerCase(),
+];
+const preferencesSearchText = preferencesSearchTerms.join(" ");
+
+function isSubsequence(needle: string, haystack: string): boolean {
+  let i = 0;
+  for (let j = 0; j < haystack.length && i < needle.length; j++) {
+    if (needle[i] === haystack[j]) i++;
+  }
+  return i === needle.length;
+}
+
+function matchPreferences(query: string, scope: SearchScope): SearchItem[] {
+  if (scope !== "all" && scope !== "apps") return emptyItems;
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return emptyItems;
+  const matches = normalized.split(/\s+/).every((token) =>
+    preferencesSearchTerms.some((term) => term.includes(token))
+    || (token.length >= 3 && isSubsequence(token, preferencesSearchText)),
+  );
+  return matches ? [preferencesItem] : emptyItems;
+}
 
 function looksLikeUrl(query: string): boolean {
   const trimmed = query.trim();
@@ -87,7 +105,6 @@ function webSearchItem(query: string): SearchItem {
   return {
     name: looksLikeUrl(query) ? `Open “${query}”` : `Search Web for “${query}”`,
     path: WEB_SEARCH_PATH,
-    kind: "file",
     category: "other",
   };
 }
@@ -97,7 +114,7 @@ function isWebSearchItem(item: SearchItem | undefined): boolean {
 }
 
 interface ResultGroup {
-  category: FileCategory;
+  key: string;
   label: string;
   items: SearchItem[];
 }
@@ -111,17 +128,22 @@ interface LauncherAction {
   run: () => void;
 }
 
-function groupResults(items: SearchItem[]): ResultGroup[] {
+function groupResults(items: SearchItem[], preferencesMatches: SearchItem[]): ResultGroup[] {
+  const result: ResultGroup[] = [];
+  if (preferencesMatches.length > 0) {
+    result.push({ key: "beam-commands", label: "Beam", items: preferencesMatches });
+  }
   const map = new Map<FileCategory, ResultGroup>();
   for (const item of items) {
     let group = map.get(item.category);
     if (!group) {
-      group = { category: item.category, label: categoryLabels[item.category], items: [] };
+      group = { key: item.category, label: categoryLabels[item.category], items: [] };
       map.set(item.category, group);
     }
     group.items.push(item);
   }
-  return Array.from(map.values());
+  result.push(...map.values());
+  return result;
 }
 
 function location(path: string): string {
@@ -133,14 +155,17 @@ function location(path: string): string {
 
 function ResultIcon({ path, revision }: { path: string; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
-  if (path === WEB_SEARCH_PATH) {
+  const Glyph = path === WEB_SEARCH_PATH ? Globe : path === PREFERENCES_PATH ? Settings : null;
+  if (Glyph) {
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">
-        <Globe size={16} />
+        <Glyph size={16} />
       </span>
     );
   }
-  const source = native ? convertFileSrc(path, "beam-icon") + "?revision=" + revision : "";
+  const source = native
+    ? `${convertFileSrc("icon", "beam-icon")}?path=${encodeURIComponent(path)}&revision=${revision}`
+    : "";
   const failed = !source || (image?.source === source && !image.loaded);
   return (
     <span className="result-icon" aria-hidden="true">
@@ -169,7 +194,7 @@ export function App({
 }) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
-  const [index, setIndex] = useState(emptyIndex);
+  const [index, setIndex] = useState(initialIndexStatus);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
   const [response, setResponse] = useState<{ key: string; items: SearchItem[] }>();
@@ -192,12 +217,24 @@ export function App({
   const input = useRef<HTMLInputElement>(null);
   const showTutorial = !tutorialCompleted;
 
+  const activeScope = index.available_scopes.includes(scope) ? scope : "all";
+
+  useEffect(() => {
+    if (activeScope !== scope) {
+      setScope("all");
+    }
+  }, [activeScope, scope]);
+
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
-  const searchKey = scope + ":" + searchTerm;
+  const searchKey = activeScope + ":" + searchTerm;
   const rawItems = hasQuery && response?.key === searchKey ? response.items : emptyItems;
+  const preferencesMatches = useMemo(
+    () => matchPreferences(searchTerm, activeScope),
+    [searchTerm, activeScope],
+  );
 
-  const groups = useMemo(() => groupResults(rawItems), [rawItems]);
+  const groups = useMemo(() => groupResults(rawItems, preferencesMatches), [rawItems, preferencesMatches]);
   const webItem = useMemo(() => hasQuery ? webSearchItem(searchTerm) : null, [hasQuery, searchTerm]);
   const orderedItems = useMemo(() => {
     const local = groups.flatMap((group) => group.items);
@@ -209,6 +246,7 @@ export function App({
   const actionItem = actionPath === null ? undefined : orderedItems.find((item) => item.path === actionPath);
   const awaitingResults = native && hasQuery && response?.key !== searchKey;
   const webSelected = isWebSearchItem(selected);
+  const preferencesSelected = selected?.path === PREFERENCES_PATH;
 
   function showToast(message: string) {
     setToast(message);
@@ -243,7 +281,6 @@ export function App({
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
       setActionPath(null);
-      setActionFilter("");
       setIconRevision((value) => value + 1);
       update();
       requestAnimationFrame(() => {
@@ -289,16 +326,15 @@ export function App({
     const id = ++querySequence;
     sessionStorage.setItem("beam.searchSequence", String(id));
 
-    commands.searchQuery(searchTerm, scope, id).then((result) => {
+    commands.searchQuery(searchTerm, activeScope, id).then((result) => {
       if (active && result.query_id === id) {
         setResponse({ key: searchKey, items: result.items });
-        const nextOrdered = [
-          ...groupResults(result.items).flatMap((group) => group.items),
-          webSearchItem(searchTerm),
-        ];
-        setSelection((current) => nextOrdered.some((item) => item.path === current)
-          ? current
-          : nextOrdered[0]?.path ?? null);
+        const firstPath = preferencesMatches[0]?.path ?? result.items[0]?.path ?? WEB_SEARCH_PATH;
+        setSelection((current) => (
+          current === WEB_SEARCH_PATH
+          || preferencesMatches.some((item) => item.path === current)
+          || result.items.some((item) => item.path === current)
+        ) ? current : firstPath);
       }
     }).catch((reason: unknown) => {
       if (active) {
@@ -309,7 +345,7 @@ export function App({
     });
 
     return () => { active = false; };
-  }, [searchTerm, scope, revision, searchKey]);
+  }, [searchTerm, activeScope, revision, searchKey, preferencesMatches]);
 
   useEffect(() => {
     input.current?.focus();
@@ -339,7 +375,7 @@ export function App({
       return;
     }
     const stuck = list.scrollHeight - list.scrollTop - list.clientHeight > 2;
-    setWebStuck((prev) => (prev === stuck ? prev : stuck));
+    setWebStuck(stuck);
   }
 
   useLayoutEffect(() => {
@@ -350,7 +386,6 @@ export function App({
     if (actionPath === null) return;
     if (!actionItem) {
       setActionPath(null);
-      setActionFilter("");
       input.current?.focus();
       return;
     }
@@ -379,7 +414,6 @@ export function App({
     setResponse(undefined);
     setSelection(null);
     setActionPath(null);
-    setActionFilter("");
     setError("");
   }
 
@@ -387,7 +421,6 @@ export function App({
     setScope(value);
     setSelection(null);
     setActionPath(null);
-    setActionFilter("");
     setError("");
     input.current?.focus();
   }
@@ -395,33 +428,50 @@ export function App({
   function openFolders() {
     setError("");
     setActionPath(null);
-    setActionFilter("");
     if (native) {
       void commands.openPreferences("indexing").catch((reason: unknown) => setError(errorMessage(reason)));
     }
   }
 
-  function openMenu(item = selected) {
-    if (!item) return;
-    setActionPath(item.path);
+  function openMenu() {
+    if (!selected) return;
+    setActionPath(selected.path);
     setActionFilter("");
     setActionIndex(0);
   }
 
   function closeMenu() {
     setActionPath(null);
-    setActionFilter("");
-    setActionIndex(0);
     input.current?.focus();
   }
 
-  async function searchWeb(text = searchTerm) {
-    if (!text || actionPending.current) return;
+  function selectItem(path: string) {
+    setSelection(path);
+    if (actionItem) closeMenu();
+  }
+
+  async function searchWeb() {
+    if (!searchTerm || actionPending.current) return;
     actionPending.current = true;
     closeMenu();
     setError("");
     try {
-      await commands.searchWeb(text);
+      await commands.searchWeb(searchTerm);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      actionPending.current = false;
+    }
+  }
+
+  async function openPreferences() {
+    if (actionPending.current) return;
+    closeMenu();
+    setError("");
+    if (!native) return;
+    actionPending.current = true;
+    try {
+      await commands.openPreferences("hotkeys");
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -432,7 +482,11 @@ export function App({
   async function execute(action: ItemAction, item = selected) {
     if (!item || actionPending.current) return;
     if (isWebSearchItem(item)) {
-      if (action === "open") void searchWeb(searchTerm);
+      if (action === "open") void searchWeb();
+      return;
+    }
+    if (item.path === PREFERENCES_PATH) {
+      if (action === "open") void openPreferences();
       return;
     }
     actionPending.current = true;
@@ -460,6 +514,13 @@ export function App({
 
   const allActions: LauncherAction[] = useMemo(() => {
     if (!actionItem) return [];
+    const searchScopeAction: LauncherAction = {
+      id: "scope",
+      label: "Search Scope…",
+      group: 2,
+      icon: SlidersHorizontal,
+      run: openFolders,
+    };
     if (isWebSearchItem(actionItem)) {
       return [
         {
@@ -468,7 +529,7 @@ export function App({
           group: 0,
           shortcut: ["↵"],
           icon: Globe,
-          run: () => void searchWeb(searchTerm),
+          run: () => void searchWeb(),
         },
         {
           id: "copy-query",
@@ -477,63 +538,54 @@ export function App({
           icon: Copy,
           run: () => void copyText(searchTerm, "Copied query"),
         },
-        {
-          id: "scope",
-          label: "Search Scope…",
-          group: 2,
-          icon: SlidersHorizontal,
-          run: () => openFolders(),
-        },
+        searchScopeAction,
       ];
     }
-    return [
-      {
-        id: "open",
-        label: "Open",
-        group: 0,
-        shortcut: ["↵"],
-        icon: ArrowUpRight,
-        run: () => void execute("open", actionItem),
-      },
-      {
+    const actions: LauncherAction[] = [{
+      id: "open",
+      label: "Open",
+      group: 0,
+      shortcut: ["↵"],
+      icon: ArrowUpRight,
+      run: () => void execute("open", actionItem),
+    }];
+    const isLocal = actionItem.path !== PREFERENCES_PATH;
+    if (isLocal) {
+      actions.push({
         id: "reveal",
         label: revealLabel,
         group: 0,
         shortcut: formatShortcutParts(launcherShortcuts.reveal),
         icon: FolderOpen,
         run: () => void execute("reveal", actionItem),
-      },
-      {
-        id: "search-web",
-        label: "Search Web",
-        group: 0,
-        shortcut: formatShortcutParts(launcherShortcuts.search_web),
-        icon: Globe,
-        run: () => void searchWeb(searchTerm),
-      },
-      {
+      });
+    }
+    actions.push({
+      id: "search-web",
+      label: "Search Web",
+      group: 0,
+      shortcut: formatShortcutParts(launcherShortcuts.search_web),
+      icon: Globe,
+      run: () => void searchWeb(),
+    });
+    if (isLocal) {
+      actions.push({
         id: "copy-path",
         label: "Copy Path",
         group: 1,
         shortcut: formatShortcutParts(launcherShortcuts.copy_path),
         icon: Copy,
         run: () => void copyText(actionItem.path, "Copied path"),
-      },
-      {
-        id: "copy-name",
-        label: "Copy Name",
-        group: 1,
-        icon: FileText,
-        run: () => void copyText(actionItem.name, "Copied name"),
-      },
-      {
-        id: "scope",
-        label: "Search Scope…",
-        group: 2,
-        icon: SlidersHorizontal,
-        run: () => openFolders(),
-      },
-    ];
+      });
+    }
+    actions.push({
+      id: "copy-name",
+      label: "Copy Name",
+      group: 1,
+      icon: FileText,
+      run: () => void copyText(actionItem.name, "Copied name"),
+    }, searchScopeAction);
+    return actions;
   }, [actionItem, searchTerm, launcherShortcuts]);
 
   const filteredActions = useMemo(() => {
@@ -579,17 +631,17 @@ export function App({
     if (matchesShortcut(event, launcherShortcuts.actions) && selected) {
       event.preventDefault();
       if (actionItem) closeMenu();
-      else openMenu(selected);
+      else openMenu();
       return;
     }
 
     if (matchesShortcut(event, launcherShortcuts.search_web) && hasQuery) {
       event.preventDefault();
-      void searchWeb(searchTerm);
+      void searchWeb();
       return;
     }
 
-    if (selected && !webSelected) {
+    if (selected && !webSelected && !preferencesSelected) {
       if (matchesShortcut(event, launcherShortcuts.reveal)) {
         event.preventDefault();
         void execute("reveal", selected);
@@ -627,12 +679,11 @@ export function App({
 
   const resultsPending = native && (index.indexing || awaitingResults);
   const localCount = orderedItems.length - (webItem ? 1 : 0);
-  const noResultsTitle = !native ? "Open the Beam desktop app"
-    : index.indexing && localCount === 0 ? "Indexing…"
+  const noResultsTitle = index.indexing ? "Indexing…"
     : awaitingResults ? "Searching…"
-    : scope === "files" && index.roots.length === 0 ? "Add a folder to search files"
+    : activeScope !== "all" && activeScope !== "apps" && index.roots.length === 0 ? "Add a folder to search files"
     : "No local results";
-  const showAddFolder = native && !resultsPending && index.roots.length === 0 && localCount === 0;
+  const showAddFolder = native && !resultsPending && index.roots.length === 0;
   const displayError = error || index.error;
   const notice = displayError && <div className="notice" role="alert">{displayError}</div>;
   const openLabel = webSelected
@@ -647,15 +698,7 @@ export function App({
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
       <div className={"launcher-shell" + (shellExpanded ? " is-expanded" : "") + (showTutorial ? " has-tutorial" : "")}>
         <div className="search-field">
-          <span className="search-logo" aria-hidden="true">
-            <span
-              className="search-logo-glyph"
-              style={{
-                WebkitMaskImage: `url(${logoMaskUrl})`,
-                maskImage: `url(${logoMaskUrl})`,
-              }}
-            />
-          </span>
+          <span className="search-logo" aria-hidden="true"><span className="search-logo-glyph" /></span>
           <input ref={input} type="text" role="combobox"
             autoComplete="off" spellCheck={false} maxLength={256}
             aria-label="Search apps, files, and folders"
@@ -702,9 +745,9 @@ export function App({
               <section className={"launcher-body" + (actionItem ? " has-actions" : "")}>
                 <div className="subbar">
                   <div className="scopes" role="group" aria-label="Search scope">
-                    {scopeOptions.map((option) => (
-                      <button key={option.value} aria-pressed={scope === option.value}
-                        onClick={() => changeScope(option.value)}>{option.label}</button>
+                    {index.available_scopes.map((option) => (
+                      <button key={option} aria-pressed={activeScope === option}
+                        onClick={() => changeScope(option)}>{scopeLabels[option]}</button>
                     ))}
                   </div>
                   {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> Indexing</span>}
@@ -723,25 +766,28 @@ export function App({
                   onScroll={syncWebSticky}
                 >
                   {groups.map((group) => (
-                    <Fragment key={group.category}>
+                    <Fragment key={group.key}>
                       <li role="presentation" className="result-group-title">
                         <span>{group.label}</span>
                         <span className="result-group-count">{group.items.length}</span>
                       </li>
                       {group.items.map((item) => {
                         const position = optionCursor++;
+                        const isPreferences = item.path === PREFERENCES_PATH;
+                        const subtitle = isPreferences ? preferencesSubtitle : location(item.path);
+                        const kindLabel = isPreferences ? "Command" : categoryShortLabels[item.category];
                         return (
                           <li key={item.path} id={"beam-option-" + position} role="option"
                             aria-selected={selectedPosition === position} className="result"
                             onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => { setSelection(item.path); if (actionItem) closeMenu(); }}
+                            onClick={() => selectItem(item.path)}
                             onDoubleClick={() => void execute("open", item)}>
                             <ResultIcon path={item.path} revision={iconRevision} />
                             <span className="item-text">
                               <strong>{item.name}</strong>
-                              <span title={item.path}>{location(item.path)}</span>
+                              <span title={isPreferences ? subtitle : item.path}>{subtitle}</span>
                             </span>
-                            <span className="item-kind">{categoryShortLabels[item.category]}</span>
+                            <span className="item-kind">{kindLabel}</span>
                           </li>
                         );
                       })}
@@ -751,7 +797,7 @@ export function App({
                     <li role="presentation" className="empty-state">
                       {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
                       <p role="status">{noResultsTitle}</p>
-                      {showAddFolder && !resultsPending && (
+                      {showAddFolder && (
                         <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
                       )}
                     </li>
@@ -773,8 +819,8 @@ export function App({
                         aria-selected={selectedPosition === position}
                         className={"result result-web-sticky" + (webStuck ? " is-stuck" : "")}
                         onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => { setSelection(webItem.path); if (actionItem) closeMenu(); }}
-                        onDoubleClick={() => void searchWeb(searchTerm)}
+                        onClick={() => selectItem(webItem.path)}
+                        onDoubleClick={() => void searchWeb()}
                       >
                         <ResultIcon path={webItem.path} revision={iconRevision} />
                         <span className="item-text">
@@ -807,7 +853,7 @@ export function App({
                       aria-haspopup="menu"
                       aria-expanded={Boolean(actionItem)}
                       aria-keyshortcuts={launcherShortcuts.actions}
-                      onClick={() => { if (actionItem) closeMenu(); else openMenu(selected); }}
+                      onClick={() => { if (actionItem) closeMenu(); else openMenu(); }}
                     >
                       Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd>
                     </button>

@@ -27,7 +27,7 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Beam starts in the background. Click its menu bar or tray icon and select **Open Beam** to show the search bar. On first install, Beam opens with a short interactive tip under the search field; replay it anytime from **Preferences… → Hotkeys → Show tutorial**.
+Beam opens the search bar when it launches. Hide it with Esc, the global shortcut, or by clicking away; summon it again from the shortcut or **Open Beam** in the menu bar or tray. Pass `--background` or `--hidden` to start quietly in the tray only. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Preferences… → Hotkeys → Show tutorial**.
 
 ## Usage
 

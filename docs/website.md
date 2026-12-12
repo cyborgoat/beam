@@ -1,6 +1,6 @@
 # Beam website
 
-The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses shadcn/ui and the neutral x21labs palette. During deployment, `apps/website/scripts/stage-release-assets.mjs` mirrors the latest published GitHub Release installers into `apps/website/out/downloads/<tag>/` along with `/downloads/latest.json` and `/downloads/latest/<platform>` redirects so visitors download directly from Cloudflare Pages' global CDN (falling back to GitHub Releases in local dev or if the CDN manifest is unavailable).
+The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses Radix Tabs and the neutral x21labs palette. During deployment, `apps/website/scripts/stage-release-assets.mjs` mirrors the latest published GitHub Release installers into `apps/website/out/downloads/<tag>/` along with `/downloads/latest.json` and `/downloads/latest/<platform>` redirects so visitors download directly from Cloudflare Pages' global CDN (falling back to GitHub Releases in local dev or if the CDN manifest is unavailable).
 
 Platform detection updates the hero download button’s label, icon, and direct installer link; the navbar download button stays compact with just the detected OS icon and `Download`. The site displays the latest release version in both the hero and Download section, and all installer choices remain available.
 

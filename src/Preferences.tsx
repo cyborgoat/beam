@@ -22,26 +22,14 @@ import {
   MAX_OPACITY,
   MIN_OPACITY,
 } from "./preferences-client";
-
-const logoMaskUrl = new URL("../src-tauri/icons/trayTemplate@2x.png", import.meta.url).href;
+import { initialIndexStatus } from "./search-client";
+import { ShortcutKeys } from "./ShortcutKeys";
 
 const sections = [
   { value: "hotkeys", label: "Hotkeys", icon: Keyboard },
   { value: "appearance", label: "Appearance", icon: Monitor },
   { value: "indexing", label: "Search Scope", icon: FolderOpen },
 ] as const;
-
-const defaultFilters: SearchFilters = {
-  applications: true,
-  folders: true,
-  documents: true,
-  text: true,
-  images: true,
-  media: false,
-  archives: false,
-  search_all_files: false,
-  custom_extensions: [],
-};
 
 type FilterKey = Exclude<keyof SearchFilters, "custom_extensions" | "search_all_files">;
 
@@ -50,8 +38,9 @@ const filterOptions: { key: FilterKey; label: string; hint: string; fileExtensio
   { key: "folders", label: "Folders", hint: "Directories in scope" },
   { key: "documents", label: "Documents", hint: "PDF, Office, Pages, CSV", fileExtension: true },
   { key: "text", label: "Text & Code", hint: "TXT, Markdown, source files", fileExtension: true },
-  { key: "images", label: "Images", hint: "PNG, JPG, SVG, WebP, PSD", fileExtension: true },
-  { key: "media", label: "Audio & Video", hint: "MP3, WAV, MP4, MOV", fileExtension: true },
+  { key: "images", label: "Images", hint: "PNG, JPG, SVG, WebP, HEIC", fileExtension: true },
+  { key: "audio", label: "Audio", hint: "Voice, MP3, WAV, M4A, FLAC", fileExtension: true },
+  { key: "videos", label: "Videos", hint: "MP4, MOV, MKV, WebM, AVI", fileExtension: true },
   { key: "archives", label: "Archives", hint: "ZIP, TAR, DMG, 7Z, ISO", fileExtension: true },
 ];
 
@@ -84,19 +73,6 @@ function modifiersFromEvent(event: KeyboardEvent): string[] {
   if (event.shiftKey) active.push(mac ? "⇧" : "Shift");
   if (event.metaKey) active.push(mac ? "⌘" : "Win");
   return active;
-}
-
-function KbdGroup({ keys, size = "md" }: { keys: string[]; size?: "sm" | "md" | "lg" }) {
-  return (
-    <span className={"kbd-group" + (size !== "md" ? ` kbd-group-${size}` : "")}>
-      {keys.map((key, index) => (
-        <Fragment key={`${key}-${index}`}>
-          {!mac && index > 0 && <span className="kbd-sep" aria-hidden="true">+</span>}
-          <kbd className={"kbd" + (size !== "md" ? ` kbd-${size}` : "")}>{key}</kbd>
-        </Fragment>
-      ))}
-    </span>
-  );
 }
 
 function shortcutFromEvent(event: KeyboardEvent): string | undefined {
@@ -140,9 +116,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const shownOpacity = opacityDraft ?? settings.opacity;
 
   function updateOpacity(next: number, notifyLabel?: string) {
-    const clamped = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, Math.round(next)));
+    const clamped = applyUiOpacity(next);
     setOpacityDraft(clamped);
-    applyUiOpacity(clamped);
     setError("");
     opacityQueue.current.pending = clamped;
     if (opacityQueue.current.saving) return;
@@ -367,14 +342,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     <main className="preferences">
       <nav className="preferences-nav" aria-label="Preferences">
         <div className="preferences-brand">
-          <span
-            className="preferences-brand-glyph"
-            aria-hidden="true"
-            style={{
-              WebkitMaskImage: `url(${logoMaskUrl})`,
-              maskImage: `url(${logoMaskUrl})`,
-            }}
-          />
+          <span className="preferences-brand-glyph" aria-hidden="true" />
           <span>Beam</span>
         </div>
         <div className="preferences-nav-items">
@@ -438,7 +406,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                         Recording…
                       </span>
                     ) : settings.active_shortcut ? (
-                      <KbdGroup keys={formatShortcutParts(settings.active_shortcut)} size="sm" />
+                      <ShortcutKeys keys={formatShortcutParts(settings.active_shortcut)} />
                     ) : (
                       <span className="hotkey-input-placeholder">Record…</span>
                     )}
@@ -482,7 +450,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                             Recording…
                           </span>
                         ) : (
-                          <KbdGroup keys={formatShortcutParts(activeValue)} size="sm" />
+                          <ShortcutKeys keys={formatShortcutParts(activeValue)} />
                         )}
                       </button>
                     </div>
@@ -671,7 +639,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
         <div className="preferences-toast" role="status" aria-live="polite">
           <Check size={14} className="preferences-toast-icon" aria-hidden="true" />
           <span>{toast.label}</span>
-          {toast.keys && <KbdGroup keys={toast.keys} size="sm" />}
+          {toast.keys && <ShortcutKeys keys={toast.keys} />}
         </div>
       )}
     </main>
@@ -688,15 +656,7 @@ function splitFolderPath(path: string): { name: string; parent: string } {
 }
 
 function IndexingPreferences() {
-  const [index, setIndex] = useState<IndexStatus>({
-    roots: [],
-    application_roots: [],
-    indexing: true,
-    app_count: 0,
-    file_count: 0,
-    filters: defaultFilters,
-    error: null,
-  });
+  const [index, setIndex] = useState(initialIndexStatus);
   const [extensionDraft, setExtensionDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -722,12 +682,12 @@ function IndexingPreferences() {
     };
   }, []);
 
-  async function updateFolders(operation: () => Promise<unknown>) {
+  async function updateIndex(operation: () => Promise<IndexStatus | null | void>) {
     setBusy(true);
     setError("");
     try {
-      await operation();
-      setIndex(await commands.indexStatus());
+      const status = await operation();
+      setIndex(status ?? await commands.indexStatus());
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -735,16 +695,8 @@ function IndexingPreferences() {
     }
   }
 
-  async function saveFilters(next: SearchFilters) {
-    setBusy(true);
-    setError("");
-    try {
-      setIndex(await commands.setSearchFilters(next));
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setBusy(false);
-    }
+  function saveFilters(next: SearchFilters) {
+    return updateIndex(() => commands.setSearchFilters(next));
   }
 
   function toggleFilter(key: FilterKey | "search_all_files", checked: boolean) {
@@ -789,7 +741,7 @@ function IndexingPreferences() {
             {statusLabel}
           </span>
           <div className="index-overview-actions">
-            <button className="toolbar-button" disabled={busy || index.indexing} onClick={() => void updateFolders(commands.refreshIndex)}>
+            <button className="toolbar-button" disabled={busy || index.indexing} onClick={() => void updateIndex(commands.refreshIndex)}>
               <RefreshCw size={13} className={index.indexing ? "spin" : undefined} aria-hidden="true" />
               {index.indexing ? "Indexing…" : "Refresh"}
             </button>
@@ -895,10 +847,10 @@ function IndexingPreferences() {
       <div className="scope-section-header">
         <h2 className="preferences-section-label">Watched folders</h2>
         <div className="scope-section-actions">
-          <button className="toolbar-button" disabled={busy} onClick={() => void updateFolders(commands.resetSearchScope)}>
+          <button className="toolbar-button" disabled={busy} onClick={() => void updateIndex(commands.resetSearchScope)}>
             <RotateCcw size={13} aria-hidden="true" /> Reset defaults
           </button>
-          <button className="primary-button" disabled={busy} onClick={() => void updateFolders(commands.chooseFolder)}>
+          <button className="primary-button" disabled={busy} onClick={() => void updateIndex(commands.chooseFolder)}>
             <FolderPlus size={14} aria-hidden="true" /> Add folder
           </button>
         </div>
@@ -916,7 +868,7 @@ function IndexingPreferences() {
                   {parent && <small>{parent}</small>}
                 </span>
                 <button className="icon-button" disabled={busy} aria-label={"Remove " + path}
-                  onClick={() => void updateFolders(() => commands.removeFolder(path))}><X size={15} aria-hidden="true" /></button>
+                  onClick={() => void updateIndex(() => commands.removeFolder(path))}><X size={15} aria-hidden="true" /></button>
               </li>
             );
           })}

@@ -1,12 +1,13 @@
 #[cfg(not(target_os = "windows"))]
 use tauri::{AppHandle, WebviewWindow};
+#[cfg(any(target_os = "windows", test))]
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
 /// Maps a Windows virtual-key code (plus its extended-key flag) to a
 /// `tauri_plugin_global_shortcut::Code` so shortcuts captured via
 /// `WH_KEYBOARD_LL` produce the exact same strings as WebView `KeyboardEvent.code`.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub fn windows_vk_to_code(vk: u32, extended: bool) -> Option<Code> {
+#[cfg(any(target_os = "windows", test))]
+fn windows_vk_to_code(vk: u32, extended: bool) -> Option<Code> {
     match vk {
         0x08 => Some(Code::Backspace),
         0x09 => Some(Code::Tab),
@@ -112,8 +113,8 @@ pub fn windows_vk_to_code(vk: u32, extended: bool) -> Option<Code> {
     }
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub fn build_windows_shortcut(
+#[cfg(any(target_os = "windows", test))]
+fn build_windows_shortcut(
     ctrl: bool,
     alt: bool,
     shift: bool,

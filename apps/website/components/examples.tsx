@@ -1,8 +1,8 @@
 "use client";
 
+import * as Tabs from "@radix-ui/react-tabs";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const examples = [
   {
@@ -98,7 +98,7 @@ export function Examples() {
   }, [selected, paused]);
 
   return (
-    <Tabs
+    <Tabs.Root
       value={selected}
       onValueChange={scrollToTab}
       orientation="horizontal"
@@ -113,15 +113,23 @@ export function Examples() {
     >
       <div className="example-header">
         <h2 id="features-title" className="section-title">See Beam at work</h2>
-        <TabsList aria-label="Beam examples">
-          {examples.map(({ id, label }) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}
-        </TabsList>
+        <Tabs.List aria-label="Beam examples" className="flex max-w-full border-b border-border">
+          {examples.map(({ id, label }) => (
+            <Tabs.Trigger
+              key={id}
+              value={id}
+              className="-mb-px inline-flex min-h-11 cursor-pointer items-center border-b-2 border-transparent px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground sm:px-4"
+            >
+              {label}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
       </div>
       <div className="example-track" ref={track} tabIndex={-1}>
         {examples.map(({ id, title, description, image, compactImage, alt }) => {
           const active = selected === id;
           return (
-            <TabsContent key={id} value={id} forceMount inert={!active} aria-hidden={!active} tabIndex={active ? 0 : -1} className="example-panel">
+            <Tabs.Content key={id} value={id} forceMount inert={!active} aria-hidden={!active} tabIndex={active ? 0 : -1} className="example-panel">
               <figure>
                 <div className="launcher-stage example-stage">
                   <picture>
@@ -134,10 +142,10 @@ export function Examples() {
                   <span className="text-muted-foreground">{description}</span>
                 </figcaption>
               </figure>
-            </TabsContent>
+            </Tabs.Content>
           );
         })}
       </div>
-    </Tabs>
+    </Tabs.Root>
   );
 }
