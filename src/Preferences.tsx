@@ -32,7 +32,7 @@ const sections = [
     value: "hotkeys" as const,
     label: "General",
     icon: Settings2,
-    keywords: ["general", "hotkeys", "shortcut", "shortcuts", "open beam", "tutorial", "launcher"],
+    keywords: ["general", "hotkeys", "shortcut", "shortcuts", "open beam", "tutorial", "launcher", "updates", "check for updates"],
   },
   {
     value: "appearance" as const,
@@ -141,6 +141,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [toast, setToast] = useState<{ label: string; keys?: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [checkingForUpdates, setCheckingForUpdates] = useState(false);
+  const [updateError, setUpdateError] = useState("");
   const [opacityDraft, setOpacityDraft] = useState<number | null>(null);
   const recordingSession = useRef<RecordingSession>(null);
   const nextSessionId = useRef(0);
@@ -211,6 +213,18 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       setError(errorMessage(reason));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function checkForUpdates() {
+    setCheckingForUpdates(true);
+    setUpdateError("");
+    try {
+      await commands.checkForUpdates();
+    } catch {
+      setUpdateError("Couldn’t check for updates. Try again in a moment.");
+    } finally {
+      setCheckingForUpdates(false);
     }
   }
 
@@ -399,6 +413,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     "General",
     "tutorial", "first-run", "guide", "walkthrough", "show tutorial",
   );
+  const showUpdates = settingVisible(navQuery, "General", "updates", "check for updates");
   const visibleThemes = themes.filter(({ label, description }) =>
     settingVisible(navQuery, "Appearance", label, description, "theme"),
   );
@@ -408,7 +423,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     "opacity", "transparency", "translucent", "launcher opacity", "glass",
   );
   const sectionVisible = visibleSections.some((entry) => entry.value === section);
-  const generalHasRows = showGlobal || visibleLauncherHotkeys.length > 0 || showTutorial;
+  const generalHasRows = showGlobal || visibleLauncherHotkeys.length > 0 || showTutorial || showUpdates;
   const appearanceHasRows = visibleThemes.length > 0 || showOpacity;
 
   return (
@@ -594,6 +609,26 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                         Show tutorial
                       </button>
                     </div>
+                  </div>
+                </>
+              )}
+
+              {showUpdates && (
+                <>
+                  <h2 className="preferences-section-label">Updates</h2>
+                  <div className="preference-card">
+                    <div className="hotkey-row">
+                      <span className="hotkey-row-title">Beam releases</span>
+                      <button
+                        type="button"
+                        className="toolbar-button"
+                        disabled={checkingForUpdates || recording}
+                        onClick={() => void checkForUpdates()}
+                      >
+                        {checkingForUpdates ? "Checking for Updates…" : "Check for Updates…"}
+                      </button>
+                    </div>
+                    {updateError && <p className="preference-feedback" role="alert">{updateError}</p>}
                   </div>
                 </>
               )}

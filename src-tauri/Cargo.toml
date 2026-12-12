@@ -12,7 +12,9 @@ notify = "8.2"
 nucleo-matcher = "0.3"
 percent-encoding = "2"
 rayon = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls", "system-proxy"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive", "function"] }
 specta-typescript = "0.0.15"
@@ -25,9 +27,10 @@ tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 walkdir = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSBitmapImageRep", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSWorkspace"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDictionary", "NSGeometry", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSBitmapImageRep", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSResponder", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSOperation", "NSString", "NSURL"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 png = "0.18"

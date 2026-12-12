@@ -4,6 +4,7 @@ mod icons;
 mod index;
 mod preferences;
 mod shortcut_capture;
+mod updates;
 mod watch;
 
 use std::{
@@ -19,7 +20,8 @@ use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::Deserialize;
 use specta::Type;
 use tauri::{
-    menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem},
+    image::Image,
+    menu::{IconMenuItem, IsMenuItem, Menu, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
@@ -47,6 +49,7 @@ const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(2500);
 const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(600);
 
 const INITIAL_SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(1500);
+const COPYRIGHT: &str = "© 2026 x21labs";
 
 struct NativeState {
     picking_folder: AtomicBool,
@@ -458,36 +461,50 @@ fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
 fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
     app.manage(NativeState::new(should_show_on_launch(std::env::args().skip(1))));
 
-    let about = PredefinedMenuItem::about(
+    let show = tray_menu_item(
         app,
-        Some("About Beam"),
-        Some(AboutMetadata {
-            name: Some("Beam".into()),
-            version: Some(env!("CARGO_PKG_VERSION").into()),
-            copyright: Some("© 2026 x21labs".into()),
-            website: Some("https://beam.x21labs.com".into()),
-            website_label: Some("beam.x21labs.com".into()),
-            license: Some("MIT".into()),
-            icon: app.default_window_icon().cloned(),
-            ..Default::default()
-        }),
+        "show",
+        "Open Beam",
+        tauri::include_image!("icons/tray/open.png"),
     )?;
-    let separator_top = PredefinedMenuItem::separator(app)?;
-    let show = MenuItem::with_id(app, "show", "Open Beam", true, None::<&str>)?;
-    let preferences = MenuItem::with_id(app, "preferences", "Settings…", true, None::<&str>)?;
-    let separator_bottom = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Beam", true, None::<&str>)?;
-    let menu = Menu::with_items(
+    let preferences = tray_menu_item(
+        app,
+        "preferences",
+        "Settings…",
+        tauri::include_image!("icons/tray/settings.png"),
+    )?;
+    let check_for_updates = tray_menu_item(
+        app,
+        "check_for_updates",
+        "Check for Updates…",
+        tauri::include_image!("icons/tray/updates.png"),
+    )?;
+    let about = tray_menu_item(
+        app,
+        "about",
+        "About Beam",
+        tauri::include_image!("icons/tray/about.png"),
+    )?;
+    let quit = tray_menu_item(
+        app,
+        "quit",
+        "Quit Beam",
+        tauri::include_image!("icons/tray/quit.png"),
+    )?;
+    let menu = build_tray_menu(
         app,
         &[
-            &about,
-            &separator_top,
             &show,
+            &PredefinedMenuItem::separator(app)?,
             &preferences,
-            &separator_bottom,
+            &PredefinedMenuItem::separator(app)?,
+            &check_for_updates,
+            &about,
+            &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
     )?;
+    app.manage(updates::UpdateCheck::new(check_for_updates));
 
     let mut tray = TrayIconBuilder::new()
         .menu(&menu)
@@ -495,9 +512,14 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("Beam")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_launcher(app, false),
+            "check_for_updates" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move { updates::run(&app, None).await });
+            }
             "preferences" => {
                 let _ = preferences::open_preferences(app.clone(), PreferencesSection::Hotkeys);
             }
+            "about" => show_about(app),
             "quit" => app.exit(0),
             _ => {}
         });
@@ -512,6 +534,124 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
     }
     tray.build(app)?;
     Ok(())
+}
+
+fn build_tray_menu(
+    app: &AppHandle,
+    items: &[&dyn IsMenuItem<tauri::Wry>],
+) -> tauri::Result<Menu<tauri::Wry>> {
+    #[cfg(target_os = "macos")]
+    if objc2::available!(macos = 27.0) {
+        use std::ptr::NonNull;
+
+        use block2::RcBlock;
+        use objc2::{msg_send, MainThreadMarker};
+        use objc2_app_kit::{NSMenu, NSMenuDidAddItemNotification};
+        use objc2_foundation::{NSNotification, NSNotificationCenter};
+
+        // Tauri keeps its NSMenu private. AppKit posts this notification synchronously
+        // for each item appended while we build the tray menu on the main thread.
+        let on_item_added = RcBlock::new(|notification: NonNull<NSNotification>| {
+            if MainThreadMarker::new().is_none() {
+                return;
+            }
+            let notification = unsafe { notification.as_ref() };
+            let Some(menu) = notification
+                .object()
+                .and_then(|object| object.downcast::<NSMenu>().ok())
+            else {
+                return;
+            };
+            if let Some(item) = menu
+                .itemArray()
+                .lastObject()
+                .filter(|item| item.image().is_some())
+            {
+                // NSMenuItemImageVisibilityVisible is 1 in the macOS 27 SDK.
+                // objc2-app-kit 0.3 has no binding for this setter yet.
+                let _: () = unsafe { msg_send![&*item, setPreferredImageVisibility: 1isize] };
+            }
+        });
+
+        let center = NSNotificationCenter::defaultCenter();
+        let observer = unsafe {
+            center.addObserverForName_object_queue_usingBlock(
+                Some(NSMenuDidAddItemNotification),
+                None,
+                None,
+                &on_item_added,
+            )
+        };
+        let menu = Menu::with_items(app, items);
+        unsafe { center.removeObserver((*observer).as_ref()) };
+        return menu;
+    }
+
+    Menu::with_items(app, items)
+}
+
+fn tray_menu_item(
+    app: &AppHandle,
+    id: &str,
+    title: &str,
+    icon: Image<'_>,
+) -> tauri::Result<IconMenuItem<tauri::Wry>> {
+    let item = IconMenuItem::with_id(app, id, title, true, None, None::<&str>)?;
+    item.set_icon_templated(Some(icon))?;
+    Ok(item)
+}
+
+#[cfg(target_os = "macos")]
+fn show_about(app: &AppHandle) {
+    use objc2::{rc::Retained, AllocAnyThread, MainThreadMarker};
+    use objc2_app_kit::{
+        NSAboutPanelOptionApplicationIcon, NSAboutPanelOptionApplicationName,
+        NSAboutPanelOptionApplicationVersion, NSApplication, NSImage,
+    };
+    use objc2_foundation::{NSData, NSDictionary, NSString};
+
+    let version = app.package_info().version.to_string();
+    let _ = app.run_on_main_thread(move || {
+        let Some(main_thread) = MainThreadMarker::new() else {
+            return;
+        };
+        let application = NSApplication::sharedApplication(main_thread);
+        let copyright_key = NSString::from_str("Copyright");
+        let mut keys = unsafe {
+            vec![
+                NSAboutPanelOptionApplicationName,
+                NSAboutPanelOptionApplicationVersion,
+                &copyright_key,
+            ]
+        };
+        let mut values = [
+            NSString::from_str("Beam"),
+            NSString::from_str(&version),
+            NSString::from_str(COPYRIGHT),
+        ]
+        .map(|value| Retained::into_super(Retained::into_super(value)))
+        .to_vec();
+        let data = NSData::with_bytes(include_bytes!("../icons/128x128.png"));
+        if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
+            keys.push(unsafe { NSAboutPanelOptionApplicationIcon });
+            values.push(Retained::into_super(Retained::into_super(icon)));
+        }
+
+        let options = NSDictionary::from_retained_objects(&keys, &values);
+        // AppKit expects strings for the name, version and copyright, and an NSImage for the icon.
+        unsafe { application.orderFrontStandardAboutPanelWithOptions(&options) };
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_about(app: &AppHandle) {
+    let version = &app.package_info().version;
+    app.dialog()
+        .message(format!(
+            "Beam {version}\n\nMIT License\nhttps://beam.x21labs.com\n\n{COPYRIGHT}"
+        ))
+        .title("About Beam")
+        .show(|_| {});
 }
 
 fn error_message(error: impl std::fmt::Display) -> String {
@@ -579,6 +719,7 @@ pub fn run() {
             preferences::set_shortcut_recording,
             preferences::complete_tutorial,
             preferences::restart_tutorial,
+            updates::check_for_updates,
             choose_folder,
             remove_folder,
             refresh_index,

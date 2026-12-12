@@ -19,6 +19,7 @@ export const commands = {
 	setShortcutRecording: (session: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shortcut_recording", { session }, options),
 	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
 	restartTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("restart_tutorial", undefined, options),
+	checkForUpdates: (options?: InvokeOptions) => __TAURI_INVOKE<void>("check_for_updates", undefined, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_folder", undefined, options),
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
