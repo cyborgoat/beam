@@ -27,7 +27,7 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Beam opens the search bar when it launches. Hide it with Esc, the global shortcut, or by clicking away; summon it again from the shortcut or **Open Beam** in the menu bar or tray. Pass `--background` or `--hidden` to start quietly in the tray only. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Settings… → General → Show tutorial**.
+Beam opens the search bar when it launches. Hide it with Esc, the global shortcut, or by clicking away; summon it again from the shortcut or **Open Beam** in the menu bar or tray. Pass `--background` or `--hidden` to start quietly in the tray only. Turn on **Settings… → General → Open at login** to start Beam in the tray when you sign in. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Settings… → General → Show tutorial**.
 
 ## Usage
 
@@ -56,7 +56,7 @@ If the global launcher shortcut is occupied, Beam tries the same combination wit
 - **Ready out of the box.** On first launch, Beam indexes installed apps plus existing `Desktop`, `Documents`, and `Downloads` folders on both macOS and Windows, and shows an interactive tip so you can practice search and Actions without leaving the launcher.
 - **Custom search scope and file types.** Open **Settings… → Search Scope** to view live index counts, toggle preset result types, add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
 - **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
-- **Make the launcher yours.** Open **Settings…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, and configure Search Scope. Beam persists all settings across restarts.
+- **Make the launcher yours.** Open **Settings…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, enable **Open at login**, and configure Search Scope. Beam persists all settings across restarts.
 
 ## Development
 

@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createRoot } from "react-dom/client";
+import "geist/css/sans.css";
 import { App } from "./App";
 import { PreferencesPanel } from "./Preferences";
 import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";

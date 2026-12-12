@@ -102,8 +102,14 @@ pub struct Preferences {
     configured_shortcut: Option<String>,
     active_shortcut: Option<String>,
     launcher_shortcuts: LauncherShortcuts,
+    open_at_login: bool,
     tutorial_completed: bool,
     section: PreferencesSection,
+}
+
+fn open_at_login_enabled(app: &AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
 }
 
 struct Settings {
@@ -241,6 +247,7 @@ impl PreferenceState {
                     configured_shortcut,
                     active_shortcut: active.map(|shortcut| shortcut.to_string()),
                     launcher_shortcuts,
+                    open_at_login: open_at_login_enabled(app),
                     tutorial_completed,
                     section: PreferencesSection::Hotkeys,
                 },
@@ -298,12 +305,30 @@ fn publish(app: &AppHandle, data: &Preferences) {
 #[tauri::command]
 #[specta::specta]
 pub fn preferences(app: AppHandle) -> Preferences {
-    app.state::<PreferenceState>()
-        .settings
-        .lock()
-        .unwrap()
-        .data
-        .clone()
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    settings.data.open_at_login = open_at_login_enabled(&app);
+    settings.data.clone()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_open_at_login(app: AppHandle, enabled: bool) -> Result<Preferences, String> {
+    use tauri_plugin_autostart::ManagerExt;
+
+    let manager = app.autolaunch();
+    if enabled {
+        manager.enable().map_err(error_message)?;
+    } else {
+        manager.disable().map_err(error_message)?;
+    }
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    settings.data.open_at_login = enabled;
+    let data = settings.data.clone();
+    drop(settings);
+    publish(&app, &data);
+    Ok(data)
 }
 
 #[tauri::command]
@@ -341,6 +366,34 @@ pub async fn set_preferred_terminal(
     .map_err(error_message)?
 }
 
+/// Show the app in the macOS Dock / Windows taskbar while Settings is open;
+/// restore tray-only presence when Settings hides.
+pub(crate) fn set_settings_presence(app: &AppHandle, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let policy = if visible {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        };
+        let _ = app.set_activation_policy(policy);
+        // Accessory → Regular reverts the Dock to the bare-binary "exec" glyph
+        // unless we reassign Beam's icon after the policy change.
+        if visible {
+            crate::apply_macos_app_icon(app);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
+        let _ = window.set_skip_taskbar(!visible);
+        if visible {
+            if let Some(icon) = app.default_window_icon() {
+                let _ = window.set_icon(icon.clone());
+            }
+        }
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(), String> {
@@ -351,6 +404,7 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
     state.settings.lock().unwrap().data.section = section;
     state.stop_recording(&app);
     crate::hide_launcher(&app);
+    set_settings_presence(&app, true);
     window.show().map_err(error_message)?;
     window.set_focus().map_err(error_message)?;
     let _ = window.emit("beam://preferences-section", section);

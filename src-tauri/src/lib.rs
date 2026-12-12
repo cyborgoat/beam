@@ -609,6 +609,26 @@ fn tray_menu_item(
     Ok(item)
 }
 
+/// Bare `cargo`/`tauri dev` binaries have no `.app` bundle icon, so the Dock
+/// shows a generic "exec" tile unless we assign Beam's PNG after becoming Regular.
+#[cfg(target_os = "macos")]
+pub(crate) fn apply_macos_app_icon(app: &AppHandle) {
+    use objc2::{AllocAnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+
+    let _ = app.run_on_main_thread(|| {
+        let Some(main_thread) = MainThreadMarker::new() else {
+            return;
+        };
+        let application = NSApplication::sharedApplication(main_thread);
+        let data = NSData::with_bytes(include_bytes!("../icons/128x128.png"));
+        if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
+            unsafe { application.setApplicationIconImage(Some(&icon)) };
+        }
+    });
+}
+
 #[cfg(target_os = "macos")]
 fn show_about(app: &AppHandle) {
     use objc2::{rc::Retained, AllocAnyThread, MainThreadMarker};
@@ -723,6 +743,7 @@ pub fn run() {
             preferences::open_preferences,
             preferences::set_appearance,
             preferences::set_opacity,
+            preferences::set_open_at_login,
             preferences::set_launcher_shortcut,
             preferences::set_launcher_action_shortcut,
             preferences::reset_all_shortcuts,
@@ -762,6 +783,11 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .args(["--background"])
+                .build(),
+        )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -826,6 +852,7 @@ pub fn run() {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                    preferences::set_settings_presence(window.app_handle(), false);
                 }
                 return;
             }

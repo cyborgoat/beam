@@ -15,6 +15,7 @@ export const commands = {
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
+	setOpenAtLogin: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_open_at_login", { enabled }, options),
 	setLauncherShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
 	setLauncherActionShortcut: (action: LauncherHotkey, shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_action_shortcut", { action, shortcut }, options),
 	resetAllShortcuts: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("reset_all_shortcuts", undefined, options),
@@ -94,6 +95,7 @@ export type Preferences_Deserialize = {
 	configured_shortcut?: string | null,
 	active_shortcut?: string | null,
 	launcher_shortcuts: LauncherShortcuts_Deserialize,
+	open_at_login: boolean,
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
@@ -105,6 +107,7 @@ export type Preferences_Serialize = {
 	configured_shortcut: string | null,
 	active_shortcut: string | null,
 	launcher_shortcuts: LauncherShortcuts_Serialize,
+	open_at_login: boolean,
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
