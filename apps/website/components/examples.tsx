@@ -27,10 +27,19 @@ const examples = [
     id: "actions",
     label: "Actions",
     title: "Searchable Actions panel",
-    description: "Press ⌘ K (Ctrl K on Windows) to open, reveal, open in terminal (⇧ ⌘ T), copy path or name, or type to filter actions.",
+    description: "Press ⌘ K (Ctrl K on Windows) to open, reveal, open in terminal (⇧ ⌘ T), search web, copy path or name, or type to filter actions.",
     image: "/examples/reveal.webp",
     compactImage: "/examples/reveal-compact.webp",
-    alt: "Beam’s searchable Actions panel showing Open, Reveal in Finder, Copy Path, Copy Name, and Search Scope",
+    alt: "Beam’s searchable Actions panel showing Open, Reveal in Finder, Open in Terminal highlighted, Search Web, Copy Path, Copy Name, and Search Scope",
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    title: "Searchable Settings",
+    description: "Record custom hotkeys, pick your default terminal, toggle Open at login, adjust opacity, and manage search scope from one compact window.",
+    image: "/examples/settings.webp",
+    compactImage: "/examples/settings-compact.webp",
+    alt: "Beam’s compact searchable Settings window showing General hotkeys, Open at login, and Default terminal selection",
   },
 ];
 

@@ -40,7 +40,7 @@ export function HeroShowcase() {
         playsInline
         preload="metadata"
         poster="/launcher/beam-demo-poster.webp"
-        aria-label="Animated preview of Beam’s unified expanding launcher searching for notes, grouping results by category, filtering the searchable Actions panel, and copying a file path"
+        aria-label="Animated preview of Beam’s unified launcher searching for notes, grouping results with pinned web search, opening the searchable Actions panel to filter Open in Terminal and Copy Path, and showing inline toast confirmation"
       >
         <source src="/launcher/beam-demo.webm" type="video/webm" />
         <source src="/launcher/beam-demo.mp4" type="video/mp4" />
