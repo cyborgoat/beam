@@ -16,7 +16,7 @@
 
 [beam.x21labs.com](https://beam.x21labs.com) lists the latest installers for macOS and Windows.
 
-[GitHub Releases](https://github.com/x21labs/beam/releases) is where Beam publishes installers. Choose the Apple silicon or Intel `.dmg` for your Mac, or the x64 `.exe` for Windows. See the [release guide](docs/releases.md) for signing details.
+[GitHub Releases](https://github.com/x21labs/beam/releases) is where Beam publishes installers. Choose the Apple silicon or Intel `.dmg` for your Mac, or the x64 `.exe` for Windows. Builds are not notarized or publisher-signed, so macOS Gatekeeper and Windows SmartScreen may warn on first open — see the [FAQ](docs/faq.md) for how to allow the app, and the [release guide](docs/releases.md) for signing details.
 
 ## Installation from source
 
@@ -75,6 +75,7 @@ For changes, open a pull request and run the frontend build and Rust tests local
 
 - [Architecture](docs/architecture.md) covers Tauri, search, indexing, and persistence.
 - [UI and UX](docs/ui-ux.md) records the visual and keyboard conventions.
+- [FAQ](docs/faq.md) covers unsigned installers, Gatekeeper / SmartScreen, and first-run install steps.
 - [Releases](docs/releases.md) explains how pushing a version tag starts the installer builds and publishes them to GitHub.
 
 ## License

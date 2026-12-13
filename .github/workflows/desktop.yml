@@ -76,6 +76,9 @@ jobs:
         shell: bash
         env:
           APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
+          # Apply Finder window size, icon positions, and background on CI.
+          # Without this, tauri-bundler skips the AppleScript layout pass when CI=true.
+          TAURI_BUNDLER_DMG_IGNORE_CI: ${{ runner.os == 'macOS' && 'true' || '' }}
         run: pnpm tauri build --ci --target "$RUST_TARGET" --bundles "$BUNDLE" -- --locked
 
       - name: Stage installer
