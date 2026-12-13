@@ -50,6 +50,7 @@ const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(2500);
 const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(600);
 
 const INITIAL_SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(1500);
+const LAUNCHER_ANCHOR_LOGICAL_HEIGHT: f64 = 472.0;
 const COPYRIGHT: &str = "© 2026 x21labs";
 
 struct NativeState {
@@ -437,6 +438,214 @@ pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
     show_launcher_with_grace(app, toggle, BLUR_GRACE_PERIOD);
 }
 
+#[cfg(target_os = "macos")]
+mod macos_panel {
+    use objc2::{define_class, ClassType, MainThreadOnly};
+    use objc2_app_kit::NSPanel;
+
+    define_class!(
+        #[unsafe(super(NSPanel))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "BeamLauncherPanel"]
+        pub struct BeamLauncherPanel;
+
+        impl BeamLauncherPanel {
+            #[unsafe(method(canBecomeKeyWindow))]
+            fn can_become_key_window(&self) -> bool {
+                true
+            }
+
+            #[unsafe(method(canBecomeMainWindow))]
+            fn can_become_main_window(&self) -> bool {
+                false
+            }
+        }
+    );
+
+    pub fn panel_class() -> &'static objc2::runtime::AnyClass {
+        BeamLauncherPanel::class()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn configure_macos_launcher_window(window: &WebviewWindow) {
+    use objc2::{runtime::AnyObject, MainThreadMarker};
+    use objc2_app_kit::{
+        NSPanel, NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    };
+
+    let apply = |window: &WebviewWindow| {
+        if MainThreadMarker::new().is_none() {
+            return;
+        }
+        let Ok(ptr) = window.ns_window() else {
+            return;
+        };
+        let obj = ptr as *mut AnyObject;
+        let target_class = macos_panel::panel_class();
+        unsafe {
+            if (*obj).class() != target_class {
+                objc2::ffi::object_setClass(obj, target_class as *const _ as *const _);
+            }
+        }
+        let panel = unsafe { &*(ptr as *const NSPanel) };
+        let ns_window: &NSWindow = panel;
+        let mut mask = ns_window.styleMask();
+        mask.insert(NSWindowStyleMask::NonactivatingPanel);
+        ns_window.setStyleMask(mask);
+        // Replace rather than OR into tao's default behavior: resizable=false sets
+        // FullScreenNone, which conflicts with FullScreenAuxiliary in AppKit.
+        ns_window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle,
+        );
+        ns_window.setLevel(NSStatusWindowLevel);
+        ns_window.setHidesOnDeactivate(false);
+        panel.setFloatingPanel(true);
+        panel.setWorksWhenModal(true);
+    };
+
+    if MainThreadMarker::new().is_some() {
+        apply(window);
+    } else {
+        let win = window.clone();
+        let _ = window.run_on_main_thread(move || apply(&win));
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn active_macos_screen(
+    main_thread: objc2::MainThreadMarker,
+) -> Option<objc2::rc::Retained<objc2_app_kit::NSScreen>> {
+    use objc2_app_kit::{NSEvent, NSScreen};
+
+    let mouse = NSEvent::mouseLocation();
+    let screens = NSScreen::screens(main_thread);
+    screens
+        .iter()
+        .find(|screen| {
+            let frame = screen.frame();
+            mouse.x >= frame.origin.x
+                && mouse.x < frame.origin.x + frame.size.width
+                && mouse.y >= frame.origin.y
+                && mouse.y < frame.origin.y + frame.size.height
+        })
+        .or_else(|| NSScreen::mainScreen(main_thread))
+}
+
+#[cfg(target_os = "macos")]
+fn launcher_on_active_space_and_screen(window: &WebviewWindow) -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSWindow;
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return true;
+    };
+    let Ok(ptr) = window.ns_window() else {
+        return true;
+    };
+    let ns_window = unsafe { &*(ptr as *const NSWindow) };
+    if !ns_window.isOnActiveSpace() {
+        return false;
+    }
+    match (ns_window.screen(), active_macos_screen(main_thread)) {
+        (Some(current), Some(target)) => current.frame() == target.frame(),
+        _ => true,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn position_launcher_on_active_screen(window: &WebviewWindow) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::NSPoint;
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return;
+    };
+    let Ok(ptr) = window.ns_window() else {
+        return;
+    };
+    let ns_window = unsafe { &*(ptr as *const NSWindow) };
+    let Some(screen) = active_macos_screen(main_thread) else {
+        return;
+    };
+
+    let visible = screen.visibleFrame();
+    let window_frame = ns_window.frame();
+    let anchor_height = LAUNCHER_ANCHOR_LOGICAL_HEIGHT.min(visible.size.height);
+    let top_y = visible.origin.y + (visible.size.height + anchor_height) / 2.0;
+    let origin_x = visible.origin.x + (visible.size.width - window_frame.size.width) / 2.0;
+    let origin_y = (top_y - window_frame.size.height).max(visible.origin.y);
+    ns_window.setFrameOrigin(NSPoint::new(origin_x.round(), origin_y.round()));
+}
+
+#[cfg(not(target_os = "macos"))]
+fn position_launcher_on_active_screen(window: &WebviewWindow) {
+    let monitor = window
+        .cursor_position()
+        .ok()
+        .and_then(|cursor| window.monitor_from_point(cursor.x, cursor.y).ok().flatten())
+        .or_else(|| window.current_monitor().ok().flatten())
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        return;
+    };
+    let Ok(window_size) = window.outer_size() else {
+        return;
+    };
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let anchor_height = ((LAUNCHER_ANCHOR_LOGICAL_HEIGHT * scale).round() as i32)
+        .min(area.size.height as i32);
+    let x = area.position.x + ((area.size.width as i32 - window_size.width as i32) / 2).max(0);
+    let y = area.position.y + ((area.size.height as i32 - anchor_height) / 2).max(12);
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool, grace: Duration) {
+    #[cfg(target_os = "macos")]
+    let on_active = launcher_on_active_space_and_screen(window);
+    #[cfg(not(target_os = "macos"))]
+    let on_active = true;
+
+    if toggle
+        && on_active
+        && window.is_visible().unwrap_or(false)
+        && window.is_focused().unwrap_or(false)
+    {
+        hide_launcher(app);
+        return;
+    }
+    if let Some(state) = app.try_state::<NativeState>() {
+        state.reset_anchor_y();
+        state.arm_blur_grace(grace);
+    }
+    #[cfg(target_os = "macos")]
+    configure_macos_launcher_window(window);
+    position_launcher_on_active_screen(window);
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(ptr) = window.ns_window() {
+            let ns_window = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
+            // Non-activating NSPanel can become key and appear directly over
+            // other Spaces and full-screen apps without activating the app or
+            // forcing macOS to switch Spaces.
+            ns_window.orderFrontRegardless();
+            ns_window.makeKeyAndOrderFront(None);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = window.emit("launcher://summoned", ());
+}
+
 fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -450,24 +659,23 @@ fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
     {
         return;
     }
-    if toggle && window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
-        hide_launcher(app);
+    #[cfg(target_os = "macos")]
+    if objc2::MainThreadMarker::new().is_none() {
+        let app_handle = app.clone();
+        let win = window.clone();
+        let _ = app.run_on_main_thread(move || present_launcher(&app_handle, &win, toggle, grace));
         return;
     }
-    if let Some(state) = app.try_state::<NativeState>() {
-        state.reset_anchor_y();
-        state.arm_blur_grace(grace);
-    }
-    #[cfg(target_os = "macos")]
-    let _ = app.show();
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
-    let _ = window.emit("launcher://summoned", ());
+    present_launcher(app, &window, toggle, grace);
 }
 
 fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
     app.manage(NativeState::new(should_show_on_launch(std::env::args().skip(1))));
+
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        configure_macos_launcher_window(&window);
+    }
 
     let show = tray_menu_item(
         app,

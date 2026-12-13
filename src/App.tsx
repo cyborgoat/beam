@@ -232,7 +232,7 @@ export function App({
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
   const searchKey = activeScope + ":" + searchTerm;
-  const rawItems = hasQuery && response?.key === searchKey ? response.items : emptyItems;
+  const rawItems = hasQuery && response ? response.items : emptyItems;
   const preferencesMatches = useMemo(
     () => matchPreferences(searchTerm, activeScope),
     [searchTerm, activeScope],
@@ -414,9 +414,12 @@ export function App({
 
   function changeQuery(value: string) {
     setQuery(value);
-    if (value.trim() === searchTerm) return;
-    setResponse(undefined);
-    setSelection(null);
+    const trimmed = value.trim();
+    if (trimmed === searchTerm) return;
+    if (!trimmed) {
+      setResponse(undefined);
+      setSelection(null);
+    }
     setActionPath(null);
     setError("");
   }

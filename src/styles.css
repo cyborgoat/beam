@@ -107,7 +107,6 @@ button svg { flex: none; }
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 190ms cubic-bezier(.22, 1, .36, 1), opacity 140ms ease;
 }
 
 .launcher-shell.is-expanded .launcher-expand {
@@ -120,16 +119,22 @@ button svg { flex: none; }
   min-height: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .launcher-expand { transition: none; }
-}
-
 .launcher-body {
   position: relative;
   display: flex;
   flex-direction: column;
   max-height: var(--panel-height);
   border-top: 1px solid var(--divider);
+  animation: launcher-body-in 110ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes launcher-body-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launcher-body { animation: none; }
 }
 
 .launcher-body.has-actions {
@@ -306,8 +311,6 @@ kbd {
 
 .result-web-sticky.is-stuck {
   background: rgb(var(--panel-rgb) / var(--panel-opacity));
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
   box-shadow: 0 -6px 14px rgb(0 0 0 / 20%), inset 0 1px 0 var(--divider);
 }
 
@@ -379,7 +382,6 @@ kbd {
   border-radius: 9px;
   cursor: default;
   user-select: none;
-  transition: background 100ms ease;
 }
 
 .result:hover { background: rgb(255 255 255 / 4%); }
