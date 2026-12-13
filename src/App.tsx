@@ -717,11 +717,9 @@ export function App({
 
   let optionCursor = 0;
 
-  const shellExpanded = hasQuery || showTutorial;
-
   return (
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
-      <div className={"launcher-shell" + (shellExpanded ? " is-expanded" : "") + (showTutorial ? " has-tutorial" : "")}>
+      <div className={"launcher-shell" + (showTutorial ? " has-tutorial" : "")}>
         <div className="search-field">
           <span className="search-logo" aria-hidden="true"><span className="search-logo-glyph" /></span>
           <input ref={input} type="text" role="combobox"
@@ -748,26 +746,24 @@ export function App({
           </button>
         </div>
 
-        <div className="launcher-expand" aria-hidden={!shellExpanded}>
-          <div className="launcher-expand-inner">
-            {showTutorial && (
-              <Tutorial
-                shortcut={shortcut}
-                actionsShortcut={launcherShortcuts.actions}
-                hasQuery={hasQuery}
-                actionsOpen={Boolean(actionItem)}
-                onComplete={(settings) => {
-                  onPreferencesChange(settings);
-                  requestAnimationFrame(() => {
-                    input.current?.focus();
-                    input.current?.select();
-                  });
-                }}
-                onError={setError}
-              />
-            )}
-            {hasQuery && (
-              <section className={"launcher-body" + (actionItem ? " has-actions" : "")}>
+        {showTutorial && (
+          <Tutorial
+            shortcut={shortcut}
+            actionsShortcut={launcherShortcuts.actions}
+            hasQuery={hasQuery}
+            actionsOpen={Boolean(actionItem)}
+            onComplete={(settings) => {
+              onPreferencesChange(settings);
+              requestAnimationFrame(() => {
+                input.current?.focus();
+                input.current?.select();
+              });
+            }}
+            onError={setError}
+          />
+        )}
+        {hasQuery && (
+          <section className={"launcher-body" + (actionItem ? " has-actions" : "")}>
                 <div className="subbar">
                   <div className="scopes" role="group" aria-label="Search scope">
                     {index.available_scopes.map((option) => (
@@ -943,8 +939,6 @@ export function App({
                 )}
               </section>
             )}
-          </div>
-        </div>
       </div>
     </main>
   );

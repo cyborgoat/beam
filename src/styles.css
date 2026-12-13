@@ -103,22 +103,6 @@ button svg { flex: none; }
   box-shadow: 0 5px 12px rgb(0 0 0 / 30%), 0 1px 3px rgb(0 0 0 / 20%), inset 0 0 0 1px var(--search-outline);
 }
 
-.launcher-expand {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-}
-
-.launcher-shell.is-expanded .launcher-expand {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.launcher-expand-inner {
-  overflow: hidden;
-  min-height: 0;
-}
-
 .launcher-body {
   position: relative;
   display: flex;
