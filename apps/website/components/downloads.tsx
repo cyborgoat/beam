@@ -34,6 +34,9 @@ export function Downloads() {
         <a href={RELEASES_URL} className="inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline">All releases on GitHub <ArrowUpRight aria-hidden="true" size={14} /></a>
         <span className="font-mono text-xs text-muted-foreground">Latest: {version}</span>
       </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        First time installing? See the <a href="#faq" className="font-medium text-foreground underline-offset-4 hover:underline">quick setup steps</a> below.
+      </p>
     </div>
   );
 }

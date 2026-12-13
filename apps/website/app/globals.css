@@ -44,6 +44,25 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   border-bottom: 1px solid var(--border);
 }
 
+.nav-link {
+  display: none;
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: .65rem;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.nav-link:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+@media (min-width: 640px) {
+  .nav-link { display: inline-flex; }
+}
+
 .hero {
   display: grid;
   align-items: center;
@@ -182,7 +201,10 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 
 .examples-section,
 .highlights-section,
-.download-section { border-top: 1px solid var(--border); }
+.shortcuts-section,
+.settings-section,
+.download-section,
+.faq-section { border-top: 1px solid var(--border); }
 
 .highlights-section {
   padding-block: clamp(2.25rem, 5vw, 3.75rem);
@@ -285,6 +307,190 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   line-height: 1.5;
 }
 
+.shortcuts-section,
+.settings-section,
+.faq-section {
+  padding-block: clamp(2.5rem, 5.5vw, 4.5rem);
+}
+
+.shortcuts-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  margin-bottom: 1.75rem;
+}
+
+.platform-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  gap: 2px;
+}
+
+.platform-toggle-button {
+  min-height: 2rem;
+  padding: 0 .85rem;
+  border-radius: 6px;
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.platform-toggle-button:hover {
+  color: var(--foreground);
+}
+
+.platform-toggle-button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.platform-toggle-button:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+.shortcuts-grid {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .9rem .25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcut-meta {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  min-width: 0;
+}
+
+.shortcut-action {
+  font-size: .925rem;
+  font-weight: 560;
+  letter-spacing: -.015em;
+}
+
+.shortcut-detail {
+  color: var(--muted-foreground);
+  font-size: .825rem;
+  line-height: 1.45;
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .3rem;
+  margin: 0;
+}
+
+.kbd-key {
+  display: inline-flex;
+  min-width: 1.65rem;
+  min-height: 1.65rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 .45rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--border);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.settings-header {
+  margin-bottom: 1.75rem;
+}
+
+.settings-grid {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.35rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.settings-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: .85rem;
+}
+
+.settings-card-head .highlight-icon {
+  flex: none;
+  margin-bottom: 0;
+}
+
+.settings-card h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+
+.settings-card-summary {
+  margin: .2rem 0 0;
+  color: var(--muted-foreground);
+  font-size: .84rem;
+  line-height: 1.45;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+  margin: 0;
+  padding: .9rem 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: .85rem;
+  line-height: 1.5;
+}
+
+.settings-list li {
+  position: relative;
+  padding-left: .95rem;
+}
+
+.settings-list li::before {
+  position: absolute;
+  top: .56em;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+  opacity: .55;
+  content: "";
+}
+
 .download-section {
   display: grid;
   align-items: start;
@@ -292,10 +498,75 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   padding-block: clamp(2.75rem, 6vw, 5rem);
 }
 
+.faq-layout {
+  display: grid;
+  align-items: start;
+  gap: 1.75rem clamp(2rem, 5vw, 4.75rem);
+}
+
+.faq-list {
+  border-top: 1px solid var(--border);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--border);
+}
+
+.faq-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.05rem .25rem;
+  font-size: .95rem;
+  font-weight: 560;
+  letter-spacing: -.015em;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq-summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-summary:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
+.faq-chevron {
+  flex: none;
+  color: var(--muted-foreground);
+  transition: transform 160ms ease;
+}
+
+.faq-item[open] .faq-chevron {
+  transform: rotate(180deg);
+}
+
+.faq-answer {
+  margin: 0;
+  padding: 0 .25rem 1.15rem;
+  color: var(--muted-foreground);
+  font-size: .885rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+@media (min-width: 640px) {
+  .highlights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (min-width: 900px) {
   .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-  .highlights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .highlights-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .shortcuts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+  .settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .download-section { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .faq-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 
 @media (max-width: 639px) {

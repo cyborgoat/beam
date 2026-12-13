@@ -27,7 +27,7 @@ const examples = [
     id: "actions",
     label: "Actions",
     title: "Searchable Actions panel",
-    description: "Press ⌘ K (Ctrl K on Windows) to open, reveal, copy path or name, or type to filter actions.",
+    description: "Press ⌘ K (Ctrl K on Windows) to open, reveal, open in terminal (⇧ ⌘ T), copy path or name, or type to filter actions.",
     image: "/examples/reveal.webp",
     compactImage: "/examples/reveal-compact.webp",
     alt: "Beam’s searchable Actions panel showing Open, Reveal in Finder, Copy Path, Copy Name, and Search Scope",

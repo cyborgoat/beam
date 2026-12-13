@@ -6,7 +6,7 @@ Platform detection updates the hero download button’s label, icon, and direct 
 
 ## Visual design
 
-Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header, hero, examples, highlights, and downloads to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
+Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with `Features`, `Shortcuts`, and `FAQ` anchor links on `>= 640px`), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), 3-column searchable Settings overview (`SettingsOverview`), downloads, and first-run install FAQ (`FaqSection` covering macOS Gatekeeper and Windows SmartScreen) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
 
 Keep the example screenshots visually synced with the hero demo video (unified expanding charcoal shell, categorized result groups, searchable Actions panel, muted scattered-beam glyph, smooth `Helvetica Neue` typography) and keep website icons synced with `src-tauri/icons/icon.png`. Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow (`Apps`, `Files`, `Actions`) and auto-scroll smoothly between tabs while pausing on hover, focus, or reduced motion.
 
