@@ -2,17 +2,17 @@ use super::*;
 
 pub struct Calculator;
 impl Extension for Calculator {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "calculator"
     }
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "Calculator"
     }
 
-    fn icon(&self) -> &'static str {
+    fn icon(&self) -> &str {
         "calculator"
     }
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Calculate expressions and copy answers from search."
     }
     fn fields(&self) -> Vec<Field> {

@@ -106,7 +106,10 @@ pub struct Options {
     pub commands: HashMap<String, CommandOptions>,
 }
 impl Options {
-    pub fn load(db: &Connection, modules: &[Box<dyn Extension>]) -> rusqlite::Result<Self> {
+    pub fn load<'a>(
+        db: &Connection,
+        modules: impl IntoIterator<Item = &'a dyn Extension>,
+    ) -> rusqlite::Result<Self> {
         let mut options = Self::default();
         for module in modules {
             let mut fields = HashMap::new();
@@ -128,10 +131,18 @@ impl Options {
         let mut stmt = db.prepare("SELECT id,alias,enabled FROM command_preferences")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            let alias = row.get(1)?;
+            // Declared commands inherit availability from their extension.
+            // Saved Quicklinks keep their own enabled preference.
+            if let Some(command) = options.commands.get_mut(&id) {
+                command.alias = alias;
+                continue;
+            }
             options.commands.insert(
-                row.get(0)?,
+                id,
                 CommandOptions {
-                    alias: row.get(1)?,
+                    alias,
                     enabled: row.get(2)?,
                 },
             );
@@ -139,7 +150,14 @@ impl Options {
         Ok(options)
     }
     pub fn get(&self, module: &str, key: &str) -> &str {
-        &self.values[module][key]
+        self.values
+            .get(module)
+            .and_then(|fields| fields.get(key))
+            .map(String::as_str)
+            .unwrap_or("")
+    }
+    pub fn values_for(&self, module: &str) -> Option<&HashMap<String, String>> {
+        self.values.get(module)
     }
 }
 impl ExtensionSettings {

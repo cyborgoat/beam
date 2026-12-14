@@ -262,6 +262,7 @@ dependencies = [
  "rusqlite",
  "semver",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "tauri",

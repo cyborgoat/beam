@@ -1,0 +1,530 @@
+import type { ActionItem, DetailView, FormField, FormView, ListItem, ListView } from "@beam/plugin-sdk";
+import { Check, ExternalLink, FolderOpen, Link2, Paperclip, Plus, X } from "lucide-react";
+import { Fragment, useState, type RefObject } from "react";
+import { resolveIconGlyph } from "../ExtensionIcon";
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function ListIndicator({ item, selected, onActivate }: { item: ListItem; selected: boolean; onActivate: () => void }) {
+  const { leading } = item;
+  if (!leading) return null;
+  const Icon = leading.kind === "icon" ? resolveIconGlyph(leading.icon) : undefined;
+  const mark = (
+    <span className={`ext-leading-mark ext-leading-${leading.kind} ext-color-${leading.color ?? "muted"}`}
+      data-checked={leading.checked || undefined} aria-hidden="true">
+      {leading.kind === "check" && leading.checked !== false && <Check size={12} strokeWidth={2.5} />}
+      {Icon && <Icon size={14} />}
+    </span>
+  );
+
+  if (!leading.actionId) return <span className="ext-leading">{mark}</span>;
+
+  const label = leading.label ?? (leading.kind === "icon" ? item.title : `Completion for ${item.title}`);
+  return (
+    <button type="button" tabIndex={selected ? 0 : -1} className="ext-leading" aria-label={label}
+      aria-pressed={leading.checked} onDoubleClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.detail <= 1) onActivate();
+      }}>
+      {mark}
+    </button>
+  );
+}
+
+export function ListBody({
+  view,
+  selectedIndex,
+  onSelect,
+  onAction,
+}: {
+  view: ListView;
+  selectedIndex: number;
+  onSelect: (id: string) => void;
+  onAction: (action: ActionItem, itemId?: string) => void;
+}) {
+  let cursor = 0;
+  return (
+    <div className="ext-scroll">
+      {view.header && (
+        <div className="ext-summary">
+          <div className="ext-summary-primary">
+            <h2>{view.header.title}</h2>
+            {view.header.subtitle && <p>{view.header.subtitle}</p>}
+          </div>
+          {(view.header.secondaryTitle || view.header.secondarySubtitle) && (
+            <div className="ext-summary-secondary">
+              {view.header.secondaryTitle && <span>{view.header.secondaryTitle}</span>}
+              {view.header.secondarySubtitle && <p>{view.header.secondarySubtitle}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {view.sections.length > 0 ? (
+        <ul className="results ext-list" aria-label={view.title ?? "Items"}>
+          {view.sections.map((section) => (
+            <Fragment key={section.id}>
+              <li role="presentation" className="result-group-label ext-section-label">
+                <span>{section.title}</span>
+                {section.subtitle && <span className="ext-section-sub">{section.subtitle}</span>}
+              </li>
+              {section.items.map((item) => {
+                const pos = cursor++;
+                const isSelected = pos === selectedIndex;
+                return (
+                  <li
+                    key={item.id}
+                    id={`beam-ext-option-${pos}`}
+                    aria-current={isSelected || undefined}
+                    className={"result ext-row" + (item.completed ? " is-completed" : "")}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onSelect(item.id)}
+                    onDoubleClick={() => {
+                      const action = item.openAction ?? item.primaryAction ?? item.actions?.[0];
+                      if (action) onAction(action, item.id);
+                    }}
+                  >
+                    <ListIndicator item={item} selected={isSelected} onActivate={() => {
+                      const leading = item.leading;
+                      if (!leading?.actionId) return;
+                      const action = item.actions?.find(({ id }) => id === leading.actionId) ??
+                        (item.primaryAction?.id === leading.actionId ? item.primaryAction : undefined);
+                      onSelect(item.id);
+                      onAction({
+                        ...action,
+                        id: leading.actionId,
+                        label: action?.label ?? leading.label ?? item.title,
+                        payload: leading.payload ?? action?.payload,
+                      }, item.id);
+                    }} />
+
+                    <span className="item-text ext-row-main">
+                      <strong>{item.title}</strong>
+                      {item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
+                    </span>
+
+                    {item.meta && (
+                      <span className={`ext-meta ext-text-${item.metaColor ?? "muted"}`}>
+                        {item.meta}
+                      </span>
+                    )}
+
+                    {item.accessories && item.accessories.length > 0 && (
+                      <span className="ext-accessories">
+                        {item.accessories.map((acc, idx) => {
+                          const Icon = acc.icon ? resolveIconGlyph(acc.icon) : null;
+                          return (
+                            <span
+                              key={idx}
+                              className={`ext-chip ext-chip-${acc.color ?? "muted"}`}
+                              title={acc.tooltip ?? acc.text}
+                            >
+                              {Icon && <Icon size={11} aria-hidden="true" />}
+                              {acc.text && <span>{acc.text}</span>}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </Fragment>
+          ))}
+        </ul>
+      ) : (
+        <div className="empty-state ext-empty">
+          <p role="status">{view.emptyState?.title ?? "Nothing here yet"}</p>
+          {view.emptyState?.description && (
+            <span className="ext-empty-desc">{view.emptyState.description}</span>
+          )}
+          {view.emptyState?.action && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => onAction(view.emptyState!.action!)}
+            >
+              <Plus size={14} /> {view.emptyState.action.label}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FormBody({
+  view,
+  acknowledgedEvent,
+  firstInputRef,
+  urlDrafts,
+  onUrlDraftChange,
+  onFieldChange: sendFieldChange,
+  onAction,
+  onSubmit,
+}: {
+  view: FormView;
+  acknowledgedEvent: number;
+  firstInputRef: RefObject<HTMLInputElement | null>;
+  urlDrafts: Record<string, string>;
+  onUrlDraftChange: (fieldId: string, value: string) => void;
+  onFieldChange: (fieldId: string, value: string) => number | undefined;
+  onAction: (action: ActionItem) => void;
+  onSubmit: () => void;
+}) {
+  let boundAutoFocus = false;
+  const [edits, setEdits] = useState<Record<string, { eventId: number; value: string }>>({});
+
+  function onFieldChange(id: string, value: string) {
+    const eventId = sendFieldChange(id, value);
+    if (eventId !== undefined) setEdits((current) => ({ ...current, [id]: { eventId, value } }));
+  }
+
+  function renderField(field: FormField) {
+    const fieldError = view.errors?.[field.id];
+    const edit = edits[field.id];
+    const value = edit && edit.eventId > acknowledgedEvent ? edit.value : "value" in field ? field.value : "";
+    switch (field.kind) {
+      case "text": {
+        const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? true);
+        if (useRefForFocus) boundAutoFocus = true;
+        return (
+          <div key={field.id} className="ext-field">
+            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <input
+              ref={useRefForFocus ? firstInputRef : undefined}
+              id={`ext-field-${field.id}`}
+              type="text"
+              className="ext-input"
+              required={field.required}
+              maxLength={field.maxLength}
+              placeholder={field.placeholder}
+              value={value}
+              onChange={(event) => onFieldChange(field.id, event.target.value)}
+            />
+            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+          </div>
+        );
+      }
+
+      case "textarea":
+        return (
+          <div key={field.id} className="ext-field">
+            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <textarea
+              id={`ext-field-${field.id}`}
+              className="ext-textarea"
+              rows={field.rows ?? 3}
+              maxLength={field.maxLength}
+              placeholder={field.placeholder}
+              value={value}
+              onChange={(event) => onFieldChange(field.id, event.target.value)}
+            />
+            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+          </div>
+        );
+
+      case "select":
+        return (
+          <div key={field.id} className="ext-field">
+            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            {field.style === "segmented" ? (
+              <div className="ext-segmented" role="radiogroup" aria-label={field.label}>
+                {field.options.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={value === opt.value}
+                    className={
+                      "ext-segment" + (value === opt.value ? " is-selected" : "")
+                    }
+                    onClick={() => onFieldChange(field.id, opt.value)}
+                  >
+                    {opt.color && (
+                      <span className={`ext-dot ext-color-${opt.color}`} aria-hidden="true" />
+                    )}
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <select
+                id={`ext-field-${field.id}`}
+                className="ext-select"
+                value={value}
+                onChange={(event) => onFieldChange(field.id, event.target.value)}
+              >
+                {field.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+          </div>
+        );
+
+      case "date":
+        return (
+          <div key={field.id} className="ext-field">
+            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <div className="ext-date-row">
+              <input
+                id={`ext-field-${field.id}`}
+                type="date"
+                className="ext-input ext-date-input"
+                value={value}
+                onChange={(event) => onFieldChange(field.id, event.target.value)}
+              />
+              {field.presets && (
+                <div className="ext-presets">
+                  {field.presets.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={
+                        "ext-preset" + (value === preset.value ? " is-selected" : "")
+                      }
+                      onClick={() => onFieldChange(field.id, preset.value)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+          </div>
+        );
+
+      case "files":
+        return (
+          <div key={field.id} className="ext-field">
+            <div className="ext-field-header">
+              <label>{field.label}</label>
+              <button
+                type="button"
+                className="toolbar-button ext-attach-btn"
+                onClick={() => onAction({ id: field.addActionId, label: "Add Files" })}
+              >
+                <Paperclip size={13} /> Add Files…
+              </button>
+            </div>
+            {field.files.length > 0 && (
+              <div className="ext-attachments">
+                {field.files.map((file) => (
+                  <div key={file.id} className="ext-attachment-chip">
+                    <Paperclip size={12} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="ext-attachment-name"
+                      title={file.name}
+                      onClick={() =>
+                        field.openActionId &&
+                        onAction({
+                          id: field.openActionId,
+                          label: "Open",
+                          payload: { fileId: file.id },
+                        })
+                      }
+                    >
+                      {file.name}
+                    </button>
+                    <span className="ext-attachment-size">{formatBytes(file.sizeBytes)}</span>
+                    <button
+                      type="button"
+                      className="ext-attachment-remove"
+                      aria-label={`Remove ${file.name}`}
+                      onClick={() =>
+                        onAction({
+                          id: field.removeActionId,
+                          label: "Remove",
+                          payload: { fileId: file.id },
+                        })
+                      }
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+          </div>
+        );
+
+      case "urls": {
+        const draft = urlDrafts[field.id] ?? "";
+        const submitUrl = () => {
+          if (!draft.trim()) return;
+          onAction({ id: field.addActionId, label: "Add Link", payload: { url: draft.trim() } });
+          onUrlDraftChange(field.id, "");
+        };
+        return (
+          <div key={field.id} className="ext-field">
+            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <div className="ext-url-input-row">
+              <input
+                id={`ext-field-${field.id}`}
+                type="text"
+                className="ext-input"
+                placeholder={field.placeholder ?? "https://example.com"}
+                value={draft}
+                onChange={(event) => onUrlDraftChange(field.id, event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+                    event.preventDefault();
+                    submitUrl();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="toolbar-button ext-attach-btn"
+                disabled={!draft.trim()}
+                onClick={submitUrl}
+              >
+                <Plus size={13} /> Add
+              </button>
+            </div>
+            {field.urls.length > 0 && (
+              <div className="ext-attachments">
+                {field.urls.map((link) => (
+                  <div key={link.id} className="ext-attachment-chip">
+                    <Link2 size={12} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="ext-attachment-name"
+                      title={link.url}
+                      onClick={() =>
+                        field.openActionId &&
+                        onAction({
+                          id: field.openActionId,
+                          label: "Open",
+                          payload: { url: link.url },
+                        })
+                      }
+                    >
+                      {link.label || link.url}
+                    </button>
+                    <button
+                      type="button"
+                      className="ext-attachment-remove"
+                      aria-label={`Remove ${link.label || link.url}`}
+                      onClick={() =>
+                        onAction({
+                          id: field.removeActionId,
+                          label: "Remove",
+                          payload: { urlId: link.id },
+                        })
+                      }
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+          </div>
+        );
+      }
+    }
+  }
+
+  return (
+    <form
+      className="ext-scroll ext-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      {view.fields.map(renderField)}
+    </form>
+  );
+}
+
+export function DetailBody({
+  view,
+  onAction,
+}: {
+  view: DetailView;
+  onAction: (action: ActionItem) => void;
+}) {
+  return (
+    <div className="ext-scroll ext-detail">
+      <div className="ext-detail-meta">
+        {view.metadata.map((item) => (
+          <div key={item.label} className="ext-detail-meta-item">
+            <span className="ext-detail-meta-label">{item.label}</span>
+            <strong className={item.color ? `ext-text-${item.color}` : undefined}>
+              {item.value}
+            </strong>
+          </div>
+        ))}
+      </div>
+
+      {view.body && <div className="ext-detail-body">{view.body}</div>}
+
+      {view.attachments && view.attachments.length > 0 && (
+        <div className="ext-detail-attachments">
+          <div className="ext-section-label">Attachments ({view.attachments.length})</div>
+          {view.attachments.map((att) => (
+            <div key={att.id} className="ext-detail-attachment-row">
+              {att.kind === "url" ? (
+                <Link2 size={14} aria-hidden="true" />
+              ) : (
+                <Paperclip size={14} aria-hidden="true" />
+              )}
+              <div className="ext-detail-attachment-info">
+                <strong>{att.name}</strong>
+                {att.meta && <span>{att.meta}</span>}
+              </div>
+              <div className="ext-detail-attachment-actions">
+                <button
+                  type="button"
+                  className="toolbar-button"
+                  onClick={() =>
+                    onAction({
+                      id: att.openActionId,
+                      label: "Open",
+                      payload:
+                        att.kind === "url"
+                          ? { attachmentId: att.id, url: att.meta }
+                          : { attachmentId: att.id, fileId: att.id },
+                    })
+                  }
+                >
+                  <ExternalLink size={12} /> Open
+                </button>
+                {att.revealActionId && (
+                  <button
+                    type="button"
+                    className="toolbar-button"
+                    onClick={() =>
+                      onAction({
+                        id: att.revealActionId!,
+                        label: "Reveal",
+                        payload: { attachmentId: att.id, fileId: att.id },
+                      })
+                    }
+                  >
+                    <FolderOpen size={12} /> Reveal
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

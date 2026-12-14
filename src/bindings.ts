@@ -27,10 +27,23 @@ export const commands = {
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
 	executeAction: (path: string, action: ItemAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action }, options),
-	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome>("run_command", { request }, options),
-	extensionSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings>("extension_settings", undefined, options),
+	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("run_command", { request }, options),
+	extensionSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("extension_settings", undefined, options),
 	previewCalculation: (expression: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_calculation", { expression }, options),
-	updateExtensions: (change: ExtensionChange, options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings>("update_extensions", { change }, options),
+	updateExtensions: (change: ExtensionChange, options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("update_extensions", { change }, options),
+	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle>("plugin_load_bundle", { pluginId, commandId }, options),
+	pluginStorageGet: (pluginId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, key }, options),
+	pluginStorageSet: (pluginId: string, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, key, value }, options),
+	pluginStorageRemove: (pluginId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, key }, options),
+	pluginStorageList: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("plugin_storage_list", { pluginId }, options),
+	pluginPickFiles: (pluginId: string, multiple: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoredFile[]>("plugin_pick_files", { pluginId, multiple }, options),
+	pluginOpenFile: (pluginId: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_file", { pluginId, fileId }, options),
+	pluginRevealFile: (pluginId: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_reveal_file", { pluginId, fileId }, options),
+	pluginDeleteFile: (pluginId: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_delete_file", { pluginId, fileId }, options),
+	pluginOpenUrl: (pluginId: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_url", { pluginId, url }, options),
+	installPluginFromFolder: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("install_plugin_from_folder", undefined, options),
+	uninstallPlugin: (pluginId: string, purgeData: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("uninstall_plugin", { pluginId, purgeData }, options),
+	reloadPlugins: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("reload_plugins", undefined, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	resizeLauncher: (height: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height }, options),
 	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
@@ -72,10 +85,23 @@ export type Control = { kind: "toggle" } | { kind: "select"; options: string[] }
 
 export type ExtensionChange = { kind: "set"; id: string; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
 
-export type ExtensionSettings = {
-	modules: ModuleInfo[],
+export type ExtensionSettings = ExtensionSettings_Serialize | ExtensionSettings_Deserialize;
+
+export type ExtensionSettings_Deserialize = {
+	modules: ModuleInfo_Deserialize[],
 	links: Quicklink[],
+	plugin_errors: PluginLoadError[],
+	plugins_dir: string,
 };
+
+export type ExtensionSettings_Serialize = {
+	modules: ModuleInfo_Serialize[],
+	links: Quicklink[],
+	plugin_errors: PluginLoadError[],
+	plugins_dir: string,
+};
+
+export type ExtensionSource = "builtin" | "bundled" | "user";
 
 export type Field = {
 	group: string,
@@ -158,7 +184,9 @@ export type LauncherShortcuts_Serialize = {
 	open_in_terminal: string | null,
 };
 
-export type ModuleInfo = {
+export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
+
+export type ModuleInfo_Deserialize = {
 	icon: string,
 	description: string,
 	fields: Field[],
@@ -166,12 +194,67 @@ export type ModuleInfo = {
 	id: string,
 	name: string,
 	enabled: boolean,
+	source: ExtensionSource,
+	version?: string | null,
+	overriding_bundled: boolean,
+	permissions: string[],
 };
 
-export type Outcome = { kind: "done" } | { kind: "copy"; value: {
+export type ModuleInfo_Serialize = {
+	icon: string,
+	description: string,
+	fields: Field[],
+	commands: CommandSetting[],
+	id: string,
+	name: string,
+	enabled: boolean,
+	source: ExtensionSource,
+	version: string | null,
+	overriding_bundled: boolean,
+	permissions: string[],
+};
+
+export type Outcome = Outcome_Serialize | Outcome_Deserialize;
+
+export type Outcome_Deserialize = { kind: "done" } | { kind: "copy"; value: {
 	text: string,
 	hide: boolean,
-} } | { kind: "prompt"; value: string };
+} } | { kind: "prompt"; value: string } | { kind: "open_view"; value: {
+	plugin_id: string,
+	command_id: string,
+	title: string,
+	icon: string,
+	argument?: string | null,
+} };
+
+export type Outcome_Serialize = { kind: "done" } | { kind: "copy"; value: {
+	text: string,
+	hide: boolean,
+} } | { kind: "prompt"; value: string } | { kind: "open_view"; value: {
+	plugin_id: string,
+	command_id: string,
+	title: string,
+	icon: string,
+	argument: string | null,
+} };
+
+export type PluginBundle = {
+	plugin_id: string,
+	name: string,
+	icon: string,
+	version: string,
+	revision: number,
+	permissions: PluginPermission[],
+	preferences: { [key in string]: string },
+	code: string,
+};
+
+export type PluginLoadError = {
+	folder: string,
+	message: string,
+};
+
+export type PluginPermission = "storage" | "files:pick" | "files:open" | "clipboard" | "open_url";
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
@@ -238,6 +321,13 @@ export type SearchResponse = {
 };
 
 export type SearchScope = "all" | "apps" | "files" | "images" | "audio" | "videos";
+
+export type StoredFile = {
+	id: string,
+	name: string,
+	sizeBytes: number,
+	createdAt: number | null,
+};
 
 export type TerminalId = "automatic" | "apple_terminal" | "windows_terminal" | "command_prompt" | "alacritty" | "warp";
 

@@ -60,12 +60,13 @@ If the global launcher shortcut is occupied, Beam tries the same combination wit
 
 ## Built-in extensions
 
-Choose **Calculator** or **Quicklinks** under **Extensions** in the Settings sidebar. You can also select an extension result and choose **Actions → Configure Extension**. Both start enabled in the **All** scope.
+Choose **Calculator**, **Quicklinks**, or **Todo** under **Extensions** in the Settings sidebar. You can also select an extension result and choose **Actions → Configure Extension**. Built-ins and the bundled Todo plugin start enabled in the **All** scope.
 
 - **Calculator** evaluates arithmetic like `2 * (3 + 4)` as you type. Press Enter to copy the answer. Use `=` or `calc` to request an explicit calculation. Customize the prefix, alias, automatic detection, and errors. Preview decimal places and separators in Settings. Expressions use a period for decimal input. Choose whether to copy the raw result, the displayed number, the expression, or both, and whether to hide Beam after copying.
 - **Quicklinks** let you launch a website by name. Click **Add Quicklink** and enter a name and an HTTP or HTTPS address. For a site search, use a URL such as `https://github.com/search?q={query}`. Select the link, press Enter, type your search term, then press Enter to open it in the browser. Escape returns to the original search. Give the link an alias like `gh` to type `gh beam` directly. Each link has an icon, optional prompt, and individual switch. Configure name, domain, and fuzzy matching on the Quicklinks page.
+- **Todo** is Beam’s first hot-swappable plugin (built on `@beam/plugin-sdk`). Search `todo` or use the `td` alias (for example `td Buy milk`) to open **My Todos** / **Add Todo** inside the launcher. Manage priorities, due dates, lists, and notes. Open details with Enter, use ⌘E / Ctrl+E to edit, and toggle completion with ⌘Enter / Ctrl+Enter. Find more actions and their shortcuts in the Actions panel. Install additional plugins from a folder or reload them under **Settings → Extensions**.
 
-Aliases are unique across commands and ignore case. **Reset Defaults** enables the selected extension and restores its settings and command defaults, including aliases. Saved links, icons, and prompts are retained.
+Aliases are unique across commands and ignore case. **Reset Defaults** enables the selected extension and restores its settings and command defaults, including aliases. Saved links, icons, and prompts are retained. Plugin authors: see the [Plugin developer guide](docs/plugin-developer-guide.md).
 
 ## Development
 
@@ -73,7 +74,8 @@ Run these commands from the repository root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm build` | Type-check and build the frontend |
+| `pnpm build:plugins` | Build and stage bundled plugins into `src-tauri/resources/extensions/` |
+| `pnpm build` | Build plugins, type-check, and build the frontend |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |
 | `pnpm tauri build` | Build installers for the host platform |
 | `cargo run --manifest-path src-tauri/Cargo.toml -- --export-bindings` | Regenerate the TypeScript IPC bindings |
@@ -83,6 +85,7 @@ For changes, open a pull request and run the frontend build and Rust tests local
 ## Project documentation
 
 - [Architecture](docs/architecture.md) covers Tauri, search, indexing, and persistence.
+- [Plugin developer guide](docs/plugin-developer-guide.md) covers hot-swappable plugins, the Todo reference, and the [standalone Tally example](examples/tally/README.md).
 - [UI and UX](docs/ui-ux.md) records the visual and keyboard conventions.
 - [FAQ](docs/faq.md) covers unsigned installers, Gatekeeper / SmartScreen, and first-run install steps.
 - [Releases](docs/releases.md) explains how pushing a version tag starts the installer builds and publishes them to GitHub.

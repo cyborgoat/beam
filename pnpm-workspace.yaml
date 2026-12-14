@@ -1,5 +1,7 @@
 packages:
   - apps/website
+  - packages/*
+  - extensions/*
 
 allowBuilds:
   esbuild: true

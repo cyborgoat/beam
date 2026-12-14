@@ -1,0 +1,315 @@
+export type SemanticColor =
+  | "default"
+  | "muted"
+  | "blue"
+  | "purple"
+  | "green"
+  | "amber"
+  | "red";
+
+export type PluginPermission =
+  | "storage"
+  | "files:pick"
+  | "files:open"
+  | "clipboard"
+  | "open_url";
+
+export interface PluginFieldSpec {
+  group: string;
+  key: string;
+  label: string;
+  type: "toggle" | "select" | "number" | "text";
+  default: string;
+  options?: string[];
+  min?: number;
+  max?: number;
+}
+
+export interface PluginCommandSpec {
+  id: string;
+  name: string;
+  subtitle?: string;
+  label?: string;
+  keywords?: string[];
+  alias?: string;
+}
+
+export interface PluginManifest {
+  apiVersion: 1;
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  icon?: string;
+  entry: string;
+  permissions?: PluginPermission[];
+  preferences?: PluginFieldSpec[];
+  commands: PluginCommandSpec[];
+}
+
+export interface StoredFile {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  createdAt: number;
+}
+
+export interface ActionItem {
+  id: string;
+  label: string;
+  icon?: string;
+  group?: number;
+  shortcut?: string[];
+  /** A launcher-local shortcut, such as "mod+KeyE". */
+  keybinding?: string;
+  confirmation?: {
+    title: string;
+    description: string;
+    confirmLabel: string;
+  };
+  style?: "default" | "destructive";
+  payload?: unknown;
+}
+
+export interface FilterOption {
+  value: string;
+  label: string;
+  color?: SemanticColor;
+  icon?: string;
+  count?: number;
+  checked?: boolean;
+}
+
+export interface FilterGroup {
+  title?: string;
+  icon?: string;
+  options: FilterOption[];
+}
+
+export interface ListFilter {
+  id: string;
+  label: string;
+  value: string;
+  icon?: string;
+  searchable?: boolean;
+  placeholder?: string;
+  groups: FilterGroup[];
+}
+
+export interface ListHeader {
+  title: string;
+  subtitle?: string;
+  secondaryTitle?: string;
+  secondarySubtitle?: string;
+}
+
+export interface ListLeading {
+  kind: "ring" | "check" | "icon";
+  color?: SemanticColor;
+  checked?: boolean;
+  label?: string;
+  icon?: string;
+  actionId?: string;
+  payload?: unknown;
+}
+
+export interface ListAccessory {
+  text?: string;
+  icon?: string;
+  color?: SemanticColor;
+  tooltip?: string;
+}
+
+export interface ListItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  meta?: string;
+  metaColor?: SemanticColor;
+  completed?: boolean;
+  leading?: ListLeading;
+  accessories?: ListAccessory[];
+  openAction?: ActionItem;
+  primaryAction?: ActionItem;
+  actions?: ActionItem[];
+}
+
+export interface ListSection {
+  id: string;
+  title: string;
+  subtitle?: string;
+  items: ListItem[];
+}
+
+export interface ListView {
+  kind: "list";
+  title?: string;
+  badge?: { icon?: string; label: string };
+  searchPlaceholder?: string;
+  searchValue?: string;
+  header?: ListHeader;
+  filter?: ListFilter;
+  sections: ListSection[];
+  emptyState?: {
+    title: string;
+    description?: string;
+    action?: ActionItem;
+  };
+  primaryAction?: ActionItem;
+  actions?: ActionItem[];
+}
+
+export interface FormSelectOption {
+  value: string;
+  label: string;
+  color?: SemanticColor;
+}
+
+export interface FormDatePreset {
+  label: string;
+  value: string;
+}
+
+export interface UrlAttachment {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export type FormField =
+  | {
+      kind: "text";
+      id: string;
+      label: string;
+      value: string;
+      placeholder?: string;
+      required?: boolean;
+      maxLength?: number;
+      autoFocus?: boolean;
+    }
+  | {
+      kind: "textarea";
+      id: string;
+      label: string;
+      value: string;
+      placeholder?: string;
+      rows?: number;
+      maxLength?: number;
+    }
+  | {
+      kind: "select";
+      id: string;
+      label: string;
+      value: string;
+      options: FormSelectOption[];
+      style?: "dropdown" | "segmented";
+    }
+  | {
+      kind: "date";
+      id: string;
+      label: string;
+      value: string;
+      presets?: FormDatePreset[];
+    }
+  | {
+      kind: "files";
+      id: string;
+      label: string;
+      files: StoredFile[];
+      addActionId: string;
+      removeActionId: string;
+      openActionId?: string;
+      revealActionId?: string;
+    }
+  | {
+      kind: "urls";
+      id: string;
+      label: string;
+      urls: UrlAttachment[];
+      placeholder?: string;
+      addActionId: string;
+      removeActionId: string;
+      openActionId?: string;
+    };
+
+export interface FormView {
+  kind: "form";
+  title: string;
+  badge?: { icon?: string; label: string };
+  submitLabel: string;
+  submitActionId: string;
+  fields: FormField[];
+  errors?: Record<string, string>;
+  actions?: ActionItem[];
+}
+
+export interface DetailMetadataItem {
+  label: string;
+  value: string;
+  color?: SemanticColor;
+}
+
+export interface DetailAttachment {
+  id: string;
+  kind: "file" | "url";
+  name: string;
+  meta?: string;
+  openActionId: string;
+  revealActionId?: string;
+  removeActionId?: string;
+}
+
+export interface DetailView {
+  kind: "detail";
+  title: string;
+  subtitle?: string;
+  badge?: { icon?: string; label: string };
+  body?: string;
+  metadata: DetailMetadataItem[];
+  attachments?: DetailAttachment[];
+  primaryAction?: ActionItem;
+  actions?: ActionItem[];
+}
+
+export type PluginView = ListView | FormView | DetailView;
+
+export type PluginEvent =
+  | { type: "search_change"; value: string }
+  | { type: "filter_change"; filterId: string; value: string }
+  | { type: "action"; actionId: string; itemId?: string; payload?: unknown; confirmed?: true }
+  | { type: "form_change"; fieldId: string; value: string }
+  | { type: "form_submit"; actionId: string; confirmed?: true }
+  | { type: "pop" }
+  | { type: "preferences_change"; preferences: Record<string, string> };
+
+export type HostToWorkerMessage =
+  | {
+      type: "mount";
+      commandId: string;
+      argument?: string | null;
+      preferences: Record<string, string>;
+    }
+  | { type: "event"; event: PluginEvent; eventId?: number }
+  | { type: "rpc_result"; id: number; ok: true; value: unknown }
+  | { type: "rpc_result"; id: number; ok: false; error: string };
+
+export type RpcMethod =
+  | "storage.get"
+  | "storage.set"
+  | "storage.remove"
+  | "storage.list"
+  | "files.pick"
+  | "files.open"
+  | "files.reveal"
+  | "files.delete"
+  | "clipboard.copy"
+  | "url.open"
+  | "toast.show"
+  | "nav.pop"
+  | "nav.close";
+
+export type WorkerToHostMessage =
+  | { type: "ready"; acknowledgesEvents?: true }
+  | { type: "render"; view: PluginView; eventId?: number }
+  | { type: "error"; message: string; eventId?: number }
+  | { type: "rpc"; id: number; method: RpcMethod; params?: unknown };

@@ -9,7 +9,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@beam/plugin-sdk": ["./packages/plugin-sdk/src/index.ts"]
+    }
   },
   "include": ["src"]
 }

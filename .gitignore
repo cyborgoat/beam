@@ -162,5 +162,9 @@ vite.config.ts.timestamp-*
 /src-tauri/target/
 /src-tauri/gen/
 
+# Bundled extensions staged by pnpm build:plugins
+/src-tauri/resources/extensions/*
+!/src-tauri/resources/extensions/.gitkeep
+
 # macOS
 .DS_Store

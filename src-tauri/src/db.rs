@@ -29,6 +29,16 @@ pub struct StoredLauncherShortcuts {
     pub open_in_terminal: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginFileRecord {
+    pub id: String,
+    pub plugin_id: String,
+    pub name: String,
+    pub rel_path: String,
+    pub size_bytes: i64,
+    pub created_at: i64,
+}
+
 pub struct Database(pub(crate) Connection);
 
 impl Database {
@@ -37,6 +47,23 @@ impl Database {
         connection.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;
+             CREATE TABLE IF NOT EXISTS plugin_kv (
+                plugin_id TEXT NOT NULL,
+                key TEXT NOT NULL,
+                value TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (plugin_id, key)
+             );
+             CREATE TABLE IF NOT EXISTS plugin_files (
+                id TEXT PRIMARY KEY NOT NULL,
+                plugin_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                rel_path TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_plugin_files_plugin ON plugin_files(plugin_id);
              CREATE TABLE IF NOT EXISTS extension_preferences (
                 module TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(module,key)
              );
@@ -365,6 +392,114 @@ impl Database {
         )?;
         transaction.commit()?;
         self.recents()
+    }
+
+    pub fn plugin_kv_get(&self, plugin_id: &str, key: &str) -> Result<Option<String>> {
+        self.0
+            .query_row(
+                "SELECT value FROM plugin_kv WHERE plugin_id = ?1 AND key = ?2",
+                params![plugin_id, key],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
+    pub fn plugin_kv_set(&self, plugin_id: &str, key: &str, value: &str) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        self.0.execute(
+            "INSERT INTO plugin_kv (plugin_id, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(plugin_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            params![plugin_id, key, value, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn plugin_kv_remove(&self, plugin_id: &str, key: &str) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND key = ?2",
+            params![plugin_id, key],
+        )?;
+        Ok(())
+    }
+
+    pub fn plugin_kv_list(&self, plugin_id: &str) -> Result<Vec<String>> {
+        let mut statement = self
+            .0
+            .prepare("SELECT key FROM plugin_kv WHERE plugin_id = ?1 ORDER BY key")?;
+        let keys = statement.query_map([plugin_id], |row| row.get(0))?.collect();
+        keys
+    }
+
+    pub fn plugin_file_insert(&self, record: &PluginFileRecord) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO plugin_files (id, plugin_id, name, rel_path, size_bytes, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                record.id,
+                record.plugin_id,
+                record.name,
+                record.rel_path,
+                record.size_bytes,
+                record.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn plugin_file_get(&self, plugin_id: &str, file_id: &str) -> Result<Option<PluginFileRecord>> {
+        self.0
+            .query_row(
+                "SELECT id, plugin_id, name, rel_path, size_bytes, created_at
+                 FROM plugin_files WHERE id = ?1 AND plugin_id = ?2",
+                params![file_id, plugin_id],
+                |row| {
+                    Ok(PluginFileRecord {
+                        id: row.get(0)?,
+                        plugin_id: row.get(1)?,
+                        name: row.get(2)?,
+                        rel_path: row.get(3)?,
+                        size_bytes: row.get(4)?,
+                        created_at: row.get(5)?,
+                    })
+                },
+            )
+            .optional()
+    }
+
+    pub fn plugin_file_delete(&self, plugin_id: &str, file_id: &str) -> Result<Option<PluginFileRecord>> {
+        let existing = self.plugin_file_get(plugin_id, file_id)?;
+        if existing.is_some() {
+            self.0.execute(
+                "DELETE FROM plugin_files WHERE id = ?1 AND plugin_id = ?2",
+                params![file_id, plugin_id],
+            )?;
+        }
+        Ok(existing)
+    }
+
+    pub fn purge_plugin_data(&mut self, plugin_id: &str) -> Result<Vec<String>> {
+        let mut statement = self
+            .0
+            .prepare("SELECT rel_path FROM plugin_files WHERE plugin_id = ?1")?;
+        let paths: Vec<String> = statement
+            .query_map([plugin_id], |row| row.get(0))?
+            .collect::<Result<_>>()?;
+        drop(statement);
+
+        let transaction = self.0.transaction()?;
+        transaction.execute("DELETE FROM plugin_kv WHERE plugin_id = ?1", [plugin_id])?;
+        transaction.execute("DELETE FROM plugin_files WHERE plugin_id = ?1", [plugin_id])?;
+        transaction.execute("DELETE FROM extension_preferences WHERE module = ?1", [plugin_id])?;
+        transaction.execute(
+            "DELETE FROM command_preferences WHERE instr(id, ?1) = 1",
+            [format!("beam.{plugin_id}/")],
+        )?;
+        transaction.execute("DELETE FROM disabled_extensions WHERE id = ?1", [plugin_id])?;
+        transaction.commit()?;
+        Ok(paths)
     }
 }
 

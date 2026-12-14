@@ -1,3 +1,4 @@
+import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
 import { ExtensionIcon } from "./ExtensionIcon";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -18,6 +19,7 @@ import {
   type SearchScope,
 } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, mac, matchesShortcut } from "./preferences-client";
+import { ExtensionView, type ActivePluginTarget } from "./plugins/ExtensionView";
 import { initialIndexStatus } from "./search-client";
 import { Tutorial } from "./Tutorial";
 
@@ -65,15 +67,6 @@ function isWebSearchItem(item?: Row) {
 
 function canOpenInTerminal(item: Row) {
   return "path" in item && item.category !== "app";
-}
-
-interface LauncherAction {
-  id: string;
-  label: string;
-  group: number;
-  shortcut?: string[];
-  icon: typeof ArrowUpRight;
-  run: () => void;
 }
 
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
@@ -126,22 +119,22 @@ export function App({
   const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
   const [actionRowId, setActionRowId] = useState<string | null>(null);
-  const [actionFilter, setActionFilter] = useState("");
-  const [actionIndex, setActionIndex] = useState(0);
+  const [viewStack, setViewStack] = useState<ActivePluginTarget[]>([]);
+  const [pluginRevision, setPluginRevision] = useState(0);
+  const [summonTick, setSummonTick] = useState(0);
   const [webStuck, setWebStuck] = useState(false);
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
 
   const launcher = useRef<HTMLElement>(null);
   const resultsListRef = useRef<HTMLUListElement>(null);
-  const actionPanelRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
-  const actionInputRef = useRef<HTMLInputElement>(null);
   const actionPending = useRef(false);
   const readySignaled = useRef(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const showTutorial = !tutorialCompleted;
+  const activePlugin = viewStack[viewStack.length - 1];
 
   const activeScope = index.available_scopes.includes(scope) ? scope : "all";
 
@@ -209,7 +202,9 @@ export function App({
     }
 
     const onExtensions = listen("beam://extensions-changed", () => {
-      if (active) setRevision((value) => value + 1);
+      if (!active) return;
+      setRevision((value) => value + 1);
+      setPluginRevision((value) => value + 1);
     }).catch(reportError);
     const onIndex = listen("launcher://index-updated", update).then((stop) => {
       if (active) update();
@@ -219,10 +214,13 @@ export function App({
       if (!active) return;
       setActionRowId(null);
       setIconRevision((value) => value + 1);
+      setSummonTick((value) => value + 1);
       update();
       requestAnimationFrame(() => {
-        input.current?.focus();
-        input.current?.select();
+        // ExtensionView focuses its own input when summonTick changes.
+        if (!input.current || document.activeElement?.closest(".ext-view")) return;
+        input.current.focus();
+        input.current.select();
       });
     }).catch(reportError);
     return () => {
@@ -319,25 +317,7 @@ export function App({
     if (!actionItem) {
       setActionRowId(null);
       input.current?.focus();
-      return;
     }
-    const frame = requestAnimationFrame(() => actionInputRef.current?.focus());
-    function onPointerDown(event: MouseEvent) {
-      const target = event.target as Node | null;
-      if (
-        actionPanelRef.current
-        && target
-        && !actionPanelRef.current.contains(target)
-        && !actionsTriggerRef.current?.contains(target)
-      ) {
-        closeMenu();
-      }
-    }
-    window.addEventListener("mousedown", onPointerDown);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("mousedown", onPointerDown);
-    };
   }, [actionRowId, actionItem]);
 
   function changeQuery(value: string) {
@@ -349,6 +329,17 @@ export function App({
     setActionRowId(null);
     setError("");
   }
+
+  function popPluginView() {
+    setViewStack((stack) => stack.slice(0, -1));
+    setActionRowId(null);
+    setError("");
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.select();
+    });
+  }
+
 
   function changeScope(value: SearchScope) {
     setScope(value);
@@ -369,8 +360,6 @@ export function App({
   function openMenu() {
     if (!selected || awaitingResults) return;
     setActionRowId(rowId(selected));
-    setActionFilter("");
-    setActionIndex(0);
   }
 
   function closeMenu() {
@@ -400,6 +389,19 @@ export function App({
         await navigator.clipboard.writeText(outcome.value.text);
         if (outcome.value.hide) await commands.hideWindow();
         else showToast("Copied");
+      } else if (outcome.kind === "open_view") {
+        setPrompt(undefined);
+        setActionRowId(null);
+        setViewStack((stack) => [
+          ...stack,
+          {
+            pluginId: outcome.value.plugin_id,
+            commandId: outcome.value.command_id,
+            title: outcome.value.title,
+            icon: outcome.value.icon,
+            argument: outcome.value.argument,
+          },
+        ]);
       } else {
         setPrompt(undefined);
       }
@@ -443,9 +445,9 @@ export function App({
     }
   }
 
-  const allActions: LauncherAction[] = useMemo(() => {
+  const allActions: ActionPanelEntry[] = useMemo(() => {
     if (!actionItem) return [];
-    const searchScopeAction: LauncherAction = {
+    const searchScopeAction: ActionPanelEntry = {
       id: "scope",
       label: "Search Scope…",
       group: 2,
@@ -473,7 +475,7 @@ export function App({
       ];
     }
     const isLocal = "path" in actionItem;
-    const actions: LauncherAction[] = isLocal ? [{
+    const actions: ActionPanelEntry[] = isLocal ? [{
       id: "open",
       label: "Open",
       group: 0,
@@ -493,7 +495,7 @@ export function App({
         id: "reveal",
         label: revealLabel,
         group: 0,
-        shortcut: formatShortcutParts(launcherShortcuts.reveal),
+        keybinding: launcherShortcuts.reveal,
         icon: FolderOpen,
         run: () => void execute("reveal", actionItem),
       });
@@ -503,9 +505,7 @@ export function App({
         id: "open-in-terminal",
         label: "Open in Terminal",
         group: 0,
-        shortcut: launcherShortcuts.open_in_terminal
-          ? formatShortcutParts(launcherShortcuts.open_in_terminal)
-          : undefined,
+        keybinding: launcherShortcuts.open_in_terminal ?? undefined,
         icon: Terminal,
         run: () => void execute("open_in_terminal", actionItem),
       });
@@ -514,7 +514,7 @@ export function App({
       id: "search-web",
       label: "Search Web",
       group: 0,
-      shortcut: formatShortcutParts(launcherShortcuts.search_web),
+      keybinding: launcherShortcuts.search_web,
       icon: Globe,
       run: () => void searchWeb(),
     });
@@ -523,7 +523,7 @@ export function App({
         id: "copy-path",
         label: "Copy Path",
         group: 1,
-        shortcut: formatShortcutParts(launcherShortcuts.copy_path),
+        keybinding: launcherShortcuts.copy_path,
         icon: Copy,
         run: () => void copyText(actionItem.path, "Copied path"),
       });
@@ -548,45 +548,9 @@ export function App({
     return actions;
   }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults]);
 
-  const filteredActions = useMemo(() => {
-    const q = actionFilter.trim().toLowerCase();
-    if (!q) return allActions;
-    return allActions.filter((action) => action.label.toLowerCase().includes(q));
-  }, [allActions, actionFilter]);
-
-  const safeActionIndex = filteredActions.length
-    ? Math.min(actionIndex, filteredActions.length - 1)
-    : 0;
-
-  function handleActionPanelKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape" || matchesShortcut(event, launcherShortcuts.actions)) {
-      event.preventDefault();
-      event.stopPropagation();
-      closeMenu();
-      return;
-    }
-    if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (filteredActions.length) setActionIndex((i) => (i + 1) % filteredActions.length);
-      return;
-    }
-    if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (filteredActions.length) setActionIndex((i) => (i - 1 + filteredActions.length) % filteredActions.length);
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      filteredActions[safeActionIndex]?.run();
-    }
-  }
-
   function handleKey(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (activePlugin) return;
 
     if (prompt) {
       if (event.key === "Escape") {
@@ -602,6 +566,7 @@ export function App({
 
     if (matchesShortcut(event, launcherShortcuts.actions) && selected) {
       event.preventDefault();
+      if (event.repeat) return;
       if (actionItem) closeMenu();
       else openMenu();
       return;
@@ -668,7 +633,17 @@ export function App({
 
   return (
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
-      <div className={"launcher-shell" + (showTutorial ? " has-tutorial" : "")}>
+      <div className={"launcher-shell" + (showTutorial && !activePlugin ? " has-tutorial" : "")}>
+        {activePlugin ? (
+          <ExtensionView
+            target={activePlugin}
+            revision={pluginRevision}
+            summonTick={summonTick}
+            launcherShortcuts={launcherShortcuts}
+            onPop={popPluginView}
+          />
+        ) : (
+          <>
         <div className="search-field">
           <span className="search-logo" aria-hidden="true"><span className="search-logo-glyph" /></span>
           {prompt && <span className="argument-title">{prompt.row.name}</span>}
@@ -836,63 +811,18 @@ export function App({
                 </footer>
 
                 {actionItem && (
-                  <div
-                    ref={actionPanelRef}
-                    className="action-panel"
-                    role="dialog"
-                    aria-label="Actions"
-                    onKeyDown={handleActionPanelKey}
-                  >
-                    <div className="action-panel-header" title={actionItem.name}>
-                      {actionItem.name}
-                    </div>
-                    <div className="action-panel-list" role="menu">
-                      {filteredActions.length > 0 ? filteredActions.map((action, idx) => {
-                        const Icon = action.icon;
-                        const prev = filteredActions[idx - 1];
-                        const showDivider = prev && prev.group !== action.group;
-                        const active = idx === safeActionIndex;
-                        return (
-                          <Fragment key={action.id}>
-                            {showDivider && <div className="action-panel-divider" role="separator" />}
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className={"action-panel-item" + (active ? " is-active" : "")}
-                              onMouseEnter={() => setActionIndex(idx)}
-                              onClick={() => action.run()}
-                            >
-                              <Icon size={15} aria-hidden="true" />
-                              <span className="action-panel-label">{action.label}</span>
-                              {action.shortcut && (
-                                <span className="action-panel-keys">
-                                  {action.shortcut.map((part, keyIdx) => <kbd key={keyIdx}>{part}</kbd>)}
-                                </span>
-                              )}
-                            </button>
-                          </Fragment>
-                        );
-                      }) : (
-                        <div className="action-panel-empty">No matching actions</div>
-                      )}
-                    </div>
-                    <div className="action-panel-search">
-                      <input
-                        ref={actionInputRef}
-                        type="text"
-                        value={actionFilter}
-                        placeholder="Search for actions…"
-                        aria-label="Search for actions"
-                        onChange={(event) => {
-                          setActionFilter(event.target.value);
-                          setActionIndex(0);
-                        }}
-                      />
-                    </div>
-                  </div>
+                  <ActionPanel
+                    title={actionItem.name}
+                    actions={allActions}
+                    actionsShortcut={launcherShortcuts.actions}
+                    triggerRef={actionsTriggerRef}
+                    onClose={closeMenu}
+                  />
                 )}
               </section>
             )}
+          </>
+        )}
       </div>
     </main>
   );

@@ -1,0 +1,165 @@
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { ArrowUpRight } from "lucide-react";
+import { formatShortcutParts, matchesShortcut } from "./preferences-client";
+
+export interface ActionPanelEntry {
+  id: string;
+  label: string;
+  group: number;
+  shortcut?: string[];
+  keybinding?: string;
+  icon: typeof ArrowUpRight;
+  destructive?: boolean;
+  run: () => void;
+}
+
+export function ActionPanel({
+  title,
+  actions,
+  actionsShortcut,
+  triggerRef,
+  onClose,
+}: {
+  title: string;
+  actions: ActionPanelEntry[];
+  actionsShortcut: string;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
+  const [filter, setFilter] = useState("");
+  const [index, setIndex] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const filtered = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return actions;
+    return actions.filter((action) => action.label.toLowerCase().includes(q));
+  }, [actions, filter]);
+
+  const safeIndex = filtered.length ? Math.min(index, filtered.length - 1) : 0;
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node | null;
+      if (
+        panelRef.current &&
+        target &&
+        !panelRef.current.contains(target) &&
+        !triggerRef?.current?.contains(target)
+      ) {
+        onClose();
+      }
+    }
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [onClose, triggerRef]);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" || matchesShortcut(event, actionsShortcut)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) onClose();
+      return;
+    }
+    const modified = event.ctrlKey || event.metaKey || event.altKey;
+    if (modified) {
+      const action = actions.find(({ keybinding }) => matchesShortcut(event, keybinding));
+      if (action) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) action.run();
+        return;
+      }
+    }
+    if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (filtered.length) setIndex((i) => (i + 1) % filtered.length);
+      return;
+    }
+    if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (filtered.length) setIndex((i) => (i - 1 + filtered.length) % filtered.length);
+      return;
+    }
+    if (event.key === "Enter" && !modified && !event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) filtered[safeIndex]?.run();
+    }
+  }
+
+  return (
+    <div
+      ref={panelRef}
+      className="action-panel"
+      role="dialog"
+      aria-label="Actions"
+      onKeyDown={handleKeyDown}
+    >
+      <div className="action-panel-header" title={title}>
+        {title}
+      </div>
+      <div className="action-panel-list" role="menu">
+        {filtered.length > 0 ? (
+          filtered.map((action, idx) => {
+            const Icon = action.icon;
+            const prev = filtered[idx - 1];
+            const showDivider = prev && prev.group !== action.group;
+            const active = idx === safeIndex;
+            const shortcut = action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;
+            return (
+              <Fragment key={`${action.id}-${idx}`}>
+                {showDivider && <div className="action-panel-divider" role="separator" />}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={
+                    "action-panel-item" +
+                    (active ? " is-active" : "") +
+                    (action.destructive ? " is-destructive" : "")
+                  }
+                  onFocus={() => setIndex(idx)}
+                  onMouseEnter={() => setIndex(idx)}
+                  onClick={() => action.run()}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span className="action-panel-label">{action.label}</span>
+                  {!!shortcut?.length && (
+                    <span className="action-panel-keys">
+                      {shortcut.map((part, keyIdx) => (
+                        <kbd key={keyIdx}>{part}</kbd>
+                      ))}
+                    </span>
+                  )}
+                </button>
+              </Fragment>
+            );
+          })
+        ) : (
+          <div className="action-panel-empty">No matching actions</div>
+        )}
+      </div>
+      <div className="action-panel-search">
+        <input
+          ref={inputRef}
+          type="text"
+          value={filter}
+          placeholder="Search for actions…"
+          aria-label="Search for actions"
+          onChange={(event) => {
+            setFilter(event.target.value);
+            setIndex(0);
+          }}
+        />
+      </div>
+    </div>
+  );
+}

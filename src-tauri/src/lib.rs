@@ -55,7 +55,7 @@ const LAUNCHER_ANCHOR_LOGICAL_HEIGHT: f64 = 472.0;
 const COPYRIGHT: &str = "© 2026 x21labs";
 
 struct NativeState {
-    picking_folder: AtomicBool,
+    picking_dialog: AtomicBool,
     pending_initial_show: AtomicBool,
     ignore_blur_until: Mutex<Option<Instant>>,
     anchor_y: Mutex<Option<i32>>,
@@ -64,7 +64,7 @@ struct NativeState {
 impl NativeState {
     fn new(show_on_launch: bool) -> Self {
         Self {
-            picking_folder: AtomicBool::new(false),
+            picking_dialog: AtomicBool::new(false),
             pending_initial_show: AtomicBool::new(show_on_launch),
             ignore_blur_until: Mutex::new(None),
             anchor_y: Mutex::new(None),
@@ -84,7 +84,7 @@ impl NativeState {
     }
 
     fn should_ignore_blur(&self) -> bool {
-        if self.picking_folder.load(Ordering::Acquire) {
+        if self.picking_dialog.load(Ordering::Acquire) {
             return true;
         }
         self.ignore_blur_until
@@ -105,11 +105,49 @@ where
         .any(|arg| matches!(arg.as_ref(), "--background" | "--hidden"))
 }
 
-struct FolderPicker<'a>(&'a AtomicBool);
+pub(crate) struct DialogGuard {
+    app: AppHandle,
+}
 
-impl Drop for FolderPicker<'_> {
+impl Drop for DialogGuard {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
+        if let Some(state) = self.app.try_state::<NativeState>() {
+            state.arm_blur_grace(BLUR_GRACE_PERIOD);
+            state.picking_dialog.store(false, Ordering::Release);
+        }
+    }
+}
+
+pub(crate) fn acquire_dialog_guard(app: &AppHandle) -> Option<DialogGuard> {
+    let state = app.try_state::<NativeState>()?;
+    if state.picking_dialog.swap(true, Ordering::AcqRel) {
+        return None;
+    }
+    Some(DialogGuard { app: app.clone() })
+}
+
+pub(crate) fn refocus_launcher(app: &AppHandle) {
+    if let Some(state) = app.try_state::<NativeState>() {
+        state.arm_blur_grace(BLUR_GRACE_PERIOD);
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    {
+        let win = window.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Ok(ptr) = win.ns_window() {
+                let ns_window = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
+                ns_window.orderFrontRegardless();
+                ns_window.makeKeyAndOrderFront(None);
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window.show();
+        let _ = window.set_focus();
     }
 }
 
@@ -193,11 +231,9 @@ fn default_user_roots(app: &AppHandle) -> Vec<String> {
 #[specta::specta]
 async fn choose_folder(window: WebviewWindow) -> Result<(), String> {
     let app = window.app_handle().clone();
-    let native = app.state::<NativeState>();
-    if native.picking_folder.swap(true, Ordering::AcqRel) {
+    let Some(_picker) = acquire_dialog_guard(&app) else {
         return Ok(());
-    }
-    let _picker = FolderPicker(&native.picking_folder);
+    };
     let selected = tauri::async_runtime::spawn_blocking(move || {
         window
             .dialog()
@@ -651,7 +687,7 @@ fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
     };
     if app
         .try_state::<NativeState>()
-        .is_some_and(|state| state.picking_folder.load(Ordering::Acquire))
+        .is_some_and(|state| state.picking_dialog.load(Ordering::Acquire))
         || app
             .try_state::<PreferenceState>()
             .is_some_and(|state| state.is_recording())
@@ -966,6 +1002,19 @@ pub fn run() {
             extensions::extension_settings,
             extensions::calculator::preview_calculation,
             extensions::update_extensions,
+            extensions::plugins::plugin_load_bundle,
+            extensions::plugins::plugin_storage_get,
+            extensions::plugins::plugin_storage_set,
+            extensions::plugins::plugin_storage_remove,
+            extensions::plugins::plugin_storage_list,
+            extensions::plugins::plugin_pick_files,
+            extensions::plugins::plugin_open_file,
+            extensions::plugins::plugin_reveal_file,
+            extensions::plugins::plugin_delete_file,
+            extensions::plugins::plugin_open_url,
+            extensions::plugins::install_plugin_from_folder,
+            extensions::plugins::uninstall_plugin,
+            extensions::plugins::reload_plugins,
             hide_window,
             resize_launcher,
             launcher_ready
@@ -1028,10 +1077,13 @@ pub fn run() {
                 db.mark_defaults_seeded()?;
             }
             app.manage(PreferenceState::load(app.handle(), &db)?);
-            app.manage(extensions::Registry::new(&db)?);
+            let plugin_paths = extensions::plugins::PluginPaths::from_app(app.handle())?;
+            let watch_plugins_dir = plugin_paths.user_dir.clone();
+            app.manage(extensions::Registry::with_paths(&db, plugin_paths)?);
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;
+            let _ = extensions::plugins::PluginWatch::start(app.handle(), watch_plugins_dir);
             if let Err(error) = FileWatch::start(app.handle()) {
                 app.state::<Index>()
                     .set_watch_error(Some(format!("Live file indexing is unavailable: {error}")));

@@ -1,4 +1,4 @@
-import { ExtensionsPanel, useExtensions } from "./ExtensionSettings";
+import { ExtensionsPanel, ExtensionsToolbar, useExtensions } from "./ExtensionSettings";
 import { ExtensionIcon } from "./ExtensionIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -30,6 +30,7 @@ import {
 } from "./preferences-client";
 import { initialIndexStatus } from "./search-client";
 import { ShortcutKeys } from "./ShortcutKeys";
+import { Switch } from "./ui/controls";
 
 const terminalKeywords = ["default terminal", "open in terminal", "Apple Terminal", "Windows Terminal", "Command Prompt", "Alacritty", "Warp"];
 
@@ -557,7 +558,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               <ExtensionIcon icon={module.icon} /> {module.name}
             </button>
           ))}
-          {extensions.error && !activeModule && <p className="preferences-error">{extensions.error}</p>}
+          <ExtensionsToolbar state={extensions} showError={!activeModule} />
           {!visibleModules.length && visibleSections.length === 0 && (
             <p className="preferences-nav-empty">No matching settings</p>
           )}
@@ -678,25 +679,16 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                   <h2 className={"preferences-section-label" + (showHotkeys ? "" : " preferences-section-label-first")}>Startup</h2>
                   <div className="preference-card">
                     {showOpenAtLogin && (
-                      <label className="toggle-row is-first">
+                      <div className="toggle-row is-first">
                         <span className="hotkey-row-title">Open at login</span>
-                        <span className="toggle-switch">
-                          <input
-                            type="checkbox"
-                            role="switch"
-                            checked={settings.open_at_login}
-                            disabled={busy || recording}
-                            onChange={(event) => {
-                              const enabled = event.target.checked;
-                              void run(
-                                () => commands.setOpenAtLogin(enabled),
-                                () => showToast(enabled ? "Opens at login" : "Won’t open at login"),
-                              );
-                            }}
-                          />
-                          <span className="toggle-track" aria-hidden="true" />
-                        </span>
-                      </label>
+                        <Switch aria-label="Open at login" checked={settings.open_at_login}
+                          disabled={busy || recording} onCheckedChange={(enabled) => {
+                            void run(
+                              () => commands.setOpenAtLogin(enabled),
+                              () => showToast(enabled ? "Opens at login" : "Won’t open at login"),
+                            );
+                          }} />
+                      </div>
                     )}
                     {showTerminal && (
                       <label className="hotkey-row">
@@ -1170,19 +1162,11 @@ function IndexingPreferences({ query }: { query: string }) {
             )}
 
             {showAllFiles && (
-              <label className={"toggle-row" + ((visibleFilters.length > 0 || showCustomExt) ? "" : " is-first")}>
+              <div className={"toggle-row" + ((visibleFilters.length > 0 || showCustomExt) ? "" : " is-first")}>
                 <span className="hotkey-row-title">Search all file types</span>
-                <span className="toggle-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={allFiles}
-                    disabled={busy}
-                    onChange={(event) => toggleFilter("search_all_files", event.target.checked)}
-                  />
-                  <span className="toggle-track" aria-hidden="true" />
-                </span>
-              </label>
+                <Switch aria-label="Search all file types" checked={allFiles} disabled={busy}
+                  onCheckedChange={(checked) => toggleFilter("search_all_files", checked)} />
+              </div>
             )}
           </div>
         </>

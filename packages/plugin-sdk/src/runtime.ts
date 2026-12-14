@@ -1,0 +1,199 @@
+import type {
+  HostToWorkerMessage,
+  PluginEvent,
+  PluginView,
+  RpcMethod,
+  StoredFile,
+  WorkerToHostMessage,
+} from "./schema";
+
+export interface StorageApi {
+  get(key: string): Promise<string | null>;
+  getJson<T>(key: string): Promise<T | null>;
+  set(key: string, value: string): Promise<void>;
+  setJson(key: string, value: unknown): Promise<void>;
+  remove(key: string): Promise<void>;
+  list(): Promise<string[]>;
+}
+
+export interface FilesApi {
+  pick(options?: { multiple?: boolean }): Promise<StoredFile[]>;
+  open(fileId: string): Promise<void>;
+  reveal(fileId: string): Promise<void>;
+  delete(fileId: string): Promise<void>;
+}
+
+export interface CommandContext {
+  commandId: string;
+  argument: string | null;
+  preferences: Record<string, string>;
+  storage: StorageApi;
+  files: FilesApi;
+  copyText(text: string, options?: { hide?: boolean }): Promise<void>;
+  openUrl(url: string): Promise<void>;
+  showToast(message: string): Promise<void>;
+  popToRoot(): Promise<void>;
+  closeLauncher(): Promise<void>;
+  rerender(): void;
+}
+
+export interface RenderContext {
+  commandId: string;
+  preferences: Record<string, string>;
+}
+
+export interface CommandHandler<State> {
+  init(ctx: CommandContext): Promise<State> | State;
+  render(state: State, ctx: RenderContext): PluginView;
+  onEvent(
+    event: PluginEvent,
+    state: State,
+    ctx: CommandContext,
+  ): Promise<State | void> | State | void;
+}
+
+export interface PluginDefinition {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  commands: Record<string, CommandHandler<any>>;
+}
+
+export function defineCommand<State>(handler: CommandHandler<State>): CommandHandler<State> {
+  return handler;
+}
+
+interface WorkerScope {
+  onmessage: ((event: MessageEvent<HostToWorkerMessage>) => void) | null;
+  postMessage(message: WorkerToHostMessage): void;
+}
+
+export function definePlugin(definition: PluginDefinition): void {
+  const scope = globalThis as unknown as WorkerScope;
+  let nextRpcId = 1;
+  const pendingRpc = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >();
+
+  let activeHandler: CommandHandler<unknown> | null = null;
+  let activeState: unknown = undefined;
+  let activeCommandId = "";
+  let activeArgument: string | null = null;
+  let activePreferences: Record<string, string> = {};
+  let eventChain: Promise<void> = Promise.resolve();
+
+  function rpc<T = unknown>(method: RpcMethod, params?: unknown): Promise<T> {
+    const id = nextRpcId++;
+    return new Promise<T>((resolve, reject) => {
+      pendingRpc.set(id, {
+        resolve: (value) => resolve(value as T),
+        reject,
+      });
+      scope.postMessage({ type: "rpc", id, method, params });
+    });
+  }
+
+  function emitRender(eventId?: number) {
+    if (!activeHandler) return;
+    try {
+      const view = activeHandler.render(activeState, {
+        commandId: activeCommandId,
+        preferences: activePreferences,
+      });
+      scope.postMessage({ type: "render", view, eventId });
+    } catch (error) {
+      scope.postMessage({
+        type: "error",
+        message: error instanceof Error ? error.message : String(error),
+        eventId,
+      });
+    }
+  }
+
+  function buildContext(): CommandContext {
+    return {
+      commandId: activeCommandId,
+      argument: activeArgument,
+      preferences: activePreferences,
+      storage: {
+        get: (key) => rpc<string | null>("storage.get", { key }),
+        async getJson<T>(key: string) {
+          const raw = await rpc<string | null>("storage.get", { key });
+          if (raw === null) return null;
+          return JSON.parse(raw) as T;
+        },
+        set: (key, value) => rpc<void>("storage.set", { key, value }),
+        setJson: (key, value) =>
+          rpc<void>("storage.set", { key, value: JSON.stringify(value) }),
+        remove: (key) => rpc<void>("storage.remove", { key }),
+        list: () => rpc<string[]>("storage.list"),
+      },
+      files: {
+        pick: (options) =>
+          rpc<StoredFile[]>("files.pick", { multiple: options?.multiple ?? true }),
+        open: (fileId) => rpc<void>("files.open", { fileId }),
+        reveal: (fileId) => rpc<void>("files.reveal", { fileId }),
+        delete: (fileId) => rpc<void>("files.delete", { fileId }),
+      },
+      copyText: (text, options) =>
+        rpc<void>("clipboard.copy", { text, hide: options?.hide ?? false }),
+      openUrl: (url) => rpc<void>("url.open", { url }),
+      showToast: (message) => rpc<void>("toast.show", { message }),
+      popToRoot: () => rpc<void>("nav.pop"),
+      closeLauncher: () => rpc<void>("nav.close"),
+      rerender: () => emitRender(),
+    };
+  }
+
+  scope.onmessage = (event: MessageEvent<HostToWorkerMessage>) => {
+    const message = event.data;
+    if (message.type === "rpc_result") {
+      const entry = pendingRpc.get(message.id);
+      if (!entry) return;
+      pendingRpc.delete(message.id);
+      if (message.ok) entry.resolve(message.value);
+      else entry.reject(new Error(message.error));
+      return;
+    }
+
+    eventChain = eventChain
+      .then(async () => {
+        if (message.type === "mount") {
+          const handler = definition.commands[message.commandId];
+          if (!handler) {
+            throw new Error(`Unknown plugin command: ${message.commandId}`);
+          }
+          activeCommandId = message.commandId;
+          activeArgument = message.argument ?? null;
+          activePreferences = message.preferences ?? {};
+          activeState = await handler.init(buildContext());
+          activeHandler = handler;
+          emitRender();
+          return;
+        }
+
+        if (message.type === "event" && activeHandler) {
+          if (message.event.type === "preferences_change") {
+            activePreferences = message.event.preferences;
+          }
+          const next = await activeHandler.onEvent(
+            message.event,
+            activeState,
+            buildContext(),
+          );
+          if (next !== undefined) {
+            activeState = next;
+          }
+          emitRender(message.eventId);
+        }
+      })
+      .catch((error) => {
+        scope.postMessage({
+          type: "error",
+          message: error instanceof Error ? error.message : String(error),
+          eventId: message.type === "event" ? message.eventId : undefined,
+        });
+      });
+  };
+
+  scope.postMessage({ type: "ready", acknowledgesEvents: true });
+}

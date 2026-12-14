@@ -67,6 +67,17 @@ export function formatShortcut(shortcut: string): string {
   return formatShortcutParts(shortcut).join(mac ? " " : " + ");
 }
 
+export function isTextEditingShortcut({ key, ctrlKey, metaKey, altKey, shiftKey }: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (mac ? metaKey && !ctrlKey : ctrlKey && !metaKey) && !altKey &&
+    (shiftKey ? /^[vz]$/i.test(key) : /^[acvxyz]$/i.test(key));
+}
+
 export function matchesShortcut(
   event: {
     ctrlKey: boolean;

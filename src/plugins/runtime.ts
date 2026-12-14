@@ -1,0 +1,283 @@
+import type {
+  HostToWorkerMessage,
+  PluginEvent,
+  PluginView,
+  WorkerToHostMessage,
+} from "@beam/plugin-sdk";
+import { commands, type PluginBundle, type PluginPermission } from "../bindings";
+import { errorMessage } from "../preferences-client";
+
+const SANDBOX_BOOTSTRAP = `"use strict";
+(() => {
+  const blocked = [
+    "fetch",
+    "XMLHttpRequest",
+    "WebSocket",
+    "EventSource",
+    "importScripts",
+    "indexedDB",
+    "caches",
+    "openDatabase",
+  ];
+  for (const key of blocked) {
+    try {
+      Object.defineProperty(globalThis, key, {
+        value: undefined,
+        configurable: false,
+        writable: false,
+      });
+    } catch {
+      try {
+        globalThis[key] = undefined;
+      } catch {}
+    }
+  }
+})();
+`;
+
+export interface PluginSessionCallbacks {
+  onRender: (view: PluginView, eventId?: number) => void;
+  onToast: (message: string) => void;
+  onError: (message: string, fatal: boolean, eventId?: number) => void;
+  onPop: () => void;
+  onLoading: () => void;
+  onLoaded: (bundle: PluginBundle) => void;
+}
+
+const pendingWrites = new Map<string, Set<Promise<unknown>>>();
+
+function samePreferences(left: Record<string, string>, right: Record<string, string>) {
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+}
+
+export class PluginSession {
+  private worker: Worker | null = null;
+  private blobUrl: string | null = null;
+  private bundle: PluginBundle | null = null;
+  private disposed = false;
+  private mounted = false;
+  private rendered = false;
+  private acknowledgesEvents = false;
+  private eventId = 0;
+  private request = 0;
+  private startupTimer: number | undefined;
+  private permissions = new Set<PluginPermission>();
+
+  constructor(
+    public readonly pluginId: string,
+    public readonly commandId: string,
+    private readonly argument: string | null,
+    private readonly callbacks: PluginSessionCallbacks,
+  ) {}
+
+  async refresh(force = false): Promise<void> {
+    const request = ++this.request;
+    try {
+      const bundle = await commands.pluginLoadBundle(this.pluginId, this.commandId);
+      if (this.disposed || request !== this.request) return;
+
+      const previous = this.bundle;
+      const sameWorker = this.worker && previous && previous.code === bundle.code &&
+        this.permissions.size === bundle.permissions.length && bundle.permissions.every((permission) => this.permissions.has(permission));
+      this.bundle = bundle;
+      if (!force && sameWorker) {
+        this.callbacks.onLoaded(bundle);
+        if (this.mounted && !samePreferences(previous.preferences, bundle.preferences)) {
+          this.post({ type: "event", event: { type: "preferences_change", preferences: bundle.preferences } });
+        }
+        return;
+      }
+
+      this.stopWorker();
+      this.callbacks.onLoading();
+      await Promise.allSettled(pendingWrites.get(this.pluginId) ?? []);
+      if (this.disposed || request !== this.request) return;
+      this.permissions = new Set(bundle.permissions);
+      this.callbacks.onLoaded(bundle);
+
+      const blob = new Blob([SANDBOX_BOOTSTRAP, "\n", bundle.code], {
+        type: "text/javascript",
+      });
+      this.blobUrl = URL.createObjectURL(blob);
+      const worker = new Worker(this.blobUrl, { name: `beam-plugin-${this.pluginId}` });
+      this.worker = worker;
+      this.startupTimer = window.setTimeout(() => this.fail("Plugin did not finish loading."), 10000);
+
+      worker.onmessage = (event: MessageEvent<WorkerToHostMessage>) => {
+        if (this.worker !== worker) return;
+        this.handleWorkerMessage(event.data);
+      };
+
+      worker.onerror = (event) => {
+        if (this.worker === worker) this.fail(event.message || "Plugin crashed unexpectedly.");
+      };
+
+      worker.onmessageerror = () => {
+        if (this.worker === worker) this.fail("Plugin sent an unreadable message.");
+      };
+    } catch (reason) {
+      if (!this.disposed && request === this.request) this.fail(errorMessage(reason));
+    }
+  }
+
+  dispatch(event: PluginEvent): number | undefined {
+    if (!this.rendered) return undefined;
+    const eventId = this.acknowledgesEvents ? ++this.eventId : undefined;
+    this.post({ type: "event", event, eventId });
+    return eventId;
+  }
+
+  terminate(): void {
+    this.disposed = true;
+    this.stopWorker();
+  }
+
+  private fail(message: string) {
+    this.stopWorker();
+    this.callbacks.onError(message, true);
+  }
+
+  private stopWorker() {
+    this.mounted = false;
+    this.rendered = false;
+    this.acknowledgesEvents = false;
+    window.clearTimeout(this.startupTimer);
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    if (this.blobUrl) {
+      URL.revokeObjectURL(this.blobUrl);
+      this.blobUrl = null;
+    }
+  }
+
+  private post(message: HostToWorkerMessage): void {
+    this.worker?.postMessage(message);
+  }
+
+  private handleWorkerMessage(message: WorkerToHostMessage): void {
+    if (!message || typeof message !== "object") {
+      this.fail("Plugin sent an unreadable message.");
+      return;
+    }
+    if (message.type === "ready" && !this.mounted) {
+      this.acknowledgesEvents = message.acknowledgesEvents === true;
+      if (this.blobUrl) {
+        URL.revokeObjectURL(this.blobUrl);
+        this.blobUrl = null;
+      }
+      this.mounted = true;
+      this.post({
+        type: "mount",
+        commandId: this.commandId,
+        argument: this.argument,
+        preferences: this.bundle?.preferences ?? {},
+      });
+      return;
+    }
+
+    if (message.type === "render") {
+      if (!message.view || !["list", "form", "detail"].includes(message.view.kind)) {
+        this.fail("Plugin sent an unsupported view.");
+        return;
+      }
+      this.rendered = true;
+      window.clearTimeout(this.startupTimer);
+      this.callbacks.onRender(message.view, message.eventId);
+      return;
+    }
+
+    if (message.type === "error") {
+      const error = typeof message.message === "string" ? message.message : "Plugin failed.";
+      if (this.rendered) this.callbacks.onError(error, false, message.eventId);
+      else this.fail(error);
+      return;
+    }
+
+    if (message.type === "rpc" && this.worker && this.mounted) {
+      void this.handleRpc(this.worker, message.id, message.method, message.params);
+    }
+  }
+
+  private trackWrite<T>(write: Promise<T>): Promise<T> {
+    const writes = pendingWrites.get(this.pluginId) ?? new Set<Promise<unknown>>();
+    pendingWrites.set(this.pluginId, writes);
+    writes.add(write);
+    const settled = () => {
+      writes.delete(write);
+      if (writes.size === 0) pendingWrites.delete(this.pluginId);
+    };
+    void write.then(settled, settled);
+    return write;
+  }
+
+  private async handleRpc(worker: Worker, id: number, method: string, params: unknown): Promise<void> {
+    const args = (params ?? {}) as Record<string, unknown>;
+    try {
+      let result: unknown = null;
+      switch (method) {
+        case "storage.get":
+          result = await commands.pluginStorageGet(this.pluginId, String(args.key ?? ""));
+          break;
+        case "storage.set":
+          await this.trackWrite(commands.pluginStorageSet(
+            this.pluginId,
+            String(args.key ?? ""),
+            String(args.value ?? ""),
+          ));
+          break;
+        case "storage.remove":
+          await this.trackWrite(commands.pluginStorageRemove(this.pluginId, String(args.key ?? "")));
+          break;
+        case "storage.list":
+          result = await commands.pluginStorageList(this.pluginId);
+          break;
+        case "files.pick":
+          result = await commands.pluginPickFiles(this.pluginId, Boolean(args.multiple ?? true));
+          break;
+        case "files.open":
+          await commands.pluginOpenFile(this.pluginId, String(args.fileId ?? ""));
+          break;
+        case "files.reveal":
+          await commands.pluginRevealFile(this.pluginId, String(args.fileId ?? ""));
+          break;
+        case "files.delete":
+          await commands.pluginDeleteFile(this.pluginId, String(args.fileId ?? ""));
+          break;
+        case "clipboard.copy":
+          if (!this.permissions.has("clipboard")) {
+            throw new Error("Plugin does not declare the “clipboard” permission.");
+          }
+          await navigator.clipboard.writeText(String(args.text ?? ""));
+          if (args.hide) {
+            await commands.hideWindow();
+          }
+          break;
+        case "url.open":
+          await commands.pluginOpenUrl(this.pluginId, String(args.url ?? ""));
+          break;
+        case "toast.show":
+          this.callbacks.onToast(String(args.message ?? ""));
+          break;
+        case "nav.pop":
+          if (this.worker === worker) this.callbacks.onPop();
+          break;
+        case "nav.close":
+          await commands.hideWindow();
+          if (this.worker === worker) this.callbacks.onPop();
+          break;
+        default:
+          throw new Error(`Unsupported plugin RPC method: ${method}`);
+      }
+      if (this.worker === worker) {
+        this.post({ type: "rpc_result", id, ok: true, value: result });
+      }
+    } catch (reason) {
+      if (this.worker === worker) {
+        this.post({ type: "rpc_result", id, ok: false, error: errorMessage(reason) });
+      }
+    }
+  }
+}

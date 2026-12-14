@@ -106,16 +106,16 @@ impl Quicklink {
 }
 pub struct Quicklinks;
 impl Extension for Quicklinks {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "quicklinks"
     }
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "Quicklinks"
     }
-    fn icon(&self) -> &'static str {
+    fn icon(&self) -> &str {
         "link"
     }
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Open websites and search them by name or alias."
     }
     fn fields(&self) -> Vec<Field> {

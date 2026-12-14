@@ -1,14 +1,14 @@
 # Memo: Third-party extensions
 
-Status: Deferred. This memo records the direction for future work.
+Status: Local install + hot-reload shipped for TypeScript plugins. A public catalog and signed distribution remain future work.
 
 ## Current support
 
-Calculator and Quicklinks are built-in Rust modules registered by Beam. Each has a dedicated Settings page, and users can create their own Quicklinks. Adding another module today requires changing Beam’s source and rebuilding the app. Third-party package installation and a public developer API are future capabilities. [Built-in extension architecture](architecture.md#built-in-extensions)
+- **Built-in Rust modules:** Calculator and Quicklinks remain in-process registry modules with dedicated Settings pages.
+- **Hot-swappable plugins:** TypeScript plugins using `@beam/plugin-sdk` load from bundled resources or `<app_data_dir>/extensions`, run in a sandboxed Blob Worker, and render through Beam’s native `ExtensionView`. Users can **Install Plugin from Folder…**, **Reload Plugins**, set optional command aliases, and disable, uninstall, or restore extensions from Settings. The bundled **Todo** plugin is the reference implementation. See the [Plugin developer guide](plugin-developer-guide.md) and [architecture](architecture.md#hot-swappable-plugins).
 
 ## Future direction
 
-- Define a versioned package with a stable extension ID, Beam compatibility, commands, and settings metadata. Start with declarative commands for actions such as opening URLs and accepting typed arguments.
-- Add **Install from File** so developers can test and share packages. Beam would validate each package, register its commands at runtime, show its configuration under **Settings → Extensions**, and let users disable, update, or uninstall it.
-- Publish a developer guide with a working example that covers writing a manifest, installing locally, testing commands and settings, and packaging an extension for distribution. Consider a public catalog once local installation works.
-- If extensions later need to execute code, define an isolated runtime and a permissioned host API. Beam should manage account credentials and initiate connected-service requests after explicit command activation.
+- Publish a signed package format and optional public catalog for discovery and updates.
+- Expand the host API carefully (credentials, networked services) only after explicit activation and clearer sandbox boundaries.
+- Keep account credentials and connected-service requests initiated by Beam after the user opens a command, not during root search.

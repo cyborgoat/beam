@@ -1,0 +1,67 @@
+import type { PluginView } from "@beam/plugin-sdk";
+import { useEffect, useRef, useState } from "react";
+import type { PluginBundle } from "../bindings";
+import { PluginSession } from "./runtime";
+
+export interface ActivePluginTarget {
+  pluginId: string;
+  commandId: string;
+  title: string;
+  icon: string;
+  argument: string | null;
+}
+
+export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void) {
+  const { pluginId, commandId, argument } = target;
+  const sessionRef = useRef<PluginSession | null>(null);
+  const onPopRef = useRef(onPop);
+  onPopRef.current = onPop;
+
+  const [view, setView] = useState<PluginView | null>(null);
+  const [bundle, setBundle] = useState<PluginBundle | null>(null);
+  const [error, setError] = useState("");
+  const [generation, setGeneration] = useState(0);
+  const [acknowledgedEvent, setAcknowledgedEvent] = useState(0);
+
+  useEffect(() => {
+    setView(null);
+    setError("");
+    setBundle(null);
+    setAcknowledgedEvent(0);
+    const session = new PluginSession(pluginId, commandId, argument, {
+      onLoading() {
+        setView(null);
+        setError("");
+        setAcknowledgedEvent(0);
+        setGeneration((value) => value + 1);
+      },
+      onLoaded: setBundle,
+      onRender(nextView, eventId) {
+        if (eventId !== undefined) setAcknowledgedEvent(eventId);
+        setView(nextView);
+        setError("");
+      },
+      onError(message, fatal, eventId) {
+        if (eventId !== undefined) setAcknowledgedEvent(eventId);
+        setError(message);
+        if (fatal) {
+          setView(null);
+          setGeneration((value) => value + 1);
+        }
+      },
+      onToast,
+      onPop: () => onPopRef.current(),
+    });
+    sessionRef.current = session;
+    return () => {
+      session.terminate();
+      sessionRef.current = null;
+    };
+  }, [pluginId, commandId, argument, onToast]);
+
+  useEffect(() => {
+    void sessionRef.current?.refresh();
+  }, [pluginId, commandId, argument, revision, onToast]);
+
+  return { sessionRef, view, bundle, error, setError, generation, acknowledgedEvent };
+}

@@ -5,8 +5,9 @@
   "type": "module",
   "packageManager": "pnpm@12.28.0",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build:plugins": "node scripts/build-plugins.mjs",
+    "dev": "pnpm build:plugins && vite",
+    "build": "pnpm build:plugins && tsc --noEmit && vite build",
     "tauri": "tauri"
   },
   "dependencies": {

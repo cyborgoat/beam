@@ -1,0 +1,59 @@
+{
+  "apiVersion": 1,
+  "id": "todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "Manage tasks with priority, due dates, lists, and notes.",
+  "icon": "check-square",
+  "entry": "dist/index.js",
+  "permissions": ["storage", "clipboard"],
+  "preferences": [
+    {
+      "group": "Defaults",
+      "key": "default_priority",
+      "label": "Default priority",
+      "type": "select",
+      "default": "None",
+      "options": ["None", "Low", "Medium", "High"]
+    },
+    {
+      "group": "Defaults",
+      "key": "default_list",
+      "label": "Default list",
+      "type": "text",
+      "default": "Inbox"
+    },
+    {
+      "group": "Display",
+      "key": "show_completed",
+      "label": "Show completed tasks by default",
+      "type": "toggle",
+      "default": "true"
+    },
+    {
+      "group": "Behavior",
+      "key": "primary_action",
+      "label": "Primary Enter action",
+      "type": "select",
+      "default": "Open Details",
+      "options": ["Open Details", "Toggle Complete"]
+    }
+  ],
+  "commands": [
+    {
+      "id": "list",
+      "name": "My Todos",
+      "subtitle": "View, filter, and manage your tasks",
+      "label": "Open Command",
+      "keywords": ["todo", "todos", "tasks", "checklist", "schedule"]
+    },
+    {
+      "id": "add",
+      "name": "Add Todo",
+      "subtitle": "Create a task with priority, due date, and notes",
+      "label": "Open Command",
+      "alias": "td",
+      "keywords": ["todo", "add", "new", "task", "create"]
+    }
+  ]
+}
