@@ -185,9 +185,9 @@ button svg { flex: none; }
   color: var(--text);
   background: none;
   caret-color: var(--focus);
-  font-size: 19px;
-  font-weight: 420;
-  letter-spacing: -.025em;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -.02em;
 }
 
 .search-field input::placeholder { color: var(--muted); }
@@ -287,6 +287,26 @@ kbd {
 
 .results:empty { display: none; }
 
+.result-group-label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin: 7px 10px 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.result-group-label:first-child { margin-top: 3px; }
+
+.result-group-label::after {
+  flex: 1;
+  height: 1px;
+  background: var(--divider);
+  content: "";
+}
+
 .result-web-sticky {
   position: sticky;
   bottom: 0;
@@ -332,27 +352,6 @@ kbd {
   font: inherit;
   font-size: 10.5px;
   font-weight: 470;
-}
-
-.result-group-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 10px 4px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 510;
-  letter-spacing: .015em;
-  user-select: none;
-}
-
-.result-group-title:first-child {
-  padding-top: 4px;
-}
-
-.result-group-count {
-  opacity: .65;
-  font-variant-numeric: tabular-nums;
 }
 
 .result {

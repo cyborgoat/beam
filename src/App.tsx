@@ -31,17 +31,6 @@ const scopeLabels: Record<SearchScope, string> = {
   videos: "Videos",
 };
 
-const categoryLabels: Record<FileCategory, string> = {
-  app: "Applications",
-  folder: "Folders",
-  document: "Documents",
-  text: "Text & Code",
-  image: "Images",
-  audio: "Audio",
-  video: "Videos",
-  archive: "Archives",
-  other: "Other Files",
-};
 const categoryShortLabels: Record<FileCategory, string> = {
   app: "App",
   folder: "Folder",
@@ -63,18 +52,19 @@ function rowId(item: Row) {
   return "path" in item ? item.path : item.id;
 }
 
+function resultGroupLabel(item: Row) {
+  if ("kind" in item) return "Beam Commands";
+  if (item.category === "app") return "Applications";
+  if (item.category === "folder") return "Folders";
+  return "Files";
+}
+
 function isWebSearchItem(item?: Row) {
   return item && "kind" in item && item.kind === "web";
 }
 
 function canOpenInTerminal(item: Row) {
   return "path" in item && item.category !== "app";
-}
-
-interface ResultGroup {
-  key: string;
-  label: string;
-  items: Row[];
 }
 
 interface LauncherAction {
@@ -84,37 +74,6 @@ interface LauncherAction {
   shortcut?: string[];
   icon: typeof ArrowUpRight;
   run: () => void;
-}
-
-function groupResults(items: SearchItem[], rows: CommandRow[]): ResultGroup[] {
-  const result: ResultGroup[] = [];
-  for (const row of rows) {
-    if (row.kind === "web") continue;
-    let group = result.find((entry) => entry.key === row.extension);
-    if (!group) {
-      group = { key: row.extension, label: row.group, items: [] };
-      result.push(group);
-    }
-    group.items.push(row);
-  }
-  const map = new Map<FileCategory, ResultGroup>();
-  for (const item of items) {
-    let group = map.get(item.category);
-    if (!group) {
-      group = { key: item.category, label: categoryLabels[item.category], items: [] };
-      map.set(item.category, group);
-    }
-    group.items.push(item);
-  }
-  result.push(...map.values());
-  return result;
-}
-
-function location(path: string): string {
-  const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  if (separator < 0) return path;
-  const atRoot = separator === 0 || (separator === 2 && path[1] === ":");
-  return path.slice(0, atRoot ? separator + 1 : separator);
 }
 
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
@@ -197,12 +156,24 @@ export function App({
   const searchKey = activeScope + ":" + searchTerm;
   const rawItems = hasQuery && response ? response.items : emptyItems;
   const rows = hasQuery && response ? response.commands : emptyCommands;
-  const groups = useMemo(() => groupResults(rawItems, rows), [rawItems, rows]);
   const webItem = rows.find((row) => row.kind === "web");
-  const orderedItems = useMemo(() => {
-    const local = groups.flatMap((group) => group.items);
-    return webItem ? [...local, webItem] : local;
-  }, [groups, webItem]);
+  const localItems = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    const rank = (item: CommandRow) => {
+      if (item.exact || item.kind === "instant") return 0;
+      const name = item.name.toLowerCase();
+      if (name === term) return 1;
+      if (name.startsWith(term)) return 2;
+      if (name.includes(term)) return 3;
+      return 4;
+    };
+    const commandItems = rows.filter((row) => row.kind !== "web")
+      .map((item) => ({ item, rank: rank(item) }))
+      .sort((left, right) => left.rank - right.rank)
+      .map(({ item }) => item);
+    return [...commandItems, ...rawItems];
+  }, [rawItems, rows, searchTerm]);
+  const orderedItems = webItem ? [...localItems, webItem] : localItems;
 
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
   const selected = orderedItems[selectedPosition];
@@ -707,7 +678,7 @@ export function App({
             aria-autocomplete="list" aria-expanded={hasQuery && !prompt}
             aria-controls={hasQuery && !prompt ? "beam-results" : undefined}
             aria-activedescendant={selected && !prompt ? "beam-option-" + selectedPosition : undefined}
-            placeholder={prompt?.label ?? "Search apps, files, folders, and commands…"}
+            placeholder={prompt?.label ?? "Search Beam…"}
             value={prompt ? argument : query}
             onChange={(event) => prompt ? setArgument(event.target.value) : changeQuery(event.target.value)} />
           {prompt ? (
@@ -770,34 +741,33 @@ export function App({
                   aria-busy={awaitingResults}
                   onScroll={syncWebSticky}
                 >
-                  {groups.map((group) => (
-                    <Fragment key={group.key}>
-                      <li role="presentation" className="result-group-title">
-                        <span>{group.label}</span>
-                        <span className="result-group-count">{group.items.length}</span>
-                      </li>
-                      {group.items.map((item) => {
-                        const position = optionCursor++;
-                        const subtitle = "path" in item ? location(item.path) : item.subtitle;
-                        const kindLabel = "path" in item ? categoryShortLabels[item.category]
-                          : item.kind === "instant" ? item.group : "Command";
-                        return (
-                          <li key={rowId(item)} id={"beam-option-" + position} role="option"
-                            aria-selected={selectedPosition === position} className="result"
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => selectItem(rowId(item))}
-                            onDoubleClick={() => void execute("open", item)}>
-                            <ResultIcon item={item} revision={iconRevision} />
-                            <span className="item-text">
-                              <strong>{item.name}</strong>
-                              <span title={"path" in item ? item.path : subtitle}>{subtitle}</span>
-                            </span>
-                            <span className="item-kind">{kindLabel}</span>
-                          </li>
-                        );
-                      })}
-                    </Fragment>
-                  ))}
+                  {localItems.map((item, index) => {
+                    const position = optionCursor++;
+                    const group = resultGroupLabel(item);
+                    const previous = localItems[index - 1];
+                    const subtitle = "path" in item ? "" : item.subtitle;
+                    const kindLabel = "path" in item ? categoryShortLabels[item.category]
+                      : item.kind === "instant" ? item.group : "Command";
+                    return (
+                      <Fragment key={rowId(item)}>
+                        {(!previous || group !== resultGroupLabel(previous)) && (
+                          <li role="presentation" aria-hidden="true" className="result-group-label">{group}</li>
+                        )}
+                        <li id={"beam-option-" + position} role="option"
+                          aria-selected={selectedPosition === position} className="result"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => selectItem(rowId(item))}
+                          onDoubleClick={() => void execute("open", item)}>
+                          <ResultIcon item={item} revision={iconRevision} />
+                          <span className="item-text">
+                            <strong>{item.name}</strong>
+                            {subtitle && <span title={subtitle}>{subtitle}</span>}
+                          </span>
+                          <span className="item-kind">{kindLabel}</span>
+                        </li>
+                      </Fragment>
+                    );
+                  })}
                   {localCount === 0 && (resultsPending || showAddFolder) && (
                     <li role="presentation" className="empty-state">
                       {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}

@@ -301,6 +301,7 @@ pub fn search(
     latest: &AtomicU32,
 ) -> SearchResponse {
     let query = query.trim();
+    let normalized_query = query.to_lowercase();
     let pattern = Pattern::new(
         query,
         CaseMatching::Ignore,
@@ -331,15 +332,38 @@ pub fn search(
                             return None;
                         }
                         let recent = recents.get(&item.record.path).copied().unwrap_or(0);
-                        let score = if query.is_empty() {
-                            0
+                        let (relevance, score) = if query.is_empty() {
+                            (0, 0)
                         } else if let Some(score) = pattern.score(item.name.slice(..), matcher) {
-                            score.saturating_add(40)
+                            let name = &item.sort_name;
+                            let relevance = if name == &normalized_query {
+                                4
+                            } else if name.starts_with(&normalized_query) {
+                                3
+                            } else if name.contains(&normalized_query) {
+                                2
+                            } else {
+                                1
+                            };
+                            (relevance, score)
                         } else {
-                            pattern.score(item.path.slice(..), matcher)?
+                            (0, pattern.score(item.path.slice(..), matcher)?)
+                        };
+                        let category_priority = match (query.is_empty(), kind) {
+                            (true, _) => 0,
+                            (false, ItemKind::App) => 2,
+                            (false, ItemKind::Folder) => 1,
+                            (false, ItemKind::File) => 0,
                         };
                         let index = chunk_index * 1024 + offset;
-                        Some((score, recent, kind == ItemKind::App, Reverse(index)))
+                        Some((
+                            category_priority,
+                            relevance,
+                            score,
+                            recent,
+                            kind == ItemKind::App,
+                            Reverse(index),
+                        ))
                     })
                     .collect();
                 if matches.len() > RESULT_LIMIT {
@@ -355,7 +379,7 @@ pub fn search(
     let items = ranked
         .into_iter()
         .take(RESULT_LIMIT)
-        .map(|(_, _, _, Reverse(index))| {
+        .map(|(_, _, _, _, _, Reverse(index))| {
             let entry = &entries[index];
             SearchItem {
                 name: entry.record.name.clone(),

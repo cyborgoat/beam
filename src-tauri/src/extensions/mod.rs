@@ -121,6 +121,20 @@ fn matches_terms(query: &str, terms: &str) -> bool {
             || (word.chars().count() >= 3 && word.chars().all(|c| chars.any(|other| other == c)))
     })
 }
+fn matches_settings(query: &str) -> bool {
+    const KEYWORDS: &str = "beam settings preferences options configuration open hotkeys appearance search scope";
+    query.to_lowercase().split_whitespace().all(|word| {
+        KEYWORDS.split_whitespace().any(|keyword| matches_terms(word, keyword))
+    })
+}
+
+#[test]
+fn settings_search_does_not_match_across_keywords() {
+    assert!(!matches_settings("ray"));
+    assert!(matches_settings("beam set"));
+    assert!(matches_settings("cfg"));
+}
+
 struct Core;
 impl Extension for Core {
     fn id(&self) -> &'static str {
@@ -133,7 +147,7 @@ impl Extension for Core {
         false
     }
     fn search(&self, query: &str, scope: SearchScope, _: &Config, rows: &mut Vec<CommandRow>) {
-        if matches!(scope,SearchScope::All|SearchScope::Apps) && matches_terms(query,"Beam Settings preferences options configuration open Beam settings hotkeys appearance and search scope"){
+        if matches!(scope,SearchScope::All|SearchScope::Apps) && matches_settings(query){
             rows.push(self.row("settings","Beam Settings","Open Beam settings, hotkeys, appearance, and search scope","Open"));
         }
         let url = crate::normalize_browser_url(query).is_some();
