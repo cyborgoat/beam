@@ -1,0 +1,315 @@
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use notify::{Config as NotifyConfig, Event, PollWatcher, RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{async_runtime::channel, AppHandle, Emitter, Manager, WebviewWindow};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_opener::OpenerExt;
+
+use super::{
+    matches_terms, CommandOptions, CommandRow, CommandSetting, Config, Control, Effect, Field,
+    Invocation, Plugin, PluginSettings, Registry,
+};
+use crate::{core::search::SearchScope, db::PluginFileRecord, index::Index};
+
+const MAX_KV_VALUE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_PACKAGE_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024;
+const PLUGIN_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
+const PLUGIN_POLL_INTERVAL: Duration = Duration::from_secs(2);
+const RESERVED_IDS: &[&str] = &["core", "calculator", "quicklinks"];
+
+static FILE_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+mod manifest;
+pub use manifest::*;
+mod permissions;
+pub use permissions::*;
+mod storage;
+pub use storage::*;
+mod watcher;
+pub use watcher::*;
+mod lifecycle;
+pub use lifecycle::*;
+mod catalog;
+pub use catalog::*;
+mod package;
+use package::*;
+#[derive(Serialize, Type)]
+pub struct PluginBundle {
+    pub plugin_id: String,
+    pub name: String,
+    pub icon: String,
+    pub version: String,
+    pub revision: u32,
+    pub permissions: Vec<PluginPermission>,
+    pub preferences: HashMap<String, String>,
+    pub code: String,
+}
+
+fn next_file_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let seq = FILE_ID_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{nanos:x}-{seq:x}")
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn plugin_load_bundle(
+    app: AppHandle,
+    plugin_id: String,
+    command_id: String,
+) -> Result<PluginBundle, String> {
+    let registry = app.state::<Registry>();
+    let config = registry.config.read().unwrap();
+    let plugin = config
+        .plugins
+        .iter()
+        .find(|p| p.manifest.id == plugin_id)
+        .ok_or("Plugin unavailable.")?;
+    if !config.enabled(plugin) {
+        return Err("Plugin is disabled.".into());
+    }
+    let full_cmd_id = format!("beam.{plugin_id}/{command_id}");
+    if !plugin.manifest.commands.iter().any(|c| c.id == command_id) {
+        return Err("Plugin command unavailable.".into());
+    }
+    if let Some(opts) = config.options.commands.get(&full_cmd_id) {
+        if !opts.enabled {
+            return Err("Plugin command is disabled.".into());
+        }
+    }
+    let code = plugin.read_bundle_code()?;
+    let preferences = config
+        .options
+        .values_for(&plugin_id)
+        .cloned()
+        .unwrap_or_default();
+    Ok(PluginBundle {
+        plugin_id: plugin.manifest.id.clone(),
+        name: plugin.manifest.name.clone(),
+        icon: plugin.manifest.icon.clone(),
+        version: plugin.manifest.version.clone(),
+        revision: plugin.fingerprint,
+        permissions: plugin.manifest.permissions.clone(),
+        preferences,
+        code,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Database;
+    use tempfile::tempdir;
+
+    #[test]
+    fn registry_defaults_and_asset_boundaries() {
+        assert_eq!(registry_url(" ").unwrap().as_str(), PLUGIN_CATALOG_URL);
+        let registry = registry_url("https://example.org/plugins/catalog.json").unwrap();
+        assert_eq!(
+            registry_asset(&registry, "todo.zip").unwrap(),
+            "https://example.org/plugins/todo.zip"
+        );
+        assert!(registry_asset(&registry, "https://other.example/test.zip").is_err());
+        assert!(registry_url("http://example.org").is_err());
+        #[cfg(debug_assertions)]
+        {
+            let local = registry_url(DEV_CATALOG).unwrap();
+            assert_eq!(
+                registry_asset(&local, "/plugins/todo/1/plugin.zip").unwrap(),
+                "http://localhost:3000/plugins/todo/1/plugin.zip"
+            );
+            assert!(registry_asset(&local, "http://localhost:4000/test.zip").is_err());
+        }
+    }
+
+    pub(super) fn write_sample_plugin(dir: &Path, id: &str, name: &str, entry: &str) {
+        fs::create_dir_all(dir.join("dist")).unwrap();
+        fs::write(dir.join("dist/index.js"), "console.log('ok');").unwrap();
+        let manifest = format!(
+            r#"{{
+              "apiVersion": 1,
+              "id": "{id}",
+              "name": "{name}",
+              "version": "1.0.0",
+              "description": "Test plugin",
+              "icon": "check-square",
+              "entry": "{entry}",
+              "permissions": ["storage", "files:pick"],
+              "preferences": [
+                {{ "group": "General", "key": "default_list", "label": "Default list", "type": "text", "default": "Inbox" }}
+              ],
+              "commands": [
+                {{ "id": "list", "name": "My Todos", "subtitle": "Tasks", "keywords": ["todo"] }}
+              ]
+            }}"#
+        );
+        fs::write(dir.join("manifest.json"), manifest).unwrap();
+    }
+
+    #[test]
+    fn rejects_reserved_ids_and_entry_traversal() {
+        let dir = tempdir().unwrap();
+        let bad_id = dir.path().join("calc");
+        write_sample_plugin(&bad_id, "calculator", "Fake Calc", "dist/index.js");
+        assert!(load_plugin_dir(&bad_id, PluginSource::User).is_err());
+
+        let traversal = dir.path().join("trav");
+        write_sample_plugin(&traversal, "sample", "Sample", "../secret.js");
+        assert!(load_plugin_dir(&traversal, PluginSource::User).is_err());
+    }
+
+    #[test]
+    fn user_plugin_overrides_bundled_plugin_and_falls_back_when_removed() {
+        let dir = tempdir().unwrap();
+        let paths = PluginPaths {
+            bundled_dir: dir.path().join("bundled"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        write_sample_plugin(
+            &paths.bundled_dir.join("todo"),
+            "todo",
+            "Bundled Todo",
+            "dist/index.js",
+        );
+        let (plugins, errors) = discover_plugins(&paths);
+        assert!(errors.is_empty());
+        assert_eq!(plugins.len(), 1);
+        assert_eq!(plugins[0].manifest.name, "Bundled Todo");
+        assert_eq!(plugins[0].source, PluginSource::Bundled);
+        assert!(!plugins[0].overriding_bundled);
+
+        write_sample_plugin(
+            &paths.user_dir.join("todo"),
+            "todo",
+            "Hot-Swapped Todo",
+            "dist/index.js",
+        );
+        let (plugins, errors) = discover_plugins(&paths);
+        assert!(errors.is_empty());
+        assert_eq!(plugins.len(), 1);
+        assert_eq!(plugins[0].manifest.name, "Hot-Swapped Todo");
+        assert_eq!(plugins[0].source, PluginSource::User);
+        assert!(plugins[0].overriding_bundled);
+
+        fs::remove_dir_all(paths.user_dir.join("todo")).unwrap();
+        let (plugins, _) = discover_plugins(&paths);
+        assert_eq!(plugins[0].manifest.name, "Bundled Todo");
+        assert_eq!(plugins[0].source, PluginSource::Bundled);
+    }
+
+    #[test]
+    fn removal_persists_until_reinstall_and_restore_keeps_data() {
+        let dir = tempdir().unwrap();
+        let paths = PluginPaths {
+            bundled_dir: dir.path().join("bundled"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        let file = dir.path().join("beam.sqlite");
+        let mut db = Database::open(&file).unwrap();
+        write_sample_plugin(
+            &paths.bundled_dir.join("todo"),
+            "todo",
+            "Todo",
+            "dist/index.js",
+        );
+        let data = paths.data_dir.join("todo");
+        fs::create_dir_all(&data).unwrap();
+        db.plugin_kv_set("todo", "items", "[]").unwrap();
+        for (purge, hide) in [(false, false), (false, true), (true, true)] {
+            write_sample_plugin(
+                &paths.user_dir.join("todo"),
+                "todo",
+                "Override",
+                "dist/index.js",
+            );
+            db.clear_plugin_uninstalled("todo").unwrap();
+            let registry = Registry::with_paths(&db, paths.clone()).unwrap();
+            assert!(registry.is_plugin_installed("todo"));
+            remove_plugin(&registry, &mut db, "todo", purge, hide).unwrap();
+            assert!(!paths.user_dir.join("todo").exists());
+            db = Database::open(&file).unwrap();
+            let reopened = Registry::with_paths(&db, paths.clone()).unwrap();
+            assert_eq!(reopened.is_plugin_installed("todo"), !hide);
+            assert_eq!(data.exists(), !purge);
+            assert_eq!(db.plugin_kv_get("todo", "items").unwrap().is_some(), !purge);
+        }
+    }
+
+    #[test]
+    fn kv_and_files_are_isolated_per_plugin() {
+        let dir = tempdir().unwrap();
+        let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
+        db.plugin_kv_set("todo", "items", "[1,2]").unwrap();
+        db.plugin_kv_set("other", "items", "[9]").unwrap();
+        assert_eq!(
+            db.plugin_kv_get("todo", "items").unwrap().as_deref(),
+            Some("[1,2]")
+        );
+        assert_eq!(
+            db.plugin_kv_get("other", "items").unwrap().as_deref(),
+            Some("[9]")
+        );
+        assert_eq!(db.plugin_kv_list("todo").unwrap(), vec!["items".to_owned()]);
+
+        db.plugin_file_insert(&PluginFileRecord {
+            id: "f1".into(),
+            plugin_id: "todo".into(),
+            name: "spec.pdf".into(),
+            rel_path: "f1-spec.pdf".into(),
+            size_bytes: 1024,
+            created_at: 100,
+        })
+        .unwrap();
+        assert!(db.plugin_file_get("other", "f1").unwrap().is_none());
+        assert!(db.plugin_file_get("todo", "f1").unwrap().is_some());
+
+        let paths = PluginPaths {
+            bundled_dir: dir.path().join("bundled"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        write_sample_plugin(
+            &paths.user_dir.join("todo"),
+            "todo",
+            "Todo",
+            "dist/index.js",
+        );
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        remove_plugin(&registry, &mut db, "todo", true, true).unwrap();
+        assert_eq!(
+            db.0.query_row(
+                "SELECT count(*) FROM uninstalled_plugins WHERE id='todo'",
+                [],
+                |row| row.get::<_, i32>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert!(db.plugin_file_get("todo", "f1").unwrap().is_none());
+        assert!(db.plugin_kv_get("todo", "items").unwrap().is_none());
+        assert_eq!(
+            db.plugin_kv_get("other", "items").unwrap().as_deref(),
+            Some("[9]")
+        );
+    }
+}

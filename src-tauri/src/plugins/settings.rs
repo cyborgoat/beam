@@ -73,8 +73,7 @@ impl CommandOptions {
         (!self.alias.is_empty() && self.alias.eq_ignore_ascii_case(token))
             .then(|| query[token.len()..].trim())
     }
-    pub fn save(&self, db: &Connection, id: &str) -> Result<(), String> {
-        let alias = self.alias.trim().to_ascii_lowercase();
+    pub fn validate_alias(alias: &str) -> Result<(), String> {
         if !alias.is_empty()
             && (alias.len() > 32
                 || !alias.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -84,6 +83,11 @@ impl CommandOptions {
         {
             return Err("Start the alias with a letter and use up to 32 letters, digits, underscores or hyphens.".into());
         }
+        Ok(())
+    }
+    pub fn save(&self, db: &Connection, id: &str) -> Result<(), String> {
+        let alias = self.alias.trim().to_ascii_lowercase();
+        Self::validate_alias(&alias)?;
         db.execute(
             "INSERT OR REPLACE INTO command_preferences(id,alias,enabled) VALUES(?1,?2,?3)",
             params![id, alias, self.enabled],
@@ -108,7 +112,7 @@ pub struct Options {
 impl Options {
     pub fn load<'a>(
         db: &Connection,
-        modules: impl IntoIterator<Item = &'a dyn Extension>,
+        modules: impl IntoIterator<Item = &'a dyn Plugin>,
     ) -> rusqlite::Result<Self> {
         let mut options = Self::default();
         for module in modules {
@@ -121,7 +125,7 @@ impl Options {
                 options.commands.insert(command.id, command.options);
             }
         }
-        let mut stmt = db.prepare("SELECT module,key,value FROM extension_preferences")?;
+        let mut stmt = db.prepare("SELECT module,key,value FROM plugin_preferences")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             if let Some(fields) = options.values.get_mut(row.get::<_, String>(0)?.as_str()) {
@@ -133,7 +137,7 @@ impl Options {
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
             let alias = row.get(1)?;
-            // Declared commands inherit availability from their extension.
+            // Declared commands inherit availability from their plugin.
             // Saved Quicklinks keep their own enabled preference.
             if let Some(command) = options.commands.get_mut(&id) {
                 command.alias = alias;
@@ -160,7 +164,7 @@ impl Options {
         self.values.get(module)
     }
 }
-impl ExtensionSettings {
+impl PluginSettings {
     pub fn validate_aliases(&self) -> Result<(), String> {
         let mut used = HashMap::new();
         let commands = self
@@ -183,7 +187,7 @@ impl ExtensionSettings {
 
 pub fn set_field(
     db: &Connection,
-    module: &dyn Extension,
+    module: &dyn Plugin,
     key: &str,
     value: &str,
 ) -> Result<(), String> {
@@ -197,7 +201,7 @@ pub fn set_field(
     }
     module.validate(key, value)?;
     db.execute(
-        "INSERT OR REPLACE INTO extension_preferences(module,key,value) VALUES(?1,?2,?3)",
+        "INSERT OR REPLACE INTO plugin_preferences(module,key,value) VALUES(?1,?2,?3)",
         params![module.id(), key, value],
     )
     .map_err(crate::error_message)?;

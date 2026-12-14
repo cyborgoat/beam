@@ -1,7 +1,7 @@
 import type { ActionItem, DetailView, FormField, FormView, ListItem, ListView } from "@beam/plugin-sdk";
 import { Check, ExternalLink, FolderOpen, Link2, Paperclip, Plus, X } from "lucide-react";
 import { Fragment, useState, type RefObject } from "react";
-import { resolveIconGlyph } from "../ExtensionIcon";
+import { resolveIconGlyph } from "../PluginIcon";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

@@ -1,16 +1,18 @@
 # Beam website
 
-The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses Radix Tabs and the neutral x21labs palette. During deployment, `apps/website/scripts/stage-release-assets.mjs` mirrors the latest published GitHub Release installers into `apps/website/out/downloads/<tag>/` along with `/downloads/latest.json` and `/downloads/latest/<platform>` redirects so visitors download directly from Cloudflare Pages' global CDN (falling back to GitHub Releases in local dev or if the CDN manifest is unavailable).
+The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/website`. It uses Radix Tabs and the neutral x21labs palette. During deployment, `apps/website/scripts/stage-release-assets.mjs` mirrors the latest published GitHub Release installers into `apps/website/out/downloads/<tag>/` along with `/downloads/latest.json` and `/downloads/latest/<platform>` redirects so visitors download directly from Cloudflare Pages' global CDN (falling back to GitHub Releases in local dev or if the CDN manifest is unavailable). The same deploy runs `apps/website/scripts/stage-plugin-assets.mjs` to publish `/plugins/catalog.json` and versioned `/plugins/<id>/<version>/<id>.beam-plugin` packages, with detail pages under `/plugins` and Install CTAs that open `beam://plugin/install?id=<id>`.
 
 Platform detection updates the hero download button’s label, icon, and direct installer link; the navbar download button stays compact with just the detected OS icon and `Download`. The site displays the latest release version in both the hero and Download section, and all installer choices remain available.
 
 ## Visual design
 
-Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with `Features`, `Shortcuts`, and `FAQ` anchor links on `>= 640px`), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), 3-column searchable Settings overview (`SettingsOverview`), downloads, and first-run install FAQ (`FaqSection` covering macOS Gatekeeper and Windows SmartScreen) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
+Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with `Features`, `Plugins`, `Shortcuts`, and `FAQ` links on `>= 640px`), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), responsive searchable Settings overview (`SettingsOverview`), downloads, and first-run install FAQ (`FaqSection` covering macOS Gatekeeper and Windows SmartScreen) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
 
 Keep the example screenshots visually synced with the hero demo video (unified charcoal shell, `All`/`Apps`/`Files`/`Images` scopes, grouped results with pinned Search Web, searchable Actions panel with Open in Terminal, compact searchable Settings window, muted scattered-beam glyph, and Geist typography) and keep website icons synced with `src-tauri/icons/icon.png`. Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow (`Apps`, `Files`, `Actions`, `Settings`) and auto-scroll smoothly between tabs while pausing on hover, focus, or reduced motion.
 
 ## Local development
+
+For plugin installation, run `pnpm tauri dev` alongside `pnpm --filter @x21labs/beam-site dev`. Open [Todo](http://localhost:3000/plugins/todo) and choose **Install in Beam**. The website stages the local catalog and ZIPs at startup. Run `node apps/website/scripts/stage-plugin-assets.mjs --dev` after editing plugin code or rebuilding the static site. The generated `apps/website/public/plugins/` directory is reserved for these files.
 
 Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev` from the repository root. `pnpm --filter @x21labs/beam-site build` exports the site to `apps/website/out`.
 
@@ -30,3 +32,9 @@ git push upstream site-v0.2.0
 ```
 
 The website workflow builds and deploys the tagged commit. Desktop installer releases continue to use `v` tags. To roll back the site, promote an earlier production deployment from Cloudflare Pages, then ship the correction with a new website tag.
+
+## Plugin pages
+
+The homepage and Plugins directory link to Calculator and Quicklinks. Both pages show **Included with Beam** and use sample screenshots from `public/builtins/`. Edit their shared descriptions and examples in [nativePlugins.ts](../src/nativePlugins.ts). Only downloadable plugins appear in the generated registry.
+
+The website build and dev server stage showcase images into the generated public plugin-previews directory. The shared catalog loader reads each plugin manifest and optional showcase, and the static export generates a detail page for every ID. Run `node apps/website/scripts/stage-plugin-assets.mjs` from the repository root after the website build to generate the registry, per-plugin latest metadata, and versioned `.beam-plugin` packages.

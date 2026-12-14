@@ -58,15 +58,21 @@ If the global launcher shortcut is occupied, Beam tries the same combination wit
 - **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
 - **Make the launcher yours.** Open **Settings…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, enable **Open at login**, and configure Search Scope. Beam persists all settings across restarts.
 
-## Built-in extensions
+## Built-in plugins
 
-Choose **Calculator**, **Quicklinks**, or **Todo** under **Extensions** in the Settings sidebar. You can also select an extension result and choose **Actions → Configure Extension**. Built-ins and the bundled Todo plugin start enabled in the **All** scope.
+Choose **Calculator** or **Quicklinks** under **Installed** in the Settings sidebar, or open **Plugins** to preview commands and install plugins. **Change registry** accepts an HTTPS catalog URL. Clear it to use Beam’s website CDN. You can also select a plugin result and choose **Actions → Configure Plugin**. Built-ins start enabled in the **All** scope.
 
 - **Calculator** evaluates arithmetic like `2 * (3 + 4)` as you type. Press Enter to copy the answer. Use `=` or `calc` to request an explicit calculation. Customize the prefix, alias, automatic detection, and errors. Preview decimal places and separators in Settings. Expressions use a period for decimal input. Choose whether to copy the raw result, the displayed number, the expression, or both, and whether to hide Beam after copying.
 - **Quicklinks** let you launch a website by name. Click **Add Quicklink** and enter a name and an HTTP or HTTPS address. For a site search, use a URL such as `https://github.com/search?q={query}`. Select the link, press Enter, type your search term, then press Enter to open it in the browser. Escape returns to the original search. Give the link an alias like `gh` to type `gh beam` directly. Each link has an icon, optional prompt, and individual switch. Configure name, domain, and fuzzy matching on the Quicklinks page.
-- **Todo** is Beam’s first hot-swappable plugin (built on `@beam/plugin-sdk`). Search `todo` or use the `td` alias (for example `td Buy milk`) to open **My Todos** / **Add Todo** inside the launcher. Manage priorities, due dates, lists, and notes. Open details with Enter, use ⌘E / Ctrl+E to edit, and toggle completion with ⌘Enter / Ctrl+Enter. Find more actions and their shortcuts in the Actions panel. Install additional plugins from a folder or reload them under **Settings → Extensions**.
+Try expressions directly in the [Calculator](https://beam.x21labs.com/plugins/calculator) overview. In [Quicklinks](https://beam.x21labs.com/plugins/quicklinks), start from a search template and preview the destination before saving. Both plugins come with Beam.
 
-Aliases are unique across commands and ignore case. **Reset Defaults** enables the selected extension and restores its settings and command defaults, including aliases. Saved links, icons, and prompts are retained. Plugin authors: see the [Plugin developer guide](docs/plugin-developer-guide.md).
+## Downloadable plugins
+
+Beam asks before replacing a plugin from a different registry or a local file. The replacement can reuse data saved under the same ID. To start fresh, uninstall and select the option to delete saved data first.
+
+- **Todo** is Beam’s first hot-swappable plugin (built on `@beam/plugin-sdk`). Install it from [beam.x21labs.com/plugins/todo](https://beam.x21labs.com/plugins/todo), Settings → **Plugins**, or **Plugins → Install from File…** with a downloaded `.beam-plugin` package. Search `todo` or use the `td` alias (for example `td Buy milk`) to open **My Todos** / **Add Todo** inside the launcher. Manage priorities, due dates, lists, and notes. Open details with Enter, use ⌘E / Ctrl+E to edit, and toggle completion with ⌘Enter / Ctrl+Enter. Find more actions and their shortcuts in the Actions panel.
+
+Aliases are unique across commands and ignore case. **Reset Defaults** enables the selected plugin and restores its settings and command defaults, including aliases. Saved links, icons, and prompts are retained. Plugin authors: see the [Plugin developer guide](docs/plugin-developer-guide.md).
 
 ## Development
 
@@ -74,7 +80,7 @@ Run these commands from the repository root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm build:plugins` | Build and stage bundled plugins into `src-tauri/resources/extensions/` |
+| `pnpm build:plugins` | Build plugins under `plugins/` (CDN/source; not staged into the app by default) |
 | `pnpm build` | Build plugins, type-check, and build the frontend |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |
 | `pnpm tauri build` | Build installers for the host platform |

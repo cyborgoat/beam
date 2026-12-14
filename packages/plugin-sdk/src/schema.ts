@@ -293,23 +293,11 @@ export type HostToWorkerMessage =
   | { type: "rpc_result"; id: number; ok: true; value: unknown }
   | { type: "rpc_result"; id: number; ok: false; error: string };
 
-export type RpcMethod =
-  | "storage.get"
-  | "storage.set"
-  | "storage.remove"
-  | "storage.list"
-  | "files.pick"
-  | "files.open"
-  | "files.reveal"
-  | "files.delete"
-  | "clipboard.copy"
-  | "url.open"
-  | "toast.show"
-  | "nav.pop"
-  | "nav.close";
+import type { RpcMethod } from "./protocol";
+export type { RpcMethod } from "./protocol";
 
 export type WorkerToHostMessage =
-  | { type: "ready"; acknowledgesEvents?: true }
+  | { type: "ready"; protocolVersion?: 1; capabilities?: string[]; acknowledgesEvents?: true }
   | { type: "render"; view: PluginView; eventId?: number }
   | { type: "error"; message: string; eventId?: number }
   | { type: "rpc"; id: number; method: RpcMethod; params?: unknown };

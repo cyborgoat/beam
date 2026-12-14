@@ -1,3 +1,4 @@
+import { validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
 import type {
   HostToWorkerMessage,
   PluginEvent,
@@ -78,7 +79,7 @@ export class PluginSession {
       if (this.disposed || request !== this.request) return;
 
       const previous = this.bundle;
-      const sameWorker = this.worker && previous && previous.code === bundle.code &&
+      const sameWorker = this.worker && previous && previous.revision === bundle.revision && previous.code === bundle.code &&
         this.permissions.size === bundle.permissions.length && bundle.permissions.every((permission) => this.permissions.has(permission));
       this.bundle = bundle;
       if (!force && sameWorker) {
@@ -158,12 +159,12 @@ export class PluginSession {
   }
 
   private handleWorkerMessage(message: WorkerToHostMessage): void {
-    if (!message || typeof message !== "object") {
+    if (!validMessage(message)) {
       this.fail("Plugin sent an unreadable message.");
       return;
     }
     if (message.type === "ready" && !this.mounted) {
-      this.acknowledgesEvents = message.acknowledgesEvents === true;
+      this.acknowledgesEvents = message.acknowledgesEvents === true || !!message.capabilities?.includes("eventAck");
       if (this.blobUrl) {
         URL.revokeObjectURL(this.blobUrl);
         this.blobUrl = null;
@@ -179,7 +180,7 @@ export class PluginSession {
     }
 
     if (message.type === "render") {
-      if (!message.view || !["list", "form", "detail"].includes(message.view.kind)) {
+      if (!this.mounted) {
         this.fail("Plugin sent an unsupported view.");
         return;
       }
@@ -213,50 +214,52 @@ export class PluginSession {
     return write;
   }
 
-  private async handleRpc(worker: Worker, id: number, method: string, params: unknown): Promise<void> {
-    const args = (params ?? {}) as Record<string, unknown>;
+  private async handleRpc(worker: Worker, id: number, method: RpcMethod, params: unknown): Promise<void> {
+    if (!this.bundle || worker !== this.worker) return;
+    const revision = this.bundle.revision;
     try {
+      const args = validateRpc(method, params, this.permissions);
       let result: unknown = null;
       switch (method) {
         case "storage.get":
-          result = await commands.pluginStorageGet(this.pluginId, String(args.key ?? ""));
+          result = await commands.pluginStorageGet(this.pluginId, revision, String(args.key ?? ""));
           break;
         case "storage.set":
           await this.trackWrite(commands.pluginStorageSet(
-            this.pluginId,
+            this.pluginId, revision,
             String(args.key ?? ""),
             String(args.value ?? ""),
           ));
           break;
         case "storage.remove":
-          await this.trackWrite(commands.pluginStorageRemove(this.pluginId, String(args.key ?? "")));
+          await this.trackWrite(commands.pluginStorageRemove(this.pluginId, revision, String(args.key ?? "")));
           break;
         case "storage.list":
-          result = await commands.pluginStorageList(this.pluginId);
+          result = await commands.pluginStorageList(this.pluginId, revision);
           break;
         case "files.pick":
-          result = await commands.pluginPickFiles(this.pluginId, Boolean(args.multiple ?? true));
+          result = await commands.pluginPickFiles(this.pluginId, revision, Boolean(args.multiple ?? true));
           break;
         case "files.open":
-          await commands.pluginOpenFile(this.pluginId, String(args.fileId ?? ""));
+          await commands.pluginOpenFile(this.pluginId, revision, String(args.fileId ?? ""));
           break;
         case "files.reveal":
-          await commands.pluginRevealFile(this.pluginId, String(args.fileId ?? ""));
+          await commands.pluginRevealFile(this.pluginId, revision, String(args.fileId ?? ""));
           break;
         case "files.delete":
-          await commands.pluginDeleteFile(this.pluginId, String(args.fileId ?? ""));
+          await commands.pluginDeleteFile(this.pluginId, revision, String(args.fileId ?? ""));
           break;
         case "clipboard.copy":
           if (!this.permissions.has("clipboard")) {
             throw new Error("Plugin does not declare the “clipboard” permission.");
           }
           await navigator.clipboard.writeText(String(args.text ?? ""));
-          if (args.hide) {
+          if (args.hide && this.worker === worker) {
             await commands.hideWindow();
           }
           break;
         case "url.open":
-          await commands.pluginOpenUrl(this.pluginId, String(args.url ?? ""));
+          await commands.pluginOpenUrl(this.pluginId, revision, String(args.url ?? ""));
           break;
         case "toast.show":
           this.callbacks.onToast(String(args.message ?? ""));

@@ -1,0 +1,219 @@
+use super::*;
+pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog.json";
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+pub struct CatalogCommand {
+    pub name: String,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub alias: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+pub struct PluginPreview {
+    pub label: String,
+    pub url: String,
+    pub alt: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+pub struct UsageExample {
+    pub input: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogPlugin {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub icon: String,
+    pub permissions: Vec<String>,
+    #[serde(default)]
+    pub action: String,
+    pub download_url: String,
+    #[serde(default)]
+    pub detail_path: String,
+    #[serde(default)]
+    pub about: String,
+    #[serde(default)]
+    pub commands: Vec<CatalogCommand>,
+    #[serde(default)]
+    pub previews: Vec<PluginPreview>,
+    #[serde(default)]
+    pub examples: Vec<UsageExample>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCatalog {
+    pub updated_at: String,
+    pub plugins: Vec<CatalogPlugin>,
+}
+
+#[cfg(debug_assertions)]
+pub(super) const DEV_CATALOG: &str = "http://localhost:3000/plugins/catalog.json";
+
+pub(super) fn registry_url(value: &str) -> Result<tauri::Url, String> {
+    let value = value.trim();
+    let url = tauri::Url::parse(if value.is_empty() {
+        PLUGIN_CATALOG_URL
+    } else {
+        value
+    })
+    .map_err(|_| "Enter the HTTPS URL of a plugin catalog.")?;
+    #[cfg(debug_assertions)]
+    if url.as_str() == DEV_CATALOG {
+        return Ok(url);
+    }
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return Err("Use an HTTPS catalog URL without credentials.".into());
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn plugin_registry(app: AppHandle) -> Result<String, String> {
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    db.0.query_row(
+        "SELECT COALESCE((SELECT url FROM plugin_registry WHERE id=1), '')",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(crate::error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_plugin_registry(app: AppHandle, url: String) -> Result<(), String> {
+    registry_url(&url)?;
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    db.0.execute(
+        "INSERT OR REPLACE INTO plugin_registry VALUES (1, ?1)",
+        [url.trim()],
+    )
+    .map_err(crate::error_message)?;
+    Ok(())
+}
+
+pub(super) fn registry_asset(registry: &tauri::Url, value: &str) -> Result<String, String> {
+    let url = registry
+        .join(value)
+        .map_err(|_| "Invalid plugin asset URL.")?;
+    if url.origin() != registry.origin()
+        || url.scheme() != registry.scheme()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || value.trim().is_empty()
+    {
+        return Err("Plugin assets must come from the configured registry origin.".into());
+    }
+    Ok(url.to_string())
+}
+
+fn registry_client(registry: &tauri::Url) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder();
+    if registry.host_str() == Some("localhost") {
+        builder = builder.no_proxy();
+    }
+    builder
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(crate::error_message)
+}
+
+pub(super) async fn download_bytes(registry: &tauri::Url, url: &str) -> Result<Vec<u8>, String> {
+    let response = registry_client(registry)?
+        .get(url)
+        .send()
+        .await
+        .map_err(|err| format!("Could not download plugin: {err}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "Could not download plugin (HTTP {}).",
+            response.status()
+        ));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|err| format!("Could not read plugin download: {err}"))?;
+    if bytes.len() as u64 > MAX_PACKAGE_BYTES {
+        return Err("Plugin package is too large.".into());
+    }
+    Ok(bytes.to_vec())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn fetch_plugin_catalog(app: AppHandle) -> Result<PluginCatalog, String> {
+    let registry = registry_url(&plugin_registry(app.clone())?)?;
+    let mut catalog = load_catalog(&registry).await?;
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    let host = app.state::<Registry>();
+    let config = host.config.read().unwrap();
+    for entry in &mut catalog.plugins {
+        let local = config
+            .plugins
+            .iter()
+            .find(|plugin| plugin.manifest.id == entry.id);
+        entry.action = match local {
+            None => "Install",
+            Some(_)
+                if installation_source(&db, &entry.id)?.as_deref() != Some(registry.as_str()) =>
+            {
+                "Replace"
+            }
+            Some(plugin) => match (
+                semver::Version::parse(&plugin.manifest.version),
+                semver::Version::parse(&entry.version),
+            ) {
+                (Ok(old), Ok(new)) if new.cmp_precedence(&old).is_gt() => "Update",
+                (Ok(_), Ok(_)) => "",
+                _ if plugin.manifest.version == entry.version => "",
+                _ => "Replace",
+            },
+        }
+        .into();
+    }
+    Ok(catalog)
+}
+
+pub(super) async fn load_catalog(registry: &tauri::Url) -> Result<PluginCatalog, String> {
+    let response = registry_client(registry)?
+        .get(registry.as_str())
+        .send()
+        .await
+        .map_err(|err| format!("Could not load plugin catalog: {err}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "Could not load plugin catalog (HTTP {}).",
+            response.status()
+        ));
+    }
+    let mut catalog = response
+        .json::<PluginCatalog>()
+        .await
+        .map_err(|err| format!("Plugin catalog is invalid: {err}"))?;
+    let mut ids = HashSet::new();
+    for entry in &mut catalog.plugins {
+        if !valid_slug(&entry.id)
+            || RESERVED_IDS.contains(&entry.id.as_str())
+            || !ids.insert(entry.id.clone())
+        {
+            return Err("Invalid or duplicate catalog plugin ID.".into());
+        }
+        entry.download_url = registry_asset(registry, &entry.download_url)?;
+        for preview in &mut entry.previews {
+            preview.url = registry_asset(registry, &preview.url)?;
+        }
+    }
+    Ok(catalog)
+}

@@ -269,9 +269,9 @@ importers:
         specifier: ^5.9
         version: 5.9.3
 
-  extensions/todo: {}
-
   packages/plugin-sdk: {}
+
+  plugins/todo: {}
 
 packages:
 

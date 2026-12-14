@@ -1,3 +1,4 @@
+import type { RpcParams, RpcResult } from "./protocol";
 import type {
   HostToWorkerMessage,
   PluginEvent,
@@ -81,12 +82,17 @@ export function definePlugin(definition: PluginDefinition): void {
   let activePreferences: Record<string, string> = {};
   let eventChain: Promise<void> = Promise.resolve();
 
-  function rpc<T = unknown>(method: RpcMethod, params?: unknown): Promise<T> {
+  function rpc<M extends RpcMethod>(method: M, ...args: keyof RpcParams<M> extends never ? [] : [RpcParams<M>]): Promise<RpcResult<M>> {
+    const params = args[0];
     const id = nextRpcId++;
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<RpcResult<M>>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingRpc.delete(id);
+        reject(new Error("Plugin request timed out: " + method));
+      }, method === "files.pick" ? 300000 : 30000);
       pendingRpc.set(id, {
-        resolve: (value) => resolve(value as T),
-        reject,
+        resolve: value => { clearTimeout(timer); resolve(value as RpcResult<M>); },
+        reject: error => { clearTimeout(timer); reject(error); },
       });
       scope.postMessage({ type: "rpc", id, method, params });
     });
@@ -115,31 +121,31 @@ export function definePlugin(definition: PluginDefinition): void {
       argument: activeArgument,
       preferences: activePreferences,
       storage: {
-        get: (key) => rpc<string | null>("storage.get", { key }),
+        get: (key) => rpc("storage.get", { key }),
         async getJson<T>(key: string) {
-          const raw = await rpc<string | null>("storage.get", { key });
+          const raw = await rpc("storage.get", { key });
           if (raw === null) return null;
           return JSON.parse(raw) as T;
         },
-        set: (key, value) => rpc<void>("storage.set", { key, value }),
+        set: (key, value) => rpc("storage.set", { key, value }),
         setJson: (key, value) =>
-          rpc<void>("storage.set", { key, value: JSON.stringify(value) }),
-        remove: (key) => rpc<void>("storage.remove", { key }),
-        list: () => rpc<string[]>("storage.list"),
+          rpc("storage.set", { key, value: JSON.stringify(value) }),
+        remove: (key) => rpc("storage.remove", { key }),
+        list: () => rpc("storage.list"),
       },
       files: {
         pick: (options) =>
-          rpc<StoredFile[]>("files.pick", { multiple: options?.multiple ?? true }),
-        open: (fileId) => rpc<void>("files.open", { fileId }),
-        reveal: (fileId) => rpc<void>("files.reveal", { fileId }),
-        delete: (fileId) => rpc<void>("files.delete", { fileId }),
+          rpc("files.pick", { multiple: options?.multiple ?? true }),
+        open: (fileId) => rpc("files.open", { fileId }),
+        reveal: (fileId) => rpc("files.reveal", { fileId }),
+        delete: (fileId) => rpc("files.delete", { fileId }),
       },
       copyText: (text, options) =>
-        rpc<void>("clipboard.copy", { text, hide: options?.hide ?? false }),
-      openUrl: (url) => rpc<void>("url.open", { url }),
-      showToast: (message) => rpc<void>("toast.show", { message }),
-      popToRoot: () => rpc<void>("nav.pop"),
-      closeLauncher: () => rpc<void>("nav.close"),
+        rpc("clipboard.copy", { text, hide: options?.hide ?? false }),
+      openUrl: (url) => rpc("url.open", { url }),
+      showToast: (message) => rpc("toast.show", { message }),
+      popToRoot: () => rpc("nav.pop"),
+      closeLauncher: () => rpc("nav.close"),
       rerender: () => emitRender(),
     };
   }
@@ -195,5 +201,5 @@ export function definePlugin(definition: PluginDefinition): void {
       });
   };
 
-  scope.postMessage({ type: "ready", acknowledgesEvents: true });
+  scope.postMessage({ type: "ready", protocolVersion: 1, capabilities: ["eventAck"], acknowledgesEvents: true });
 }

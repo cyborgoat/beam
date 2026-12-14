@@ -64,7 +64,7 @@ impl Database {
                 created_at INTEGER NOT NULL
              );
              CREATE INDEX IF NOT EXISTS idx_plugin_files_plugin ON plugin_files(plugin_id);
-             CREATE TABLE IF NOT EXISTS extension_preferences (
+             CREATE TABLE IF NOT EXISTS plugin_preferences (
                 module TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(module,key)
              );
              CREATE TABLE IF NOT EXISTS command_preferences (
@@ -73,7 +73,11 @@ impl Database {
              CREATE TABLE IF NOT EXISTS quicklink_details (
                 id INTEGER PRIMARY KEY, icon TEXT NOT NULL, prompt TEXT NOT NULL
              );
-             CREATE TABLE IF NOT EXISTS disabled_extensions (id TEXT PRIMARY KEY NOT NULL);
+             CREATE TABLE IF NOT EXISTS disabled_plugins (id TEXT PRIMARY KEY NOT NULL);
+             CREATE TABLE IF NOT EXISTS plugin_installs (id TEXT PRIMARY KEY, source TEXT NOT NULL, version TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS plugin_operations (id TEXT PRIMARY KEY, had_user INTEGER NOT NULL, committed INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE IF NOT EXISTS plugin_registry (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS uninstalled_plugins (id TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS quicklinks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL, url TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1
@@ -95,6 +99,7 @@ impl Database {
              );
              INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'system', NULL);",
         )?;
+        migrate_plugin_table_names(&connection)?;
         migrate_preferences(&connection)?;
         Ok(Self(connection))
     }
@@ -172,8 +177,10 @@ impl Database {
     }
 
     pub fn mark_defaults_seeded(&self) -> Result<()> {
-        self.0
-            .execute("UPDATE preferences SET defaults_seeded = 1 WHERE id = 1", [])?;
+        self.0.execute(
+            "UPDATE preferences SET defaults_seeded = 1 WHERE id = 1",
+            [],
+        )?;
         Ok(())
     }
 
@@ -194,11 +201,10 @@ impl Database {
     }
 
     pub fn opacity(&self) -> Result<u8> {
-        self.0.query_row(
-            "SELECT opacity FROM preferences WHERE id = 1",
-            [],
-            |row| Ok(clamp_opacity(row.get::<_, i64>(0)?)),
-        )
+        self.0
+            .query_row("SELECT opacity FROM preferences WHERE id = 1", [], |row| {
+                Ok(clamp_opacity(row.get::<_, i64>(0)?))
+            })
     }
 
     pub fn save_opacity(&self, opacity: u8) -> Result<()> {
@@ -429,7 +435,9 @@ impl Database {
         let mut statement = self
             .0
             .prepare("SELECT key FROM plugin_kv WHERE plugin_id = ?1 ORDER BY key")?;
-        let keys = statement.query_map([plugin_id], |row| row.get(0))?.collect();
+        let keys = statement
+            .query_map([plugin_id], |row| row.get(0))?
+            .collect();
         keys
     }
 
@@ -449,7 +457,11 @@ impl Database {
         Ok(())
     }
 
-    pub fn plugin_file_get(&self, plugin_id: &str, file_id: &str) -> Result<Option<PluginFileRecord>> {
+    pub fn plugin_file_get(
+        &self,
+        plugin_id: &str,
+        file_id: &str,
+    ) -> Result<Option<PluginFileRecord>> {
         self.0
             .query_row(
                 "SELECT id, plugin_id, name, rel_path, size_bytes, created_at
@@ -469,7 +481,11 @@ impl Database {
             .optional()
     }
 
-    pub fn plugin_file_delete(&self, plugin_id: &str, file_id: &str) -> Result<Option<PluginFileRecord>> {
+    pub fn plugin_file_delete(
+        &self,
+        plugin_id: &str,
+        file_id: &str,
+    ) -> Result<Option<PluginFileRecord>> {
         let existing = self.plugin_file_get(plugin_id, file_id)?;
         if existing.is_some() {
             self.0.execute(
@@ -480,26 +496,33 @@ impl Database {
         Ok(existing)
     }
 
-    pub fn purge_plugin_data(&mut self, plugin_id: &str) -> Result<Vec<String>> {
-        let mut statement = self
-            .0
-            .prepare("SELECT rel_path FROM plugin_files WHERE plugin_id = ?1")?;
-        let paths: Vec<String> = statement
-            .query_map([plugin_id], |row| row.get(0))?
-            .collect::<Result<_>>()?;
-        drop(statement);
-
-        let transaction = self.0.transaction()?;
+    pub fn purge_plugin_rows(transaction: &Transaction<'_>, plugin_id: &str) -> Result<()> {
         transaction.execute("DELETE FROM plugin_kv WHERE plugin_id = ?1", [plugin_id])?;
         transaction.execute("DELETE FROM plugin_files WHERE plugin_id = ?1", [plugin_id])?;
-        transaction.execute("DELETE FROM extension_preferences WHERE module = ?1", [plugin_id])?;
+        transaction.execute(
+            "DELETE FROM plugin_preferences WHERE module = ?1",
+            [plugin_id],
+        )?;
         transaction.execute(
             "DELETE FROM command_preferences WHERE instr(id, ?1) = 1",
             [format!("beam.{plugin_id}/")],
         )?;
-        transaction.execute("DELETE FROM disabled_extensions WHERE id = ?1", [plugin_id])?;
-        transaction.commit()?;
-        Ok(paths)
+        transaction.execute("DELETE FROM disabled_plugins WHERE id = ?1", [plugin_id])?;
+        Ok(())
+    }
+
+    pub fn mark_plugin_uninstalled(&self, plugin_id: &str) -> Result<()> {
+        self.0.execute(
+            "INSERT OR IGNORE INTO uninstalled_plugins VALUES (?1)",
+            [plugin_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_plugin_uninstalled(&self, plugin_id: &str) -> Result<()> {
+        self.0
+            .execute("DELETE FROM uninstalled_plugins WHERE id = ?1", [plugin_id])?;
+        Ok(())
     }
 }
 
@@ -510,6 +533,36 @@ fn write_items(transaction: &Transaction<'_>, items: &[ItemRecord]) -> Result<()
     )?;
     for item in items {
         insert.execute(params![item.path, item.name, item.kind.as_str()])?;
+    }
+    Ok(())
+}
+
+fn table_exists(connection: &Connection, name: &str) -> Result<bool> {
+    let count: i64 = connection.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        [name],
+        |row| row.get(0),
+    )?;
+    Ok(count > 0)
+}
+
+fn migrate_plugin_table_names(connection: &Connection) -> Result<()> {
+    rename_legacy_table(connection, "extension_preferences", "plugin_preferences")?;
+    rename_legacy_table(connection, "disabled_extensions", "disabled_plugins")?;
+    Ok(())
+}
+
+fn rename_legacy_table(connection: &Connection, old: &str, new: &str) -> Result<()> {
+    let has_old = table_exists(connection, old)?;
+    let has_new = table_exists(connection, new)?;
+    if has_old && !has_new {
+        connection.execute(&format!("ALTER TABLE {old} RENAME TO {new}"), [])?;
+    } else if has_old && has_new {
+        connection.execute(
+            &format!("INSERT OR IGNORE INTO {new} SELECT * FROM {old}"),
+            [],
+        )?;
+        connection.execute(&format!("DROP TABLE {old}"), [])?;
     }
     Ok(())
 }
@@ -613,7 +666,10 @@ mod tests {
         assert!(!db.tutorial_completed().unwrap());
         assert_eq!(db.opacity().unwrap(), DEFAULT_OPACITY);
         assert_eq!(db.preferred_terminal().unwrap(), TerminalId::Automatic);
-        assert_eq!(db.launcher_shortcuts().unwrap(), StoredLauncherShortcuts::default());
+        assert_eq!(
+            db.launcher_shortcuts().unwrap(),
+            StoredLauncherShortcuts::default()
+        );
         assert_eq!(db.search_filters().unwrap(), SearchFilters::default());
 
         let updated = SearchFilters {
@@ -647,16 +703,24 @@ mod tests {
         assert!(reopened.defaults_seeded().unwrap());
         assert!(reopened.tutorial_completed().unwrap());
         assert_eq!(reopened.opacity().unwrap(), 72);
-        assert_eq!(reopened.preferred_terminal().unwrap(), TerminalId::Alacritty);
+        assert_eq!(
+            reopened.preferred_terminal().unwrap(),
+            TerminalId::Alacritty
+        );
         assert_eq!(reopened.launcher_shortcuts().unwrap(), custom_shortcuts);
         reopened.save_opacity(10).unwrap();
         assert_eq!(reopened.opacity().unwrap(), MIN_OPACITY);
         assert_eq!(reopened.search_filters().unwrap(), updated);
 
-        reopened.save_preferences(Appearance::Light, Some("alt+Space")).unwrap();
+        reopened
+            .save_preferences(Appearance::Light, Some("alt+Space"))
+            .unwrap();
         reopened.reset_shortcuts().unwrap();
         assert_eq!(reopened.preferences().unwrap(), (Appearance::Light, None));
-        assert_eq!(reopened.launcher_shortcuts().unwrap(), StoredLauncherShortcuts::default());
+        assert_eq!(
+            reopened.launcher_shortcuts().unwrap(),
+            StoredLauncherShortcuts::default()
+        );
     }
 
     #[test]

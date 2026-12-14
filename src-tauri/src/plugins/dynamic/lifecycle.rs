@@ -1,0 +1,529 @@
+use super::*;
+#[tauri::command]
+#[specta::specta]
+pub async fn install_plugin_from_file(window: WebviewWindow) -> Result<PluginSettings, String> {
+    let app = window.app_handle().clone();
+    let registry = app.state::<Registry>();
+    let current = || registry.settings(&registry.config.read().unwrap());
+    let Some(guard) = crate::acquire_dialog_guard(&app) else {
+        return Ok(current());
+    };
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        window
+            .dialog()
+            .file()
+            .set_title("Install Plugin")
+            .add_filter("Beam Plugin", &["beam-plugin", "zip"])
+            .set_parent(&window)
+            .blocking_pick_file()
+            .map(|file| file.into_path())
+            .transpose()
+    })
+    .await
+    .map_err(crate::error_message)?
+    .map_err(crate::error_message)?;
+    drop(guard);
+    let Some(path) = selected else {
+        return Ok(current());
+    };
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        fs::File::open(path)?
+            .take(MAX_PACKAGE_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        Ok::<_, std::io::Error>(bytes)
+    })
+    .await
+    .map_err(crate::error_message)?
+    .map_err(crate::error_message)?;
+    let (package, manifest) = prepare_package(&app, bytes).await?;
+    let id = manifest.id.clone();
+    let settings = match activate(&app, package, manifest, "file", true).await {
+        Err(message) if message == "Installation cancelled." => return Ok(current()),
+        result => result?,
+    };
+    let _ = crate::preferences::open_preferences(
+        app.clone(),
+        crate::preferences::PreferencesSection::Plugin(id),
+    );
+    Ok(settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn uninstall_plugin(
+    app: AppHandle,
+    plugin_id: String,
+    purge_data: bool,
+    hide_bundled: bool,
+) -> Result<PluginSettings, String> {
+    if !valid_slug(&plugin_id) {
+        return Err("Invalid plugin id.".into());
+    }
+    if RESERVED_IDS.contains(&plugin_id.as_str()) {
+        return Err("Built-in plugins cannot be uninstalled.".into());
+    }
+    let registry = app.state::<Registry>();
+    let index = app.state::<Index>();
+    let mut db = index.db.lock().unwrap();
+    let result = remove_plugin(&registry, &mut db, &plugin_id, purge_data, hide_bundled);
+    drop(db);
+    if result.is_ok() {
+        registry.notify(
+            &app,
+            &plugin_id,
+            if hide_bundled { "removed" } else { "restored" },
+        );
+    }
+    result
+}
+
+pub(crate) fn recover_operations(
+    db: &crate::db::Database,
+    paths: &PluginPaths,
+) -> Result<(), String> {
+    let rows =
+        db.0.prepare("SELECT id, had_user, committed FROM plugin_operations")
+            .map_err(crate::error_message)?
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, bool>(1)?,
+                    row.get::<_, bool>(2)?,
+                ))
+            })
+            .map_err(crate::error_message)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(crate::error_message)?;
+    for (id, had_user, committed) in rows {
+        if !valid_slug(&id) {
+            return Err("Invalid interrupted plugin operation".into());
+        }
+        for base in [&paths.user_dir, &paths.data_dir] {
+            let backup = base.join(format!(".rollback-{id}"));
+            let target = base.join(&id);
+            if committed {
+                if backup.exists() {
+                    fs::remove_dir_all(backup).map_err(crate::error_message)?;
+                }
+            } else {
+                if base == &paths.user_dir && (!had_user || backup.exists()) && target.exists() {
+                    fs::remove_dir_all(&target).map_err(crate::error_message)?;
+                }
+                if backup.exists() {
+                    fs::rename(backup, target).map_err(crate::error_message)?;
+                }
+            }
+        }
+        db.0.execute("DELETE FROM plugin_operations WHERE id=?1", [id])
+            .map_err(crate::error_message)?;
+    }
+    Ok(())
+}
+
+pub(super) fn remove_plugin(
+    registry: &Registry,
+    db: &mut crate::db::Database,
+    id: &str,
+    purge: bool,
+    hide: bool,
+) -> Result<PluginSettings, String> {
+    let paths = registry.paths();
+    let user = paths.user_dir.join(id).is_dir();
+    let bundled = paths.bundled_dir.join(id).join("manifest.json").is_file();
+    if !user && !bundled {
+        return Err("Plugin is no longer installed.".into());
+    }
+    if !hide && (!user || !bundled || purge) {
+        return Err("Only a bundled override can be restored.".into());
+    }
+    transition(registry, db, id, None, purge, hide)
+}
+
+// The caller holds the database mutex through staging, validation and publication.
+// The journal survives a crash between a directory rename and the SQLite commit.
+fn transition(
+    registry: &Registry,
+    db: &mut crate::db::Database,
+    id: &str,
+    install: Option<(&Path, &str, &str)>,
+    purge: bool,
+    hide: bool,
+) -> Result<PluginSettings, String> {
+    let paths = registry.paths();
+    recover_operations(db, paths)?;
+    let target = paths.user_dir.join(id);
+    let had_user = target.try_exists().map_err(crate::error_message)?;
+    for base in [&paths.user_dir, &paths.data_dir] {
+        if base
+            .join(format!(".rollback-{id}"))
+            .try_exists()
+            .map_err(crate::error_message)?
+        {
+            return Err(
+                "An unmatched plugin backup exists. Check the plugin folders before retrying."
+                    .into(),
+            );
+        }
+    }
+    db.0.execute(
+        "INSERT INTO plugin_operations(id,had_user) VALUES (?1,?2)",
+        rusqlite::params![id, had_user],
+    )
+    .map_err(crate::error_message)?;
+    let result = (|| {
+        for base in [&paths.user_dir, &paths.data_dir] {
+            if base == &paths.data_dir && !purge {
+                continue;
+            }
+            let source = base.join(id);
+            if source.try_exists().map_err(crate::error_message)? {
+                fs::rename(source, base.join(format!(".rollback-{id}")))
+                    .map_err(crate::error_message)?;
+            }
+        }
+        let tx = db.0.unchecked_transaction().map_err(crate::error_message)?;
+        if let Some((package, source, version)) = install {
+            fs::rename(package, &target).map_err(crate::error_message)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO plugin_installs VALUES (?1,?2,?3)",
+                rusqlite::params![id, source, version],
+            )
+            .map_err(crate::error_message)?;
+        } else if purge || !hide {
+            tx.execute("DELETE FROM plugin_installs WHERE id=?1", [id])
+                .map_err(crate::error_message)?;
+        }
+        if purge {
+            crate::db::Database::purge_plugin_rows(&tx, id).map_err(crate::error_message)?;
+        }
+        if hide {
+            db.mark_plugin_uninstalled(id)
+        } else {
+            db.clear_plugin_uninstalled(id)
+        }
+        .map_err(crate::error_message)?;
+        let mut next = Config::load(&tx, &registry.modules, paths).map_err(crate::error_message)?;
+        let active = next.plugins.iter().find(|p| p.manifest.id == id);
+        if active.is_some() == hide
+            || install.is_some() && !active.is_some_and(|p| p.source == PluginSource::User)
+        {
+            return Err("Could not activate the requested plugin state.".to_owned());
+        }
+        let settings = registry.settings(&next);
+        if !hide {
+            settings.validate_aliases()?;
+        }
+        tx.execute("UPDATE plugin_operations SET committed=1 WHERE id=?1", [id])
+            .map_err(crate::error_message)?;
+        let mut config = registry.config.write().unwrap();
+        tx.commit().map_err(crate::error_message)?;
+        next.revision = config.revision.wrapping_add(1);
+        *config = next;
+        Ok(settings)
+    })();
+    if let Err(error) = recover_operations(db, paths) {
+        if result.is_err() {
+            return Err(error);
+        }
+        eprintln!("Plugin cleanup pending: {error}");
+    }
+    result
+}
+
+pub(super) fn installation_source(
+    db: &crate::db::Database,
+    id: &str,
+) -> Result<Option<String>, String> {
+    use rusqlite::OptionalExtension;
+    db.0.query_row(
+        "SELECT source FROM plugin_installs WHERE id=?1",
+        [id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(crate::error_message)
+}
+
+pub(super) async fn activate(
+    app: &AppHandle,
+    package: tempfile::TempDir,
+    manifest: PluginManifest,
+    source: &str,
+    prompt: bool,
+) -> Result<PluginSettings, String> {
+    let registry = app.state::<Registry>();
+    let index = app.state::<Index>();
+    let id = &manifest.id;
+    let (previous, switching, revision) = {
+        let db = index.db.lock().unwrap();
+        let previous = installation_source(&db, id)?;
+        let config = registry.config.read().unwrap();
+        let switching = match &previous {
+            // Local packages have no verifiable publisher identity.
+            Some(old) => old!=source || source=="file",
+            None => config.plugins.iter().any(|p|p.manifest.id==*id) || registry.paths().data_dir.join(id).exists() ||
+                db.0.query_row("SELECT EXISTS(
+                    SELECT 1 FROM plugin_kv WHERE plugin_id=?1
+                    UNION ALL SELECT 1 FROM plugin_files WHERE plugin_id=?1
+                    UNION ALL SELECT 1 FROM plugin_preferences WHERE module=?1
+                    UNION ALL SELECT 1 FROM command_preferences WHERE instr(id, 'beam.' || ?1 || '/')=1
+                )",[id],|row|row.get::<_,bool>(0)).map_err(crate::error_message)?,
+        };
+        (previous, switching, config.revision)
+    };
+    if (prompt || switching) && !confirm_plugin_install(app, id, &manifest.name, switching).await {
+        return Err("Installation cancelled.".into());
+    }
+    let mut db = index.db.lock().unwrap();
+    if revision != registry.config.read().unwrap().revision
+        || installation_source(&db, id)? != previous
+    {
+        return Err("Plugin settings changed. Try again.".into());
+    }
+    let settings = transition(
+        &registry,
+        &mut db,
+        id,
+        Some((package.path(), source, &manifest.version)),
+        false,
+        false,
+    )?;
+    drop(db);
+    registry.notify(app, id, "installed");
+    Ok(settings)
+}
+
+async fn install_package(
+    app: AppHandle,
+    registry: &tauri::Url,
+    entry: &CatalogPlugin,
+    prompt: bool,
+) -> Result<PluginSettings, String> {
+    let parsed = registry_asset(registry, &entry.download_url)?;
+    let bytes = download_bytes(registry, &parsed).await?;
+    let (package, manifest) = prepare_package(&app, bytes).await?;
+    if entry.id != manifest.id
+        || entry.version != manifest.version
+        || entry
+            .permissions
+            .iter()
+            .map(String::as_str)
+            .collect::<HashSet<_>>()
+            != manifest.permissions.iter().map(|p| p.as_str()).collect()
+    {
+        return Err("Package ID, version or permissions differ from the catalog.".into());
+    }
+    activate(&app, package, manifest, registry.as_str(), prompt).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn install_plugin_from_catalog(
+    app: AppHandle,
+    plugin_id: String,
+) -> Result<PluginSettings, String> {
+    if !valid_slug(&plugin_id) {
+        return Err("Invalid plugin id.".into());
+    }
+    let registry = registry_url(&plugin_registry(app.clone())?)?;
+    let catalog = load_catalog(&registry).await?;
+    let entry = catalog
+        .plugins
+        .into_iter()
+        .find(|plugin| plugin.id == plugin_id)
+        .ok_or_else(|| format!("Plugin “{plugin_id}” was not found in the catalog."))?;
+    install_package(app, &registry, &entry, false).await
+}
+
+pub fn handle_plugin_deep_link(app: &AppHandle, url: &tauri::Url) {
+    if url.scheme() != "beam" {
+        return;
+    }
+    let host = url.host_str().unwrap_or("");
+    let path = url.path().trim_matches('/');
+    let is_install =
+        (host == "plugin" && path == "install") || (host.is_empty() && path == "plugin/install");
+    if !is_install {
+        return;
+    }
+    let Some(plugin_id) = url
+        .query_pairs()
+        .find(|(key, _)| key == "id")
+        .map(|(_, value)| value.into_owned())
+    else {
+        return;
+    };
+    if !valid_slug(&plugin_id) {
+        return;
+    }
+    let registry = plugin_registry(app.clone()).and_then(|value| registry_url(&value));
+    request_install(app.clone(), plugin_id, registry);
+}
+
+#[cfg(debug_assertions)]
+pub fn listen_for_local_installs(app: &AppHandle) {
+    use tauri::Listener;
+    let handle = app.clone();
+    app.listen("beam://local-install", move |event| {
+        if let Ok(id) = serde_json::from_str::<String>(event.payload()) {
+            if valid_slug(&id) {
+                request_install(handle.clone(), id, registry_url(DEV_CATALOG));
+            }
+        }
+    });
+}
+
+fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<tauri::Url, String>) {
+    tauri::async_runtime::spawn(async move {
+        let registry = match registry {
+            Ok(registry) => registry,
+            Err(error) => {
+                let _ = app_handle.emit("beam://plugin-install-failed", error);
+                return;
+            }
+        };
+        let entry = match load_catalog(&registry).await {
+            Ok(catalog) => catalog
+                .plugins
+                .into_iter()
+                .find(|plugin| plugin.id == plugin_id),
+            Err(error) => {
+                let _ = app_handle.emit("beam://plugin-install-failed", error);
+                let _ = crate::preferences::open_preferences(
+                    app_handle,
+                    crate::preferences::PreferencesSection::BrowsePlugins,
+                );
+                return;
+            }
+        };
+        let Some(entry) = entry else {
+            let _ = app_handle.emit(
+                "beam://plugin-install-failed",
+                format!("Plugin “{plugin_id}” was not found in the catalog."),
+            );
+            let _ = crate::preferences::open_preferences(
+                app_handle,
+                crate::preferences::PreferencesSection::BrowsePlugins,
+            );
+            return;
+        };
+
+        match install_package(app_handle.clone(), &registry, &entry, true).await {
+            Err(message) if message == "Installation cancelled." => return,
+            Ok(_) => {
+                let _ = crate::preferences::open_preferences(
+                    app_handle,
+                    crate::preferences::PreferencesSection::Plugin(entry.id),
+                );
+            }
+            Err(error) => {
+                let _ = app_handle.emit("beam://plugin-install-failed", error);
+                let _ = crate::preferences::open_preferences(
+                    app_handle,
+                    crate::preferences::PreferencesSection::BrowsePlugins,
+                );
+            }
+        }
+    });
+}
+
+async fn confirm_plugin_install(app: &AppHandle, id: &str, name: &str, switching: bool) -> bool {
+    let action = if switching {
+        "Replace"
+    } else if app.state::<Registry>().is_plugin_installed(id) {
+        "Update"
+    } else {
+        "Install"
+    };
+    let Some(_guard) = crate::acquire_dialog_guard(app) else {
+        return false;
+    };
+    let parent = app
+        .get_webview_window("preferences")
+        .filter(|window| window.is_visible().unwrap_or(false));
+    let mut dialog = app
+        .dialog()
+        .message(if switching {
+            format!("Replace “{name}”? The new source will reuse this plugin’s saved data.")
+        } else {
+            format!("{action} “{name}”?")
+        })
+        .title("Beam")
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            action.to_owned(),
+            "Cancel".into(),
+        ));
+    if let Some(window) = &parent {
+        dialog = dialog.parent(window);
+    }
+
+    let (reply, mut response) = channel(1);
+    dialog.show(move |accepted| {
+        let _ = reply.try_send(accepted);
+    });
+    response.recv().await.unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::write_sample_plugin;
+    use super::*;
+    use crate::db::Database;
+
+    #[test]
+    fn failed_update_and_interrupted_swap_restore_previous_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            bundled_dir: dir.path().join("bundled"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        let original = paths.user_dir.join("todo");
+        let staged = dir.path().join("staged");
+        let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
+        write_sample_plugin(&original, "todo", "Original", "dist/index.js");
+        db.plugin_kv_set("todo", "items", "kept").unwrap();
+        let registry = Registry::with_paths(&db, paths.clone()).unwrap();
+        write_sample_plugin(&staged, "todo", "Replacement", "dist/index.js");
+        let file = staged.join("manifest.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        manifest["commands"][0]["alias"] = "calc".into();
+        fs::write(file, manifest.to_string()).unwrap();
+        let error = transition(
+            &registry,
+            &mut db,
+            "todo",
+            Some((&staged, "file", "1.0.0")),
+            false,
+            false,
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("conflicts"), "{error}");
+        assert_eq!(installation_source(&db, "todo").unwrap(), None);
+        assert!(fs::read_to_string(original.join("manifest.json"))
+            .unwrap()
+            .contains("Original"));
+
+        db.0.execute(
+            "INSERT INTO plugin_operations(id,had_user) VALUES ('todo',1)",
+            [],
+        )
+        .unwrap();
+        fs::rename(&original, paths.user_dir.join(".rollback-todo")).unwrap();
+        write_sample_plugin(&original, "todo", "Interrupted", "dist/index.js");
+        let reopened = Registry::with_paths(&db, paths).unwrap();
+        assert_eq!(
+            reopened.config.read().unwrap().plugins[0].manifest.name,
+            "Original"
+        );
+        assert_eq!(
+            db.plugin_kv_get("todo", "items").unwrap().as_deref(),
+            Some("kept")
+        );
+    }
+}

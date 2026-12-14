@@ -3,8 +3,8 @@
   "version": "0.2.1",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build --webpack"
+    "dev": "node scripts/preview-assets.mjs && node scripts/stage-plugin-assets.mjs --dev && next dev",
+    "build": "node scripts/preview-assets.mjs && next build --webpack"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.0",

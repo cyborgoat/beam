@@ -3,11 +3,11 @@ import { Check, ChevronDown, ChevronLeft, ChevronUp, ListFilter, LoaderCircle, R
 import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
-import { ExtensionIcon, resolveIconGlyph } from "../ExtensionIcon";
+import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
 import { errorMessage, formatShortcut, isTextEditingShortcut, matchesShortcut } from "../preferences-client";
 import { Button, ConfirmDialog } from "../ui/controls";
 import { actionKeys, boundAction, formSubmitBinding, isActionBinding, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
-import { DetailBody, FormBody, ListBody } from "./ExtensionBodies";
+import { DetailBody, FormBody, ListBody } from "./PluginBodies";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
 
 export type { ActivePluginTarget } from "./usePluginSession";
@@ -35,25 +35,25 @@ class PluginRenderBoundary extends Component<{
   }
 }
 
-export function ExtensionView(props: Props) {
+export function PluginView(props: Props) {
   const [retry, setRetry] = useState(0);
   return (
     <PluginRenderBoundary key={`${props.target.pluginId}/${props.target.commandId}:${retry}`}
       fallback={(
         <section className="ext-view ext-render-error" role="alert">
-          <p>This extension could not display its view.</p>
+          <p>This plugin could not display its view.</p>
           <div>
             <Button onClick={props.onPop}>Back</Button>
             <Button onClick={() => setRetry((attempt) => attempt + 1)}>Reload</Button>
           </div>
         </section>
       )}>
-      <ExtensionContent {...props} />
+      <PluginContent {...props} />
     </PluginRenderBoundary>
   );
 }
 
-function ExtensionContent({ target, revision, summonTick, launcherShortcuts, onPop }: Props) {
+function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop }: Props) {
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -211,13 +211,13 @@ function ExtensionContent({ target, revision, summonTick, launcherShortcuts, onP
     );
     entries.push({
       id: "__beam_configure_plugin",
-      label: "Configure Extension…",
+      label: "Configure Plugin…",
       group: 99,
       icon: Settings,
       run: () => {
         setActionsOpen(false);
         void commands
-          .openPreferences({ extension: target.pluginId })
+          .openPreferences({ plugin: target.pluginId })
           .catch((reason) => setError(errorMessage(reason)));
       },
     });
@@ -543,7 +543,7 @@ function ExtensionContent({ target, revision, summonTick, launcherShortcuts, onP
         <footer className="footer ext-footer">
           <div className="ext-footer-left">
             <span className="ext-command-pill" title={badgeLabel}>
-              <ExtensionIcon icon={badgeIcon} />
+              <PluginIcon icon={badgeIcon} />
               <span className="ext-command-label">{badgeLabel}</span>
             </span>
             {toast && (

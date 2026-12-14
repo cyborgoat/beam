@@ -1,7 +1,7 @@
 import type { ActionItem, ListItem, PluginView } from "@beam/plugin-sdk";
 import { ArrowUpRight } from "lucide-react";
 import type { ActionPanelEntry } from "../ActionPanel";
-import { resolveIconGlyph } from "../ExtensionIcon";
+import { resolveIconGlyph } from "../PluginIcon";
 import { formatShortcutParts, mac, matchesShortcut } from "../preferences-client";
 
 export interface ViewAction {

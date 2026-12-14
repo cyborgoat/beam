@@ -1,5 +1,6 @@
-import Image from "next/image";
-import { Command, FolderSearch, Github, Monitor, SlidersHorizontal, Sparkles, Terminal } from "lucide-react";
+import { listSitePlugins } from "@/lib/plugins";
+import { PluginCards } from "@/components/plugin-cards";
+import { Command, FolderSearch, Monitor, SlidersHorizontal, Sparkles, Terminal } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
@@ -7,6 +8,7 @@ import { FaqSection } from "@/components/faq-section";
 import { HeroShowcase } from "@/components/hero-showcase";
 import { SettingsOverview } from "@/components/settings-overview";
 import { ShortcutsSection } from "@/components/shortcuts-section";
+import { SiteHeader } from "@/components/site-header";
 import { VersionBadge } from "@/components/version-badge";
 
 const repository = "https://github.com/x21labs/beam";
@@ -48,20 +50,7 @@ export default function Home() {
   return (
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-20 focus:bg-background focus:p-3">Skip to content</a>
-      <header className="site-header">
-        <div className="site-wrap flex h-16 items-center justify-between gap-3">
-          <a href="/" className="flex items-center gap-2 text-[1.125rem] font-semibold tracking-tight">
-            <Image src="/beam-icon.png" width={28} height={28} alt="" /> Beam
-          </a>
-          <nav aria-label="Main navigation" className="flex items-center gap-1.5 text-sm font-medium sm:gap-2">
-            <a href="#features" className="nav-link">Features</a>
-            <a href="#shortcuts" className="nav-link">Shortcuts</a>
-            <a href="#faq" className="nav-link">FAQ</a>
-            <a aria-label="Beam repository on GitHub" className="grid size-10 shrink-0 place-items-center rounded-md hover:bg-muted" href={repository}><Github size={19} aria-hidden="true" /></a>
-            <DownloadButton navbar />
-          </nav>
-        </div>
-      </header>
+      <SiteHeader />
       <main id="main" className="site-wrap">
         <section aria-labelledby="hero-title" className="hero">
           <div className="hero-intro">
@@ -87,6 +76,13 @@ export default function Home() {
               </div>
             ))}
           </div>
+        </section>
+        <section aria-labelledby="plugins-title" className="py-12">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="section-title" id="plugins-title">Plugins</h2>
+            <a href="/plugins" className="text-sm font-medium hover:underline">All plugins →</a>
+          </div>
+          <PluginCards plugins={listSitePlugins().filter(plugin => plugin.builtin || plugin.id === "todo")} />
         </section>
         <section id="shortcuts" aria-labelledby="shortcuts-title" className="shortcuts-section">
           <ShortcutsSection />

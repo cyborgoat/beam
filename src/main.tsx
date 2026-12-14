@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createRoot } from "react-dom/client";
@@ -8,6 +9,15 @@ import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";
 import "./styles.css";
 
 const preferencesWindow = isTauri() && getCurrentWebviewWindow().label === "preferences";
+
+if (import.meta.hot && isTauri() && !preferencesWindow) {
+  const hot = import.meta.hot;
+  hot.on("beam:install", async ({ id, token }) => {
+    const { emit } = await import("@tauri-apps/api/event");
+    await emit("beam://local-install", id);
+    hot.send("beam:received", token);
+  });
+}
 
 function Beam() {
   const { settings, setSettings, error } = usePreferences();

@@ -1,6 +1,16 @@
-import { FolderTree, Palette, Settings2 } from "lucide-react";
+import { Puzzle, FolderTree, Palette, Settings2 } from "lucide-react";
 
 const sections = [
+  {
+    icon: Puzzle,
+    title: "Plugins",
+    summary: "Customize built-ins and add new commands.",
+    items: [
+      "Preview Calculator formatting and create Quicklinks from templates",
+      "Browse a registry or install a .beam-plugin file",
+      "Edit aliases, change preferences and manage installed plugins",
+    ],
+  },
   {
     icon: Settings2,
     title: "General",

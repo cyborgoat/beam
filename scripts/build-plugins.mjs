@@ -1,38 +1,51 @@
+import { validateManifest } from "./plugin-manifest.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, normalizePath } from "vite";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const extensionsDir = path.join(root, "extensions");
-const stagedRoot = path.join(root, "src-tauri", "resources", "extensions");
+const pluginsDir = path.join(root, "plugins");
+const stagedRoot = path.join(root, "src-tauri", "resources", "plugins");
 const hostDirectories = ["src", "src-tauri"].map((directory) => normalizePath(path.join(root, directory)) + "/");
+const stageBundled = process.argv.includes("--stage-bundled");
 
 fs.mkdirSync(stagedRoot, { recursive: true });
 
-const entries = fs.existsSync(extensionsDir)
+// Desktop ships without bundled plugins by default; keep the resources folder empty.
+if (!stageBundled) {
+  for (const entry of fs.readdirSync(stagedRoot, { withFileTypes: true })) {
+    if (entry.name === ".gitkeep") continue;
+    fs.rmSync(path.join(stagedRoot, entry.name), { recursive: true, force: true });
+  }
+}
+
+const entries = fs.existsSync(pluginsDir)
   ? fs
-      .readdirSync(extensionsDir, { withFileTypes: true })
+      .readdirSync(pluginsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
       .map((entry) => entry.name)
       .sort()
   : [];
 
+const ids = new Set();
 for (const name of entries) {
-  const pluginDir = path.join(extensionsDir, name);
+  const pluginDir = path.join(pluginsDir, name);
   const manifestPath = path.join(pluginDir, "manifest.json");
   if (!fs.existsSync(manifestPath)) continue;
 
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const manifest = validateManifest(JSON.parse(fs.readFileSync(manifestPath, "utf8")), name);
+  if (ids.has(manifest.id)) throw new Error("Duplicate plugin " + manifest.id);
+  ids.add(manifest.id);
   const entryTs = path.join(pluginDir, "src", "index.ts");
   if (!fs.existsSync(entryTs)) {
-    throw new Error(`Extension "${name}" is missing src/index.ts`);
+    throw new Error(`Plugin "${name}" is missing src/index.ts`);
   }
 
   const distDir = path.join(pluginDir, "dist");
   fs.rmSync(distDir, { recursive: true, force: true });
   const pluginSource = normalizePath(pluginDir) + "/";
-  const extensionsRoot = normalizePath(extensionsDir) + "/";
+  const pluginsRoot = normalizePath(pluginsDir) + "/";
 
   await build({
     configFile: false,
@@ -41,8 +54,8 @@ for (const name of entries) {
       name: "beam-plugin-boundary",
       moduleParsed({ id }) {
         if (hostDirectories.some((directory) => id.startsWith(directory)) ||
-            (id.startsWith(extensionsRoot) && !id.startsWith(pluginSource))) {
-          this.error(`Extension "${manifest.id}" imports ${id}. Use the public @beam/plugin-sdk or an independent dependency.`);
+            (id.startsWith(pluginsRoot) && !id.startsWith(pluginSource))) {
+          this.error(`Plugin "${manifest.id}" imports ${id}. Use the public @beam/plugin-sdk or an independent dependency.`);
         }
       },
     }],
@@ -66,10 +79,14 @@ for (const name of entries) {
     },
   });
 
-  const stageDir = path.join(stagedRoot, manifest.id);
-  fs.rmSync(stageDir, { recursive: true, force: true });
-  fs.mkdirSync(path.join(stageDir, "dist"), { recursive: true });
-  fs.copyFileSync(manifestPath, path.join(stageDir, "manifest.json"));
-  fs.copyFileSync(path.join(distDir, "index.js"), path.join(stageDir, "dist", "index.js"));
-  console.log(`[plugins] Built and staged "${manifest.id}" (${manifest.version})`);
+  if (stageBundled) {
+    const stageDir = path.join(stagedRoot, manifest.id);
+    fs.rmSync(stageDir, { recursive: true, force: true });
+    fs.mkdirSync(path.join(stageDir, "dist"), { recursive: true });
+    fs.copyFileSync(manifestPath, path.join(stageDir, "manifest.json"));
+    fs.copyFileSync(path.join(distDir, "index.js"), path.join(stageDir, "dist", "index.js"));
+    console.log(`[plugins] Built and staged "${manifest.id}" (${manifest.version})`);
+  } else {
+    console.log(`[plugins] Built "${manifest.id}" (${manifest.version})`);
+  }
 }

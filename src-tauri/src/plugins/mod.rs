@@ -1,15 +1,19 @@
 mod settings;
 use settings::*;
+mod registry;
+use registry::*;
+#[path = "native/calculator.rs"]
 pub mod calculator;
-pub mod plugins;
-mod quicklinks;
+pub mod dynamic;
+#[path = "native/quicklinks.rs"]
+pub mod quicklinks;
 use crate::{
     core::search::{SearchResponse, SearchScope},
     db::Database,
     index::Index,
     preferences::PreferencesSection,
 };
-use plugins::{DynamicPlugin, ExtensionSource, PluginLoadError, PluginPaths};
+use dynamic::{DynamicPlugin, PluginLoadError, PluginPaths, PluginSource};
 use quicklinks::{Quicklink, Quicklinks};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -33,7 +37,7 @@ enum RowKind {
 #[derive(Serialize, Type)]
 struct CommandRow {
     id: String,
-    extension: String,
+    plugin: String,
     group: String,
     icon: String,
     exact: bool,
@@ -63,7 +67,10 @@ pub struct Invocation {
 #[serde(rename_all = "snake_case", tag = "kind", content = "value")]
 pub enum Outcome {
     Done,
-    Copy { text: String, hide: bool },
+    Copy {
+        text: String,
+        hide: bool,
+    },
     Prompt(String),
     OpenView {
         plugin_id: String,
@@ -76,7 +83,10 @@ pub enum Outcome {
 enum Effect {
     Settings,
     Url(String),
-    Copy { text: String, hide: bool },
+    Copy {
+        text: String,
+        hide: bool,
+    },
     Prompt(String),
     OpenView {
         plugin_id: String,
@@ -87,7 +97,7 @@ enum Effect {
     },
 }
 
-trait Extension: Send + Sync {
+trait Plugin: Send + Sync {
     fn id(&self) -> &str;
     fn name(&self) -> &str;
     fn icon(&self) -> &str {
@@ -113,7 +123,7 @@ trait Extension: Send + Sync {
     fn row(&self, key: &str, name: &str, subtitle: &str, label: &str) -> CommandRow {
         CommandRow {
             id: format!("beam.{}/{key}", self.id()),
-            extension: self.id().into(),
+            plugin: self.id().into(),
             group: self.name().into(),
             icon: self.icon().into(),
             exact: false,
@@ -138,9 +148,12 @@ fn matches_terms(query: &str, terms: &str) -> bool {
     })
 }
 fn matches_settings(query: &str) -> bool {
-    const KEYWORDS: &str = "beam settings preferences options configuration open hotkeys appearance search scope";
+    const KEYWORDS: &str =
+        "beam settings preferences options configuration open hotkeys appearance search scope";
     query.to_lowercase().split_whitespace().all(|word| {
-        KEYWORDS.split_whitespace().any(|keyword| matches_terms(word, keyword))
+        KEYWORDS
+            .split_whitespace()
+            .any(|keyword| matches_terms(word, keyword))
     })
 }
 
@@ -152,7 +165,7 @@ fn settings_search_does_not_match_across_keywords() {
 }
 
 struct Core;
-impl Extension for Core {
+impl Plugin for Core {
     fn id(&self) -> &str {
         "core"
     }
@@ -163,8 +176,13 @@ impl Extension for Core {
         false
     }
     fn search(&self, query: &str, scope: SearchScope, _: &Config, rows: &mut Vec<CommandRow>) {
-        if matches!(scope,SearchScope::All|SearchScope::Apps) && matches_settings(query){
-            rows.push(self.row("settings","Beam Settings","Open Beam settings, hotkeys, appearance, and search scope","Open"));
+        if matches!(scope, SearchScope::All | SearchScope::Apps) && matches_settings(query) {
+            rows.push(self.row(
+                "settings",
+                "Beam Settings",
+                "Open Beam settings, hotkeys, appearance, and search scope",
+                "Open",
+            ));
         }
         let url = crate::normalize_browser_url(query).is_some();
         let (verb, subtitle, label) = if url {
@@ -185,238 +203,7 @@ impl Extension for Core {
     }
 }
 
-#[derive(Default)]
-struct Config {
-    options: Options,
-    revision: u32,
-    disabled: Vec<String>,
-    links: Vec<Quicklink>,
-    plugins: Vec<DynamicPlugin>,
-    plugin_errors: Vec<PluginLoadError>,
-}
-impl Config {
-    fn load(
-        db: &rusqlite::Connection,
-        modules: &[Box<dyn Extension>],
-        paths: &PluginPaths,
-    ) -> rusqlite::Result<Self> {
-        let (plugins, plugin_errors) = plugins::discover_plugins(paths);
-        let all_extensions: Vec<&dyn Extension> = modules
-            .iter()
-            .map(|m| m.as_ref())
-            .chain(plugins.iter().map(|p| p as &dyn Extension))
-            .collect();
-        let options = Options::load(db, all_extensions)?;
-        let mut disabled = db.prepare("SELECT id FROM disabled_extensions")?;
-        let mut links = db.prepare(
-            "SELECT q.id,name,url,version,COALESCE(d.icon,'link'),COALESCE(d.prompt,'') FROM quicklinks q LEFT JOIN quicklink_details d USING(id) ORDER BY name COLLATE NOCASE,id",
-        )?;
-        let disabled = disabled
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        let links = links
-            .query_map([], |row| {
-                Ok(Quicklink {
-                    id: row.get(0)?,
-                    options: options
-                        .commands
-                        .get(&format!("beam.quicklinks/{}", row.get::<_, u32>(0)?))
-                        .cloned()
-                        .unwrap_or_default(),
-                    icon: row.get(4)?,
-                    prompt: row.get(5)?,
-                    name: row.get(1)?,
-                    url: row.get(2)?,
-                    version: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(Self {
-            disabled,
-            links,
-            options,
-            revision: 0,
-            plugins,
-            plugin_errors,
-        })
-    }
-    fn enabled(&self, module: &dyn Extension) -> bool {
-        !module.optional() || !self.disabled.iter().any(|id| id == module.id())
-    }
-}
-
-pub struct Registry {
-    modules: Vec<Box<dyn Extension>>,
-    paths: PluginPaths,
-    config: RwLock<Config>,
-}
-impl Registry {
-    #[cfg(test)]
-    pub fn new(db: &Database) -> rusqlite::Result<Self> {
-        Self::with_paths(
-            db,
-            PluginPaths {
-                bundled_dir: std::path::PathBuf::new(),
-                user_dir: std::path::PathBuf::new(),
-                data_dir: std::path::PathBuf::new(),
-            },
-        )
-    }
-
-    pub fn with_paths(db: &Database, paths: PluginPaths) -> rusqlite::Result<Self> {
-        let modules: Vec<Box<dyn Extension>> = vec![
-            Box::new(calculator::Calculator),
-            Box::new(Core),
-            Box::new(Quicklinks),
-        ];
-        Ok(Self {
-            config: RwLock::new(Config::load(&db.0, &modules, &paths)?),
-            paths,
-            modules,
-        })
-    }
-
-    pub fn paths(&self) -> &PluginPaths {
-        &self.paths
-    }
-
-    pub fn reload_plugins(&self, db: &Database) -> Result<ExtensionSettings, String> {
-        let mut next =
-            Config::load(&db.0, &self.modules, &self.paths).map_err(crate::error_message)?;
-        let settings = self.settings(&next);
-        let mut config = self.config.write().unwrap();
-        next.revision = config.revision.wrapping_add(1);
-        *config = next;
-        Ok(settings)
-    }
-
-    pub fn search(
-        &self,
-        query: &str,
-        scope: SearchScope,
-        indexed: SearchResponse,
-    ) -> LauncherResponse {
-        let config = self.config.read().unwrap();
-        let mut commands = Vec::new();
-        if !query.is_empty() {
-            for module in &self.modules {
-                if config.enabled(module.as_ref()) {
-                    module.search(query, scope, &config, &mut commands)
-                }
-            }
-            for plugin in &config.plugins {
-                if config.enabled(plugin) {
-                    plugin.search(query, scope, &config, &mut commands);
-                }
-            }
-        }
-        commands.sort_by_key(|row| !row.exact);
-        LauncherResponse { indexed, commands }
-    }
-    fn resolve(&self, request: &Invocation) -> Result<Effect, String> {
-        let config = self.config.read().unwrap();
-        let stale = "Command changed or unavailable. Reopen it to try again.";
-        if request.query.trim().is_empty() || request.query.chars().count() > 256 {
-            return Err("Invalid query".into());
-        }
-        let module: &dyn Extension = self
-            .modules
-            .iter()
-            .map(|m| m.as_ref())
-            .chain(config.plugins.iter().map(|p| p as &dyn Extension))
-            .find(|m| request.id.starts_with(&format!("beam.{}/", m.id())) && config.enabled(*m))
-            .ok_or(stale)?;
-        let mut rows = Vec::new();
-        module.search(&request.query, request.scope, &config, &mut rows);
-        if !rows.iter().any(|row| {
-            row.id == request.id
-                && row.version == request.version
-                && row.actions.iter().any(|action| action.id == request.action)
-        }) {
-            return Err(stale.into());
-        }
-        module.run(&config, request)
-    }
-    fn module_info(
-        module: &dyn Extension,
-        config: &Config,
-        source: ExtensionSource,
-        version: Option<String>,
-        overriding_bundled: bool,
-        permissions: Vec<String>,
-    ) -> ModuleInfo {
-        ModuleInfo {
-            id: module.id().into(),
-            name: module.name().into(),
-            enabled: config.enabled(module),
-            icon: module.icon().into(),
-            description: module.description().into(),
-            source,
-            version,
-            overriding_bundled,
-            permissions,
-            fields: module
-                .fields()
-                .into_iter()
-                .map(|mut field| {
-                    field.value = config.options.get(module.id(), &field.key).to_owned();
-                    field
-                })
-                .collect(),
-            commands: module
-                .commands()
-                .into_iter()
-                .map(|mut command| {
-                    command.options = config
-                        .options
-                        .commands
-                        .get(&command.id)
-                        .cloned()
-                        .unwrap_or(command.options);
-                    command
-                })
-                .collect(),
-        }
-    }
-    fn settings(&self, config: &Config) -> ExtensionSettings {
-        let mut modules: Vec<ModuleInfo> = self
-            .modules
-            .iter()
-            .filter(|m| m.optional())
-            .map(|m| {
-                Self::module_info(
-                    m.as_ref(),
-                    config,
-                    ExtensionSource::Builtin,
-                    None,
-                    false,
-                    Vec::new(),
-                )
-            })
-            .collect();
-        for plugin in &config.plugins {
-            modules.push(Self::module_info(
-                plugin,
-                config,
-                plugin.source,
-                Some(plugin.manifest.version.clone()),
-                plugin.overriding_bundled,
-                plugin
-                    .manifest
-                    .permissions
-                    .iter()
-                    .map(|p| p.as_str().to_owned())
-                    .collect(),
-            ));
-        }
-        ExtensionSettings {
-            modules,
-            links: config.links.clone(),
-            plugin_errors: config.plugin_errors.clone(),
-            plugins_dir: self.paths.user_dir.to_string_lossy().into_owned(),
-        }
-    }
-}
+pub use registry::{PluginNotification, Registry};
 
 #[tauri::command]
 #[specta::specta]
@@ -456,13 +243,13 @@ struct ModuleInfo {
     id: String,
     name: String,
     enabled: bool,
-    source: ExtensionSource,
+    source: PluginSource,
     version: Option<String>,
     overriding_bundled: bool,
     permissions: Vec<String>,
 }
 #[derive(Serialize, Type)]
-pub struct ExtensionSettings {
+pub struct PluginSettings {
     modules: Vec<ModuleInfo>,
     links: Vec<Quicklink>,
     plugin_errors: Vec<PluginLoadError>,
@@ -470,7 +257,7 @@ pub struct ExtensionSettings {
 }
 #[derive(Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ExtensionChange {
+pub enum PluginChange {
     Set {
         id: String,
         key: String,
@@ -498,49 +285,61 @@ pub enum ExtensionChange {
 
 #[tauri::command]
 #[specta::specta]
-pub fn extension_settings(registry: tauri::State<Registry>) -> ExtensionSettings {
+pub fn plugin_settings(registry: tauri::State<Registry>) -> PluginSettings {
     registry.settings(&registry.config.read().unwrap())
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_extensions(
+pub async fn update_plugins(
     app: AppHandle,
-    change: ExtensionChange,
-) -> Result<ExtensionSettings, String> {
+    change: PluginChange,
+) -> Result<PluginSettings, String> {
     let index = app.state::<Index>();
     let registry = app.state::<Registry>();
+    let id = match &change {
+        PluginChange::Command { id, .. } => id
+            .trim_start_matches("beam.")
+            .split('/')
+            .next()
+            .unwrap_or("")
+            .to_owned(),
+        PluginChange::Toggle { id, .. }
+        | PluginChange::Set { id, .. }
+        | PluginChange::Reset { id } => id.clone(),
+        _ => "quicklinks".to_owned(),
+    };
     let settings = apply_change(&registry, &mut index.db.lock().unwrap(), change)?;
-    let _ = app.emit("beam://extensions-changed", ());
+    registry.notify(&app, &id, "preferences");
     Ok(settings)
 }
 
 fn apply_change(
     registry: &Registry,
     db: &mut Database,
-    change: ExtensionChange,
-) -> Result<ExtensionSettings, String> {
+    change: PluginChange,
+) -> Result<PluginSettings, String> {
     let plugins_snapshot: Vec<DynamicPlugin> = registry.config.read().unwrap().plugins.clone();
-    let find_optional = |id: &str| -> Option<&dyn Extension> {
+    let find_optional = |id: &str| -> Option<&dyn Plugin> {
         registry
             .modules
             .iter()
             .map(|m| m.as_ref())
-            .chain(plugins_snapshot.iter().map(|p| p as &dyn Extension))
+            .chain(plugins_snapshot.iter().map(|p| p as &dyn Plugin))
             .find(|m| m.optional() && m.id() == id)
     };
     let transaction = db.0.transaction().map_err(crate::error_message)?;
     match change {
-        ExtensionChange::Set { id, key, value } => {
-            let module = find_optional(&id).ok_or("Unknown extension")?;
+        PluginChange::Set { id, key, value } => {
+            let module = find_optional(&id).ok_or("Unknown plugin")?;
             settings::set_field(&transaction, module, &key, value.trim())?;
         }
-        ExtensionChange::Command { id, options } => {
+        PluginChange::Command { id, options } => {
             let exists = registry
                 .modules
                 .iter()
                 .map(|m| m.as_ref())
-                .chain(plugins_snapshot.iter().map(|p| p as &dyn Extension))
+                .chain(plugins_snapshot.iter().map(|p| p as &dyn Plugin))
                 .flat_map(|m| m.commands())
                 .any(|cmd| cmd.id == id);
             if !exists {
@@ -548,12 +347,12 @@ fn apply_change(
             }
             options.save(&transaction, &id)?;
         }
-        ExtensionChange::Reset { id } => {
+        PluginChange::Reset { id } => {
             if find_optional(&id).is_none() {
-                return Err("Unknown extension".into());
+                return Err("Unknown plugin".into());
             }
             transaction
-                .execute("DELETE FROM extension_preferences WHERE module=?1", [&id])
+                .execute("DELETE FROM plugin_preferences WHERE module=?1", [&id])
                 .map_err(crate::error_message)?;
             transaction
                 .execute(
@@ -562,24 +361,24 @@ fn apply_change(
                 )
                 .map_err(crate::error_message)?;
             transaction
-                .execute("DELETE FROM disabled_extensions WHERE id=?1", [id])
+                .execute("DELETE FROM disabled_plugins WHERE id=?1", [id])
                 .map_err(crate::error_message)?;
         }
-        ExtensionChange::Toggle { id, enabled } => {
+        PluginChange::Toggle { id, enabled } => {
             if find_optional(&id).is_none() {
-                return Err("Unknown extension".into());
+                return Err("Unknown plugin".into());
             }
             let sql = if enabled {
-                "DELETE FROM disabled_extensions WHERE id=?1"
+                "DELETE FROM disabled_plugins WHERE id=?1"
             } else {
-                "INSERT OR IGNORE INTO disabled_extensions VALUES (?1)"
+                "INSERT OR IGNORE INTO disabled_plugins VALUES (?1)"
             };
             transaction
                 .execute(sql, [id])
                 .map_err(crate::error_message)?;
         }
-        ExtensionChange::Save { link } => link.save(&transaction)?,
-        ExtensionChange::Delete { id, version } => {
+        PluginChange::Save { link } => link.save(&transaction)?,
+        PluginChange::Delete { id, version } => {
             if transaction
                 .execute(
                     "DELETE FROM quicklinks WHERE id=?1 AND version=?2",
@@ -601,7 +400,8 @@ fn apply_change(
                 .map_err(crate::error_message)?;
         }
     }
-    let mut next = Config::load(&transaction, &registry.modules, &registry.paths)
+    let errors = registry.config.read().unwrap().plugin_errors.clone();
+    let mut next = Config::from_snapshot(&transaction, &registry.modules, plugins_snapshot, errors)
         .map_err(crate::error_message)?;
     let settings = registry.settings(&next);
     settings.validate_aliases()?;
@@ -648,14 +448,14 @@ fn saved_commands_respect_scope_changes_and_versions() {
     link.url = "https://example.org".into();
     link.save(&db.0).unwrap();
     assert!(Registry::new(&db).unwrap().resolve(&request).is_err());
-    db.0.execute("INSERT INTO disabled_extensions VALUES ('quicklinks')", [])
+    db.0.execute("INSERT INTO disabled_plugins VALUES ('quicklinks')", [])
         .unwrap();
     request.version = 2;
     assert!(Registry::new(&db).unwrap().resolve(&request).is_err());
 }
 
 #[test]
-fn extension_settings_round_trip_and_alias_conflicts_roll_back() {
+fn plugin_settings_round_trip_and_alias_conflicts_roll_back() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("beam.sqlite");
     let mut db = Database::open(&path).unwrap();
@@ -671,13 +471,13 @@ fn extension_settings_round_trip_and_alias_conflicts_roll_back() {
     let error = apply_change(
         &registry,
         &mut db,
-        ExtensionChange::Save { link: link.clone() },
+        PluginChange::Save { link: link.clone() },
     )
     .err()
     .unwrap();
     assert!(error.contains("Legacy") && error.contains("Calculate expression"));
     link.options.alias = "gh".into();
-    apply_change(&registry, &mut db, ExtensionChange::Save { link }).unwrap();
+    apply_change(&registry, &mut db, PluginChange::Save { link }).unwrap();
     for (key, value) in [
         ("precision", "Fixed"),
         ("digits", "2"),
@@ -688,7 +488,7 @@ fn extension_settings_round_trip_and_alias_conflicts_roll_back() {
         apply_change(
             &registry,
             &mut db,
-            ExtensionChange::Set {
+            PluginChange::Set {
                 id: "calculator".into(),
                 key: key.into(),
                 value: value.into(),
@@ -720,7 +520,7 @@ fn extension_settings_round_trip_and_alias_conflicts_roll_back() {
     let settings = apply_change(
         &registry,
         &mut db,
-        ExtensionChange::Reset {
+        PluginChange::Reset {
             id: "quicklinks".into(),
         },
     )
@@ -842,6 +642,6 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         .find(|m| m.id == "todo")
         .expect("todo module in settings");
     assert_eq!(todo_info.name, "Todo Pro");
-    assert_eq!(todo_info.source, ExtensionSource::User);
+    assert_eq!(todo_info.source, PluginSource::User);
     assert!(todo_info.overriding_bundled);
 }

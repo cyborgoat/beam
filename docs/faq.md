@@ -72,3 +72,13 @@ Use **Settings…** in the macOS menu bar or Windows tray menu. While Settings i
 ### Still stuck?
 
 Check the [release notes](https://github.com/x21labs/beam/releases) for your version, or [open an issue](https://github.com/x21labs/beam/issues) with your OS version and the exact warning text.
+
+## Plugins
+
+### Why does Beam ask to replace a plugin?
+
+A different registry or local file can supply a plugin with the same ID. Accept only if you trust the source with the existing settings, files and data. To start fresh, uninstall and choose to delete saved data before reinstalling.
+
+### Can I remove Calculator or Quicklinks?
+
+Both come with Beam. Disable either in its settings. Disabling Quicklinks keeps your saved links. Downloadable plugins have an **Uninstall** action and keep saved data by default.

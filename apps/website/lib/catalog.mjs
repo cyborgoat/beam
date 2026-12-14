@@ -1,0 +1,54 @@
+import { validateManifest } from "../../../scripts/plugin-manifest.mjs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+
+export function discoverPlugins(root) {
+  const results = [];
+  const ids = new Set();
+  for (const folder of readdirSync(root).sort()) {
+    const source = path.join(root, folder);
+    const manifest = path.join(source, "manifest.json");
+    if (folder.startsWith(".") || !existsSync(manifest)) continue;
+    const {
+      id,
+      name,
+      description = "",
+      version,
+      icon = "puzzle",
+      permissions = [],
+      commands,
+    } = validateManifest(JSON.parse(readFileSync(manifest, "utf8")), folder);
+    if (ids.has(id)) {
+      throw new Error("Duplicate plugin in " + folder);
+    }
+    ids.add(id);
+    const file = path.join(source, "showcase.json");
+    const showcase = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+    const detailPath = "/plugins/" + id;
+    const base = "https://beam.x21labs.com" + detailPath + "/" + version;
+    const previews = (showcase.previews ?? []).map(({ label, alt, file }) => {
+      if (!/^[\w-]+\.webp$/.test(file) || !existsSync(path.join(source, "previews", file))) {
+        throw new Error("Invalid preview in " + folder);
+      }
+      return { label, alt, url: "/plugin-previews/" + id + "/" + file };
+    });
+    results.push({
+      source,
+      entry: {
+        id,
+        name,
+        description,
+        icon,
+        version,
+        permissions,
+        detailPath,
+        downloadUrl: base + "/" + id + ".beam-plugin",
+        about: showcase.about ?? "",
+        examples: showcase.examples ?? [],
+        previews,
+        commands: commands.map(({ name, subtitle = "", alias = "" }) => ({ name, subtitle, alias })),
+      },
+    });
+  }
+  return results;
+}

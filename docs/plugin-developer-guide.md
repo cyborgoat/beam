@@ -1,6 +1,6 @@
 # Plugin Developer Guide
 
-Beam plugins are hot-swappable TypeScript packages that run in a sandboxed Web Worker and render through Beam’s native launcher UI. The bundled **Todo** plugin is the reference implementation: it uses only the public `@beam/plugin-sdk` and the standard host APIs.
+Beam plugins are hot-swappable TypeScript packages that run in a Web Worker and render through Beam’s native launcher UI. The **Todo** plugin is the reference implementation: it uses only the public `@beam/plugin-sdk` and the standard host APIs. Todo is not bundled with the desktop app by default; install it from [beam.x21labs.com/plugins/todo](https://beam.x21labs.com/plugins/todo), Settings → **Plugins**, or **Plugins → Install from File…** with a downloaded `.beam-plugin` package.
 
 ## Folder layout
 
@@ -16,10 +16,10 @@ my-plugin/
 
 Beam discovers plugins from:
 
-1. **Bundled** — `src-tauri/resources/extensions/<id>/` (shipped with the app)
-2. **User / override** — `<app_data_dir>/extensions/<id>/` (wins when IDs match)
+1. **Bundled** — `src-tauri/resources/plugins/<id>/` (optional; Beam can ship with none)
+2. **User / override** — `<app_data_dir>/plugins/<id>/` (wins when IDs match)
 
-Drop a valid plugin folder into the user extensions directory, or use **Settings → Extensions → Install Plugin from Folder…**. Changes under the user directory hot-reload via a filesystem watcher (`beam://extensions-changed`).
+Name the installed directory after the manifest ID. Drop a valid plugin folder into the user plugins directory, or use **Settings → Plugins** to install from a registry or a downloaded package. Changes under the user directory hot-reload via a filesystem watcher (`beam://plugins-changed`). Official CDN installs use `beam://plugin/install?id=<id>`.
 
 ## `manifest.json`
 
@@ -51,7 +51,7 @@ Rules:
 - `apiVersion` must be `1`
 - `id` is a slug: `[a-z0-9-]`, max 40 characters; reserved IDs (`core`, `calculator`, `quicklinks`) are rejected
 - `entry` must resolve to a file inside the plugin root (path traversal is rejected)
-- Preferences use the same control kinds as built-in extensions (`text`, `toggle`, `select`, …)
+- Preferences use the same control kinds as built-in plugins (`text`, `toggle`, `select`, …)
 
 ## Permissions
 
@@ -60,7 +60,7 @@ Declare only what you need. The host rejects undeclared calls.
 | Permission | Host capability |
 | --- | --- |
 | `storage` | Per-plugin key/value storage in `beam.sqlite` (`plugin_kv`) |
-| `files:pick` | Native file picker; copies into `extension-data/<id>/files/` |
+| `files:pick` | Native file picker; copies into `plugin-data/<id>/files/` |
 | `files:open` | Open / reveal managed files |
 | `clipboard` | Copy text to the clipboard |
 | `open_url` | Open `http://` or `https://` URLs |
@@ -69,9 +69,13 @@ Todo v1 uses `storage` and `clipboard` only.
 
 ## Authoring with the SDK
 
-Start with [Tally](../examples/tally/README.md) to build and install a plugin outside the Beam workspace. It demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage. The bundled Todo plugin shows how to apply the same contract to a multi-screen workflow.
+Start with [Tally](../examples/tally/README.md) to build and install a plugin outside the Beam workspace. It demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage. The Todo plugin shows how to apply the same contract to a multi-screen workflow.
 
-Extensions in this repository depend on the public SDK and their own dependencies. The plugin build rejects imports from desktop host code and sibling extensions. The launcher build rejects imports from extension source. The manifest and compiled worker bundle are the integration points for bundled and user-installed extensions.
+Plugins in this repository depend on the public SDK and their own dependencies. The plugin build rejects imports from desktop host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
+
+The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Beam rejects an installation that conflicts with an existing alias, including a Quicklink.
+
+The SDK announces protocol v1 and event acknowledgements on startup. Beam also accepts legacy v1 workers without a version field. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds, or five minutes for the file picker.
 
 Call `definePlugin` in the worker entry point and register one `defineCommand` per manifest command ID. Use `init` to load persistent state, a synchronous `render` to describe the current view, and `onEvent` to handle interaction. Return the next state after saving it. Throwing from an event leaves the prior view usable and shows an error.
 
@@ -94,30 +98,39 @@ Use the context APIs for persistence and feedback. A missing storage key returns
 From the Beam repo root:
 
 ```bash
-pnpm build:plugins   # builds extensions/* and stages into src-tauri/resources/extensions/
+pnpm build:plugins   # builds plugins/* (does not stage into the app bundle by default)
 pnpm tauri dev
 ```
 
 For live iteration without rebuilding Beam:
 
-1. Copy `src-tauri/resources/extensions/todo/` to `<app_data_dir>/extensions/todo/`
+1. Copy `plugins/todo/` (after `pnpm build:plugins`) to `<app_data_dir>/plugins/todo/`, or choose a packaged build in **Plugins → Install from File…**.
 2. Edit `manifest.json` or replace `dist/index.js`
 3. Beam reloads the open session when code or permissions change. Settings-only changes reach the active worker through `preferences_change`. The worker keeps its state when the bundle and settings match.
 
-For the default Beam app identifier, the user extensions folder is `~/Library/Application Support/com.x21labs.beam/extensions` on macOS and `%APPDATA%\com.x21labs.beam\extensions` on Windows. Use the corresponding app identifier if you run a separate development build.
+For the default Beam app identifier, the user plugins folder is `~/Library/Application Support/com.x21labs.beam/plugins` on macOS and `%APPDATA%\com.x21labs.beam\plugins` on Windows. Use the corresponding app identifier if you run a separate development build.
 
-Use **Reload Plugins** for a manual scan, or **Install Plugin from Folder…** to copy a build into Beam's user extensions directory. **Plugin Load Issues** lists rejected folders and their errors even when no Settings page could be loaded. A running plugin's error appears in the launcher, where you can reload or return to Beam search.
+Choose **Plugins → Install from File…** to install a `.beam-plugin` file or a legacy ZIP. A Beam package is a ZIP archive containing `manifest.json` and the compiled `dist/` directory at its root. **Plugin Load Issues** lists rejected folders and their errors even when no Settings page could be loaded. A running plugin's error appears in the launcher, where you can reload or return to Beam search.
 
 ## Security model (v1)
 
 - Plugin JS runs in a Blob Worker with network globals shadowed (`fetch`, `WebSocket`, …)
-- All side effects go through permission-checked Tauri commands
+- Treat network restrictions as best effort. Install only packages you trust. The host validates RPC permissions. Deleting a managed file requires `files:pick` or `storage`.
 - Storage and files are isolated by `plugin_id`
+- Release builds require HTTPS and same-origin registry assets. Beam prompts before switching sources because the replacement can reuse saved data.
 - CSP allows `worker-src 'self' blob:` only for this host path
 
 ## Reference
 
 - SDK sources: [`packages/plugin-sdk`](../packages/plugin-sdk)
-- Todo plugin: [`extensions/todo`](../extensions/todo)
-- Host loader: [`src-tauri/src/extensions/plugins.rs`](../src-tauri/src/extensions/plugins.rs)
-- UI renderer: [`src/plugins/ExtensionView.tsx`](../src/plugins/ExtensionView.tsx)
+- Todo plugin: [`plugins/todo`](../plugins/todo)
+- Host loader: [`src-tauri/src/plugins/dynamic/mod.rs`](../src-tauri/src/plugins/dynamic/mod.rs)
+- UI renderer: [`src/plugins/PluginView.tsx`](../src/plugins/PluginView.tsx)
+
+## Publishing previews and configuring a registry
+
+The website discovers each `plugins/<folder>/manifest.json`. Add an optional [showcase.json](../plugins/todo/showcase.json) with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Place the named WebP files under `previews/` alongside the manifest. Commands and default aliases come from the manifest.
+
+In **Settings → Plugins → Change registry**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Use semantic versions so Beam can identify newer releases.
+
+For a local install from the [development website](website.md#local-development), run both development servers. To browse the same packages in a debug build, set the registry to `http://localhost:3000/plugins/catalog.json`. Release builds require HTTPS.

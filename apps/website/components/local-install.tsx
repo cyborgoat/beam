@@ -1,0 +1,31 @@
+"use client";
+
+import { useState } from "react";
+
+export function LocalInstall({ id }: { id: string }) {
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+
+  async function install() {
+    setPending(true);
+    setMessage("");
+    try {
+      const result = await fetch("http://127.0.0.1:1420/__beam/install?id=" + encodeURIComponent(id), {
+        method: "POST",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!result.ok) throw new Error();
+      setMessage("Check Beam for the install prompt.");
+    } catch {
+      setMessage("Start pnpm tauri dev and open this site on localhost:3000, then retry.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <div>
+    <button className="cursor-pointer rounded-lg bg-primary px-5 py-3 text-primary-foreground"
+      disabled={pending} onClick={install}>{pending ? "Opening Beam…" : "Install in Beam"}</button>
+    {message && <p className="mt-2 max-w-xs text-sm" role="status">{message}</p>}
+  </div>;
+}

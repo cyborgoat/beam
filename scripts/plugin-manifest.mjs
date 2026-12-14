@@ -1,0 +1,58 @@
+const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
+const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
+const permissions = new Set(["storage", "clipboard", "open_url", "files:pick", "files:open"]);
+
+// Both publishing paths consume the same in-repository package layout.
+export function validateManifest(manifest, folder) {
+  const check = (condition, field) => {
+    if (!condition) throw new Error("Invalid " + field + " in " + folder + "/manifest.json");
+  };
+  check(manifest?.apiVersion === 1, "apiVersion");
+  check(slug(manifest.id) && !["core", "calculator", "quicklinks"].includes(manifest.id), "id");
+  check(label(manifest.name, 64), "name");
+  check(label(manifest.version, 32) && /^[\w-][\w.+-]*$/.test(manifest.version), "version");
+  check(manifest.entry === "dist/index.js", "entry");
+  const { commands, preferences = [], permissions: requested = [] } = manifest;
+  check(Array.isArray(requested) && requested.every((p) => permissions.has(p)), "permissions");
+  check(Array.isArray(commands) && commands.length && commands.length <= 32, "commands");
+  const ids = new Set();
+  const aliases = new Set();
+  for (const { id, name, alias = "" } of commands) {
+    check(slug(id) && !ids.has(id) && label(name, 80), "command");
+    ids.add(id);
+    if (alias === "") continue;
+    check(
+      typeof alias === "string" &&
+        /^[a-z][a-z0-9_-]{0,31}$/i.test(alias) &&
+        !aliases.has(alias.toLowerCase()),
+      "alias",
+    );
+    aliases.add(alias.toLowerCase());
+  }
+  const keys = new Set();
+  check(Array.isArray(preferences), "preferences");
+  for (const field of preferences) {
+    check(
+      slug(field.key) &&
+        !keys.has(field.key) &&
+        typeof field.group === "string" &&
+        typeof field.label === "string",
+      "preference",
+    );
+    keys.add(field.key);
+    check(
+      ["text", "number", "toggle", "select"].includes(field.type) &&
+        (field.default === undefined || typeof field.default === "string"),
+      field.key,
+    );
+    if (field.type === "select") {
+      check(
+        Array.isArray(field.options) &&
+          field.options.length &&
+          field.options.every((v) => typeof v === "string"),
+        field.key,
+      );
+    }
+  }
+  return manifest;
+}

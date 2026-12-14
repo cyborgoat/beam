@@ -1,0 +1,565 @@
+use super::*;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginSource {
+    Builtin,
+    Bundled,
+    User,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginFieldSpec {
+    pub group: String,
+    pub key: String,
+    pub label: String,
+    #[serde(rename = "type")]
+    pub field_type: String,
+    #[serde(default)]
+    pub default: String,
+    #[serde(default)]
+    pub options: Vec<String>,
+    pub min: Option<u8>,
+    pub max: Option<u8>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCommandSpec {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub keywords: Vec<String>,
+    #[serde(default)]
+    pub alias: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginManifest {
+    pub api_version: u32,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "default_icon")]
+    pub icon: String,
+    pub entry: String,
+    #[serde(default)]
+    pub permissions: Vec<PluginPermission>,
+    #[serde(default)]
+    pub preferences: Vec<PluginFieldSpec>,
+    pub commands: Vec<PluginCommandSpec>,
+}
+
+fn default_icon() -> String {
+    "puzzle".into()
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Type)]
+pub struct PluginLoadError {
+    pub folder: String,
+    pub message: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct PluginPaths {
+    pub bundled_dir: PathBuf,
+    pub user_dir: PathBuf,
+    pub data_dir: PathBuf,
+}
+
+impl PluginPaths {
+    pub fn from_app(app: &AppHandle) -> Result<Self, String> {
+        let app_data = app.path().app_data_dir().map_err(crate::error_message)?;
+        let user_dir = app_data.join("plugins");
+        let data_dir = app_data.join("plugin-data");
+        migrate_legacy_plugin_dir(&app_data.join("extensions"), &user_dir)?;
+        migrate_legacy_plugin_dir(&app_data.join("extension-data"), &data_dir)?;
+        fs::create_dir_all(&user_dir).map_err(crate::error_message)?;
+        fs::create_dir_all(&data_dir).map_err(crate::error_message)?;
+
+        let bundled_dir = resolve_bundled_dir(app);
+        Ok(Self {
+            bundled_dir,
+            user_dir,
+            data_dir,
+        })
+    }
+
+    pub fn plugin_files_dir(&self, plugin_id: &str) -> PathBuf {
+        self.data_dir.join(plugin_id).join("files")
+    }
+}
+
+fn migrate_legacy_plugin_dir(old: &Path, new: &Path) -> Result<(), String> {
+    if !old.is_dir() {
+        return Ok(());
+    }
+    if !new.exists() {
+        fs::rename(old, new).map_err(crate::error_message)?;
+        return Ok(());
+    }
+    for entry in fs::read_dir(old).map_err(crate::error_message)? {
+        let entry = entry.map_err(crate::error_message)?;
+        let dest = new.join(entry.file_name());
+        if dest.exists() {
+            continue;
+        }
+        fs::rename(entry.path(), dest).map_err(crate::error_message)?;
+    }
+    if fs::read_dir(old)
+        .map_err(crate::error_message)?
+        .next()
+        .is_none()
+    {
+        let _ = fs::remove_dir(old);
+    }
+    Ok(())
+}
+
+fn resolve_bundled_dir(app: &AppHandle) -> PathBuf {
+    #[cfg(debug_assertions)]
+    {
+        let dev_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("plugins");
+        if dev_dir.is_dir() {
+            return dev_dir;
+        }
+    }
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        for candidate in [
+            resource_dir.join("resources").join("plugins"),
+            resource_dir.join("plugins"),
+        ] {
+            if candidate.is_dir() {
+                return candidate;
+            }
+        }
+    }
+    app.path()
+        .resource_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("resources")
+        .join("plugins")
+}
+
+#[derive(Clone, Debug)]
+pub struct DynamicPlugin {
+    pub manifest: PluginManifest,
+    pub entry_path: PathBuf,
+    pub source: PluginSource,
+    pub overriding_bundled: bool,
+    pub fingerprint: u32,
+}
+
+impl DynamicPlugin {
+    pub fn has_permission(&self, permission: PluginPermission) -> bool {
+        self.manifest.permissions.contains(&permission)
+    }
+
+    pub fn read_bundle_code(&self) -> Result<String, String> {
+        let meta = fs::metadata(&self.entry_path)
+            .map_err(|err| format!("Plugin entry is unreadable: {err}"))?;
+        if meta.len() > MAX_BUNDLE_BYTES {
+            return Err("Plugin bundle exceeds the 4 MB size limit.".into());
+        }
+        fs::read_to_string(&self.entry_path)
+            .map_err(|err| format!("Could not read plugin bundle: {err}"))
+    }
+
+    fn command_full_id(&self, command_id: &str) -> String {
+        format!("beam.{}/{}", self.manifest.id, command_id)
+    }
+}
+
+impl Plugin for DynamicPlugin {
+    fn id(&self) -> &str {
+        &self.manifest.id
+    }
+
+    fn name(&self) -> &str {
+        &self.manifest.name
+    }
+
+    fn icon(&self) -> &str {
+        &self.manifest.icon
+    }
+
+    fn description(&self) -> &str {
+        &self.manifest.description
+    }
+
+    fn fields(&self) -> Vec<Field> {
+        self.manifest
+            .preferences
+            .iter()
+            .filter_map(spec_to_field)
+            .collect()
+    }
+
+    fn commands(&self) -> Vec<CommandSetting> {
+        self.manifest
+            .commands
+            .iter()
+            .map(|cmd| CommandSetting {
+                id: self.command_full_id(&cmd.id),
+                name: cmd.name.clone(),
+                options: CommandOptions {
+                    alias: cmd.alias.clone(),
+                    enabled: true,
+                },
+            })
+            .collect()
+    }
+
+    fn search(&self, query: &str, scope: SearchScope, config: &Config, rows: &mut Vec<CommandRow>) {
+        if scope != SearchScope::All {
+            return;
+        }
+        let mut found = Vec::new();
+        for cmd in &self.manifest.commands {
+            let full_id = self.command_full_id(&cmd.id);
+            let options = config
+                .options
+                .commands
+                .get(&full_id)
+                .cloned()
+                .unwrap_or_default();
+            if !options.enabled {
+                continue;
+            }
+            let alias = options.argument(query);
+            let matches_text = if alias.is_some() {
+                true
+            } else {
+                let mut haystack = format!("{} {} {}", self.manifest.name, cmd.name, cmd.subtitle);
+                for kw in &cmd.keywords {
+                    haystack.push(' ');
+                    haystack.push_str(kw);
+                }
+                matches_terms(query, &haystack)
+            };
+            if !matches_text {
+                continue;
+            }
+            let label = if cmd.label.trim().is_empty() {
+                "Open Command"
+            } else {
+                cmd.label.trim()
+            };
+            let mut row = self.row(&cmd.id, &cmd.name, &cmd.subtitle, label);
+            row.exact = alias.is_some();
+            row.version = self.fingerprint;
+            if row.exact {
+                found.insert(0, row);
+            } else {
+                found.push(row);
+            }
+        }
+        rows.extend(found);
+    }
+
+    fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String> {
+        let Some(cmd_key) = request
+            .id
+            .strip_prefix(&format!("beam.{}/", self.manifest.id))
+        else {
+            return Err("Unknown plugin command".into());
+        };
+        let cmd = self
+            .manifest
+            .commands
+            .iter()
+            .find(|c| c.id == cmd_key)
+            .ok_or("Plugin command unavailable")?;
+        let full_id = self.command_full_id(&cmd.id);
+        let inline = config
+            .options
+            .commands
+            .get(&full_id)
+            .and_then(|opts| opts.argument(&request.query))
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let argument = inline.or_else(|| request.argument.clone());
+        Ok(Effect::OpenView {
+            plugin_id: self.manifest.id.clone(),
+            command_id: cmd.id.clone(),
+            title: cmd.name.clone(),
+            icon: self.manifest.icon.clone(),
+            argument,
+        })
+    }
+}
+
+fn spec_to_field(spec: &PluginFieldSpec) -> Option<Field> {
+    match spec.field_type.as_str() {
+        "toggle" => {
+            let default = spec.default == "true";
+            Some(Field::toggle(&spec.group, &spec.key, &spec.label, default))
+        }
+        "select" => {
+            if spec.options.is_empty() {
+                return None;
+            }
+            let default = if spec.options.iter().any(|opt| opt == &spec.default) {
+                spec.default.as_str()
+            } else {
+                spec.options[0].as_str()
+            };
+            Some(Field::new(
+                &spec.group,
+                &spec.key,
+                &spec.label,
+                Control::Select {
+                    options: spec.options.clone(),
+                },
+                default,
+            ))
+        }
+        "number" => {
+            let min = spec.min.unwrap_or(0);
+            let max = spec.max.unwrap_or(100).max(min);
+            let default = spec
+                .default
+                .parse::<u8>()
+                .ok()
+                .filter(|n| (*n >= min) && (*n <= max))
+                .unwrap_or(min);
+            Some(Field::new(
+                &spec.group,
+                &spec.key,
+                &spec.label,
+                Control::Number { min, max },
+                &default.to_string(),
+            ))
+        }
+        "text" => {
+            let default = if spec.default.trim().is_empty() {
+                "Default"
+            } else {
+                spec.default.trim()
+            };
+            Some(Field::new(
+                &spec.group,
+                &spec.key,
+                &spec.label,
+                Control::Text,
+                default,
+            ))
+        }
+        _ => None,
+    }
+}
+
+pub fn valid_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 40
+        && value.starts_with(|c: char| c.is_ascii_lowercase())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin, String> {
+    let root_dir =
+        fs::canonicalize(dir).map_err(|err| format!("Could not access plugin directory: {err}"))?;
+    let manifest_path = root_dir.join("manifest.json");
+    let raw_manifest = fs::read_to_string(&manifest_path)
+        .map_err(|err| format!("Missing or unreadable manifest.json: {err}"))?;
+    let mut manifest: PluginManifest = serde_json::from_str(&raw_manifest)
+        .map_err(|err| format!("Invalid manifest.json: {err}"))?;
+
+    if manifest.api_version != 1 {
+        return Err(format!(
+            "Unsupported plugin apiVersion {} (expected 1).",
+            manifest.api_version
+        ));
+    }
+    manifest.id = manifest.id.trim().to_owned();
+    manifest.name = manifest.name.trim().to_owned();
+    manifest.version = manifest.version.trim().to_owned();
+    if !valid_slug(&manifest.id) {
+        return Err(
+            "Plugin id must start with a lowercase letter and use only lowercase letters, digits, hyphens, or underscores."
+                .into(),
+        );
+    }
+    if RESERVED_IDS.contains(&manifest.id.as_str()) {
+        return Err(format!("Plugin id “{}” is reserved by Beam.", manifest.id));
+    }
+    if manifest.name.is_empty() || manifest.name.chars().count() > 64 {
+        return Err("Plugin name must be 1–64 characters.".into());
+    }
+    if manifest.version.is_empty() || manifest.version.chars().count() > 32 {
+        return Err("Plugin version must be 1–32 characters.".into());
+    }
+    if manifest.commands.is_empty() || manifest.commands.len() > 32 {
+        return Err("Plugin must declare between 1 and 32 commands.".into());
+    }
+
+    let mut seen_cmds = HashSet::new();
+    for cmd in &manifest.commands {
+        CommandOptions::validate_alias(&cmd.alias)?;
+        if !valid_slug(&cmd.id) {
+            return Err(format!("Invalid command id “{}”.", cmd.id));
+        }
+        if !seen_cmds.insert(cmd.id.clone()) {
+            return Err(format!("Duplicate command id “{}”.", cmd.id));
+        }
+        if cmd.name.trim().is_empty() || cmd.name.chars().count() > 80 {
+            return Err(format!(
+                "Command “{}” requires a name (1–80 chars).",
+                cmd.id
+            ));
+        }
+    }
+
+    let mut seen_fields = HashSet::new();
+    for pref in &manifest.preferences {
+        if !valid_slug(&pref.key) || !seen_fields.insert(pref.key.clone()) {
+            return Err(format!(
+                "Invalid or duplicate preference key “{}”.",
+                pref.key
+            ));
+        }
+        if spec_to_field(pref).is_none() {
+            return Err(format!(
+                "Preference “{}” has an unsupported type or missing options.",
+                pref.key
+            ));
+        }
+    }
+
+    let entry_rel = Path::new(manifest.entry.trim());
+    if entry_rel.as_os_str().is_empty() || entry_rel.is_absolute() {
+        return Err("Plugin entry must be a relative path inside the plugin directory.".into());
+    }
+    if entry_rel.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        )
+    }) {
+        return Err("Plugin entry cannot traverse outside the plugin directory.".into());
+    }
+    let entry_path = fs::canonicalize(root_dir.join(entry_rel))
+        .map_err(|err| format!("Plugin entry “{}” not found: {err}", manifest.entry))?;
+    if !entry_path.starts_with(&root_dir) || !entry_path.is_file() {
+        return Err("Plugin entry must be a file inside the plugin directory.".into());
+    }
+    let entry_meta = fs::metadata(&entry_path).map_err(|err| err.to_string())?;
+    if entry_meta.len() > MAX_BUNDLE_BYTES {
+        return Err("Plugin entry exceeds the 4 MB bundle limit.".into());
+    }
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    raw_manifest.hash(&mut hasher);
+    entry_meta.len().hash(&mut hasher);
+    if let Ok(modified) = entry_meta.modified() {
+        if let Ok(dur) = modified.duration_since(UNIX_EPOCH) {
+            dur.as_nanos().hash(&mut hasher);
+        }
+    }
+    let fingerprint = (hasher.finish() as u32).max(1);
+
+    Ok(DynamicPlugin {
+        manifest,
+        entry_path,
+        source,
+        overriding_bundled: false,
+        fingerprint,
+    })
+}
+
+pub fn discover_plugins(paths: &PluginPaths) -> (Vec<DynamicPlugin>, Vec<PluginLoadError>) {
+    discover_changed(paths, None, &[])
+}
+
+pub(super) fn discover_changed(
+    paths: &PluginPaths,
+    changed: Option<&HashSet<String>>,
+    previous: &[DynamicPlugin],
+) -> (Vec<DynamicPlugin>, Vec<PluginLoadError>) {
+    let mut by_id: HashMap<String, DynamicPlugin> = HashMap::new();
+    let mut bundled_ids: HashSet<String> = HashSet::new();
+    let mut errors = Vec::new();
+
+    for (dir, source) in [
+        (&paths.bundled_dir, PluginSource::Bundled),
+        (&paths.user_dir, PluginSource::User),
+    ] {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        let mut subdirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        subdirs.sort();
+
+        for subdir in subdirs {
+            let folder_name = subdir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("unknown")
+                .to_owned();
+            if folder_name.starts_with('.') {
+                continue;
+            }
+            let cached = previous.iter().find(|p| {
+                p.source == source
+                    && p.manifest.id == folder_name
+                    && changed.is_some_and(|ids| !ids.contains(&folder_name))
+            });
+            match cached
+                .cloned()
+                .map(Ok)
+                .unwrap_or_else(|| load_plugin_dir(&subdir, source))
+            {
+                Ok(plugin) if plugin.manifest.id != folder_name => {
+                    errors.push(PluginLoadError {
+                        folder: folder_name,
+                        message: format!(
+                            "Rename this folder to match the plugin ID “{}”.",
+                            plugin.manifest.id
+                        ),
+                    });
+                }
+                Ok(mut plugin) => {
+                    if source == PluginSource::Bundled {
+                        bundled_ids.insert(plugin.manifest.id.clone());
+                    } else if bundled_ids.contains(&plugin.manifest.id) {
+                        plugin.overriding_bundled = true;
+                    }
+                    by_id.insert(plugin.manifest.id.clone(), plugin);
+                }
+                Err(message) => {
+                    errors.push(PluginLoadError {
+                        folder: folder_name,
+                        message,
+                    });
+                }
+            }
+        }
+    }
+
+    let mut plugins: Vec<DynamicPlugin> = by_id.into_values().collect();
+    plugins.sort_by(|a, b| {
+        a.manifest
+            .name
+            .to_lowercase()
+            .cmp(&b.manifest.name.to_lowercase())
+            .then_with(|| a.manifest.id.cmp(&b.manifest.id))
+    });
+    (plugins, errors)
+}

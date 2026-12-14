@@ -24,3 +24,7 @@ macOS builds are signed ad hoc and are not notarized. Windows installers are uns
 ## macOS DMG window
 
 The Finder window for the `.dmg` uses a custom light background and icon layout from [`src-tauri/dmg/`](../src-tauri/dmg/) via `bundle.macOS.dmg` in [tauri.conf.json](../src-tauri/tauri.conf.json). The committed asset is a Retina multi-resolution TIFF so labels stay sharp; the light canvas keeps Finder’s “Beam” / “Applications” names readable. The background includes a short Gatekeeper tip that matches the FAQ (unsigned / not notarized). Release builds set `TAURI_BUNDLER_DMG_IGNORE_CI=true` on macOS so Tauri still applies that layout in GitHub Actions.
+
+## Plugin distribution
+
+Calculator and Quicklinks ship with the desktop app. Publish downloadable plugins through the [website workflow](website.md#plugin-pages). Bump the manifest version for each package update and verify the exported catalog and versioned `.beam-plugin` archive before publishing.

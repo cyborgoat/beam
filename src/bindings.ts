@@ -28,22 +28,26 @@ export const commands = {
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
 	executeAction: (path: string, action: ItemAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action }, options),
 	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("run_command", { request }, options),
-	extensionSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("extension_settings", undefined, options),
+	pluginSettings: (options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("plugin_settings", undefined, options),
 	previewCalculation: (expression: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_calculation", { expression }, options),
-	updateExtensions: (change: ExtensionChange, options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("update_extensions", { change }, options),
+	previewQuicklink: (url: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_quicklink", { url, query }, options),
+	updatePlugins: (change: PluginChange, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle>("plugin_load_bundle", { pluginId, commandId }, options),
-	pluginStorageGet: (pluginId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, key }, options),
-	pluginStorageSet: (pluginId: string, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, key, value }, options),
-	pluginStorageRemove: (pluginId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, key }, options),
-	pluginStorageList: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("plugin_storage_list", { pluginId }, options),
-	pluginPickFiles: (pluginId: string, multiple: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoredFile[]>("plugin_pick_files", { pluginId, multiple }, options),
-	pluginOpenFile: (pluginId: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_file", { pluginId, fileId }, options),
-	pluginRevealFile: (pluginId: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_reveal_file", { pluginId, fileId }, options),
-	pluginDeleteFile: (pluginId: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_delete_file", { pluginId, fileId }, options),
-	pluginOpenUrl: (pluginId: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_url", { pluginId, url }, options),
-	installPluginFromFolder: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("install_plugin_from_folder", undefined, options),
-	uninstallPlugin: (pluginId: string, purgeData: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("uninstall_plugin", { pluginId, purgeData }, options),
-	reloadPlugins: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize>("reload_plugins", undefined, options),
+	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
+	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
+	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
+	pluginStorageList: (pluginId: string, session: number, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("plugin_storage_list", { pluginId, session }, options),
+	pluginPickFiles: (pluginId: string, session: number, multiple: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoredFile[]>("plugin_pick_files", { pluginId, session, multiple }, options),
+	pluginOpenFile: (pluginId: string, session: number, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_file", { pluginId, session, fileId }, options),
+	pluginRevealFile: (pluginId: string, session: number, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_reveal_file", { pluginId, session, fileId }, options),
+	pluginDeleteFile: (pluginId: string, session: number, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_delete_file", { pluginId, session, fileId }, options),
+	pluginOpenUrl: (pluginId: string, session: number, url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_url", { pluginId, session, url }, options),
+	installPluginFromFile: (options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("install_plugin_from_file", undefined, options),
+	installPluginFromCatalog: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("install_plugin_from_catalog", { pluginId }, options),
+	pluginRegistry: (options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_registry", undefined, options),
+	setPluginRegistry: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_registry", { url }, options),
+	fetchPluginCatalog: (options?: InvokeOptions) => __TAURI_INVOKE<PluginCatalog_Serialize>("fetch_plugin_catalog", undefined, options),
+	uninstallPlugin: (pluginId: string, purgeData: boolean, hideBundled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("uninstall_plugin", { pluginId, purgeData, hideBundled }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	resizeLauncher: (height: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height }, options),
 	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
@@ -51,6 +55,54 @@ export const commands = {
 
 /* Types */
 export type Appearance = "dark" | "light" | "system";
+
+export type CatalogCommand = CatalogCommand_Serialize | CatalogCommand_Deserialize;
+
+export type CatalogCommand_Deserialize = {
+	name: string,
+	subtitle?: string,
+	alias?: string,
+};
+
+export type CatalogCommand_Serialize = {
+	name: string,
+	subtitle: string,
+	alias: string,
+};
+
+export type CatalogPlugin = CatalogPlugin_Serialize | CatalogPlugin_Deserialize;
+
+export type CatalogPlugin_Deserialize = {
+	id: string,
+	name: string,
+	version: string,
+	description: string,
+	icon: string,
+	permissions: string[],
+	action?: string,
+	downloadUrl: string,
+	detailPath?: string,
+	about?: string,
+	commands?: CatalogCommand_Deserialize[],
+	previews?: PluginPreview[],
+	examples?: UsageExample[],
+};
+
+export type CatalogPlugin_Serialize = {
+	id: string,
+	name: string,
+	version: string,
+	description: string,
+	icon: string,
+	permissions: string[],
+	action: string,
+	downloadUrl: string,
+	detailPath: string,
+	about: string,
+	commands: CatalogCommand_Serialize[],
+	previews: PluginPreview[],
+	examples: UsageExample[],
+};
 
 export type CommandAction = {
 	id: string,
@@ -64,7 +116,7 @@ export type CommandOptions = {
 
 export type CommandRow = {
 	id: string,
-	extension: string,
+	plugin: string,
 	group: string,
 	icon: string,
 	exact: boolean,
@@ -82,26 +134,6 @@ export type CommandSetting = {
 };
 
 export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" };
-
-export type ExtensionChange = { kind: "set"; id: string; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
-
-export type ExtensionSettings = ExtensionSettings_Serialize | ExtensionSettings_Deserialize;
-
-export type ExtensionSettings_Deserialize = {
-	modules: ModuleInfo_Deserialize[],
-	links: Quicklink[],
-	plugin_errors: PluginLoadError[],
-	plugins_dir: string,
-};
-
-export type ExtensionSettings_Serialize = {
-	modules: ModuleInfo_Serialize[],
-	links: Quicklink[],
-	plugin_errors: PluginLoadError[],
-	plugins_dir: string,
-};
-
-export type ExtensionSource = "builtin" | "bundled" | "user";
 
 export type Field = {
 	group: string,
@@ -194,7 +226,7 @@ export type ModuleInfo_Deserialize = {
 	id: string,
 	name: string,
 	enabled: boolean,
-	source: ExtensionSource,
+	source: PluginSource,
 	version?: string | null,
 	overriding_bundled: boolean,
 	permissions: string[],
@@ -208,7 +240,7 @@ export type ModuleInfo_Serialize = {
 	id: string,
 	name: string,
 	enabled: boolean,
-	source: ExtensionSource,
+	source: PluginSource,
 	version: string | null,
 	overriding_bundled: boolean,
 	permissions: string[],
@@ -249,16 +281,60 @@ export type PluginBundle = {
 	code: string,
 };
 
+export type PluginCatalog = PluginCatalog_Serialize | PluginCatalog_Deserialize;
+
+export type PluginCatalog_Deserialize = {
+	updatedAt: string,
+	plugins: CatalogPlugin_Deserialize[],
+};
+
+export type PluginCatalog_Serialize = {
+	updatedAt: string,
+	plugins: CatalogPlugin_Serialize[],
+};
+
+export type PluginChange = { kind: "set"; id: string; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
+
 export type PluginLoadError = {
 	folder: string,
 	message: string,
 };
 
+export type PluginNotification = {
+	id: string,
+	kind: string,
+	revision: number,
+};
+
 export type PluginPermission = "storage" | "files:pick" | "files:open" | "clipboard" | "open_url";
+
+export type PluginPreview = {
+	label: string,
+	url: string,
+	alt: string,
+};
+
+export type PluginSettings = PluginSettings_Serialize | PluginSettings_Deserialize;
+
+export type PluginSettings_Deserialize = {
+	modules: ModuleInfo_Deserialize[],
+	links: Quicklink[],
+	plugin_errors: PluginLoadError[],
+	plugins_dir: string,
+};
+
+export type PluginSettings_Serialize = {
+	modules: ModuleInfo_Serialize[],
+	links: Quicklink[],
+	plugin_errors: PluginLoadError[],
+	plugins_dir: string,
+};
+
+export type PluginSource = "builtin" | "bundled" | "user";
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
-export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | { extension: string };
+export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse_plugins" | { plugin: string };
 
 export type Preferences_Deserialize = {
 	appearance: Appearance,
@@ -335,4 +411,9 @@ export type TerminalOption = {
 	id: TerminalId,
 	label: string,
 	available: boolean,
+};
+
+export type UsageExample = {
+	input: string,
+	description: string,
 };

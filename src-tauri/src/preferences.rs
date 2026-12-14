@@ -61,7 +61,8 @@ pub enum PreferencesSection {
     Hotkeys,
     Appearance,
     Indexing,
-    Extension(String),
+    BrowsePlugins,
+    Plugin(String),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, Type)]

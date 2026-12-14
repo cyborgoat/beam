@@ -1,8 +1,8 @@
 mod core;
 mod db;
-mod extensions;
 mod icons;
 mod index;
+mod plugins;
 mod preferences;
 mod shortcut_capture;
 mod terminal;
@@ -166,13 +166,14 @@ async fn search_query(
     query: String,
     scope: SearchScope,
     query_id: u32,
-) -> Result<extensions::LauncherResponse, String> {
+) -> Result<plugins::LauncherResponse, String> {
     if query.chars().count() > 256 {
         return Err("Search queries are limited to 256 characters.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let indexed = app.state::<Index>().search(&query, scope, query_id);
-        app.state::<extensions::Registry>().search(query.trim(), scope, indexed)
+        app.state::<plugins::Registry>()
+            .search(query.trim(), scope, indexed)
     })
     .await
     .map_err(error_message)
@@ -382,7 +383,9 @@ fn looks_like_hostname(value: &str) -> bool {
     !first.is_empty()
         && tld.len() >= 2
         && tld.chars().all(|ch| ch.is_ascii_alphabetic())
-        && host.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-')
+        && host
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-')
 }
 
 pub(crate) fn hide_launcher(app: &AppHandle) {
@@ -633,8 +636,8 @@ fn position_launcher_on_active_screen(window: &WebviewWindow) {
     };
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
-    let anchor_height = ((LAUNCHER_ANCHOR_LOGICAL_HEIGHT * scale).round() as i32)
-        .min(area.size.height as i32);
+    let anchor_height =
+        ((LAUNCHER_ANCHOR_LOGICAL_HEIGHT * scale).round() as i32).min(area.size.height as i32);
     let x = area.position.x + ((area.size.width as i32 - window_size.width as i32) / 2).max(0);
     let y = area.position.y + ((area.size.height as i32 - anchor_height) / 2).max(12);
     let _ = window.set_position(PhysicalPosition::new(x, y));
@@ -705,7 +708,9 @@ fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
 }
 
 fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
-    app.manage(NativeState::new(should_show_on_launch(std::env::args().skip(1))));
+    app.manage(NativeState::new(should_show_on_launch(
+        std::env::args().skip(1),
+    )));
 
     #[cfg(target_os = "macos")]
     if let Some(window) = app.get_webview_window("main") {
@@ -974,6 +979,7 @@ mod tests {
 
 pub fn run() {
     let bindings = Builder::new()
+        .typ::<plugins::PluginNotification>()
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
             search_query,
@@ -998,23 +1004,27 @@ pub fn run() {
             remove_folder,
             refresh_index,
             execute_action,
-            extensions::run_command,
-            extensions::extension_settings,
-            extensions::calculator::preview_calculation,
-            extensions::update_extensions,
-            extensions::plugins::plugin_load_bundle,
-            extensions::plugins::plugin_storage_get,
-            extensions::plugins::plugin_storage_set,
-            extensions::plugins::plugin_storage_remove,
-            extensions::plugins::plugin_storage_list,
-            extensions::plugins::plugin_pick_files,
-            extensions::plugins::plugin_open_file,
-            extensions::plugins::plugin_reveal_file,
-            extensions::plugins::plugin_delete_file,
-            extensions::plugins::plugin_open_url,
-            extensions::plugins::install_plugin_from_folder,
-            extensions::plugins::uninstall_plugin,
-            extensions::plugins::reload_plugins,
+            plugins::run_command,
+            plugins::plugin_settings,
+            plugins::calculator::preview_calculation,
+            plugins::quicklinks::preview_quicklink,
+            plugins::update_plugins,
+            plugins::dynamic::plugin_load_bundle,
+            plugins::dynamic::plugin_storage_get,
+            plugins::dynamic::plugin_storage_set,
+            plugins::dynamic::plugin_storage_remove,
+            plugins::dynamic::plugin_storage_list,
+            plugins::dynamic::plugin_pick_files,
+            plugins::dynamic::plugin_open_file,
+            plugins::dynamic::plugin_reveal_file,
+            plugins::dynamic::plugin_delete_file,
+            plugins::dynamic::plugin_open_url,
+            plugins::dynamic::install_plugin_from_file,
+            plugins::dynamic::install_plugin_from_catalog,
+            plugins::dynamic::plugin_registry,
+            plugins::dynamic::set_plugin_registry,
+            plugins::dynamic::fetch_plugin_catalog,
+            plugins::dynamic::uninstall_plugin,
             hide_window,
             resize_launcher,
             launcher_ready
@@ -1037,9 +1047,15 @@ pub fn run() {
                 responder.respond(icons::response(&app, request))
             });
         })
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            show_launcher(app, false)
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            show_launcher(app, false);
+            for arg in argv.into_iter().skip(1) {
+                if let Ok(url) = tauri::Url::parse(&arg) {
+                    plugins::dynamic::handle_plugin_deep_link(app, &url);
+                }
+            }
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(
@@ -1077,13 +1093,24 @@ pub fn run() {
                 db.mark_defaults_seeded()?;
             }
             app.manage(PreferenceState::load(app.handle(), &db)?);
-            let plugin_paths = extensions::plugins::PluginPaths::from_app(app.handle())?;
+            let plugin_paths = plugins::dynamic::PluginPaths::from_app(app.handle())?;
             let watch_plugins_dir = plugin_paths.user_dir.clone();
-            app.manage(extensions::Registry::with_paths(&db, plugin_paths)?);
+            app.manage(plugins::Registry::with_paths(&db, plugin_paths)?);
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;
-            let _ = extensions::plugins::PluginWatch::start(app.handle(), watch_plugins_dir);
+            #[cfg(debug_assertions)]
+            plugins::dynamic::listen_for_local_installs(app.handle());
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        plugins::dynamic::handle_plugin_deep_link(&handle, &url);
+                    }
+                });
+            }
+            let _ = plugins::dynamic::PluginWatch::start(app.handle(), watch_plugins_dir);
             if let Err(error) = FileWatch::start(app.handle()) {
                 app.state::<Index>()
                     .set_watch_error(Some(format!("Live file indexing is unavailable: {error}")));

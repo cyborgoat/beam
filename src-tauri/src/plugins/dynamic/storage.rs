@@ -1,0 +1,364 @@
+use super::*;
+#[derive(Clone, Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredFile {
+    pub id: String,
+    pub name: String,
+    pub size_bytes: u32,
+    pub created_at: f64,
+}
+
+fn sanitize_filename(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(80)
+        .collect();
+    if cleaned.is_empty() || cleaned.chars().all(|c| c == '.') {
+        "attachment".into()
+    } else {
+        cleaned
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn plugin_storage_get(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    key: String,
+) -> Result<Option<String>, String> {
+    if key.is_empty() || key.len() > 128 {
+        return Err("Invalid storage key.".into());
+    }
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::Storage,
+    )?;
+    db.plugin_kv_get(&plugin_id, &key)
+        .map_err(crate::error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn plugin_storage_set(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    if key.is_empty() || key.len() > 128 {
+        return Err("Invalid storage key.".into());
+    }
+    if value.len() > MAX_KV_VALUE_BYTES {
+        return Err("Storage value exceeds the 2 MB limit.".into());
+    }
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::Storage,
+    )?;
+    db.plugin_kv_set(&plugin_id, &key, &value)
+        .map_err(crate::error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn plugin_storage_remove(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    key: String,
+) -> Result<(), String> {
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::Storage,
+    )?;
+    db.plugin_kv_remove(&plugin_id, &key)
+        .map_err(crate::error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn plugin_storage_list(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+) -> Result<Vec<String>, String> {
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::Storage,
+    )?;
+    db.plugin_kv_list(&plugin_id).map_err(crate::error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plugin_pick_files(
+    window: WebviewWindow,
+    plugin_id: String,
+    session: u32,
+    multiple: bool,
+) -> Result<Vec<StoredFile>, String> {
+    let app = window.app_handle().clone();
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::FilesPick,
+    )?;
+
+    let Some(_guard) = crate::acquire_dialog_guard(&app) else {
+        return Ok(Vec::new());
+    };
+
+    let dialog_window = window.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<PathBuf>, String> {
+        let builder = dialog_window
+            .dialog()
+            .file()
+            .set_title("Select files to attach")
+            .set_parent(&dialog_window);
+        if multiple {
+            let Some(paths) = builder.blocking_pick_files() else {
+                return Ok(Vec::new());
+            };
+            paths
+                .into_iter()
+                .map(|p| p.into_path().map_err(crate::error_message))
+                .collect()
+        } else {
+            let Some(path) = builder.blocking_pick_file() else {
+                return Ok(Vec::new());
+            };
+            Ok(vec![path.into_path().map_err(crate::error_message)?])
+        }
+    })
+    .await
+    .map_err(crate::error_message)??;
+
+    crate::refocus_launcher(&app);
+
+    if picked.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let files_dir = app.state::<Registry>().paths().plugin_files_dir(&plugin_id);
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<StoredFile>, String> {
+        require_plugin_permission(
+            &app.state::<Registry>(),
+            &plugin_id,
+            session,
+            PluginPermission::FilesPick,
+        )?;
+        fs::create_dir_all(&files_dir).map_err(crate::error_message)?;
+        let mut stored = Vec::with_capacity(picked.len());
+        let index = app.state::<Index>();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+
+        for source_path in picked {
+            let meta = fs::metadata(&source_path).map_err(crate::error_message)?;
+            if !meta.is_file() {
+                continue;
+            }
+            if meta.len() > MAX_FILE_BYTES {
+                return Err(format!(
+                    "“{}” exceeds the 50 MB attachment limit.",
+                    source_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("file")
+                ));
+            }
+            let original_name = source_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("attachment")
+                .to_owned();
+            let id = next_file_id();
+            let rel_path = format!("{id}-{}", sanitize_filename(&original_name));
+            let destination = files_dir.join(&rel_path);
+            fs::copy(&source_path, &destination).map_err(crate::error_message)?;
+
+            let record = PluginFileRecord {
+                id: id.clone(),
+                plugin_id: plugin_id.clone(),
+                name: original_name.clone(),
+                rel_path,
+                size_bytes: meta.len() as i64,
+                created_at: now,
+            };
+            {
+                let db = index.db.lock().unwrap();
+                if let Err(err) = require_plugin_permission(
+                    &app.state::<Registry>(),
+                    &plugin_id,
+                    session,
+                    PluginPermission::FilesPick,
+                )
+                .and_then(|_| db.plugin_file_insert(&record).map_err(crate::error_message))
+                {
+                    let _ = fs::remove_file(&destination);
+                    return Err(crate::error_message(err));
+                }
+            }
+            stored.push(StoredFile {
+                id,
+                name: original_name,
+                size_bytes: meta.len().min(u64::from(u32::MAX)) as u32,
+                created_at: now as f64,
+            });
+        }
+        Ok(stored)
+    })
+    .await
+    .map_err(crate::error_message)?
+}
+
+fn resolve_owned_file(app: &AppHandle, plugin_id: &str, file_id: &str) -> Result<PathBuf, String> {
+    let record = {
+        let index = app.state::<Index>();
+        let db = index.db.lock().unwrap();
+        db.plugin_file_get(plugin_id, file_id)
+            .map_err(crate::error_message)?
+            .ok_or("Attachment not found.")?
+    };
+    let files_dir = app.state::<Registry>().paths().plugin_files_dir(plugin_id);
+    let path = files_dir.join(&record.rel_path);
+    if !path.is_file() {
+        return Err("Attachment file is missing from storage.".into());
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plugin_open_file(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    file_id: String,
+) -> Result<(), String> {
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::FilesOpen,
+    )?;
+    let path = resolve_owned_file(&app, &plugin_id, &file_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.opener()
+            .open_path(path.to_string_lossy().as_ref(), None::<&str>)
+            .map_err(crate::error_message)
+    })
+    .await
+    .map_err(crate::error_message)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plugin_reveal_file(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    file_id: String,
+) -> Result<(), String> {
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::FilesOpen,
+    )?;
+    let path = resolve_owned_file(&app, &plugin_id, &file_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.opener()
+            .reveal_item_in_dir(&path)
+            .map_err(crate::error_message)
+    })
+    .await
+    .map_err(crate::error_message)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn plugin_delete_file(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    file_id: String,
+) -> Result<(), String> {
+    let registry = app.state::<Registry>();
+    let deleted = {
+        let index = app.state::<Index>();
+        let db = index.db.lock().unwrap();
+        if require_plugin_permission(&registry, &plugin_id, session, PluginPermission::FilesPick)
+            .is_err()
+        {
+            require_plugin_permission(&registry, &plugin_id, session, PluginPermission::Storage)?;
+        }
+        db.plugin_file_delete(&plugin_id, &file_id)
+            .map_err(crate::error_message)?
+    };
+    if let Some(record) = deleted {
+        let path = registry
+            .paths()
+            .plugin_files_dir(&plugin_id)
+            .join(&record.rel_path);
+        let _ = fs::remove_file(path);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plugin_open_url(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    url: String,
+) -> Result<(), String> {
+    require_plugin_permission(
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        PluginPermission::OpenUrl,
+    )?;
+    let parsed = tauri::Url::parse(url.trim()).map_err(|_| "Enter a valid HTTP or HTTPS URL.")?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err("Only HTTP and HTTPS URLs can be opened.".into());
+    }
+    let target = parsed.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.opener()
+            .open_url(&target, None::<&str>)
+            .map_err(crate::error_message)
+    })
+    .await
+    .map_err(crate::error_message)?
+}

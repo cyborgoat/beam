@@ -1,5 +1,5 @@
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
-import { ExtensionIcon } from "./ExtensionIcon";
+import { PluginIcon } from "./PluginIcon";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -19,7 +19,7 @@ import {
   type SearchScope,
 } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, mac, matchesShortcut } from "./preferences-client";
-import { ExtensionView, type ActivePluginTarget } from "./plugins/ExtensionView";
+import { PluginView, type ActivePluginTarget } from "./plugins/PluginView";
 import { initialIndexStatus } from "./search-client";
 import { Tutorial } from "./Tutorial";
 
@@ -72,7 +72,7 @@ function canOpenInTerminal(item: Row) {
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("kind" in item) {
-    if (item.extension !== "core") return item.icon ? <ExtensionIcon icon={item.icon} /> : <span aria-hidden="true" />;
+    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} /> : <span aria-hidden="true" />;
     const Glyph = item.kind === "web" ? Globe : Settings;
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">
@@ -120,7 +120,7 @@ export function App({
   const [selection, setSelection] = useState<string | null>(null);
   const [actionRowId, setActionRowId] = useState<string | null>(null);
   const [viewStack, setViewStack] = useState<ActivePluginTarget[]>([]);
-  const [pluginRevision, setPluginRevision] = useState(0);
+  const [pluginRevisions, setPluginRevisions] = useState<Record<string,number>>({});
   const [summonTick, setSummonTick] = useState(0);
   const [webStuck, setWebStuck] = useState(false);
   const [toast, setToast] = useState("");
@@ -201,10 +201,13 @@ export function App({
       }).catch(reportError);
     }
 
-    const onExtensions = listen("beam://extensions-changed", () => {
+    const onPlugins = listen<import("./bindings").PluginNotification>("beam://plugins-changed", ({ payload }) => {
       if (!active) return;
-      setRevision((value) => value + 1);
-      setPluginRevision((value) => value + 1);
+      setRevision(value => value + 1);
+      if (payload.kind === "removed" || payload.kind === "disabled") {
+        setViewStack(stack => stack.filter(target => target.pluginId !== payload.id));
+      }
+      setPluginRevisions(current => ({ ...current, [payload.id]: payload.revision }));
     }).catch(reportError);
     const onIndex = listen("launcher://index-updated", update).then((stop) => {
       if (active) update();
@@ -217,7 +220,7 @@ export function App({
       setSummonTick((value) => value + 1);
       update();
       requestAnimationFrame(() => {
-        // ExtensionView focuses its own input when summonTick changes.
+        // PluginView focuses its own input when summonTick changes.
         if (!input.current || document.activeElement?.closest(".ext-view")) return;
         input.current.focus();
         input.current.select();
@@ -225,7 +228,7 @@ export function App({
     }).catch(reportError);
     return () => {
       active = false;
-      void onExtensions.then((stop) => stop?.(), reportError);
+      void onPlugins.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);
       void onSummon.then((stop) => stop?.(), reportError);
     };
@@ -535,12 +538,12 @@ export function App({
       icon: FileText,
       run: () => void copyText(actionItem.name, "Copied name"),
     }, searchScopeAction);
-    if (!isLocal && actionItem.extension !== "core") {
+    if (!isLocal && actionItem.plugin !== "core") {
       actions.push({
-        id: "configure", label: "Configure Extension…", group: 2, icon: Settings,
+        id: "configure", label: "Configure Plugin…", group: 2, icon: Settings,
         run: () => {
           closeMenu();
-          void commands.openPreferences({ extension: actionItem.extension })
+          void commands.openPreferences({ plugin: actionItem.plugin })
             .catch((reason) => setError(errorMessage(reason)));
         },
       });
@@ -635,9 +638,9 @@ export function App({
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
       <div className={"launcher-shell" + (showTutorial && !activePlugin ? " has-tutorial" : "")}>
         {activePlugin ? (
-          <ExtensionView
+          <PluginView
             target={activePlugin}
-            revision={pluginRevision}
+            revision={pluginRevisions[activePlugin.pluginId] ?? 0}
             summonTick={summonTick}
             launcherShortcuts={launcherShortcuts}
             onPop={popPluginView}

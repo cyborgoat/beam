@@ -1,7 +1,7 @@
 use super::*;
 
 pub struct Calculator;
-impl Extension for Calculator {
+impl Plugin for Calculator {
     fn id(&self) -> &str {
         "calculator"
     }
@@ -17,32 +17,32 @@ impl Extension for Calculator {
     }
     fn fields(&self) -> Vec<Field> {
         vec![
-            Field::toggle("Behavior", "auto", "Automatic calculation", true),
+            Field::toggle("Calculation", "auto", "Automatic calculation", true),
             Field::new(
-                "Behavior",
+                "Calculation",
                 "prefix",
                 "Calculation prefix",
                 Control::Text,
                 "=",
             ),
-            Field::toggle("Behavior", "errors", "Show expression errors", true),
+            Field::toggle("Calculation", "errors", "Show expression errors", true),
             Field::select(
-                "Formatting",
+                "Number Formatting",
                 "precision",
                 "Decimal places",
                 &["Automatic", "Fixed"],
             ),
             Field::new(
-                "Formatting",
+                "Number Formatting",
                 "digits",
                 "Fixed decimal places",
                 Control::Number { min: 0, max: 12 },
                 "2",
             ),
-            Field::toggle("Formatting", "group", "Thousands separator", false),
-            Field::toggle("Formatting", "trim", "Trim trailing zeros", true),
+            Field::toggle("Number Formatting", "group", "Thousands separator", false),
+            Field::toggle("Number Formatting", "trim", "Trim trailing zeros", true),
             Field::select(
-                "Formatting",
+                "Number Formatting",
                 "separator",
                 "Decimal separator",
                 &["Period", "Comma"],
@@ -195,8 +195,9 @@ pub fn preview_calculation(
     }
     let config = registry.config.read().unwrap();
     let text = expression.trim();
-    let text = text
-        .strip_prefix(config.options.get("calculator", "prefix"))
+    let text = config.options.commands["beam.calculator/evaluate"]
+        .argument(text)
+        .or_else(|| text.strip_prefix(config.options.get("calculator", "prefix")))
         .unwrap_or(text);
     let answer = calculate(text.trim(), true).ok_or("Enter an expression")??;
     Ok(format_number(&answer, &config.options))

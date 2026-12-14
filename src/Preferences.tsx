@@ -1,9 +1,9 @@
-import { ExtensionsPanel, ExtensionsToolbar, useExtensions } from "./ExtensionSettings";
-import { ExtensionIcon } from "./ExtensionIcon";
+import { PluginBrowser, usePlugins } from "./PluginSettings";
+import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
-  Check, Folder, FolderOpen, FolderPlus, Monitor, Plus, RefreshCw, RotateCcw, Search, Settings2, X,
+  Check, Folder, FolderOpen, FolderPlus, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -69,6 +69,14 @@ const sections = [
     icon: FolderOpen,
     keywords: [
       "search scope", "index", "indexing", "folders", "watched", "file types", "extensions", "filters", "refresh",
+    ],
+  },
+  {
+    value: "browse_plugins" as const,
+    label: "Plugins",
+    icon: Puzzle,
+    keywords: [
+      "browse plugins", "plugins", "catalog", "registry", "package", "install from file", "install plugin", "marketplace", "todo", "add plugin",
     ],
   },
 ];
@@ -161,9 +169,10 @@ interface RecordingSession {
 }
 
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
-  const extensions = useExtensions();
+  const plugins = usePlugins();
+  const [browseVisit, setBrowseVisit] = useState(0);
   const [section, setSection] = useState<PreferencesSection>(settings.section);
-  const moduleId = typeof section === "object" ? section.extension : undefined;
+  const moduleId = typeof section === "object" ? section.plugin : undefined;
   const [navQuery, setNavQuery] = useState("");
   const [recordingTarget, setRecordingTarget] = useState<RecordingTarget | null>(null);
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
@@ -190,18 +199,18 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     [navQuery],
   );
 
-  const visibleModules = useMemo(() => extensions.settings?.modules.filter((module) =>
-    matchesSearch(navQuery, "extensions", module.name, module.description,
+  const visibleModules = useMemo(() => plugins.settings?.modules.filter((module) =>
+    matchesSearch(navQuery, "plugins", module.name, module.description,
       ...module.fields.flatMap((field) => [field.label, field.group]),
       ...module.commands.flatMap((command) => [command.name, command.options.alias]),
-      ...(module.id === "quicklinks" ? (extensions.settings?.links ?? []).flatMap((link) => [link.name, link.options.alias]) : []))
-  ) ?? [], [extensions.settings, navQuery]);
+      ...(module.id === "quicklinks" ? (plugins.settings?.links ?? []).flatMap((link) => [link.name, link.options.alias]) : []))
+  ) ?? [], [plugins.settings, navQuery]);
   const activeModule = visibleModules.find((module) => module.id === moduleId);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => { content.current?.scrollTo(0, 0); }, [section]);
   useEffect(() => {
     if (!navQuery.trim() || visibleModules.length + visibleSections.length !== 1) return;
-    if (visibleModules.length && !activeModule) setSection({ extension: visibleModules[0].id });
+    if (visibleModules.length && !activeModule) setSection({ plugin: visibleModules[0].id });
     else if (visibleSections.length && visibleSections[0].value !== section) setSection(visibleSections[0].value);
   }, [visibleSections, visibleModules, activeModule, section, navQuery]);
 
@@ -334,6 +343,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   function selectSection(next: PreferencesSection) {
     void finishRecording();
     setError("");
+    if (next === "browse_plugins") setBrowseVisit(value => value + 1);
     setSection(next);
   }
 
@@ -551,14 +561,13 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               <Icon size={15} aria-hidden="true" /> {label}
             </button>
           ))}
-          {visibleModules.length > 0 && <h2 className="extension-nav-label">Extensions</h2>}
+          {visibleModules.length > 0 && <h2 className="plugin-nav-label">Installed</h2>}
           {visibleModules.map((module) => (
-            <button key={module.id} type="button" onClick={() => selectSection({ extension: module.id })}
+            <button key={module.id} type="button" onClick={() => selectSection({ plugin: module.id })}
               aria-current={module.id === moduleId ? "page" : undefined}>
-              <ExtensionIcon icon={module.icon} /> {module.name}
+              <PluginIcon icon={module.icon} /> {module.name}
             </button>
           ))}
-          <ExtensionsToolbar state={extensions} showError={!activeModule} />
           {!visibleModules.length && visibleSections.length === 0 && (
             <p className="preferences-nav-empty">No matching settings</p>
           )}
@@ -566,7 +575,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       </nav>
 
       <div className="preferences-content" ref={content}>
-        {!sectionVisible && (
+        {!sectionVisible && !(moduleId && !navQuery.trim()) && (
           <div className="preferences-empty">
             <Search size={18} aria-hidden="true" />
             <p>No settings match “{navQuery.trim()}”.</p>
@@ -865,7 +874,13 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
           )
         )}
 
-        {activeModule && <ExtensionsPanel key={activeModule.id} module={activeModule} state={extensions} />}
+        {(section === "browse_plugins" || moduleId) && (sectionVisible || !navQuery.trim()) && (
+          <PluginBrowser key={moduleId ?? "browse:" + browseVisit} state={plugins} module={activeModule}
+            browse={section === "browse_plugins"} onBrowse={() => {
+              setNavQuery("");
+              selectSection("browse_plugins");
+            }} />
+        )}
         {sectionVisible && section === "indexing" && <IndexingPreferences query={navQuery} />}
       </div>
 

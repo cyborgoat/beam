@@ -23,7 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-export const extensionIconMap: Record<string, typeof Link> = {
+export const pluginIconMap: Record<string, typeof Link> = {
   calculator: Calculator,
   link: Link,
   globe: Globe,
@@ -48,13 +48,13 @@ export const extensionIconMap: Record<string, typeof Link> = {
 };
 
 export function resolveIconGlyph(icon?: string): typeof Link {
-  return icon && Object.hasOwn(extensionIconMap, icon) ? extensionIconMap[icon] : Puzzle;
+  return icon && Object.hasOwn(pluginIconMap, icon) ? pluginIconMap[icon] : Puzzle;
 }
 
-export function ExtensionIcon({ icon }: { icon: string }) {
+export function PluginIcon({ icon }: { icon: string }) {
   const Glyph = resolveIconGlyph(icon);
   return (
-    <span className="extension-icon" data-icon={icon} aria-hidden="true">
+    <span className="plugin-icon" data-icon={icon} aria-hidden="true">
       <Glyph />
     </span>
   );

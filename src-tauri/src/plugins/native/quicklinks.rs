@@ -98,14 +98,11 @@ impl Quicklink {
         if text.trim().is_empty() {
             return Err("Enter a search term.".into());
         }
-        Ok(Effect::Url(self.url.replace(
-            FIELD,
-            &utf8_percent_encode(text, NON_ALPHANUMERIC).to_string(),
-        )))
+        preview_quicklink(self.url.clone(), text.to_owned()).map(Effect::Url)
     }
 }
 pub struct Quicklinks;
-impl Extension for Quicklinks {
+impl Plugin for Quicklinks {
     fn id(&self) -> &str {
         "quicklinks"
     }
@@ -227,4 +224,14 @@ fn substitutions_are_confined_to_one_value() {
     assert!(
         matches!(link.target(Some("a&b #")),Ok(Effect::Url(url)) if url=="https://example.com?q=a%26b%20%23")
     );
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn preview_quicklink(url: String, query: String) -> Result<String, String> {
+    validate(&url)?;
+    Ok(url.replace(
+        FIELD,
+        &utf8_percent_encode(query.trim(), NON_ALPHANUMERIC).to_string(),
+    ))
 }

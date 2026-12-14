@@ -52,6 +52,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node apps/website/scripts/stage-release-assets.mjs
+      - name: Stage plugin catalog assets for CDN
+        run: node apps/website/scripts/stage-plugin-assets.mjs
       - name: Deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
