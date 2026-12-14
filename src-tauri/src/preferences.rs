@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn preferences_persist_a_valid_shortcut_and_theme() {
         let db = Database::open(Path::new(":memory:")).unwrap();
-        assert_eq!(db.preferences().unwrap(), (Appearance::Dark, None));
+        assert_eq!(db.preferences().unwrap(), (Appearance::System, None));
         assert!(parse_shortcut("KeyK", false).is_err());
         let shortcut = parse_shortcut("Control+Alt+KeyK", false).unwrap().to_string();
         assert_eq!(parse_shortcut(&shortcut, false).unwrap().to_string(), shortcut);
