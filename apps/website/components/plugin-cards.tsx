@@ -3,7 +3,7 @@ import { PluginIcon } from "@/components/plugin-icon";
 
 export function PluginCards({ plugins }: { plugins: SitePlugin[] }) {
   return (
-    <ul className="mt-4 grid gap-4 sm:grid-cols-2 ">
+    <ul className="mt-4 grid gap-4 sm:grid-cols-2">
       {plugins.map((plugin) => (
         <li key={plugin.id}>
           <a
@@ -16,7 +16,7 @@ export function PluginCards({ plugins }: { plugins: SitePlugin[] }) {
                 <h3 className="text-lg font-semibold tracking-tight">{plugin.name}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">{plugin.description}</p>
                 <p className="mt-3 text-xs text-muted-foreground">
-                  {plugin.builtin ? "Included" : "v" + plugin.version} · View plugin →
+                  v{plugin.version} · View plugin →
                 </p>
               </div>
             </div>

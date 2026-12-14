@@ -17,18 +17,17 @@ export default function PluginsPage() {
       <SiteHeader />
       <main id="main" className="site-wrap py-12 sm:py-16">
         <header className="max-w-2xl">
-          <p className="text-sm font-medium text-muted-foreground">Plugins</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Extend Beam with plugins</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Extend Beam with plugins</h1>
           <p className="mt-3 text-muted-foreground">
             Explore commands, see how they work, and install plugins in Beam.
           </p>
         </header>
 
-        {[true, false].map(builtin => <section key={String(builtin)} className="mt-10">
-          <h2 className="text-xl font-semibold">{builtin ? "Included with Beam" : "Available to install"}</h2>
-          <PluginCards plugins={plugins.filter(plugin => plugin.builtin === builtin)} />
-        </section>)}
-
+        <section className="mt-10">
+          <h2 className="text-xl font-semibold">Available to install</h2>
+          <PluginCards plugins={plugins} />
+          <p className="mt-6 text-sm text-muted-foreground">More plugins are coming.</p>
+        </section>
       </main>
     </>
   );

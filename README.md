@@ -64,7 +64,7 @@ Choose **Calculator** or **Quicklinks** under **Installed** in the Settings side
 
 - **Calculator** evaluates arithmetic like `2 * (3 + 4)` as you type. Press Enter to copy the answer. Use `=` or `calc` to request an explicit calculation. Customize the prefix, alias, automatic detection, and errors. Preview decimal places and separators in Settings. Expressions use a period for decimal input. Choose whether to copy the raw result, the displayed number, the expression, or both, and whether to hide Beam after copying.
 - **Quicklinks** let you launch a website by name. Click **Add Quicklink** and enter a name and an HTTP or HTTPS address. For a site search, use a URL such as `https://github.com/search?q={query}`. Select the link, press Enter, type your search term, then press Enter to open it in the browser. Escape returns to the original search. Give the link an alias like `gh` to type `gh beam` directly. Each link has an icon, optional prompt, and individual switch. Configure name, domain, and fuzzy matching on the Quicklinks page.
-Try expressions directly in the [Calculator](https://beam.x21labs.com/plugins/calculator) overview. In [Quicklinks](https://beam.x21labs.com/plugins/quicklinks), start from a search template and preview the destination before saving. Both plugins come with Beam.
+Try expressions directly in the Calculator overview. In Quicklinks, start from a search template and preview the destination before saving. Both plugins come with Beam.
 
 ## Downloadable plugins
 

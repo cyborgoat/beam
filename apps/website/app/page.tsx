@@ -82,7 +82,8 @@ export default function Home() {
             <h2 className="section-title" id="plugins-title">Plugins</h2>
             <a href="/plugins" className="text-sm font-medium hover:underline">All plugins →</a>
           </div>
-          <PluginCards plugins={listSitePlugins().filter(plugin => plugin.builtin || plugin.id === "todo")} />
+          <PluginCards plugins={listSitePlugins().slice(0, 2)} />
+          <p className="mt-4 text-sm text-muted-foreground">More plugins are coming.</p>
         </section>
         <section id="shortcuts" aria-labelledby="shortcuts-title" className="shortcuts-section">
           <ShortcutsSection />

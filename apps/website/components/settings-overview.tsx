@@ -4,9 +4,8 @@ const sections = [
   {
     icon: Puzzle,
     title: "Plugins",
-    summary: "Customize built-ins and add new commands.",
+    summary: "Install plugins and customize their commands.",
     items: [
-      "Preview Calculator formatting and create Quicklinks from templates",
       "Browse a registry or install a .beam-plugin file",
       "Edit aliases, change preferences and manage installed plugins",
     ],

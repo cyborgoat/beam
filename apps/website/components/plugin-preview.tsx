@@ -7,16 +7,11 @@ export function PluginPreview({ previews }: Pick<SitePlugin, "previews">) {
   const [index, setIndex] = useState(0);
   const preview = previews[index];
   if (!preview) return null;
-  const native = preview.url.startsWith("/builtins/");
   return (
     <figure className="mt-8">
-      <div className={"launcher-stage px-3 sm:px-12 " + (native ? "py-5 sm:py-9" : "pt-5 sm:pt-10")}>
+      <div className="launcher-stage px-3 pt-5 sm:px-12 sm:pt-10">
         <img
-          className={
-            native
-              ? "h-auto max-h-[580px] max-w-full drop-shadow-2xl"
-              : "w-full max-w-[696px] drop-shadow-2xl"
-          }
+          className="w-full max-w-[696px] drop-shadow-2xl"
           alt={preview.alt}
           src={preview.url}
         />

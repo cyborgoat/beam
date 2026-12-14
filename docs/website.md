@@ -35,6 +35,6 @@ The website workflow builds and deploys the tagged commit. Desktop installer rel
 
 ## Plugin pages
 
-The homepage and Plugins directory link to Calculator and Quicklinks. Both pages show **Included with Beam** and use sample screenshots from `public/builtins/`. Edit their shared descriptions and examples in [nativePlugins.ts](../src/nativePlugins.ts). Only downloadable plugins appear in the generated registry.
+The homepage highlights downloadable plugins and the Plugins directory lists every package in the generated registry. Both pages tell visitors that more plugins are coming.
 
 The website build and dev server stage showcase images into the generated public plugin-previews directory. The shared catalog loader reads each plugin manifest and optional showcase, and the static export generates a detail page for every ID. Run `node apps/website/scripts/stage-plugin-assets.mjs` from the repository root after the website build to generate the registry, per-plugin latest metadata, and versioned `.beam-plugin` packages.

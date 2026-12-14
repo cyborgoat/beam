@@ -4,8 +4,8 @@ const FAQ_URL = "https://github.com/x21labs/beam/blob/main/docs/faq.md";
 
 const faqs = [
   {
-    question: "Which plugins come with Beam?",
-    answer: "Calculator and Quicklinks are included. Open Settings → Plugins to explore them or install other plugins such as Todo.",
+    question: "How do I install plugins?",
+    answer: "Browse the Plugins page and choose Install in Beam, or open Settings → Plugins in the desktop app to install from your registry or a downloaded package.",
   },
   {
     question: "How do I install Beam on macOS?",

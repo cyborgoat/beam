@@ -47,14 +47,11 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
               <p className="mt-1 text-muted-foreground">{plugin.description}</p>
             </div>
           </div>
-          {plugin.builtin ? <div className="flex flex-wrap items-center gap-4 text-sm">
-            <span className="font-medium">Included with Beam</span>
-            <a href="/#download" className="rounded-lg bg-primary px-5 py-3 font-medium text-primary-foreground">Download Beam</a>
-          </div> : <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
+          <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
             {process.env.NODE_ENV === "development" ? <LocalInstall id={plugin.id} /> :
               <a href={plugin.installUrl} className="rounded-lg bg-primary px-5 py-3 text-primary-foreground">Install in Beam</a>}
             <a download href={new URL(plugin.downloadUrl).pathname} className="underline-offset-4 hover:underline">Download .beam-plugin</a>
-          </div>}
+          </div>
         </header>
         <PluginPreview previews={plugin.previews} />
         <div className="mt-10 grid gap-10 md:grid-cols-[2fr_1fr] md:gap-16">
@@ -80,12 +77,6 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
             </section>}
           </article>
           <aside className="space-y-5 text-sm">
-            {plugin.builtin ? <>
-              <h2 className="text-lg font-semibold">Configure {plugin.name}</h2>
-              <p>Open Settings in Beam, select {plugin.name} under Installed, then choose Settings.</p>
-              <p>{plugin.id === "calculator" ? "Choose a prefix, change the alias and preview how numbers will look before copying." :
-                "Select Overview to add a template. Edit the alias and destination, then save your Quicklink."}</p>
-            </> : <>
             <h2 className="text-lg font-semibold">Plugin information</h2>
             <p>Version {plugin.version}</p>
             <p>Requires <a href="/" className="underline">Beam for macOS or Windows</a></p>
@@ -93,7 +84,6 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
             {plugin.permissions.length ? <ul className="space-y-2 text-muted-foreground">
               {plugin.permissions.map(permission => <li key={permission}>{access[permission] ?? permission}</li>)}
             </ul> : <p>None required</p>}
-            </>}
           </aside>
         </div>
       </main>
