@@ -5,7 +5,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResponse>("search_query", { query, scope, queryId }, options),
+	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<LauncherResponse>("search_query", { query, scope, queryId }, options),
 	indexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("index_status", undefined, options),
 	setSearchFilters: (filters: SearchFilters, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("set_search_filters", { filters }, options),
 	resetSearchScope: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("reset_search_scope", undefined, options),
@@ -27,7 +27,10 @@ export const commands = {
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
 	executeAction: (path: string, action: ItemAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action }, options),
-	searchWeb: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("search_web", { query }, options),
+	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome>("run_command", { request }, options),
+	extensionSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings>("extension_settings", undefined, options),
+	previewCalculation: (expression: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_calculation", { expression }, options),
+	updateExtensions: (change: ExtensionChange, options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings>("update_extensions", { change }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	resizeLauncher: (height: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height }, options),
 	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
@@ -35,6 +38,52 @@ export const commands = {
 
 /* Types */
 export type Appearance = "dark" | "light" | "system";
+
+export type CommandAction = {
+	id: string,
+	label: string,
+};
+
+export type CommandOptions = {
+	alias: string,
+	enabled: boolean,
+};
+
+export type CommandRow = {
+	id: string,
+	extension: string,
+	group: string,
+	icon: string,
+	exact: boolean,
+	kind: RowKind,
+	name: string,
+	subtitle: string,
+	version: number,
+	actions: CommandAction[],
+};
+
+export type CommandSetting = {
+	id: string,
+	name: string,
+	options: CommandOptions,
+};
+
+export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" };
+
+export type ExtensionChange = { kind: "set"; id: string; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
+
+export type ExtensionSettings = {
+	modules: ModuleInfo[],
+	links: Quicklink[],
+};
+
+export type Field = {
+	group: string,
+	key: string,
+	label: string,
+	control: Control,
+	value: string,
+};
 
 export type FileCategory = "app" | "folder" | "document" | "text" | "image" | "audio" | "video" | "archive" | "other";
 
@@ -62,9 +111,34 @@ export type IndexStatus_Serialize = {
 	error: string | null,
 };
 
+export type Invocation = Invocation_Serialize | Invocation_Deserialize;
+
+export type Invocation_Deserialize = {
+	id: string,
+	action: string,
+	version: number,
+	query: string,
+	scope: SearchScope,
+	argument?: string | null,
+};
+
+export type Invocation_Serialize = {
+	id: string,
+	action: string,
+	version: number,
+	query: string,
+	scope: SearchScope,
+	argument: string | null,
+};
+
 export type ItemAction = "open" | "reveal" | "open_in_terminal";
 
 export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path" | "open_in_terminal";
+
+export type LauncherResponse = {
+	indexed: SearchResponse,
+	commands: CommandRow[],
+};
 
 export type LauncherShortcuts = LauncherShortcuts_Serialize | LauncherShortcuts_Deserialize;
 
@@ -84,9 +158,24 @@ export type LauncherShortcuts_Serialize = {
 	open_in_terminal: string | null,
 };
 
+export type ModuleInfo = {
+	icon: string,
+	description: string,
+	fields: Field[],
+	commands: CommandSetting[],
+	id: string,
+	name: string,
+	enabled: boolean,
+};
+
+export type Outcome = { kind: "done" } | { kind: "copy"; value: {
+	text: string,
+	hide: boolean,
+} } | { kind: "prompt"; value: string };
+
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
-export type PreferencesSection = "hotkeys" | "appearance" | "indexing";
+export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | { extension: string };
 
 export type Preferences_Deserialize = {
 	appearance: Appearance,
@@ -111,6 +200,18 @@ export type Preferences_Serialize = {
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
+
+export type Quicklink = {
+	id: number,
+	name: string,
+	url: string,
+	version: number,
+	options: CommandOptions,
+	icon: string,
+	prompt: string,
+};
+
+export type RowKind = "command" | "instant" | "web";
 
 export type SearchFilters = {
 	applications: boolean,

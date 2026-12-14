@@ -1,3 +1,5 @@
+import { ExtensionsPanel, useExtensions } from "./ExtensionSettings";
+import { ExtensionIcon } from "./ExtensionIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
@@ -158,7 +160,9 @@ interface RecordingSession {
 }
 
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
-  const [section, setSection] = useState(settings.section);
+  const extensions = useExtensions();
+  const [section, setSection] = useState<PreferencesSection>(settings.section);
+  const moduleId = typeof section === "object" ? section.extension : undefined;
   const [navQuery, setNavQuery] = useState("");
   const [recordingTarget, setRecordingTarget] = useState<RecordingTarget | null>(null);
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
@@ -185,12 +189,20 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     [navQuery],
   );
 
+  const visibleModules = useMemo(() => extensions.settings?.modules.filter((module) =>
+    matchesSearch(navQuery, "extensions", module.name, module.description,
+      ...module.fields.flatMap((field) => [field.label, field.group]),
+      ...module.commands.flatMap((command) => [command.name, command.options.alias]),
+      ...(module.id === "quicklinks" ? (extensions.settings?.links ?? []).flatMap((link) => [link.name, link.options.alias]) : []))
+  ) ?? [], [extensions.settings, navQuery]);
+  const activeModule = visibleModules.find((module) => module.id === moduleId);
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => { content.current?.scrollTo(0, 0); }, [section]);
   useEffect(() => {
-    if (visibleSections.length === 1 && visibleSections[0].value !== section) {
-      setSection(visibleSections[0].value);
-      setError("");
-    }
-  }, [visibleSections, section]);
+    if (!navQuery.trim() || visibleModules.length + visibleSections.length !== 1) return;
+    if (visibleModules.length && !activeModule) setSection({ extension: visibleModules[0].id });
+    else if (visibleSections.length && visibleSections[0].value !== section) setSection(visibleSections[0].value);
+  }, [visibleSections, visibleModules, activeModule, section, navQuery]);
 
   function updateOpacity(next: number, notifyLabel?: string) {
     const clamped = applyUiOpacity(next);
@@ -380,7 +392,10 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   });
 
   const cancelRecording = useEffectEvent(() => void finishRecording());
-  const openPreferencesSection = useEffectEvent(selectSection);
+  const openPreferencesSection = useEffectEvent((next: PreferencesSection) => {
+    setNavQuery("");
+    selectSection(next);
+  });
 
   useEffect(() => {
     let active = true;
@@ -473,7 +488,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     "Opacity",
     "opacity", "transparency", "translucent", "launcher opacity", "glass",
   );
-  const sectionVisible = visibleSections.some((entry) => entry.value === section);
+  const sectionVisible = !!activeModule || visibleSections.some((entry) => entry.value === section);
   const generalHasRows = showHotkeys || showStartup || showHelp;
   const appearanceHasRows = visibleThemes.length > 0 || showOpacity;
   const terminalVisible = sectionVisible && section === "hotkeys" && showTerminal;
@@ -535,13 +550,21 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               <Icon size={15} aria-hidden="true" /> {label}
             </button>
           ))}
-          {visibleSections.length === 0 && (
+          {visibleModules.length > 0 && <h2 className="extension-nav-label">Extensions</h2>}
+          {visibleModules.map((module) => (
+            <button key={module.id} type="button" onClick={() => selectSection({ extension: module.id })}
+              aria-current={module.id === moduleId ? "page" : undefined}>
+              <ExtensionIcon icon={module.icon} /> {module.name}
+            </button>
+          ))}
+          {extensions.error && !activeModule && <p className="preferences-error">{extensions.error}</p>}
+          {!visibleModules.length && visibleSections.length === 0 && (
             <p className="preferences-nav-empty">No matching settings</p>
           )}
         </div>
       </nav>
 
-      <div className="preferences-content">
+      <div className="preferences-content" ref={content}>
         {!sectionVisible && (
           <div className="preferences-empty">
             <Search size={18} aria-hidden="true" />
@@ -850,6 +873,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
           )
         )}
 
+        {activeModule && <ExtensionsPanel key={activeModule.id} module={activeModule} state={extensions} />}
         {sectionVisible && section === "indexing" && <IndexingPreferences query={navQuery} />}
       </div>
 

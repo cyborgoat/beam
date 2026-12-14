@@ -1,0 +1,230 @@
+use super::*;
+use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+
+#[derive(Clone, Serialize, Deserialize, Type)]
+pub struct Quicklink {
+    pub id: u32,
+    pub name: String,
+    pub url: String,
+    pub version: u32,
+    pub options: CommandOptions,
+    pub icon: String,
+    pub prompt: String,
+}
+const FIELD: &str = "{query}";
+fn validate(url: &str) -> Result<(), String> {
+    let parsed = tauri::Url::parse(url).map_err(|_| "Enter a full HTTP or HTTPS URL.")?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || url.contains(char::is_whitespace)
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err("Use an HTTP or HTTPS URL without spaces or credentials.".into());
+    }
+    let remainder = url.replacen(FIELD, "", 1);
+    let query = url
+        .split('#')
+        .next()
+        .and_then(|part| part.split_once('?'))
+        .map(|(_, q)| q)
+        .unwrap_or("");
+    if remainder.contains(['{', '}'])
+        || (url.contains(FIELD)
+            && !query.split('&').any(|pair| {
+                pair.split_once('=')
+                    .is_some_and(|(key, value)| !key.is_empty() && value == FIELD)
+            }))
+    {
+        return Err("Use {query} once as a parameter value, for example ?q={query}.".into());
+    }
+    Ok(())
+}
+impl Quicklink {
+    pub fn save(&self, db: &rusqlite::Connection) -> Result<(), String> {
+        let name = self.name.trim();
+        let url = self.url.trim();
+        if name.is_empty() || name.chars().count() > 100 {
+            return Err("Enter a name up to 100 characters.".into());
+        }
+        validate(url)?;
+        if !matches!(
+            self.icon.as_str(),
+            "link" | "globe" | "code" | "book" | "star" | "mail" | "music"
+        ) || self.prompt.chars().count() > 80
+        {
+            return Err("Invalid icon or prompt".into());
+        }
+        let changed = if self.id == 0 {
+            db.execute(
+                "INSERT INTO quicklinks(name,url) VALUES(?1,?2)",
+                [name, url],
+            )
+        } else {
+            db.execute(
+                "UPDATE quicklinks SET name=?1,url=?2,version=version+1 WHERE id=?3 AND version=?4",
+                rusqlite::params![name, url, self.id, self.version],
+            )
+        }
+        .map_err(crate::error_message)?;
+        if changed == 0 {
+            return Err("Quicklink has changed".into());
+        }
+        let id = if self.id == 0 {
+            db.last_insert_rowid() as u32
+        } else {
+            self.id
+        };
+        self.options.save(db, &format!("beam.quicklinks/{id}"))?;
+        db.execute(
+            "INSERT OR REPLACE INTO quicklink_details(id,icon,prompt) VALUES(?1,?2,?3)",
+            rusqlite::params![id, self.icon, self.prompt.trim()],
+        )
+        .map_err(crate::error_message)?;
+        Ok(())
+    }
+    fn target(&self, argument: Option<&str>) -> Result<Effect, String> {
+        validate(&self.url)?;
+        if !self.url.contains(FIELD) {
+            return Ok(Effect::Url(self.url.clone()));
+        }
+        let Some(text) = argument else {
+            return Ok(Effect::Prompt(if self.prompt.is_empty() {
+                "Search term".into()
+            } else {
+                self.prompt.clone()
+            }));
+        };
+        if text.trim().is_empty() {
+            return Err("Enter a search term.".into());
+        }
+        Ok(Effect::Url(self.url.replace(
+            FIELD,
+            &utf8_percent_encode(text, NON_ALPHANUMERIC).to_string(),
+        )))
+    }
+}
+pub struct Quicklinks;
+impl Extension for Quicklinks {
+    fn id(&self) -> &'static str {
+        "quicklinks"
+    }
+    fn name(&self) -> &'static str {
+        "Quicklinks"
+    }
+    fn icon(&self) -> &'static str {
+        "link"
+    }
+    fn description(&self) -> &'static str {
+        "Open websites and search them by name or alias."
+    }
+    fn fields(&self) -> Vec<Field> {
+        vec![
+            Field::toggle("Search", "names", "Match link names", true),
+            Field::toggle("Search", "domains", "Match destination domains", false),
+            Field::toggle("Search", "fuzzy", "Fuzzy matching", true),
+            Field::toggle("Appearance", "url", "Show destination URL", true),
+            Field::toggle("Appearance", "icons", "Show link icons", true),
+            Field::toggle("Behavior", "prompt", "Prompt for missing arguments", true),
+            Field::toggle(
+                "Behavior",
+                "inline",
+                "Allow inline arguments through aliases",
+                true,
+            ),
+        ]
+    }
+    fn search(&self, query: &str, scope: SearchScope, config: &Config, rows: &mut Vec<CommandRow>) {
+        if scope != SearchScope::All {
+            return;
+        }
+        let enabled = |key: &str| config.options.get(self.id(), key) == "true";
+        let matches = |term: &str| {
+            if enabled("fuzzy") {
+                matches_terms(query, term)
+            } else {
+                term.to_lowercase().contains(&query.to_lowercase())
+            }
+        };
+        let mut matches_found = Vec::new();
+        for link in config.links.iter().filter(|l| l.options.enabled) {
+            let alias = link.options.argument(query);
+            let template = link.url.contains(FIELD);
+            let inline = template && enabled("inline") && alias.is_some_and(|arg| !arg.is_empty());
+            if alias.is_some_and(|arg| !arg.is_empty()) && !inline {
+                continue;
+            }
+            if alias.is_none()
+                && (matches_found.len() >= 50
+                    || !((enabled("names") && matches(&link.name))
+                        || (enabled("domains")
+                            && tauri::Url::parse(&link.url)
+                                .ok()
+                                .and_then(|url| url.host_str().map(matches))
+                                .unwrap_or(false))))
+            {
+                continue;
+            }
+            let needs_input = template && !inline;
+            if needs_input && !enabled("prompt") {
+                continue;
+            }
+            let mut row = self.row(
+                &link.id.to_string(),
+                &link.name,
+                if enabled("url") { &link.url } else { "" },
+                if needs_input { "Enter Query" } else { "Open" },
+            );
+            row.icon = if enabled("icons") {
+                link.icon.clone()
+            } else {
+                String::new()
+            };
+            row.exact = alias.is_some();
+            row.version = link.version;
+            if row.exact {
+                matches_found.insert(0, row)
+            } else {
+                matches_found.push(row)
+            }
+        }
+        rows.extend(matches_found.into_iter().take(50));
+    }
+    fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String> {
+        let link = config
+            .links
+            .iter()
+            .find(|link| format!("beam.quicklinks/{}", link.id) == request.id)
+            .ok_or("Quicklink unavailable")?;
+        let inline = link
+            .options
+            .argument(&request.query)
+            .filter(|s| !s.is_empty() && config.options.get("quicklinks", "inline") == "true");
+        link.target(inline.or(request.argument.as_deref()))
+    }
+}
+
+#[test]
+fn substitutions_are_confined_to_one_value() {
+    for url in [
+        "file:///tmp/test",
+        "https://{query}.test",
+        "https://a.test/{query}",
+        "https://a.test?q={query}&b={query}",
+    ] {
+        assert!(validate(url).is_err())
+    }
+    let link = Quicklink {
+        options: CommandOptions::default(),
+        icon: "link".into(),
+        prompt: String::new(),
+        id: 0,
+        name: "Example".into(),
+        url: "https://example.com?q={query}".into(),
+        version: 0,
+    };
+    assert!(matches!(link.target(None), Ok(Effect::Prompt(_))));
+    assert!(
+        matches!(link.target(Some("a&b #")),Ok(Effect::Url(url)) if url=="https://example.com?q=a%26b%20%23")
+    );
+}

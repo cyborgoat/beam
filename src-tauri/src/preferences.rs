@@ -55,12 +55,13 @@ impl Appearance {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum PreferencesSection {
     Hotkeys,
     Appearance,
     Indexing,
+    Extension(String),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, Type)]
@@ -401,7 +402,7 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
         .get_webview_window(WINDOW_LABEL)
         .ok_or("Settings window is unavailable.")?;
     let state = app.state::<PreferenceState>();
-    state.settings.lock().unwrap().data.section = section;
+    state.settings.lock().unwrap().data.section = section.clone();
     state.stop_recording(&app);
     crate::hide_launcher(&app);
     set_settings_presence(&app, true);

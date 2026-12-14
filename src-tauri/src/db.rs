@@ -29,7 +29,7 @@ pub struct StoredLauncherShortcuts {
     pub open_in_terminal: Option<String>,
 }
 
-pub struct Database(Connection);
+pub struct Database(pub(crate) Connection);
 
 impl Database {
     pub fn open(path: &Path) -> Result<Self> {
@@ -37,6 +37,20 @@ impl Database {
         connection.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
+             CREATE TABLE IF NOT EXISTS extension_preferences (
+                module TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(module,key)
+             );
+             CREATE TABLE IF NOT EXISTS command_preferences (
+                id TEXT PRIMARY KEY, alias TEXT NOT NULL, enabled INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS quicklink_details (
+                id INTEGER PRIMARY KEY, icon TEXT NOT NULL, prompt TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS disabled_extensions (id TEXT PRIMARY KEY NOT NULL);
+             CREATE TABLE IF NOT EXISTS quicklinks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL, url TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1
+             );
              CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS entries (
                 path TEXT PRIMARY KEY NOT NULL,

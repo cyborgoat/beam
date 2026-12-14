@@ -1,3 +1,4 @@
+import { ExtensionIcon } from "./ExtensionIcon";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -8,6 +9,7 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   commands,
+  type CommandRow,
   type FileCategory,
   type ItemAction,
   type LauncherShortcuts,
@@ -51,76 +53,28 @@ const categoryShortLabels: Record<FileCategory, string> = {
   archive: "Archive",
   other: "File",
 };
+type Row = SearchItem | CommandRow;
 const emptyItems: SearchItem[] = [];
-const WEB_SEARCH_PATH = "beam:web-search";
-const PREFERENCES_PATH = "beam:command:preferences";
+const emptyCommands: CommandRow[] = [];
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
-const preferencesItem: SearchItem = {
-  path: PREFERENCES_PATH,
-  name: "Beam Settings",
-  category: "app",
-};
-const preferencesSubtitle = "Open Beam settings, hotkeys, appearance, and search scope";
-const preferencesSearchTerms = [
-  preferencesItem.name.toLowerCase(), "preferences", "settings", "options", "config", "configuration",
-  preferencesSubtitle.toLowerCase(),
-];
-const preferencesSearchText = preferencesSearchTerms.join(" ");
-
-function isSubsequence(needle: string, haystack: string): boolean {
-  let i = 0;
-  for (let j = 0; j < haystack.length && i < needle.length; j++) {
-    if (needle[i] === haystack[j]) i++;
-  }
-  return i === needle.length;
+function rowId(item: Row) {
+  return "path" in item ? item.path : item.id;
 }
 
-function matchPreferences(query: string, scope: SearchScope): SearchItem[] {
-  if (scope !== "all" && scope !== "apps") return emptyItems;
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return emptyItems;
-  const matches = normalized.split(/\s+/).every((token) =>
-    preferencesSearchTerms.some((term) => term.includes(token))
-    || (token.length >= 3 && isSubsequence(token, preferencesSearchText)),
-  );
-  return matches ? [preferencesItem] : emptyItems;
+function isWebSearchItem(item?: Row) {
+  return item && "kind" in item && item.kind === "web";
 }
 
-function looksLikeUrl(query: string): boolean {
-  const trimmed = query.trim();
-  if (!trimmed || /\s/.test(trimmed)) return false;
-  if (/^https?:\/\//i.test(trimmed)) return true;
-  if (trimmed.includes("://")) return false;
-  const host = trimmed.split(/[/?#]/)[0]?.split("@").pop()?.replace(/:\d+$/, "") ?? "";
-  if (/^localhost$/i.test(host)) return true;
-  const parts = host.split(".");
-  const tld = parts.at(-1) ?? "";
-  return parts.length >= 2 && tld.length >= 2 && /^[a-z]+$/i.test(tld)
-    && /^[a-z0-9.-]+$/i.test(host);
-}
-
-function webSearchItem(query: string): SearchItem {
-  return {
-    name: looksLikeUrl(query) ? `Open “${query}”` : `Search Web for “${query}”`,
-    path: WEB_SEARCH_PATH,
-    category: "other",
-  };
-}
-
-function isWebSearchItem(item: SearchItem | undefined): boolean {
-  return item?.path === WEB_SEARCH_PATH;
-}
-
-function canOpenInTerminal(item: SearchItem): boolean {
-  return item.category !== "app" && item.path !== PREFERENCES_PATH && !isWebSearchItem(item);
+function canOpenInTerminal(item: Row) {
+  return "path" in item && item.category !== "app";
 }
 
 interface ResultGroup {
   key: string;
   label: string;
-  items: SearchItem[];
+  items: Row[];
 }
 
 interface LauncherAction {
@@ -132,10 +86,16 @@ interface LauncherAction {
   run: () => void;
 }
 
-function groupResults(items: SearchItem[], preferencesMatches: SearchItem[]): ResultGroup[] {
+function groupResults(items: SearchItem[], rows: CommandRow[]): ResultGroup[] {
   const result: ResultGroup[] = [];
-  if (preferencesMatches.length > 0) {
-    result.push({ key: "beam-commands", label: "Beam", items: preferencesMatches });
+  for (const row of rows) {
+    if (row.kind === "web") continue;
+    let group = result.find((entry) => entry.key === row.extension);
+    if (!group) {
+      group = { key: row.extension, label: row.group, items: [] };
+      result.push(group);
+    }
+    group.items.push(row);
   }
   const map = new Map<FileCategory, ResultGroup>();
   for (const item of items) {
@@ -157,10 +117,11 @@ function location(path: string): string {
   return path.slice(0, atRoot ? separator + 1 : separator);
 }
 
-function ResultIcon({ path, revision }: { path: string; revision: number }) {
+function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
-  const Glyph = path === WEB_SEARCH_PATH ? Globe : path === PREFERENCES_PATH ? Settings : null;
-  if (Glyph) {
+  if ("kind" in item) {
+    if (item.extension !== "core") return item.icon ? <ExtensionIcon icon={item.icon} /> : <span aria-hidden="true" />;
+    const Glyph = item.kind === "web" ? Globe : Settings;
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">
         <Glyph size={16} />
@@ -168,7 +129,7 @@ function ResultIcon({ path, revision }: { path: string; revision: number }) {
     );
   }
   const source = native
-    ? `${convertFileSrc("icon", "beam-icon")}?path=${encodeURIComponent(path)}&revision=${revision}`
+    ? `${convertFileSrc("icon", "beam-icon")}?path=${encodeURIComponent(item.path)}&revision=${revision}`
     : "";
   const failed = !source || (image?.source === source && !image.loaded);
   return (
@@ -201,9 +162,11 @@ export function App({
   const [index, setIndex] = useState(initialIndexStatus);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
-  const [response, setResponse] = useState<{ key: string; items: SearchItem[] }>();
+  const [response, setResponse] = useState<{ key: string; items: SearchItem[]; commands: CommandRow[] }>();
+  const [prompt, setPrompt] = useState<{ row: CommandRow; label: string; action: string }>();
+  const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
-  const [actionPath, setActionPath] = useState<string | null>(null);
+  const [actionRowId, setActionRowId] = useState<string | null>(null);
   const [actionFilter, setActionFilter] = useState("");
   const [actionIndex, setActionIndex] = useState(0);
   const [webStuck, setWebStuck] = useState(false);
@@ -233,24 +196,20 @@ export function App({
   const hasQuery = searchTerm.length > 0;
   const searchKey = activeScope + ":" + searchTerm;
   const rawItems = hasQuery && response ? response.items : emptyItems;
-  const preferencesMatches = useMemo(
-    () => matchPreferences(searchTerm, activeScope),
-    [searchTerm, activeScope],
-  );
-
-  const groups = useMemo(() => groupResults(rawItems, preferencesMatches), [rawItems, preferencesMatches]);
-  const webItem = useMemo(() => hasQuery ? webSearchItem(searchTerm) : null, [hasQuery, searchTerm]);
+  const rows = hasQuery && response ? response.commands : emptyCommands;
+  const groups = useMemo(() => groupResults(rawItems, rows), [rawItems, rows]);
+  const webItem = rows.find((row) => row.kind === "web");
   const orderedItems = useMemo(() => {
     const local = groups.flatMap((group) => group.items);
     return webItem ? [...local, webItem] : local;
   }, [groups, webItem]);
 
-  const selectedPosition = Math.max(0, orderedItems.findIndex((item) => item.path === selection));
+  const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
   const selected = orderedItems[selectedPosition];
-  const actionItem = actionPath === null ? undefined : orderedItems.find((item) => item.path === actionPath);
+  const actionItem = actionRowId === null ? undefined : orderedItems.find((item) => rowId(item) === actionRowId);
   const awaitingResults = native && hasQuery && response?.key !== searchKey;
-  const webSelected = isWebSearchItem(selected);
-  const preferencesSelected = selected?.path === PREFERENCES_PATH;
+  const selectedId = selected && rowId(selected);
+  const openLabel = selected && "actions" in selected ? selected.actions[0]?.label : "Open";
 
   function showToast(message: string) {
     setToast(message);
@@ -278,13 +237,16 @@ export function App({
       }).catch(reportError);
     }
 
+    const onExtensions = listen("beam://extensions-changed", () => {
+      if (active) setRevision((value) => value + 1);
+    }).catch(reportError);
     const onIndex = listen("launcher://index-updated", update).then((stop) => {
       if (active) update();
       return stop;
     }).catch(reportError);
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
-      setActionPath(null);
+      setActionRowId(null);
       setIconRevision((value) => value + 1);
       update();
       requestAnimationFrame(() => {
@@ -294,6 +256,7 @@ export function App({
     }).catch(reportError);
     return () => {
       active = false;
+      void onExtensions.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);
       void onSummon.then((stop) => stop?.(), reportError);
     };
@@ -331,25 +294,19 @@ export function App({
     sessionStorage.setItem("beam.searchSequence", String(id));
 
     commands.searchQuery(searchTerm, activeScope, id).then((result) => {
-      if (active && result.query_id === id) {
-        setResponse({ key: searchKey, items: result.items });
-        const firstPath = preferencesMatches[0]?.path ?? result.items[0]?.path ?? WEB_SEARCH_PATH;
-        setSelection((current) => (
-          current === WEB_SEARCH_PATH
-          || preferencesMatches.some((item) => item.path === current)
-          || result.items.some((item) => item.path === current)
-        ) ? current : firstPath);
+      if (active && result.indexed.query_id === id) {
+        setResponse({ key: searchKey, items: result.indexed.items, commands: result.commands });
       }
     }).catch((reason: unknown) => {
       if (active) {
-        setResponse({ key: searchKey, items: [] });
-        setSelection(WEB_SEARCH_PATH);
+        setResponse({ key: searchKey, items: [], commands: [] });
+        setSelection(null);
         setError(errorMessage(reason));
       }
     });
 
     return () => { active = false; };
-  }, [searchTerm, activeScope, revision, searchKey, preferencesMatches]);
+  }, [searchTerm, activeScope, revision, searchKey]);
 
   useEffect(() => {
     input.current?.focus();
@@ -370,7 +327,7 @@ export function App({
   useEffect(() => {
     if (!selected || isWebSearchItem(selected)) return;
     document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
-  }, [selected?.path, selectedPosition]);
+  }, [selectedId, selectedPosition]);
 
   function syncWebSticky() {
     const list = resultsListRef.current;
@@ -387,9 +344,9 @@ export function App({
   }, [orderedItems.length, searchKey, actionItem]);
 
   useEffect(() => {
-    if (actionPath === null) return;
+    if (actionRowId === null) return;
     if (!actionItem) {
-      setActionPath(null);
+      setActionRowId(null);
       input.current?.focus();
       return;
     }
@@ -410,60 +367,71 @@ export function App({
       cancelAnimationFrame(frame);
       window.removeEventListener("mousedown", onPointerDown);
     };
-  }, [actionPath, actionItem]);
+  }, [actionRowId, actionItem]);
 
   function changeQuery(value: string) {
     setQuery(value);
     const trimmed = value.trim();
     if (trimmed === searchTerm) return;
-    if (!trimmed) {
-      setResponse(undefined);
-      setSelection(null);
-    }
-    setActionPath(null);
+    setSelection(null);
+    if (!trimmed) setResponse(undefined);
+    setActionRowId(null);
     setError("");
   }
 
   function changeScope(value: SearchScope) {
     setScope(value);
     setSelection(null);
-    setActionPath(null);
+    setActionRowId(null);
     setError("");
     input.current?.focus();
   }
 
   function openFolders() {
     setError("");
-    setActionPath(null);
+    setActionRowId(null);
     if (native) {
       void commands.openPreferences("indexing").catch((reason: unknown) => setError(errorMessage(reason)));
     }
   }
 
   function openMenu() {
-    if (!selected) return;
-    setActionPath(selected.path);
+    if (!selected || awaitingResults) return;
+    setActionRowId(rowId(selected));
     setActionFilter("");
     setActionIndex(0);
   }
 
   function closeMenu() {
-    setActionPath(null);
+    setActionRowId(null);
     input.current?.focus();
   }
 
-  function selectItem(path: string) {
-    setSelection(path);
+  function selectItem(id: string) {
+    setSelection(id);
     if (actionItem) closeMenu();
   }
 
-  async function searchWeb() {
-    if (!searchTerm || actionPending.current) return;
+  async function runCommand(row: CommandRow | { id: string; version: number }, action: string, value?: string) {
+    if (actionPending.current) return;
     actionPending.current = true;
     closeMenu();
     setError("");
     try {
-      await commands.searchWeb(searchTerm);
+      const outcome = await commands.runCommand({
+        id: row.id, version: row.version, action, query: searchTerm, scope: activeScope, argument: value,
+      });
+      if (outcome.kind === "prompt" && "name" in row) {
+        if (input.current?.value.trim() !== searchTerm) return;
+        setArgument("");
+        setPrompt({ row, label: outcome.value, action });
+      } else if (outcome.kind === "copy") {
+        await navigator.clipboard.writeText(outcome.value.text);
+        if (outcome.value.hide) await commands.hideWindow();
+        else showToast("Copied");
+      } else {
+        setPrompt(undefined);
+      }
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -471,29 +439,14 @@ export function App({
     }
   }
 
-  async function openPreferences() {
-    if (actionPending.current) return;
-    closeMenu();
-    setError("");
-    if (!native) return;
-    actionPending.current = true;
-    try {
-      await commands.openPreferences("hotkeys");
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      actionPending.current = false;
-    }
+  function searchWeb() {
+    return runCommand({ id: "beam.core/web", version: 0 }, "run");
   }
 
   async function execute(action: ItemAction, item = selected) {
-    if (!item || actionPending.current) return;
-    if (isWebSearchItem(item)) {
-      if (action === "open") void searchWeb();
-      return;
-    }
-    if (item.path === PREFERENCES_PATH) {
-      if (action === "open") void openPreferences();
+    if (!item || actionPending.current || awaitingResults) return;
+    if ("actions" in item) {
+      if (action === "open" && item.actions.length) await runCommand(item, item.actions[0].id);
       return;
     }
     actionPending.current = true;
@@ -532,7 +485,7 @@ export function App({
       return [
         {
           id: "open",
-          label: looksLikeUrl(searchTerm) ? "Open in Browser" : "Search Web",
+          label: webItem?.actions[0].label ?? "Search Web",
           group: 0,
           shortcut: ["↵"],
           icon: Globe,
@@ -548,15 +501,22 @@ export function App({
         searchScopeAction,
       ];
     }
-    const actions: LauncherAction[] = [{
+    const isLocal = "path" in actionItem;
+    const actions: LauncherAction[] = isLocal ? [{
       id: "open",
       label: "Open",
       group: 0,
       shortcut: ["↵"],
       icon: ArrowUpRight,
       run: () => void execute("open", actionItem),
-    }];
-    const isLocal = actionItem.path !== PREFERENCES_PATH;
+    }] : actionItem.actions.map((action, index) => ({
+      id: action.id,
+      label: action.label,
+      group: 0,
+      shortcut: index === 0 ? ["↵"] : undefined,
+      icon: ArrowUpRight,
+      run: () => void runCommand(actionItem, action.id),
+    }));
     if (isLocal) {
       actions.push({
         id: "reveal",
@@ -604,8 +564,18 @@ export function App({
       icon: FileText,
       run: () => void copyText(actionItem.name, "Copied name"),
     }, searchScopeAction);
+    if (!isLocal && actionItem.extension !== "core") {
+      actions.push({
+        id: "configure", label: "Configure Extension…", group: 2, icon: Settings,
+        run: () => {
+          closeMenu();
+          void commands.openPreferences({ extension: actionItem.extension })
+            .catch((reason) => setError(errorMessage(reason)));
+        },
+      });
+    }
     return actions;
-  }, [actionItem, searchTerm, launcherShortcuts]);
+  }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults]);
 
   const filteredActions = useMemo(() => {
     const q = actionFilter.trim().toLowerCase();
@@ -647,6 +617,18 @@ export function App({
   function handleKey(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
 
+    if (prompt) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setError("");
+        setPrompt(undefined);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) void runCommand(prompt.row, prompt.action, argument);
+      }
+      return;
+    }
+
     if (matchesShortcut(event, launcherShortcuts.actions) && selected) {
       event.preventDefault();
       if (actionItem) closeMenu();
@@ -660,13 +642,13 @@ export function App({
       return;
     }
 
-    if (selected && canOpenInTerminal(selected) && matchesShortcut(event, launcherShortcuts.open_in_terminal)) {
+    if (!awaitingResults && selected && canOpenInTerminal(selected) && matchesShortcut(event, launcherShortcuts.open_in_terminal)) {
       event.preventDefault();
       if (!event.repeat) void execute("open_in_terminal", selected);
       return;
     }
 
-    if (selected && !webSelected && !preferencesSelected) {
+    if (!awaitingResults && selected && "path" in selected) {
       if (matchesShortcut(event, launcherShortcuts.reveal)) {
         event.preventDefault();
         void execute("reveal", selected);
@@ -681,7 +663,7 @@ export function App({
 
     if (event.key === "Escape") {
       event.preventDefault();
-      if (actionPath !== null) closeMenu();
+      if (actionRowId !== null) closeMenu();
       else if (query) changeQuery("");
       else if (native) void commands.hideWindow().catch((reason: unknown) => setError(errorMessage(reason)));
       return;
@@ -695,7 +677,7 @@ export function App({
     if (nav && orderedItems.length) {
       event.preventDefault();
       const next = (selectedPosition + nav + orderedItems.length) % orderedItems.length;
-      setSelection(orderedItems[next].path);
+      setSelection(rowId(orderedItems[next]));
     } else if (event.key === "Enter") {
       event.preventDefault();
       void execute("open");
@@ -711,10 +693,6 @@ export function App({
   const showAddFolder = native && !resultsPending && index.roots.length === 0;
   const displayError = error || index.error;
   const notice = displayError && <div className="notice" role="alert">{displayError}</div>;
-  const openLabel = webSelected
-    ? (looksLikeUrl(searchTerm) ? "Open" : "Search Web")
-    : "Open";
-
   let optionCursor = 0;
 
   return (
@@ -722,16 +700,21 @@ export function App({
       <div className={"launcher-shell" + (showTutorial ? " has-tutorial" : "")}>
         <div className="search-field">
           <span className="search-logo" aria-hidden="true"><span className="search-logo-glyph" /></span>
+          {prompt && <span className="argument-title">{prompt.row.name}</span>}
           <input ref={input} type="text" role="combobox"
             autoComplete="off" spellCheck={false} maxLength={256}
-            aria-label="Search apps, files, and folders"
-            aria-autocomplete="list" aria-expanded={hasQuery}
-            aria-controls={hasQuery ? "beam-results" : undefined}
-            aria-activedescendant={selected ? "beam-option-" + selectedPosition : undefined}
-            placeholder="Search apps, files, and folders…"
-            value={query}
-            onChange={(event) => changeQuery(event.target.value)} />
-          {query ? (
+            aria-label={prompt?.label ?? "Search apps, files, folders, and commands"}
+            aria-autocomplete="list" aria-expanded={hasQuery && !prompt}
+            aria-controls={hasQuery && !prompt ? "beam-results" : undefined}
+            aria-activedescendant={selected && !prompt ? "beam-option-" + selectedPosition : undefined}
+            placeholder={prompt?.label ?? "Search apps, files, folders, and commands…"}
+            value={prompt ? argument : query}
+            onChange={(event) => prompt ? setArgument(event.target.value) : changeQuery(event.target.value)} />
+          {prompt ? (
+            <button className="open-button" disabled={!argument.trim()} onClick={() => void runCommand(prompt.row, prompt.action, argument)}>
+              Open <CornerDownLeft size={12} />
+            </button>
+          ) : query ? (
             <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
               <X size={16} />
             </button>
@@ -741,7 +724,7 @@ export function App({
               <CircleAlert size={16} aria-hidden="true" />
             </span>
           )}
-          <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native} onClick={openFolders}>
+          <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native || !!prompt} onClick={openFolders}>
             <FolderOpen size={16} aria-hidden="true" />
           </button>
         </div>
@@ -762,7 +745,8 @@ export function App({
             onError={setError}
           />
         )}
-        {hasQuery && (
+        {prompt && notice}
+        {hasQuery && !prompt && (
           <section className={"launcher-body" + (actionItem ? " has-actions" : "")}>
                 <div className="subbar">
                   <div className="scopes" role="group" aria-label="Search scope">
@@ -794,19 +778,19 @@ export function App({
                       </li>
                       {group.items.map((item) => {
                         const position = optionCursor++;
-                        const isPreferences = item.path === PREFERENCES_PATH;
-                        const subtitle = isPreferences ? preferencesSubtitle : location(item.path);
-                        const kindLabel = isPreferences ? "Command" : categoryShortLabels[item.category];
+                        const subtitle = "path" in item ? location(item.path) : item.subtitle;
+                        const kindLabel = "path" in item ? categoryShortLabels[item.category]
+                          : item.kind === "instant" ? item.group : "Command";
                         return (
-                          <li key={item.path} id={"beam-option-" + position} role="option"
+                          <li key={rowId(item)} id={"beam-option-" + position} role="option"
                             aria-selected={selectedPosition === position} className="result"
                             onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => selectItem(item.path)}
+                            onClick={() => selectItem(rowId(item))}
                             onDoubleClick={() => void execute("open", item)}>
-                            <ResultIcon path={item.path} revision={iconRevision} />
+                            <ResultIcon item={item} revision={iconRevision} />
                             <span className="item-text">
                               <strong>{item.name}</strong>
-                              <span title={isPreferences ? subtitle : item.path}>{subtitle}</span>
+                              <span title={"path" in item ? item.path : subtitle}>{subtitle}</span>
                             </span>
                             <span className="item-kind">{kindLabel}</span>
                           </li>
@@ -834,19 +818,19 @@ export function App({
                     ));
                     return (
                       <li
-                        key={webItem.path}
+                        key={webItem.id}
                         id={"beam-option-" + position}
                         role="option"
                         aria-selected={selectedPosition === position}
                         className={"result result-web-sticky" + (webStuck ? " is-stuck" : "")}
                         onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => selectItem(webItem.path)}
-                        onDoubleClick={() => void searchWeb()}
+                        onClick={() => selectItem(webItem.id)}
+                        onDoubleClick={() => void execute("open", webItem)}
                       >
-                        <ResultIcon path={webItem.path} revision={iconRevision} />
+                        <ResultIcon item={webItem} revision={iconRevision} />
                         <span className="item-text">
                           <strong>{webItem.name}</strong>
-                          <span>{looksLikeUrl(searchTerm) ? "Default browser" : "Google in your browser"}</span>
+                          <span>{webItem.subtitle}</span>
                         </span>
                         <span className="web-result-shortcut" aria-hidden="true">{webShortcut}</span>
                       </li>
@@ -862,8 +846,8 @@ export function App({
                     <span>Navigate</span>
                   </div>
                   <div className="footer-actions">
-                    <button className="open-button" disabled={!selected} onClick={() => void execute("open")}>
-                      {openLabel} <kbd><CornerDownLeft size={12} /></kbd>
+                    <button className="open-button" disabled={!selected || awaitingResults || !openLabel} onClick={() => void execute("open")}>
+                      {openLabel ?? "Unavailable"} <kbd><CornerDownLeft size={12} /></kbd>
                     </button>
                     <span className="footer-divider" aria-hidden="true" />
                     <button

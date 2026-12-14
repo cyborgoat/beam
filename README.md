@@ -58,6 +58,15 @@ If the global launcher shortcut is occupied, Beam tries the same combination wit
 - **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
 - **Make the launcher yours.** Open **Settings…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, enable **Open at login**, and configure Search Scope. Beam persists all settings across restarts.
 
+## Built-in extensions
+
+Choose **Calculator** or **Quicklinks** under **Extensions** in the Settings sidebar. You can also select an extension result and choose **Actions → Configure Extension**. Both start enabled in the **All** scope.
+
+- **Calculator** evaluates arithmetic like `2 * (3 + 4)` as you type. Press Enter to copy the answer. Use `=` or `calc` to request an explicit calculation. Customize the prefix, alias, automatic detection, and errors. Preview decimal places and separators in Settings. Expressions use a period for decimal input. Choose whether to copy the raw result, the displayed number, the expression, or both, and whether to hide Beam after copying.
+- **Quicklinks** let you launch a website by name. Click **Add Quicklink** and enter a name and an HTTP or HTTPS address. For a site search, use a URL such as `https://github.com/search?q={query}`. Select the link, press Enter, type your search term, then press Enter to open it in the browser. Escape returns to the original search. Give the link an alias like `gh` to type `gh beam` directly. Each link has an icon, optional prompt, and individual switch. Configure name, domain, and fuzzy matching on the Quicklinks page.
+
+Aliases are unique across commands and ignore case. **Reset Defaults** enables the selected extension and restores its settings and command defaults, including aliases. Saved links, icons, and prompts are retained.
+
 ## Development
 
 Run these commands from the repository root.

@@ -1,0 +1,187 @@
+use super::*;
+use rusqlite::{params, Connection};
+use std::collections::HashMap;
+
+#[derive(Serialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Control {
+    Toggle,
+    Select { options: Vec<String> },
+    Number { min: u8, max: u8 },
+    Text,
+}
+#[derive(Serialize, Type)]
+pub struct Field {
+    pub group: String,
+    pub key: String,
+    pub label: String,
+    pub control: Control,
+    pub value: String,
+}
+impl Field {
+    pub fn new(group: &str, key: &str, label: &str, control: Control, default: &str) -> Self {
+        Self {
+            group: group.into(),
+            key: key.into(),
+            label: label.into(),
+            control,
+            value: default.into(),
+        }
+    }
+    pub fn toggle(group: &str, key: &str, label: &str, default: bool) -> Self {
+        Self::new(group, key, label, Control::Toggle, &default.to_string())
+    }
+    pub fn select(group: &str, key: &str, label: &str, options: &[&str]) -> Self {
+        Self::new(
+            group,
+            key,
+            label,
+            Control::Select {
+                options: options.iter().map(|s| s.to_string()).collect(),
+            },
+            options[0],
+        )
+    }
+    fn valid(&self, value: &str) -> bool {
+        match &self.control {
+            Control::Toggle => matches!(value, "true" | "false"),
+            Control::Select { options } => options.iter().any(|s| s == value),
+            Control::Number { min, max } => value
+                .parse::<u8>()
+                .is_ok_and(|n| (*min..=*max).contains(&n)),
+            Control::Text => !value.is_empty() && value.len() <= 64,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Type)]
+pub struct CommandOptions {
+    pub alias: String,
+    pub enabled: bool,
+}
+impl Default for CommandOptions {
+    fn default() -> Self {
+        Self {
+            alias: String::new(),
+            enabled: true,
+        }
+    }
+}
+impl CommandOptions {
+    pub fn argument<'a>(&self, query: &'a str) -> Option<&'a str> {
+        let token = query.split_whitespace().next()?;
+        (!self.alias.is_empty() && self.alias.eq_ignore_ascii_case(token))
+            .then(|| query[token.len()..].trim())
+    }
+    pub fn save(&self, db: &Connection, id: &str) -> Result<(), String> {
+        let alias = self.alias.trim().to_ascii_lowercase();
+        if !alias.is_empty()
+            && (alias.len() > 32
+                || !alias.starts_with(|c: char| c.is_ascii_alphabetic())
+                || !alias
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)))
+        {
+            return Err("Start the alias with a letter and use up to 32 letters, digits, underscores or hyphens.".into());
+        }
+        db.execute(
+            "INSERT OR REPLACE INTO command_preferences(id,alias,enabled) VALUES(?1,?2,?3)",
+            params![id, alias, self.enabled],
+        )
+        .map_err(crate::error_message)?;
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Type)]
+pub struct CommandSetting {
+    pub id: String,
+    pub name: String,
+    pub options: CommandOptions,
+}
+
+#[derive(Default)]
+pub struct Options {
+    values: HashMap<String, HashMap<String, String>>,
+    pub commands: HashMap<String, CommandOptions>,
+}
+impl Options {
+    pub fn load(db: &Connection, modules: &[Box<dyn Extension>]) -> rusqlite::Result<Self> {
+        let mut options = Self::default();
+        for module in modules {
+            let mut fields = HashMap::new();
+            for field in module.fields() {
+                fields.insert(field.key, field.value);
+            }
+            options.values.insert(module.id().into(), fields);
+            for command in module.commands() {
+                options.commands.insert(command.id, command.options);
+            }
+        }
+        let mut stmt = db.prepare("SELECT module,key,value FROM extension_preferences")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Some(fields) = options.values.get_mut(row.get::<_, String>(0)?.as_str()) {
+                fields.insert(row.get(1)?, row.get(2)?);
+            }
+        }
+        let mut stmt = db.prepare("SELECT id,alias,enabled FROM command_preferences")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            options.commands.insert(
+                row.get(0)?,
+                CommandOptions {
+                    alias: row.get(1)?,
+                    enabled: row.get(2)?,
+                },
+            );
+        }
+        Ok(options)
+    }
+    pub fn get(&self, module: &str, key: &str) -> &str {
+        &self.values[module][key]
+    }
+}
+impl ExtensionSettings {
+    pub fn validate_aliases(&self) -> Result<(), String> {
+        let mut used = HashMap::new();
+        let commands = self
+            .modules
+            .iter()
+            .flat_map(|m| m.commands.iter().map(|c| (&c.name, &c.options)));
+        for (name, options) in commands.chain(self.links.iter().map(|l| (&l.name, &l.options))) {
+            if !options.alias.is_empty() {
+                if let Some(other) = used.insert(options.alias.to_ascii_lowercase(), name) {
+                    return Err(format!(
+                        "Alias “{}” conflicts between “{}” and “{}”.",
+                        options.alias, other, name
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn set_field(
+    db: &Connection,
+    module: &dyn Extension,
+    key: &str,
+    value: &str,
+) -> Result<(), String> {
+    let field = module
+        .fields()
+        .into_iter()
+        .find(|f| f.key == key)
+        .ok_or("Unknown setting")?;
+    if !field.valid(value) {
+        return Err(format!("Invalid value for {}", field.label));
+    }
+    module.validate(key, value)?;
+    db.execute(
+        "INSERT OR REPLACE INTO extension_preferences(module,key,value) VALUES(?1,?2,?3)",
+        params![module.id(), key, value],
+    )
+    .map_err(crate::error_message)?;
+    Ok(())
+}

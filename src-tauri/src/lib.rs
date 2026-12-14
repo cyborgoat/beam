@@ -1,5 +1,6 @@
 mod core;
 mod db;
+mod extensions;
 mod icons;
 mod index;
 mod preferences;
@@ -32,7 +33,7 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
 
 use crate::{
-    core::search::{in_scope, SearchFilters, SearchResponse, SearchScope},
+    core::search::{in_scope, SearchFilters, SearchScope},
     db::Database,
     index::{Index, IndexStatus},
     preferences::{PreferenceState, PreferencesSection},
@@ -127,12 +128,13 @@ async fn search_query(
     query: String,
     scope: SearchScope,
     query_id: u32,
-) -> Result<SearchResponse, String> {
+) -> Result<extensions::LauncherResponse, String> {
     if query.chars().count() > 256 {
         return Err("Search queries are limited to 256 characters.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Index>().search(&query, scope, query_id)
+        let indexed = app.state::<Index>().search(&query, scope, query_id);
+        app.state::<extensions::Registry>().search(query.trim(), scope, indexed)
     })
     .await
     .map_err(error_message)
@@ -356,10 +358,7 @@ pub(crate) fn hide_launcher(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
-#[specta::specta]
-async fn search_web(app: AppHandle, query: String) -> Result<(), String> {
-    let url = browser_target(&query)?;
+async fn open_browser(app: AppHandle, url: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         app.opener()
             .open_url(&url, None::<&str>)
@@ -963,7 +962,10 @@ pub fn run() {
             remove_folder,
             refresh_index,
             execute_action,
-            search_web,
+            extensions::run_command,
+            extensions::extension_settings,
+            extensions::calculator::preview_calculation,
+            extensions::update_extensions,
             hide_window,
             resize_launcher,
             launcher_ready
@@ -1026,6 +1028,7 @@ pub fn run() {
                 db.mark_defaults_seeded()?;
             }
             app.manage(PreferenceState::load(app.handle(), &db)?);
+            app.manage(extensions::Registry::new(&db)?);
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;

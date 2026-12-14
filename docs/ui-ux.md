@@ -49,3 +49,9 @@ Use Geist Sans (self-hosted via the `geist` package) with a light weight scale a
 The search input exposes its expansion state, listbox, and active option to assistive technology. Keep the keyboard focus treatment distinct from a selected row. Return focus to the search input after dismissing Actions. Keep index status and errors available to assistive technology.
 
 Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics and keyboard navigation. The [coss UI Command examples](https://coss.com/ui/docs/components/command) informed the compact layout and shortcut treatment.
+
+## Extensions
+
+The searchable Settings sidebar lists each extension under **Extensions**. Each page has a master switch, grouped controls and **Reset Defaults**. **Configure Extension** in the launcher Actions panel opens the corresponding page. Disabling Quicklinks retains saved links. The All scope places instant answers first, then matching commands, indexed groups, and the pinned web action. Calculator uses Enter to copy and leaves the launcher open by default. An explicit invalid expression shows a message with its primary action disabled. The web shortcut remains available.
+
+Parameterized Quicklinks accept an inline argument after the alias, or switch the search field into argument entry when prompting is enabled. Enter opens the encoded URL and Escape restores the previous query and selection. A changed or unavailable link requires reopening the command.
