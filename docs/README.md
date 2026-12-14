@@ -5,6 +5,7 @@ Beam is a keyboard-first desktop launcher for apps, files, and folders. These no
 | Document | What it covers |
 | --- | --- |
 | [Architecture](architecture.md) | The native host, React UI, Rust search and indexing, storage, and IPC |
+| [Third-party extensions memo](third-party-extensions.md) | Current support and future package installation |
 | [UI and UX](ui-ux.md) | Logo, dark theme, component styles, keyboard behavior, and accessibility |
 | [FAQ](faq.md) | Unsigned installers, Gatekeeper / SmartScreen prompts, and first-run install steps |
 | [Releases](releases.md) | Desktop installers, release tags, and GitHub publishing |
