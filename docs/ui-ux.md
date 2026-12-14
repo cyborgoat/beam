@@ -2,7 +2,7 @@
 
 Beam’s identity centers on a dotless five-ray scattered light beam: full-color on a dark squircle for the [app icon](../src-tauri/icons/icon.png), a pure-alpha template glyph for the macOS menu bar ([trayTemplate@2x.png](../src-tauri/icons/trayTemplate@2x.png)), and a quiet, background-free muted mask inside the launcher search bar.
 
-Beam’s default Dark theme uses calm neutral charcoal-gray surfaces with soft blue accents reserved for focus, selection indicators, and primary actions. Light uses clean neutral off-white surfaces with subtle gray contrast. System follows the OS appearance. The launcher search bar, results dropdown, and Actions popover share a unified translucent frosted-glass surface with hairline inset borders.
+Beam defaults to System theme (follows the OS appearance). Dark uses calm neutral charcoal-gray surfaces with soft blue accents reserved for focus, selection indicators, and primary actions. Light uses clean neutral off-white surfaces with subtle gray contrast. The launcher search bar, results dropdown, and Actions popover share a unified translucent frosted-glass surface with hairline inset borders.
 
 ## Design tokens
 

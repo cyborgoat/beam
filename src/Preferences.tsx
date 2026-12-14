@@ -801,7 +801,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                         <button
                           type="button"
                           className="hotkey-reset-button"
-                          title="Reset to default opacity (85%)"
+                          title={`Reset to default opacity (${DEFAULT_OPACITY}%)`}
                           aria-label="Reset to default opacity"
                           disabled={busy || shownOpacity === DEFAULT_OPACITY}
                           onClick={() => updateOpacity(DEFAULT_OPACITY, `Reset opacity to ${DEFAULT_OPACITY}%`)}

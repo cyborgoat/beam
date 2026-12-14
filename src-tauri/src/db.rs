@@ -12,7 +12,7 @@ use crate::{
     terminal::TerminalId,
 };
 
-const DEFAULT_OPACITY: u8 = 85;
+const DEFAULT_OPACITY: u8 = 95;
 pub const MIN_OPACITY: u8 = 35;
 pub const MAX_OPACITY: u8 = 100;
 
@@ -52,7 +52,7 @@ impl Database {
                 appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
                 shortcut TEXT
              );
-             INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'dark', NULL);",
+             INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'system', NULL);",
         )?;
         migrate_preferences(&connection)?;
         Ok(Self(connection))

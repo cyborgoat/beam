@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { commands, type LauncherShortcuts, type Preferences } from "./bindings";
 
 export const mac = /Mac/.test(navigator.platform);
-export const DEFAULT_OPACITY = 85;
+export const DEFAULT_OPACITY = 95;
 export const MIN_OPACITY = 35;
 export const MAX_OPACITY = 100;
 
@@ -133,7 +133,7 @@ export function usePreferences() {
     };
   }, []);
 
-  const appearance = settings?.appearance ?? "dark";
+  const appearance = settings?.appearance ?? "system";
   const opacity = settings?.opacity ?? DEFAULT_OPACITY;
   useLayoutEffect(() => {
     applyUiOpacity(opacity);
