@@ -69,7 +69,7 @@ Todo v1 uses `storage` and `clipboard` only.
 
 ## Authoring with the SDK
 
-Start with [Tally](../examples/tally/README.md) to build and install a plugin outside the Beam workspace. It demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage. The Todo plugin shows how to apply the same contract to a multi-screen workflow.
+Start with [Tally](../examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage. The Todo plugin shows how to apply the same contract to a multi-screen workflow.
 
 Plugins in this repository depend on the public SDK and their own dependencies. The plugin build rejects imports from desktop host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 

@@ -170,3 +170,4 @@ vite.config.ts.timestamp-*
 .DS_Store
 /apps/website/public/plugin-previews/
 /apps/website/public/plugins/
+/examples/tally/tally.beam-plugin

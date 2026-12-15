@@ -1,21 +1,30 @@
 # Tally
 
-Tally is a small Beam plugin built outside the launcher workspace. It stores a counter, reads a label from Settings, and declares its shortcut and reset confirmation through the SDK.
+Tally is a small Beam plugin that saves a counter between sessions. Its [source](src/index.ts) and [manifest](manifest.json) live here alongside the generated plugin.
 
-From the Beam repository root, pack the local SDK and copy the example into a scratch directory.
+## Build and install
+
+From the Beam repository root, run
 
 ```sh
-tally_demo=$(mktemp -d)
-pnpm --filter @beam/plugin-sdk pack --pack-destination "$tally_demo"
-cp -R examples/tally "$tally_demo/tally"
-cd "$tally_demo/tally"
-pnpm add ../beam-plugin-sdk-1.0.0.tgz
+cd examples/tally
+pnpm install
 pnpm build
-zip "$tally_demo/tally.beam-plugin" manifest.json dist/index.js
 ```
 
-In Beam, use **Settings → Plugins → Install from File…** and select `tally.beam-plugin` in the scratch directory. Search for **Tally Counter**. Press Enter or ⌘/Ctrl+Shift+I to increment. Change the label under **Settings → Tally**. **Actions → Reset Count** prompts before saving zero.
+The build creates **`examples/tally/tally.beam-plugin`** and prints its full path. In Beam, open **Settings → Plugins → Install from File…** and select that file.
 
-For live iteration, build again and replace `dist/index.js` inside Beam’s installed `example-tally` folder. Find the folder and troubleshoot loader errors using the [plugin developer guide](../../docs/plugin-developer-guide.md).
+## Try it
+
+1. Search for **Tally Counter** in Beam and open it.
+2. Press Enter or ⌘/Ctrl+Shift+I to add one. Reopen the command to see the saved count.
+3. Change the counter label under **Settings → Tally**.
+4. Choose **Actions → Reset Count** and confirm to return to zero.
+
+## Edit the plugin
+
+Tally has its own pnpm workspace and links to the [local SDK](../../packages/plugin-sdk). Edit [src/index.ts](src/index.ts) and run `pnpm build` again from this folder to refresh the package.
+
+For live iteration, replace `dist/index.js` inside Beam’s installed `example-tally` folder. Find the folder and troubleshoot loader errors using the [plugin developer guide](../../docs/plugin-developer-guide.md).
 
 The keyboard binding and confirmation require a Beam build with the new v1 action fields. The reset handler checks for confirmation before writing, including when the bundle runs in an older host.
