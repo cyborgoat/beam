@@ -843,6 +843,30 @@ kbd {
   max-width: 640px;
 }
 
+.about-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 0 32px;
+}
+.about-identity h2 { margin: 8px 0 0; font-size: 23px; font-weight: 550; letter-spacing: -.03em; }
+.about-identity p, .about-credit { color: var(--muted); font-size: 12px; text-align: center; }
+.about-identity p { margin: 3px 0 16px; user-select: text; }
+.about-credit { margin-top: 20px; }
+.about-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.about-link + .about-link { border-top: 1px solid var(--divider); }
+.about-link svg { color: var(--muted); }
+.about-link svg:last-child { margin-left: auto; }
+.about-link:hover { background: var(--selected); }
+.about-link:focus-visible { outline-offset: -2px; }
+
 .preferences-empty {
   display: flex;
   flex-direction: column;

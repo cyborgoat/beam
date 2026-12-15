@@ -1,9 +1,10 @@
+import beamIcon from "../src-tauri/icons/128x128@2x.png";
 import { PluginBrowser, usePlugins } from "./PluginSettings";
 import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
-  Check, Folder, FolderOpen, FolderPlus, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
+  ArrowUpRight, Check, FileText, Globe, Info, CodeXml, Folder, FolderOpen, FolderPlus, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -30,7 +31,7 @@ import {
 } from "./preferences-client";
 import { initialIndexStatus } from "./search-client";
 import { ShortcutKeys } from "./ShortcutKeys";
-import { Switch } from "./ui/controls";
+import { Button, Switch } from "./ui/controls";
 
 const terminalKeywords = ["default terminal", "open in terminal", "Apple Terminal", "Windows Terminal", "Command Prompt", "Alacritty", "Warp"];
 
@@ -79,7 +80,19 @@ const sections = [
       "browse plugins", "plugins", "catalog", "registry", "package", "install from file", "install plugin", "marketplace", "todo", "add plugin",
     ],
   },
+  {
+    value: "about" as const,
+    label: "About",
+    icon: Info,
+    keywords: ["about beam", "version", "updates", "license", "website", "github", "source code", "x21labs"],
+  },
 ];
+
+const aboutLinks = [
+  { id: "website", label: "Beam website", icon: Globe },
+  { id: "repository", label: "Source code on GitHub", icon: CodeXml },
+  { id: "license", label: "MIT License", icon: FileText },
+] as const;
 
 type FilterKey = Exclude<keyof SearchFilters, "custom_extensions" | "search_all_files">;
 
@@ -882,6 +895,35 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             }} />
         )}
         {sectionVisible && section === "indexing" && <IndexingPreferences query={navQuery} />}
+        {sectionVisible && section === "about" && (
+          <section className="about-beam">
+            <h1>About Beam</h1>
+            <div className="about-identity">
+              <img src={beamIcon} width={84} height={84} alt="" />
+              <h2>Beam</h2>
+              <p>Version {settings.version}</p>
+              <Button disabled={checkingForUpdates || recording} onClick={() => void checkForUpdates()}>
+                <RefreshCw size={13} className={checkingForUpdates ? "spin" : undefined} />
+                {checkingForUpdates ? "Checking…" : "Check for Updates…"}
+              </Button>
+              {updateError && <p className="preference-feedback" role="alert">{updateError}</p>}
+            </div>
+            <div className="preference-card">
+              {aboutLinks.map(({ id, label, icon: Icon }) => (
+                <button key={id} type="button" className="about-link" onClick={() => {
+                  setError("");
+                  void commands.openAboutLink(id).catch(reason => setError(errorMessage(reason)));
+                }}>
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            {error && <p className="preferences-error" role="alert">{error}</p>}
+            <p className="about-credit">© 2026 x21labs</p>
+          </section>
+        )}
       </div>
 
       {recording && (

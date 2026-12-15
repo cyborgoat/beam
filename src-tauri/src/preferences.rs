@@ -62,6 +62,7 @@ pub enum PreferencesSection {
     Appearance,
     Indexing,
     BrowsePlugins,
+    About,
     Plugin(String),
 }
 
@@ -98,6 +99,7 @@ impl LauncherShortcuts {
 
 #[derive(Clone, Serialize, Type)]
 pub struct Preferences {
+    pub version: String,
     appearance: Appearance,
     opacity: u8,
     preferred_terminal: TerminalId,
@@ -243,6 +245,7 @@ impl PreferenceState {
         Ok(Self {
             settings: Mutex::new(Settings {
                 data: Preferences {
+                    version: app.package_info().version.to_string(),
                     appearance,
                     opacity,
                     preferred_terminal,
@@ -662,4 +665,23 @@ mod tests {
         };
         assert!(ensure_unique_launcher_shortcuts(&resolve_launcher_shortcuts(&stored)).is_err());
     }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AboutLink {
+    Website,
+    Repository,
+    License,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn open_about_link(app: AppHandle, link: AboutLink) -> Result<(), String> {
+    let url = match link {
+        AboutLink::Website => "https://beam.x21labs.com",
+        AboutLink::Repository => "https://github.com/x21labs/beam",
+        AboutLink::License => "https://github.com/x21labs/beam/blob/main/LICENSE",
+    };
+    crate::open_browser(app, url.into()).await
 }

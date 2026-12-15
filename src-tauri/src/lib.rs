@@ -990,6 +990,7 @@ pub fn run() {
             preferences::terminal_options,
             preferences::set_preferred_terminal,
             preferences::open_preferences,
+            preferences::open_about_link,
             preferences::set_appearance,
             preferences::set_opacity,
             preferences::set_open_at_login,

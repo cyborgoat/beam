@@ -45,6 +45,8 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Open in Terminal | Shift+Command+T | Ctrl+Shift+T |
 | Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
+Type `settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure todo` to manage a specific installed plugin, even when disabled. **About** shows the installed version, update check, project links and license.
+
 If the global launcher shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open or reveal a result, copy its path or name, or jump to **Search Scope…**.
 
 **Open in Terminal** starts in the selected folder or the folder containing a selected file. Set your **Default terminal** in **Settings → General → Startup**. Beam supports Apple Terminal, Alacritty, and Warp on macOS, and Windows Terminal, Command Prompt, Alacritty, and Warp on Windows. **Automatic** uses Apple Terminal on macOS and prefers Windows Terminal on Windows, with Command Prompt as a fallback. When using Windows Terminal, configure PowerShell or a WSL distribution as its default profile to use that shell from Beam.

@@ -13,6 +13,7 @@ export const commands = {
 	terminalOptions: (options?: InvokeOptions) => __TAURI_INVOKE<TerminalOption[]>("terminal_options", undefined, options),
 	setPreferredTerminal: (terminal: TerminalId, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_preferred_terminal", { terminal }, options),
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
+	openAboutLink: (link: AboutLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_about_link", { link }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
 	setOpenAtLogin: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_open_at_login", { enabled }, options),
@@ -54,6 +55,8 @@ export const commands = {
 };
 
 /* Types */
+export type AboutLink = "website" | "repository" | "license";
+
 export type Appearance = "dark" | "light" | "system";
 
 export type CatalogCommand = CatalogCommand_Serialize | CatalogCommand_Deserialize;
@@ -338,9 +341,10 @@ export type PluginSource = "builtin" | "bundled" | "user";
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
-export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse_plugins" | { plugin: string };
+export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse_plugins" | "about" | { plugin: string };
 
 export type Preferences_Deserialize = {
+	version: string,
 	appearance: Appearance,
 	opacity: number,
 	preferred_terminal: TerminalId,
@@ -353,6 +357,7 @@ export type Preferences_Deserialize = {
 };
 
 export type Preferences_Serialize = {
+	version: string,
 	appearance: Appearance,
 	opacity: number,
 	preferred_terminal: TerminalId,

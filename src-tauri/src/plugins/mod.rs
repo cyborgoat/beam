@@ -81,7 +81,7 @@ pub enum Outcome {
     },
 }
 enum Effect {
-    Settings,
+    Settings(PreferencesSection),
     Url(String),
     Copy {
         text: String,
@@ -150,23 +150,7 @@ fn matches_terms(query: &str, terms: &str) -> bool {
             || (word.chars().count() >= 3 && word.chars().all(|c| chars.any(|other| other == c)))
     })
 }
-fn matches_settings(query: &str) -> bool {
-    const KEYWORDS: &str =
-        "beam settings preferences options configuration open hotkeys appearance search scope";
-    query.to_lowercase().split_whitespace().all(|word| {
-        KEYWORDS
-            .split_whitespace()
-            .any(|keyword| matches_terms(word, keyword))
-    })
-}
-
-#[test]
-fn settings_search_does_not_match_across_keywords() {
-    assert!(!matches_settings("ray"));
-    assert!(matches_settings("beam set"));
-    assert!(matches_settings("cfg"));
-}
-
+mod settings_search;
 struct Core;
 impl Plugin for Core {
     fn id(&self) -> &str {
@@ -178,14 +162,9 @@ impl Plugin for Core {
     fn optional(&self) -> bool {
         false
     }
-    fn search(&self, query: &str, scope: SearchScope, _: &Config, rows: &mut Vec<CommandRow>) {
-        if matches!(scope, SearchScope::All | SearchScope::Apps) && matches_settings(query) {
-            rows.push(self.row(
-                "settings",
-                "Beam Settings",
-                "Open Beam settings, hotkeys, appearance, and search scope",
-                "Open",
-            ));
+    fn search(&self, query: &str, scope: SearchScope, config: &Config, rows: &mut Vec<CommandRow>) {
+        if matches!(scope, SearchScope::All | SearchScope::Apps) {
+            settings_search::search(query, config, rows);
         }
         let url = crate::normalize_browser_url(query).is_some();
         let (verb, subtitle, label) = if url {
@@ -199,9 +178,10 @@ impl Plugin for Core {
     }
     fn run(&self, _: &Config, request: &Invocation) -> Result<Effect, String> {
         match request.id.as_str() {
-            "beam.core/settings" => Ok(Effect::Settings),
             "beam.core/web" => crate::browser_target(&request.query).map(Effect::Url),
-            _ => Err("Unknown command".into()),
+            id => settings_search::section(id)
+                .map(Effect::Settings)
+                .ok_or_else(|| "Unknown command".into()),
         }
     }
 }
@@ -212,9 +192,7 @@ pub use registry::{PluginNotification, Registry};
 #[specta::specta]
 pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome, String> {
     match app.state::<Registry>().resolve(&request)? {
-        Effect::Settings => {
-            crate::preferences::open_preferences(app.clone(), PreferencesSection::Hotkeys)?
-        }
+        Effect::Settings(section) => crate::preferences::open_preferences(app.clone(), section)?,
         Effect::Url(url) => crate::open_browser(app.clone(), url).await?,
         Effect::Copy { text, hide } => return Ok(Outcome::Copy { text, hide }),
         Effect::Prompt(label) => return Ok(Outcome::Prompt(label)),
@@ -368,7 +346,9 @@ fn apply_change(
                 let starter = Quicklink::wikipedia();
                 let config = registry.config.read().unwrap();
                 if let Some(saved) = config.links.iter().find(|link| link.url == starter.url) {
-                    starter.options.save(&transaction, &format!("beam.quicklinks/{}", saved.id))?;
+                    starter
+                        .options
+                        .save(&transaction, &format!("beam.quicklinks/{}", saved.id))?;
                 } else {
                     starter.save(&transaction)?;
                 }
@@ -634,6 +614,19 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
             ..
         } if plugin_id == "todo" && command_id == "add" && arg == "Buy milk"
     ));
+
+    // The launcher can open the installed plugin’s settings directly.
+    let configure = Invocation {
+        id: "beam.core/configure/todo".into(),
+        action: "run".into(),
+        version: 0,
+        query: "todo settings".into(),
+        scope: SearchScope::All,
+        argument: None,
+    };
+    assert!(
+        matches!(registry.resolve(&configure), Ok(Effect::Settings(PreferencesSection::Plugin(id))) if id == "todo")
+    );
 
     // Hot-swap override in user_dir
     let override_dir = paths.user_dir.join("todo");
