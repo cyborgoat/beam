@@ -1,0 +1,15 @@
+{
+  "name": "beam-example-reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && node package-plugin.mjs"
+  },
+  "devDependencies": {
+    "@beam/plugin-sdk": "link:../../packages/plugin-sdk",
+    "fflate": "^0.8.4",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

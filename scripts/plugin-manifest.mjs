@@ -29,6 +29,20 @@ export function validateManifest(manifest, folder) {
     );
     aliases.add(alias.toLowerCase());
   }
+  if (manifest.searchExample !== undefined) {
+    const example = manifest.searchExample;
+    check(ids.has(example?.commandId), "searchExample.commandId");
+    check(label(example.description, 240), "searchExample.description");
+    if (example.preview !== undefined) {
+      check(["value", "task", "excerpt"].includes(example.preview?.kind) &&
+        label(example.preview.text, 160), "searchExample.preview");
+    }
+    // Reserve room for a 32-character alias and one space in the 256-unit launcher input.
+    if (example.argument !== undefined) {
+      check(label(example.argument, 223) && example.argument.length <= 223 &&
+        !/[\r\n]/.test(example.argument), "searchExample.argument");
+    }
+  }
   const keys = new Set();
   check(Array.isArray(preferences), "preferences");
   for (const field of preferences) {

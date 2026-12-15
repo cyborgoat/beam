@@ -40,7 +40,17 @@ pub struct PluginCommandSpec {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SearchExampleSpec {
+    pub preview: Option<ExamplePreview>,
+    pub command_id: String,
+    pub argument: Option<String>,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    pub search_example: Option<SearchExampleSpec>,
     pub api_version: u32,
     pub id: String,
     pub name: String,
@@ -202,6 +212,43 @@ impl Plugin for DynamicPlugin {
             .iter()
             .filter_map(spec_to_field)
             .collect()
+    }
+
+    fn search_example(&self, config: &Config) -> Option<UsageExample> {
+        let spec = self.manifest.search_example.as_ref()?;
+        let cmd = self
+            .manifest
+            .commands
+            .iter()
+            .find(|cmd| cmd.id == spec.command_id)?;
+        let options = config
+            .options
+            .commands
+            .get(&self.command_full_id(&cmd.id))?;
+        let mut description = spec.description.clone();
+        let input = if options.alias.is_empty() {
+            if spec.argument.is_some() {
+                description = format!(
+                    "Select {} and press Enter to open it without an argument.",
+                    cmd.name
+                );
+            }
+            cmd.name.clone()
+        } else if let Some(argument) = &spec.argument {
+            format!("{} {}", options.alias, argument.trim())
+        } else {
+            options.alias.clone()
+        };
+        let preview = if options.alias.is_empty() && spec.argument.is_some() {
+            None
+        } else {
+            spec.preview.clone()
+        };
+        Some(UsageExample {
+            input,
+            description,
+            preview,
+        })
     }
 
     fn commands(&self) -> Vec<CommandSetting> {
@@ -418,6 +465,23 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
                 "Command “{}” requires a name (1–80 chars).",
                 cmd.id
             ));
+        }
+    }
+
+    if let Some(example) = &manifest.search_example {
+        if example.preview.as_ref().is_some_and(|p| !p.valid()) {
+            return Err("searchExample.preview.text must be 1–160 characters.".into());
+        }
+        if !seen_cmds.contains(&example.command_id) {
+            return Err("searchExample.commandId must reference a declared command.".into());
+        }
+        if example.description.trim().is_empty() || example.description.chars().count() > 240 {
+            return Err("searchExample.description must be 1–240 characters.".into());
+        }
+        if example.argument.as_ref().is_some_and(|arg| {
+            arg.trim().is_empty() || arg.encode_utf16().count() > 223 || arg.contains(['\r', '\n'])
+        }) {
+            return Err("searchExample.argument must be a single line of 1–223 characters.".into());
         }
     }
 

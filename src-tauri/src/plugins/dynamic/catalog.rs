@@ -17,7 +17,25 @@ pub struct PluginPreview {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(tag = "kind", content = "text", rename_all = "lowercase")]
+pub enum ExamplePreview {
+    Value(String),
+    Task(String),
+    Excerpt(String),
+}
+
+impl ExamplePreview {
+    pub fn valid(&self) -> bool {
+        let text = match self {
+            Self::Value(text) | Self::Task(text) | Self::Excerpt(text) => text,
+        };
+        !text.trim().is_empty() && text.chars().count() <= 160
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub struct UsageExample {
+    pub preview: Option<ExamplePreview>,
     pub input: String,
     pub description: String,
 }

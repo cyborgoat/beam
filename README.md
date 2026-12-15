@@ -63,8 +63,8 @@ If the global launcher shortcut is occupied, Beam tries the same combination wit
 Choose **Calculator** or **Quicklinks** under **Installed** in the Settings sidebar, or open **Plugins** to preview commands and install plugins. **Change registry** accepts an HTTPS catalog URL. Clear it to use Beam’s website CDN. You can also select a plugin result and choose **Actions → Configure Plugin**. Built-ins start enabled in the **All** scope.
 
 - **Calculator** evaluates arithmetic like `2 * (3 + 4)` as you type. Press Enter to copy the answer. Use `=` or `calc` to request an explicit calculation. Customize the prefix, alias, automatic detection, and errors. Preview decimal places and separators in Settings. Expressions use a period for decimal input. Choose whether to copy the raw result, the displayed number, the expression, or both, and whether to hide Beam after copying.
-- **Quicklinks** let you launch a website by name. Click **Add Quicklink** and enter a name and an HTTP or HTTPS address. For a site search, use a URL such as `https://github.com/search?q={query}`. Select the link, press Enter, type your search term, then press Enter to open it in the browser. Escape returns to the original search. Give the link an alias like `gh` to type `gh beam` directly. Each link has an icon, optional prompt, and individual switch. Configure name, domain, and fuzzy matching on the Quicklinks page.
-Try expressions directly in the Calculator overview. In Quicklinks, start from a search template and preview the destination before saving. Both plugins come with Beam.
+- **Quicklinks** let you launch a website by name. On a fresh install, type `wiki lunar eclipse` and press Enter to search Wikipedia. Click **Add Quicklink** and enter a name and an HTTP or HTTPS address. For a site search, use a URL such as `https://github.com/search?q={query}`. Select the link, press Enter, type your search term, then press Enter to open it in the browser. Escape returns to the original search. Give the link an alias like `gh` to type `gh beam` directly. Choose an icon from the searchable grid or upload a static PNG, JPEG, or WebP up to 512 KB and 2048 × 2048 pixels. Each link has an optional prompt and individual switch. Configure name, domain, and fuzzy matching on the Quicklinks page.
+Try the examples from Calculator’s Overview in Beam, or edit a calculation in its Settings preview. In Quicklinks, start from a search template and preview the destination before saving. Both plugins come with Beam.
 
 ## Downloadable plugins
 
@@ -72,7 +72,7 @@ Beam asks before replacing a plugin from a different registry or a local file. T
 
 - **Todo** is Beam’s first hot-swappable plugin (built on `@beam/plugin-sdk`). Install it from [beam.x21labs.com/plugins/todo](https://beam.x21labs.com/plugins/todo), Settings → **Plugins**, or **Plugins → Install from File…** with a downloaded `.beam-plugin` package. Search `todo` or use the `td` alias (for example `td Buy milk`) to open **My Todos** / **Add Todo** inside the launcher. Manage priorities, due dates, lists, and notes. Open details with Enter, use ⌘E / Ctrl+E to edit, and toggle completion with ⌘Enter / Ctrl+Enter. Find more actions and their shortcuts in the Actions panel.
 
-Aliases are unique across commands and ignore case. **Reset Defaults** enables the selected plugin and restores its settings and command defaults, including aliases. Saved links, icons, and prompts are retained. Plugin authors: see the [Plugin developer guide](docs/plugin-developer-guide.md).
+Aliases are unique across commands and ignore case. **Reset to Defaults** enables the selected plugin and restores its settings and command defaults, including aliases. Quicklinks restores Wikipedia with the alias `wiki`, enables all saved links and clears other link aliases. Saved links, icons, and prompts are retained. Plugin authors: see the [Plugin developer guide](docs/plugin-developer-guide.md).
 
 ## Development
 
@@ -91,7 +91,7 @@ For changes, open a pull request and run the frontend build and Rust tests local
 ## Project documentation
 
 - [Architecture](docs/architecture.md) covers Tauri, search, indexing, and persistence.
-- [Plugin developer guide](docs/plugin-developer-guide.md) covers hot-swappable plugins, the Todo reference, and the [standalone Tally example](examples/tally/README.md).
+- [Plugin developer guide](docs/plugin-developer-guide.md) covers hot-swappable plugins, the Todo reference, and the standalone [Tally](examples/tally/README.md) and [Reader](examples/reader/README.md) examples.
 - [UI and UX](docs/ui-ux.md) records the visual and keyboard conventions.
 - [FAQ](docs/faq.md) covers unsigned installers, Gatekeeper / SmartScreen, and first-run install steps.
 - [Releases](docs/releases.md) explains how pushing a version tag starts the installer builds and publishes them to GitHub.

@@ -171,3 +171,4 @@ vite.config.ts.timestamp-*
 /apps/website/public/plugin-previews/
 /apps/website/public/plugins/
 /examples/tally/tally.beam-plugin
+/examples/reader/reader.beam-plugin

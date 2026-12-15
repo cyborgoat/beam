@@ -165,6 +165,42 @@ mod tests {
     }
 
     #[test]
+    fn validates_search_example_metadata() {
+        let dir = tempdir().unwrap();
+        write_sample_plugin(dir.path(), "sample", "Sample", "dist/index.js");
+        let path = dir.path().join("manifest.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let valid = serde_json::json!({"commandId":"list","argument":"groceries","description":"Press Enter.", "preview":{"kind":"task","text":"groceries"}});
+        for (key, value) in [
+            ("commandId", "missing".into()),
+            ("argument", "x".repeat(224)),
+            ("description", " ".into()),
+        ] {
+            manifest["searchExample"] = valid.clone();
+            manifest["searchExample"][key] = value.into();
+            fs::write(&path, manifest.to_string()).unwrap();
+            assert!(load_plugin_dir(dir.path(), PluginSource::User).is_err());
+        }
+        manifest["searchExample"] = valid;
+        fs::write(&path, manifest.to_string()).unwrap();
+        let plugin = load_plugin_dir(dir.path(), PluginSource::User).unwrap();
+        let mut config = Config::default();
+        let id = plugin.commands()[0].id.clone();
+        config
+            .options
+            .commands
+            .insert(id.clone(), CommandOptions::default());
+        assert_eq!(plugin.search_example(&config).unwrap().input, "My Todos");
+        assert!(plugin.search_example(&config).unwrap().preview.is_none());
+        config.options.commands.get_mut(&id).unwrap().alias = "tasks".into();
+        assert_eq!(
+            plugin.search_example(&config).unwrap().input,
+            "tasks groceries"
+        );
+    }
+
+    #[test]
     fn rejects_reserved_ids_and_entry_traversal() {
         let dir = tempdir().unwrap();
         let bad_id = dir.path().join("calc");

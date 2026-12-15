@@ -4,10 +4,11 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createRoot } from "react-dom/client";
 import "geist/css/sans.css";
 import { App } from "./App";
-import { PreferencesPanel } from "./Preferences";
+import { lazy, Suspense } from "react";
 import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";
 import "./styles.css";
 
+const PreferencesPanel = lazy(() => import("./Preferences").then(module => ({ default: module.PreferencesPanel })));
 const preferencesWindow = isTauri() && getCurrentWebviewWindow().label === "preferences";
 
 if (import.meta.hot && isTauri() && !preferencesWindow) {
@@ -22,8 +23,10 @@ if (import.meta.hot && isTauri() && !preferencesWindow) {
 function Beam() {
   const { settings, setSettings, error } = usePreferences();
   if (preferencesWindow) {
-    return settings ? <PreferencesPanel settings={settings} onChange={setSettings} />
-      : <p className="preferences-loading" role="status">{error || "Loading settings…"}</p>;
+    const loading = <p className="preferences-loading" role="status">{error || "Loading settings…"}</p>;
+    return settings ? <Suspense fallback={loading}>
+      <PreferencesPanel settings={settings} onChange={setSettings} />
+    </Suspense> : loading;
   }
   return (
     <App

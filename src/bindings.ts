@@ -85,7 +85,7 @@ export type CatalogPlugin_Deserialize = {
 	about?: string,
 	commands?: CatalogCommand_Deserialize[],
 	previews?: PluginPreview[],
-	examples?: UsageExample[],
+	examples?: UsageExample_Deserialize[],
 };
 
 export type CatalogPlugin_Serialize = {
@@ -101,7 +101,7 @@ export type CatalogPlugin_Serialize = {
 	about: string,
 	commands: CatalogCommand_Serialize[],
 	previews: PluginPreview[],
-	examples: UsageExample[],
+	examples: UsageExample_Serialize[],
 };
 
 export type CommandAction = {
@@ -134,6 +134,8 @@ export type CommandSetting = {
 };
 
 export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" };
+
+export type ExamplePreview = { kind: "value"; text: string } | { kind: "task"; text: string } | { kind: "excerpt"; text: string };
 
 export type Field = {
 	group: string,
@@ -219,6 +221,7 @@ export type LauncherShortcuts_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
+	search_example?: UsageExample_Deserialize | null,
 	icon: string,
 	description: string,
 	fields: Field[],
@@ -233,6 +236,7 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
+	search_example: UsageExample_Serialize | null,
 	icon: string,
 	description: string,
 	fields: Field[],
@@ -413,7 +417,16 @@ export type TerminalOption = {
 	available: boolean,
 };
 
-export type UsageExample = {
+export type UsageExample = UsageExample_Serialize | UsageExample_Deserialize;
+
+export type UsageExample_Deserialize = {
+	preview?: ExamplePreview | null,
+	input: string,
+	description: string,
+};
+
+export type UsageExample_Serialize = {
+	preview: ExamplePreview | null,
 	input: string,
 	description: string,
 };

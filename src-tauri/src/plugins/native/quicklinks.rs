@@ -41,6 +41,21 @@ fn validate(url: &str) -> Result<(), String> {
     Ok(())
 }
 impl Quicklink {
+    pub(super) fn wikipedia() -> Self {
+        Self {
+            id: 0,
+            version: 0,
+            name: "Search Wikipedia".into(),
+            url: "https://en.wikipedia.org/w/index.php?search={query}".into(),
+            icon: "book".into(),
+            prompt: String::new(),
+            options: CommandOptions {
+                alias: "wiki".into(),
+                enabled: true,
+            },
+        }
+    }
+
     pub fn save(&self, db: &rusqlite::Connection) -> Result<(), String> {
         let name = self.name.trim();
         let url = self.url.trim();
@@ -48,13 +63,10 @@ impl Quicklink {
             return Err("Enter a name up to 100 characters.".into());
         }
         validate(url)?;
-        if !matches!(
-            self.icon.as_str(),
-            "link" | "globe" | "code" | "book" | "star" | "mail" | "music"
-        ) || self.prompt.chars().count() > 80
-        {
-            return Err("Invalid icon or prompt".into());
+        if self.prompt.chars().count() > 80 {
+            return Err("Use up to 80 characters for the prompt.".into());
         }
+        let icon = save_icon(db, &self.icon)?;
         let changed = if self.id == 0 {
             db.execute(
                 "INSERT INTO quicklinks(name,url) VALUES(?1,?2)",
@@ -78,7 +90,7 @@ impl Quicklink {
         self.options.save(db, &format!("beam.quicklinks/{id}"))?;
         db.execute(
             "INSERT OR REPLACE INTO quicklink_details(id,icon,prompt) VALUES(?1,?2,?3)",
-            rusqlite::params![id, self.icon, self.prompt.trim()],
+            rusqlite::params![id, icon, self.prompt.trim()],
         )
         .map_err(crate::error_message)?;
         Ok(())
@@ -234,4 +246,100 @@ pub fn preview_quicklink(url: String, query: String) -> Result<String, String> {
         FIELD,
         &utf8_percent_encode(query.trim(), NON_ALPHANUMERIC).to_string(),
     ))
+}
+
+fn save_icon(db: &rusqlite::Connection, icon: &str) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    if let Some(data) = icon.strip_prefix("upload:") {
+        if data.len() > 699052 {
+            return Err("Choose an image up to 512 KB.".into());
+        }
+        let bytes = STANDARD.decode(data).map_err(|_| "Invalid image")?;
+        let png = normalize_icon(&bytes)?;
+        return db.query_row("INSERT INTO quicklink_icons VALUES('custom:' || lower(hex(randomblob(16))),?1) RETURNING key",[png],|r|r.get(0)).map_err(crate::error_message);
+    }
+    let names: Vec<String> = serde_json::from_str(include_str!(
+        "../../../../packages/plugin-sdk/src/icons.json"
+    ))
+    .unwrap();
+    if names.iter().any(|name| name == icon)
+        || (icon.starts_with("custom:")
+            && db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM quicklink_icons WHERE key=?1)",
+                    [icon],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(crate::error_message)?)
+    {
+        return Ok(icon.to_owned());
+    }
+    Err("Choose a valid icon.".into())
+}
+
+fn normalize_icon(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    use image::{ImageFormat, ImageReader};
+    use std::io::Cursor;
+    if bytes.len() > 512 * 1024 {
+        return Err("Choose an image up to 512 KB.".into());
+    }
+    let bad = "Choose a static PNG, JPEG or WebP image.";
+    let format = image::guess_format(bytes).map_err(|_| bad)?;
+    match format {
+        ImageFormat::Png
+            if !image::codecs::png::PngDecoder::new(Cursor::new(bytes))
+                .map_err(|_| bad)?
+                .is_apng()
+                .map_err(|_| bad)? =>
+        {
+            ()
+        }
+        ImageFormat::WebP
+            if !image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))
+                .map_err(|_| bad)?
+                .has_animation() =>
+        {
+            ()
+        }
+        ImageFormat::Jpeg => (),
+        _ => return Err(bad.into()),
+    }
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(2048);
+    limits.max_image_height = Some(2048);
+    reader.limits(limits);
+    let img = reader
+        .decode()
+        .map_err(|_| "Choose a valid image up to 2048 × 2048 pixels.")?
+        .thumbnail(128, 128)
+        .to_rgba8();
+    let mut canvas = image::RgbaImage::new(128, 128);
+    image::imageops::overlay(
+        &mut canvas,
+        &img,
+        ((128 - img.width()) / 2).into(),
+        ((128 - img.height()) / 2).into(),
+    );
+    let mut out = Cursor::new(Vec::new());
+    canvas
+        .write_to(&mut out, ImageFormat::Png)
+        .map_err(|_| bad)?;
+    Ok(out.into_inner())
+}
+
+#[test]
+fn icon_limits_and_padding() {
+    assert!(normalize_icon(&[0; 10]).is_err());
+    assert!(normalize_icon(&vec![0; 524289]).is_err());
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(200, 100)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    let img = image::load_from_memory(&normalize_icon(out.get_ref()).unwrap())
+        .unwrap()
+        .to_rgba8();
+    assert_eq!(img.dimensions(), (128, 128));
+    assert_eq!(img.get_pixel(0, 0)[3], 0);
+    assert_eq!(img.get_pixel(64, 64)[3], 255);
 }

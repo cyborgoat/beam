@@ -16,6 +16,11 @@
       "default": "Count"
     }
   ],
+  "searchExample": {
+    "commandId": "show",
+    "preview": { "kind": "value", "text": "0" },
+    "description": "Press Enter to open your counter. Press Enter again to add one."
+  },
   "commands": [
     {
       "id": "show",

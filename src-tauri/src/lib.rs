@@ -1095,7 +1095,9 @@ pub fn run() {
             app.manage(PreferenceState::load(app.handle(), &db)?);
             let plugin_paths = plugins::dynamic::PluginPaths::from_app(app.handle())?;
             let watch_plugins_dir = plugin_paths.user_dir.clone();
-            app.manage(plugins::Registry::with_paths(&db, plugin_paths)?);
+            let registry = plugins::Registry::with_paths(&db, plugin_paths)?;
+            registry.seed_quicklink(&mut db)?;
+            app.manage(registry);
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;

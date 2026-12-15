@@ -39,6 +39,12 @@
       "options": ["Open Details", "Toggle Complete"]
     }
   ],
+  "searchExample": {
+    "commandId": "add",
+    "argument": "Buy groceries",
+    "preview": { "kind": "task", "text": "Buy groceries" },
+    "description": "Press Enter to open Add Todo with the title filled in."
+  },
   "commands": [
     {
       "id": "list",

@@ -82,3 +82,19 @@ A different registry or local file can supply a plugin with the same ID. Accept 
 ### Can I remove Calculator or Quicklinks?
 
 Both come with Beam. Disable either in its settings. Disabling Quicklinks keeps your saved links. Downloadable plugins have an **Uninstall** action and keep saved data by default.
+
+### Why is Wikipedia already in Quicklinks?
+
+Beam adds **Search Wikipedia** with the alias `wiki` if you have never saved a Quicklink, Quicklinks is enabled and the alias is available. Try `wiki lunar eclipse`. You can edit, disable or delete the link in Settings. Deleting it keeps it removed across restarts.
+
+### Do I need to use gh for Quicklinks?
+
+No. Aliases are optional. The GitHub search template suggests `gh` when available. Choose your own alias or find a link by its name with name matching enabled.
+
+### Where are Quicklink icons stored?
+
+Beam saves a local 128 × 128 PNG copy in its database. Choose a static PNG, JPEG or WebP up to 512 KB and 2048 × 2048 pixels. You can move the original after saving. To restore a built-in icon, edit the link, click **Remove**, choose a glyph and save.
+
+### How do I reset a plugin?
+
+Open the installed plugin in Settings, select the **Settings** tab, choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences and command aliases. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.

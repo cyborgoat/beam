@@ -28,6 +28,7 @@ export interface CommandContext {
   commandId: string;
   argument: string | null;
   preferences: Record<string, string>;
+  capabilities: readonly string[];
   storage: StorageApi;
   files: FilesApi;
   copyText(text: string, options?: { hide?: boolean }): Promise<void>;
@@ -41,6 +42,7 @@ export interface CommandContext {
 export interface RenderContext {
   commandId: string;
   preferences: Record<string, string>;
+  capabilities: readonly string[];
 }
 
 export interface CommandHandler<State> {
@@ -79,6 +81,7 @@ export function definePlugin(definition: PluginDefinition): void {
   let activeState: unknown = undefined;
   let activeCommandId = "";
   let activeArgument: string | null = null;
+  let capabilities: readonly string[] = [];
   let activePreferences: Record<string, string> = {};
   let eventChain: Promise<void> = Promise.resolve();
 
@@ -104,6 +107,7 @@ export function definePlugin(definition: PluginDefinition): void {
       const view = activeHandler.render(activeState, {
         commandId: activeCommandId,
         preferences: activePreferences,
+        capabilities,
       });
       scope.postMessage({ type: "render", view, eventId });
     } catch (error) {
@@ -120,6 +124,7 @@ export function definePlugin(definition: PluginDefinition): void {
       commandId: activeCommandId,
       argument: activeArgument,
       preferences: activePreferences,
+      capabilities,
       storage: {
         get: (key) => rpc("storage.get", { key }),
         async getJson<T>(key: string) {
@@ -170,6 +175,7 @@ export function definePlugin(definition: PluginDefinition): void {
           }
           activeCommandId = message.commandId;
           activeArgument = message.argument ?? null;
+          capabilities = message.capabilities ?? [];
           activePreferences = message.preferences ?? {};
           activeState = await handler.init(buildContext());
           activeHandler = handler;

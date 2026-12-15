@@ -1,3 +1,4 @@
+import { SearchExamples } from "./SearchExample";
 import { presentations } from "./plugins/native";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -293,6 +294,9 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const [settings, setSettings] = useState(configure && !!module);
   const [completed, setCompleted] = useState(false);
   const [notice, setNotice] = useState("");
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetVersion, setResetVersion] = useState(0);
   const [remove, setRemove] = useState<"restore" | "uninstall">();
   const [purge, setPurge] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -312,6 +316,34 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     subtitle: entry?.commands.find(item => item.name === command.name)?.subtitle,
   })) ?? entry?.commands ?? [];
 
+  const catalogExamples = entry?.examples.map(example => {
+    const [token, ...args] = example.input.split(" ");
+    const original = entry.commands.find(cmd => cmd.alias && cmd.alias.toLowerCase() === token.toLowerCase());
+    const current = original && module?.commands.find(cmd => cmd.name === original.name);
+    if (!current) return example;
+    const alias = current.options.alias;
+    if (!alias) return {input: current.name, description: "Press Enter to open " + current.name + "."};
+    return {...example, input: [alias, ...args].join(" ")};
+  }) ?? [];
+  const featured = module?.search_example;
+  const examples = featured
+    ? [featured, ...catalogExamples.filter(item => item.input !== featured.input)]
+    : catalogExamples.length ? catalogExamples : items.length
+      ? [{input: items[0].alias || items[0].name, description: "Press Enter to open " + items[0].name + "."}]
+      : [];
+
+  async function resetDefaults() {
+    if (resetting) return;
+    setResetting(true);
+    if (await update({ kind: "reset", id })) {
+      setTemplate(undefined);
+      setResetVersion(version => version + 1);
+      setResetOpen(false);
+      setNotice(name + " defaults restored.");
+    }
+    setResetting(false);
+  }
+
   async function confirm() {
     retain();
     if (!await state.uninstallPlugin(id, !restore && purge, !restore)) return;
@@ -325,12 +357,14 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     <Button variant="ghost" onClick={back}><ChevronLeft size={14}/> Plugins</Button>
     <header className="showcase-header">
       <PluginIcon icon={icon} />
-      <div><h1>{name}</h1><p>{description}</p>
+      <div>
         <div className="plugin-page-meta">
+          <h1>{name}</h1>
           {module && <Badge accent={module.enabled}>{sourceLabel(module)}</Badge>}
           {module && !module.enabled && <span>Disabled</span>}
           {version && <span>v{version}</span>}
         </div>
+        <p>{description}</p>
       </div>
       {canInstall && <Button disabled={busy} onClick={async () => {
         if (await state.installFromCatalog(id)) {
@@ -340,7 +374,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       }}><CloudDownload size={14} />{module ? entry.action : "Install"}</Button>}
     </header>
     {notice && <p role="status">{notice}</p>}
-    {error && !remove && <Alert>{error}</Alert>}
+    {error && !resetOpen && !remove && <Alert>{error}</Alert>}
     {module && <div className="showcase-tabs">
       <button aria-pressed={!showSettings} onClick={() => setSettings(false)}>Overview</button>
       <button aria-pressed={showSettings} onClick={() => setSettings(true)}>Settings</button>
@@ -350,6 +384,9 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         setTemplate(link);
         setSettings(true);
       }} />}
+      {!native && (module && !module.enabled
+        ? <p className="plugin-about">Enable {name} in Settings to try it in Beam.</p>
+        : <SearchExamples examples={examples} installed={!!module} />)}
       {image && failed !== image.url && <div className="showcase-frame">
         <img src={image.url} alt={image.alt} onError={() => setFailed(image.url)} />
       </div>}
@@ -358,13 +395,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
           onClick={() => setPreview(index)}>{item.label}</button>)}
       </div>}
       {entry?.about && <p className="plugin-about">{entry.about}</p>}
-      {entry && entry.examples.length > 0 && <section className="plugin-section">
-        <h2 className="preferences-section-label">How to use</h2>
-        {entry.examples.map(example => <p className="plugin-example" key={example.input}>
-          <kbd>{example.input}</kbd> {example.description}
-        </p>)}
-      </section>}
-      {items.length > 0 && <section className="plugin-section">
+      {items.length > 1 && <section className="plugin-section">
         <h2 className="preferences-section-label">Commands</h2>
         <div className="preference-card">{items.map(item => <div key={item.name} className="plugin-row command-info">
           <span>{item.name}<small>{item.subtitle}</small></span>{item.alias && <kbd>{item.alias}</kbd>}
@@ -379,7 +410,18 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
-      {native && <native.Settings module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
+      <div className="plugin-actions reset-actions">
+      <Button variant="ghost" className="plugin-reset" disabled={busy || resetting}
+        onClick={event => {
+          trigger.current = event.currentTarget;
+          setNotice("");
+          state.setError("");
+          setResetOpen(true);
+        }}>
+        <RotateCcw size={14} /> Reset to Defaults
+      </Button>
+      </div>
+      {native && <native.Settings key={resetVersion} module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
       {groups.map((group) => (
         <section key={group} className="plugin-section">
           <h2 className="preferences-section-label">{group}</h2>
@@ -407,12 +449,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </section>
       )}
 
-      <div className="plugin-actions">
-        <Button variant="ghost" disabled={busy} onClick={() => void update({ kind: "reset", id })}>
-          <RotateCcw size={13} /> Reset Defaults
-        </Button>
-      </div>
-
       {module.source !== "builtin" && <div className="plugin-actions">
         {module.overriding_bundled && <Button disabled={busy} variant="ghost" onClick={event => {
           trigger.current = event.currentTarget;
@@ -427,6 +463,13 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         }}><Trash2 size={13}/> Uninstall</Button>
       </div>}
     </>}
+    {resetOpen && <ConfirmDialog title={`Reset ${name} to defaults?`}
+      description={id === "quicklinks"
+        ? "This enables Quicklinks, restores Wikipedia (wiki) and resets search settings. All saved links will be enabled and their other aliases cleared. Links, icons and prompts are kept. Unsaved edits will be discarded."
+        : "This enables the plugin and restores its original settings and command aliases. Saved data and files are kept."}
+      confirmLabel="Reset to Defaults" busy={busy || resetting} error={error} returnFocus={trigger}
+      onCancel={() => { setResetOpen(false); state.setError(""); }}
+      onConfirm={() => void resetDefaults()} />}
     {remove && <ConfirmDialog title={restore ? `Restore bundled ${name}?` : `Uninstall ${name}?`}
       description={restore ? "Remove the override and keep your saved data." :
         "Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently."}

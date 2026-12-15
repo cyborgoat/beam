@@ -113,6 +113,37 @@ impl Registry {
         })
     }
 
+    pub(crate) fn seed_quicklink(&self, db: &mut Database) -> Result<(), String> {
+        // AUTOINCREMENT keeps the sequence even when the user deletes the last link.
+        let used: bool =
+            db.0.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_sequence WHERE name='quicklinks' AND seq > 0)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(crate::error_message)?;
+        if used {
+            return Ok(());
+        }
+        {
+            let config = self.config.read().unwrap();
+            if !config.enabled(&Quicklinks)
+                || !config.links.is_empty()
+                || self
+                    .settings(&config)
+                    .modules
+                    .iter()
+                    .flat_map(|m| &m.commands)
+                    .any(|c| c.options.alias.eq_ignore_ascii_case("wiki"))
+            {
+                return Ok(());
+            }
+        }
+        let link = Quicklink::wikipedia();
+        apply_change(self, db, PluginChange::Save { link })?;
+        Ok(())
+    }
+
     pub(super) fn notify(&self, app: &AppHandle, id: &str, kind: &str) {
         let config = self.config.read().unwrap();
         let kind = if config.disabled.iter().any(|item| item == id) && kind == "preferences" {
@@ -210,6 +241,7 @@ impl Registry {
         permissions: Vec<String>,
     ) -> ModuleInfo {
         ModuleInfo {
+            search_example: module.search_example(config),
             id: module.id().into(),
             name: module.name().into(),
             enabled: config.enabled(module),
@@ -280,4 +312,72 @@ impl Registry {
             plugins_dir: self.paths.user_dir.to_string_lossy().into_owned(),
         }
     }
+}
+
+#[test]
+fn wikipedia_starter_runs_once_and_respects_aliases_and_deletion() {
+    let mut db = Database::open(std::path::Path::new(":memory:")).unwrap();
+    let registry = Registry::new(&db).unwrap();
+    registry.seed_quicklink(&mut db).unwrap();
+    registry.seed_quicklink(&mut db).unwrap();
+    assert_eq!(registry.config.read().unwrap().links.len(), 1);
+    let result = registry
+        .resolve(&Invocation {
+            id: "beam.quicklinks/1".into(),
+            query: "wiki lunar eclipse".into(),
+            scope: SearchScope::All,
+            action: "run".into(),
+            version: 1,
+            argument: None,
+        })
+        .unwrap();
+    assert!(
+        matches!(result, Effect::Url(url) if url == "https://en.wikipedia.org/w/index.php?search=lunar%20eclipse")
+    );
+    apply_change(
+        &registry,
+        &mut db,
+        PluginChange::Delete { id: 1, version: 1 },
+    )
+    .unwrap();
+    let reopened = Registry::new(&db).unwrap();
+    reopened.seed_quicklink(&mut db).unwrap();
+    assert!(reopened.config.read().unwrap().links.is_empty());
+    for _ in 0..2 {
+        let settings = apply_change(
+            &reopened,
+            &mut db,
+            PluginChange::Reset {
+                id: "quicklinks".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(settings.links.len(), 1);
+        assert_eq!(settings.links[0].options.alias, "wiki");
+        assert!(settings.links[0].options.enabled);
+    }
+
+    let mut db = Database::open(std::path::Path::new(":memory:")).unwrap();
+    let registry = Registry::new(&db).unwrap();
+    let command = registry
+        .settings(&registry.config.read().unwrap())
+        .modules
+        .into_iter()
+        .flat_map(|m| m.commands)
+        .next()
+        .unwrap();
+    apply_change(
+        &registry,
+        &mut db,
+        PluginChange::Command {
+            id: command.id,
+            options: CommandOptions {
+                alias: "wiki".into(),
+                enabled: true,
+            },
+        },
+    )
+    .unwrap();
+    registry.seed_quicklink(&mut db).unwrap();
+    assert!(registry.config.read().unwrap().links.is_empty());
 }

@@ -70,6 +70,7 @@ impl Database {
              CREATE TABLE IF NOT EXISTS command_preferences (
                 id TEXT PRIMARY KEY, alias TEXT NOT NULL, enabled INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS quicklink_icons (key TEXT PRIMARY KEY, png BLOB NOT NULL);
              CREATE TABLE IF NOT EXISTS quicklink_details (
                 id INTEGER PRIMARY KEY, icon TEXT NOT NULL, prompt TEXT NOT NULL
              );

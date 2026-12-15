@@ -134,3 +134,32 @@ The website discovers each `plugins/<folder>/manifest.json`. Add an optional [sh
 In **Settings → Plugins → Change registry**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Use semantic versions so Beam can identify newer releases.
 
 For a local install from the [development website](website.md#local-development), run both development servers. To browse the same packages in a debug build, set the registry to `http://localhost:3000/plugins/catalog.json`. Release builds require HTTPS.
+
+## Show a search example in Overview
+
+Add a top-level `searchExample` to a v1 manifest to show a static Beam search bar in the installed plugin’s Overview. Beam reads this metadata without starting the worker. The query is selectable. Typing and execution happen in the launcher.
+
+```json
+{
+  "commands": [{ "id": "add", "name": "Add task", "alias": "td" }],
+  "searchExample": {
+    "commandId": "add",
+    "argument": "Buy groceries",
+    "preview": { "kind": "task", "text": "Buy groceries" },
+    "description": "Press Enter to create a task with this title."
+  }
+}
+```
+
+Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `td Buy groceries`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](../examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result below the query. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
+
+## Rich views and icons
+
+Build [Reader](../examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts. Older hosts give the updated SDK an empty list. Keep a readable plain-text body as a fallback.
+
+- Use `iconPicker("badge", "Badge icon", state.icon)` from `@beam/plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"` and falls back to a dropdown on older hosts. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option. The capability is `icons`.
+- Set `DetailView.bodyFormat` to `"markdown"`, `"code"` or the default `"text"`. Check for `markdown` and `code` respectively. Split rich bodies into sections up to 256 KiB each. Code accepts `language` and `lineNumbers`. Unknown languages and blocks longer than 32,768 JS string units use plain code. Users can copy a block directly.
+- Markdown supports tables, lists and fenced code. Raw HTML is skipped and images display alt text. Only absolute HTTP(S) links with the plugin's `open_url` permission are interactive.
+- With `detailStatus`, pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.
+
+Future network requests, managed file editing and navigation are described in the [architecture roadmap](architecture.md#future-plugin-capabilities). These capabilities have no SDK methods yet.

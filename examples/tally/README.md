@@ -14,6 +14,8 @@ pnpm build
 
 The build creates **`examples/tally/tally.beam-plugin`** and prints its full path. In Beam, open **Settings → Plugins → Install from File…** and select that file.
 
+The Overview shows a sample starting value of zero. Open the command to see your saved count.
+
 ## Try it
 
 1. Search for **Tally Counter** in Beam and open it.

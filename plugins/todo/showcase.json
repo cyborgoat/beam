@@ -1,7 +1,7 @@
 {
   "about": "Capture a task while you’re working, then open My Todos to see what’s due today. Filter by list or priority, check off finished tasks, and keep notes with the work they belong to.",
   "examples": [
-    { "input": "td Buy groceries", "description": "Open Add Todo with the title filled in. Choose a due date and save." },
+    { "input": "td Buy groceries", "preview": { "kind": "task", "text": "Buy groceries" }, "description": "Open Add Todo with the title filled in. Choose a due date and save." },
     { "input": "My Todos", "description": "Open your tasks and use the All Tasks menu to focus on one list or priority." }
   ],
   "previews": [

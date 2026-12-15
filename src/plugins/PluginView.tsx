@@ -279,6 +279,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented || pendingConfirmation || event.nativeEvent.isComposing || event.keyCode === 229) return;
 
+    if (event.target instanceof Element && event.target.closest(".icon-picker:has([aria-expanded=true]), .ui-select-content")) return;
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
       event.preventDefault();
       if (event.repeat) return;
@@ -526,7 +527,8 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         )}
 
         {view?.kind === "detail" && (
-          <DetailBody view={view} onAction={dispatchAction} />
+          <DetailBody view={view} onAction={dispatchAction} openLink={bundle?.permissions.includes("open_url") ?
+            url => void sessionRef.current?.openLink(url).catch(reason=>setError(String(reason))) : undefined}/>
         )}
 
         {error && (

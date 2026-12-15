@@ -61,3 +61,15 @@ Official plugins such as **Todo** are published on the website CDN (`https://bea
 Optional modules supply an icon, description, grouped fields and configurable commands through the Rust `Plugin` trait (built-ins) or plugin manifest preferences (dynamic). The Settings sidebar and standard controls are generated from this metadata. The Calculator preview and Quicklinks manager add custom sections. Plugin controls use shadcn's Base UI composition with Beam's theme. Settings refreshes and mutations share a queue. Dynamic plugins show source and version, declared permissions, and Install, Reload, or Uninstall actions. Loader diagnostics are available from the sidebar even for a plugin that failed to load. Use `PreferencesSection::BrowsePlugins` or `PreferencesSection::Plugin(id)` for direct navigation.
 
 SQLite stores overrides in `plugin_preferences` and `command_preferences`. Commands inherit availability from their plugin. The `quicklink_details` table preserves icons and prompts separately from command overrides, and saved Quicklinks have their own enablement. Existing links use defaults until edited. Writes validate controls, check alias uniqueness against all commands, and commit before publishing the new registry snapshot. Exact first-token aliases take priority over fuzzy matches. The preview uses the same local evaluator and display formatter as launcher results.
+
+### Quicklink images and rich views
+
+Quicklink saves accept built-in names, an existing opaque `custom:` reference, or a transient `upload:` Base64 payload. Rust validates the image and stores a padded PNG in `quicklink_icons` in the same transaction as the link. Duplicates share references. Unreferenced images are deleted on settings writes. Settings and launcher results request PNGs through the `beam-icon` protocol. Plugin workers only select built-in glyphs.
+
+The launcher loads Settings and rich detail rendering on demand. The host advertises optional v1 capabilities at mount. Workers still send declarative views and the host owns Markdown rendering, link permissions and code copying.
+
+### Future plugin capabilities
+
+- Forum clients need opt-in host requests with domain restrictions, credential isolation, cancellation and pagination. Start requests only after opening a command.
+- Readers can add managed document access and incremental loading for large files. Use a navigation stack to preserve selection and scroll position across views.
+- Editors need host-managed buffers, undo and redo, unsaved-change warnings, conflict detection and an explicit user-approved save operation. Current managed attachments do not grant arbitrary filesystem access.

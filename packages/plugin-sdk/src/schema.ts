@@ -34,7 +34,16 @@ export interface PluginCommandSpec {
   alias?: string;
 }
 
+/** A static launcher example shown in the installed plugin's Overview. */
+export interface SearchExampleSpec {
+  preview?: { kind: "value" | "task" | "excerpt"; text: string };
+  commandId: string;
+  argument?: string;
+  description: string;
+}
+
 export interface PluginManifest {
+  searchExample?: SearchExampleSpec;
   apiVersion: 1;
   id: string;
   name: string;
@@ -160,6 +169,7 @@ export interface ListView {
 }
 
 export interface FormSelectOption {
+  icon?: string;
   value: string;
   label: string;
   color?: SemanticColor;
@@ -202,7 +212,7 @@ export type FormField =
       label: string;
       value: string;
       options: FormSelectOption[];
-      style?: "dropdown" | "segmented";
+      style?: "dropdown" | "segmented" | "icons";
     }
   | {
       kind: "date";
@@ -265,6 +275,10 @@ export interface DetailView {
   subtitle?: string;
   badge?: { icon?: string; label: string };
   body?: string;
+  bodyFormat?: "text" | "markdown" | "code";
+  language?: string;
+  lineNumbers?: boolean;
+  status?: { kind: "loading" | "empty" | "error"; message: string };
   metadata: DetailMetadataItem[];
   attachments?: DetailAttachment[];
   primaryAction?: ActionItem;
@@ -285,6 +299,7 @@ export type PluginEvent =
 export type HostToWorkerMessage =
   | {
       type: "mount";
+      capabilities?: string[];
       commandId: string;
       argument?: string | null;
       preferences: Record<string, string>;

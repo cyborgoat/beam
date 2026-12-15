@@ -106,6 +106,9 @@ trait Plugin: Send + Sync {
     fn description(&self) -> &str {
         ""
     }
+    fn search_example(&self, _config: &Config) -> Option<dynamic::UsageExample> {
+        None
+    }
     fn fields(&self) -> Vec<Field> {
         vec![]
     }
@@ -236,6 +239,7 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
 
 #[derive(Serialize, Type)]
 struct ModuleInfo {
+    search_example: Option<dynamic::UsageExample>,
     icon: String,
     description: String,
     fields: Vec<Field>,
@@ -360,6 +364,15 @@ fn apply_change(
                     [format!("beam.{id}/")],
                 )
                 .map_err(crate::error_message)?;
+            if id == "quicklinks" {
+                let starter = Quicklink::wikipedia();
+                let config = registry.config.read().unwrap();
+                if let Some(saved) = config.links.iter().find(|link| link.url == starter.url) {
+                    starter.options.save(&transaction, &format!("beam.quicklinks/{}", saved.id))?;
+                } else {
+                    starter.save(&transaction)?;
+                }
+            }
             transaction
                 .execute("DELETE FROM disabled_plugins WHERE id=?1", [id])
                 .map_err(crate::error_message)?;
@@ -400,6 +413,12 @@ fn apply_change(
                 .map_err(crate::error_message)?;
         }
     }
+    transaction
+        .execute(
+            "DELETE FROM quicklink_icons WHERE key NOT IN (SELECT icon FROM quicklink_details)",
+            [],
+        )
+        .map_err(crate::error_message)?;
     let errors = registry.config.read().unwrap().plugin_errors.clone();
     let mut next = Config::from_snapshot(&transaction, &registry.modules, plugins_snapshot, errors)
         .map_err(crate::error_message)?;
@@ -644,4 +663,55 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert_eq!(todo_info.name, "Todo Pro");
     assert_eq!(todo_info.source, PluginSource::User);
     assert!(todo_info.overriding_bundled);
+}
+
+#[test]
+fn custom_icons_survive_duplicate_and_are_collected_after_last_use() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Database::open(&dir.path().join("icons.sqlite")).unwrap();
+    let registry = Registry::new(&db).unwrap();
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(16, 16)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let link = Quicklink {
+        id: 0,
+        version: 0,
+        name: "Docs".into(),
+        url: "https://example.com".into(),
+        icon: format!("upload:{}", STANDARD.encode(png.get_ref())),
+        prompt: String::new(),
+        options: CommandOptions::default(),
+    };
+    apply_change(&registry, &mut db, PluginChange::Save { link }).unwrap();
+    let first = registry.config.read().unwrap().links[0].clone();
+    assert!(first.icon.starts_with("custom:"));
+    let copy = Quicklink {
+        id: 0,
+        name: "Other".into(),
+        ..first.clone()
+    };
+    apply_change(&registry, &mut db, PluginChange::Save { link: copy }).unwrap();
+    apply_change(
+        &registry,
+        &mut db,
+        PluginChange::Delete {
+            id: first.id,
+            version: first.version,
+        },
+    )
+    .unwrap();
+    let count = |db: &Database| {
+        db.0.query_row("SELECT COUNT(*) FROM quicklink_icons", [], |r| {
+            r.get::<_, i32>(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(count(&db), 1);
+    let mut remaining = Registry::new(&db).unwrap().config.read().unwrap().links[0].clone();
+    assert_eq!(remaining.icon, first.icon);
+    remaining.icon = "link".into();
+    apply_change(&registry, &mut db, PluginChange::Save { link: remaining }).unwrap();
+    assert_eq!(count(&db), 0);
 }

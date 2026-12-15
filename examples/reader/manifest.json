@@ -1,0 +1,16 @@
+{
+  "apiVersion": 1,
+  "id": "example-reader",
+  "name": "Reader",
+  "version": "1.0.0",
+  "description": "Explore Markdown and code in Beam.",
+  "icon": "book",
+  "entry": "dist/index.js",
+  "permissions": [],
+  "searchExample": {
+    "commandId": "read",
+    "preview": { "kind": "excerpt", "text": "Reading in Beam" },
+    "description": "Press Enter to open Reader, then press Enter again to view the code."
+  },
+  "commands": [{ "id": "read", "name": "Reader Demo" }]
+}

@@ -196,6 +196,32 @@ pub fn response(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>>
             .body(Vec::new())
             .unwrap();
     }
+    if let Some(key) = request
+        .uri()
+        .path()
+        .trim_start_matches('/')
+        .strip_prefix("quicklink-")
+    {
+        let index = app.state::<Index>();
+        let png = index.db.lock().ok().and_then(|db| {
+            db.0.query_row(
+                "SELECT png FROM quicklink_icons WHERE key=?1",
+                [format!("custom:{key}")],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .ok()
+        });
+        return match png {
+            Some(bytes) => response
+                .header("Content-Type", "image/png")
+                .body(bytes)
+                .unwrap(),
+            None => response
+                .status(StatusCode::NOT_FOUND)
+                .body(Vec::new())
+                .unwrap(),
+        };
+    }
     let icon = extract_request_path(request.uri())
         .and_then(|path| app.state::<ResultIcons>().icon(app, &path));
     match icon {

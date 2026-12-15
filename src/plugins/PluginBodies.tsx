@@ -1,7 +1,11 @@
 import type { ActionItem, DetailView, FormField, FormView, ListItem, ListView } from "@beam/plugin-sdk";
 import { Check, ExternalLink, FolderOpen, Link2, Paperclip, Plus, X } from "lucide-react";
-import { Fragment, useState, type RefObject } from "react";
-import { resolveIconGlyph } from "../PluginIcon";
+import { IconPicker } from "../IconPicker";
+import { Select } from "../ui/controls";
+import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
+import { lazy, Suspense, Fragment, useState, type RefObject } from "react";
+
+const RichBody = lazy(() => import("./RichBody"));
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -9,13 +13,24 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function ListIndicator({ item, selected, onActivate }: { item: ListItem; selected: boolean; onActivate: () => void }) {
+function ListIndicator({
+  item,
+  selected,
+  onActivate,
+}: {
+  item: ListItem;
+  selected: boolean;
+  onActivate: () => void;
+}) {
   const { leading } = item;
   if (!leading) return null;
   const Icon = leading.kind === "icon" ? resolveIconGlyph(leading.icon) : undefined;
   const mark = (
-    <span className={`ext-leading-mark ext-leading-${leading.kind} ext-color-${leading.color ?? "muted"}`}
-      data-checked={leading.checked || undefined} aria-hidden="true">
+    <span
+      className={`ext-leading-mark ext-leading-${leading.kind} ext-color-${leading.color ?? "muted"}`}
+      data-checked={leading.checked || undefined}
+      aria-hidden="true"
+    >
       {leading.kind === "check" && leading.checked !== false && <Check size={12} strokeWidth={2.5} />}
       {Icon && <Icon size={14} />}
     </span>
@@ -25,12 +40,18 @@ function ListIndicator({ item, selected, onActivate }: { item: ListItem; selecte
 
   const label = leading.label ?? (leading.kind === "icon" ? item.title : `Completion for ${item.title}`);
   return (
-    <button type="button" tabIndex={selected ? 0 : -1} className="ext-leading" aria-label={label}
-      aria-pressed={leading.checked} onDoubleClick={(event) => event.stopPropagation()}
+    <button
+      type="button"
+      tabIndex={selected ? 0 : -1}
+      className="ext-leading"
+      aria-label={label}
+      aria-pressed={leading.checked}
+      onDoubleClick={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
         if (event.detail <= 1) onActivate();
-      }}>
+      }}
+    >
       {mark}
     </button>
   );
@@ -89,19 +110,27 @@ export function ListBody({
                       if (action) onAction(action, item.id);
                     }}
                   >
-                    <ListIndicator item={item} selected={isSelected} onActivate={() => {
-                      const leading = item.leading;
-                      if (!leading?.actionId) return;
-                      const action = item.actions?.find(({ id }) => id === leading.actionId) ??
-                        (item.primaryAction?.id === leading.actionId ? item.primaryAction : undefined);
-                      onSelect(item.id);
-                      onAction({
-                        ...action,
-                        id: leading.actionId,
-                        label: action?.label ?? leading.label ?? item.title,
-                        payload: leading.payload ?? action?.payload,
-                      }, item.id);
-                    }} />
+                    <ListIndicator
+                      item={item}
+                      selected={isSelected}
+                      onActivate={() => {
+                        const leading = item.leading;
+                        if (!leading?.actionId) return;
+                        const action =
+                          item.actions?.find(({ id }) => id === leading.actionId) ??
+                          (item.primaryAction?.id === leading.actionId ? item.primaryAction : undefined);
+                        onSelect(item.id);
+                        onAction(
+                          {
+                            ...action,
+                            id: leading.actionId,
+                            label: action?.label ?? leading.label ?? item.title,
+                            payload: leading.payload ?? action?.payload,
+                          },
+                          item.id,
+                        );
+                      }}
+                    />
 
                     <span className="item-text ext-row-main">
                       <strong>{item.title}</strong>
@@ -109,9 +138,7 @@ export function ListBody({
                     </span>
 
                     {item.meta && (
-                      <span className={`ext-meta ext-text-${item.metaColor ?? "muted"}`}>
-                        {item.meta}
-                      </span>
+                      <span className={`ext-meta ext-text-${item.metaColor ?? "muted"}`}>{item.meta}</span>
                     )}
 
                     {item.accessories && item.accessories.length > 0 && (
@@ -144,11 +171,7 @@ export function ListBody({
             <span className="ext-empty-desc">{view.emptyState.description}</span>
           )}
           {view.emptyState?.action && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => onAction(view.emptyState!.action!)}
-            >
+            <button type="button" className="text-button" onClick={() => onAction(view.emptyState!.action!)}>
               <Plus size={14} /> {view.emptyState.action.label}
             </button>
           )}
@@ -233,7 +256,14 @@ export function FormBody({
         return (
           <div key={field.id} className="ext-field">
             <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
-            {field.style === "segmented" ? (
+            {field.style === "icons" ? (
+              <IconPicker
+                label={field.label}
+                options={field.options}
+                value={value}
+                onChange={(v) => onFieldChange(field.id, v)}
+              />
+            ) : field.style === "segmented" ? (
               <div className="ext-segmented" role="radiogroup" aria-label={field.label}>
                 {field.options.map((opt) => (
                   <button
@@ -241,18 +271,31 @@ export function FormBody({
                     type="button"
                     role="radio"
                     aria-checked={value === opt.value}
-                    className={
-                      "ext-segment" + (value === opt.value ? " is-selected" : "")
-                    }
+                    className={"ext-segment" + (value === opt.value ? " is-selected" : "")}
                     onClick={() => onFieldChange(field.id, opt.value)}
                   >
-                    {opt.color && (
-                      <span className={`ext-dot ext-color-${opt.color}`} aria-hidden="true" />
-                    )}
+                    {opt.icon && <PluginIcon icon={opt.icon} />}
+                    {opt.color && <span className={`ext-dot ext-color-${opt.color}`} aria-hidden="true" />}
                     <span>{opt.label}</span>
                   </button>
                 ))}
               </div>
+            ) : field.options.some((opt) => opt.icon) ? (
+              <Select
+                label={field.label}
+                options={field.options.map((o) => o.value)}
+                value={value}
+                onChange={(v) => onFieldChange(field.id, v)}
+                renderOption={(v) => {
+                  const opt = field.options.find((o) => o.value === v);
+                  return (
+                    <span className="icon-option">
+                      {opt?.icon && <PluginIcon icon={opt.icon} />}
+                      {opt?.label ?? v}
+                    </span>
+                  );
+                }}
+              />
             ) : (
               <select
                 id={`ext-field-${field.id}`}
@@ -289,9 +332,7 @@ export function FormBody({
                     <button
                       key={preset.label}
                       type="button"
-                      className={
-                        "ext-preset" + (value === preset.value ? " is-selected" : "")
-                      }
+                      className={"ext-preset" + (value === preset.value ? " is-selected" : "")}
                       onClick={() => onFieldChange(field.id, preset.value)}
                     >
                       {preset.label}
@@ -454,9 +495,11 @@ export function FormBody({
 
 export function DetailBody({
   view,
+  openLink,
   onAction,
 }: {
   view: DetailView;
+  openLink?: (url: string) => void;
   onAction: (action: ActionItem) => void;
 }) {
   return (
@@ -465,14 +508,27 @@ export function DetailBody({
         {view.metadata.map((item) => (
           <div key={item.label} className="ext-detail-meta-item">
             <span className="ext-detail-meta-label">{item.label}</span>
-            <strong className={item.color ? `ext-text-${item.color}` : undefined}>
-              {item.value}
-            </strong>
+            <strong className={item.color ? `ext-text-${item.color}` : undefined}>{item.value}</strong>
           </div>
         ))}
       </div>
 
-      {view.body && <div className="ext-detail-body">{view.body}</div>}
+      {view.status ? (
+        <p role={view.status.kind === "error" ? "alert" : "status"}>{view.status.message}</p>
+      ) : (
+        view.body &&
+        (view.bodyFormat === "markdown" || view.bodyFormat === "code" ? (
+          view.body.length > 262144 || new TextEncoder().encode(view.body).length > 262144 ? (
+            <p role="alert">Content exceeds 256 KiB. Open a smaller section.</p>
+          ) : (
+            <Suspense fallback={<p role="status">Loading…</p>}>
+              <RichBody view={view} openLink={openLink} />
+            </Suspense>
+          )
+        ) : (
+          <div className="ext-detail-body">{view.body}</div>
+        ))
+      )}
 
       {view.attachments && view.attachments.length > 0 && (
         <div className="ext-detail-attachments">

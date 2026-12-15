@@ -78,7 +78,11 @@ function field(v: unknown): boolean {
     case "textarea":
       return text(v.value) && strings(v, "placeholder");
     case "select":
-      return text(v.value) && array(v.options, option);
+      return (
+        text(v.value) &&
+        optional(v.style, (s) => s === "icons" || s === "dropdown" || s === "segmented") &&
+        array(v.options, (item) => object(item) && option(item) && strings(item, "icon", "color"))
+      );
     case "date":
       return text(v.value) && optional(v.presets, (p) => array(p, option));
     case "files":
@@ -105,7 +109,7 @@ function view(v: unknown): boolean {
     !object(v) ||
     !actions(v) ||
     !strings(v, "title", "subtitle") ||
-    !optional(v.badge, (b) => object(b) && text(b.label))
+    !optional(v.badge, (b) => object(b) && text(b.label) && strings(b, "icon"))
   )
     return false;
   switch (v.kind) {
@@ -145,7 +149,16 @@ function view(v: unknown): boolean {
     case "detail":
       return (
         text(v.title) &&
-        strings(v, "body") &&
+        strings(v, "body", "language") &&
+        optional(v.bodyFormat, (f) => f === "markdown" || f === "code" || f === "text") &&
+        optional(v.lineNumbers, (n) => typeof n === "boolean") &&
+        optional(
+          v.status,
+          (s) =>
+            object(s) &&
+            text(s.message) &&
+            (s.kind === "loading" || s.kind === "empty" || s.kind === "error"),
+        ) &&
         array(v.metadata, option) &&
         optional(v.attachments, (a) =>
           array(
@@ -164,12 +177,28 @@ function view(v: unknown): boolean {
   }
 }
 
+export function viewError(v: unknown) {
+  if (!object(v)) return "Expected a plugin view.";
+  if (v.kind === "form" && Array.isArray(v.fields)) {
+    const index = v.fields.findIndex((item) => !field(item));
+    if (index >= 0) return "Invalid form.fields[" + index + "]. Check the field kind, value and options.";
+  }
+  if (v.kind === "detail")
+    return "Invalid detail view. Check bodyFormat, language, status, metadata and attachments.";
+  return "Invalid plugin view. Expected a list, form or detail with valid actions.";
+}
+
 export function validMessage(v: unknown): v is WorkerToHostMessage {
-  if (!object(v) || !optional(v.eventId, Number.isSafeInteger)) return false;
+  if (
+    !object(v) ||
+    !optional(v.eventId, (id) => typeof id === "number" && Number.isSafeInteger(id) && id >= 0)
+  )
+    return false;
   switch (v.type) {
     case "ready":
       return (
         (v.protocolVersion === undefined || v.protocolVersion === 1) &&
+        optional(v.acknowledgesEvents, (a) => typeof a === "boolean") &&
         optional(v.capabilities, (c) => array(c, text))
       );
     case "error":

@@ -1,4 +1,4 @@
-import { validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
+import { viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
 import type {
   HostToWorkerMessage,
   PluginEvent,
@@ -61,6 +61,7 @@ export class PluginSession {
   private rendered = false;
   private acknowledgesEvents = false;
   private eventId = 0;
+  private lastResponse = 0;
   private request = 0;
   private startupTimer: number | undefined;
   private permissions = new Set<PluginPermission>();
@@ -159,8 +160,9 @@ export class PluginSession {
   }
 
   private handleWorkerMessage(message: WorkerToHostMessage): void {
+    const diagnostic = message?.type === "render" ? message.view : undefined;
     if (!validMessage(message)) {
-      this.fail("Plugin sent an unreadable message.");
+      this.fail(diagnostic ? viewError(diagnostic) : "Plugin sent an unreadable message.");
       return;
     }
     if (message.type === "ready" && !this.mounted) {
@@ -172,6 +174,7 @@ export class PluginSession {
       this.mounted = true;
       this.post({
         type: "mount",
+        capabilities: ["icons", "markdown", "code", "detailStatus"],
         commandId: this.commandId,
         argument: this.argument,
         preferences: this.bundle?.preferences ?? {},
@@ -179,6 +182,10 @@ export class PluginSession {
       return;
     }
 
+    if ((message.type === "render" || message.type === "error") && message.eventId !== undefined) {
+      if (message.eventId < this.lastResponse || message.eventId > this.eventId) return;
+      this.lastResponse = message.eventId;
+    }
     if (message.type === "render") {
       if (!this.mounted) {
         this.fail("Plugin sent an unsupported view.");
@@ -200,6 +207,11 @@ export class PluginSession {
     if (message.type === "rpc" && this.worker && this.mounted) {
       void this.handleRpc(this.worker, message.id, message.method, message.params);
     }
+  }
+
+  async openLink(url: string) {
+    if (!this.bundle || !this.permissions.has("open_url")) throw new Error("Plugin requires open_url permission.");
+    await commands.pluginOpenUrl(this.pluginId, this.bundle.revision, url);
   }
 
   private trackWrite<T>(write: Promise<T>): Promise<T> {

@@ -1,3 +1,4 @@
+import { SearchField } from "./SearchExample";
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
 import { PluginIcon } from "./PluginIcon";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
@@ -72,7 +73,7 @@ function canOpenInTerminal(item: Row) {
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("kind" in item) {
-    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} /> : <span aria-hidden="true" />;
+    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} custom={item.plugin === "quicklinks"} /> : <span aria-hidden="true" />;
     const Glyph = item.kind === "web" ? Globe : Settings;
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">
@@ -647,8 +648,7 @@ export function App({
           />
         ) : (
           <>
-        <div className="search-field">
-          <span className="search-logo" aria-hidden="true"><span className="search-logo-glyph" /></span>
+        <SearchField>
           {prompt && <span className="argument-title">{prompt.row.name}</span>}
           <input ref={input} type="text" role="combobox"
             autoComplete="off" spellCheck={false} maxLength={256}
@@ -676,7 +676,7 @@ export function App({
           <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native || !!prompt} onClick={openFolders}>
             <FolderOpen size={16} aria-hidden="true" />
           </button>
-        </div>
+        </SearchField>
 
         {showTutorial && (
           <Tutorial
