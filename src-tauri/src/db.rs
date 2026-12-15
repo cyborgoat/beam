@@ -1,5 +1,6 @@
+mod ranking;
+
 use std::{
-    collections::HashMap,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -90,10 +91,6 @@ impl Database {
                 name TEXT NOT NULL,
                 kind TEXT NOT NULL CHECK (kind IN ('app', 'file', 'folder'))
              );
-             CREATE TABLE IF NOT EXISTS recents (
-                path TEXT PRIMARY KEY NOT NULL,
-                last_open INTEGER NOT NULL
-             );
              CREATE TABLE IF NOT EXISTS preferences (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
@@ -103,6 +100,7 @@ impl Database {
         )?;
         migrate_plugin_table_names(&connection)?;
         migrate_preferences(&connection)?;
+        ranking::migrate(&connection)?;
         Ok(Self(connection))
     }
 
@@ -386,35 +384,6 @@ impl Database {
         }
         write_items(&transaction, upserted)?;
         transaction.commit()
-    }
-
-    pub fn recents(&self) -> Result<HashMap<String, i64>> {
-        let mut statement = self.0.prepare("SELECT path, last_open FROM recents")?;
-        let recents = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect();
-        recents
-    }
-
-    pub fn record_open(&mut self, path: &str) -> Result<HashMap<String, i64>> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64;
-        let transaction = self.0.transaction()?;
-        transaction.execute(
-            "INSERT INTO recents VALUES (?1, ?2)
-             ON CONFLICT(path) DO UPDATE SET last_open = excluded.last_open",
-            params![path, now],
-        )?;
-        transaction.execute(
-            "DELETE FROM recents WHERE path IN (
-                 SELECT path FROM recents ORDER BY last_open DESC, path LIMIT -1 OFFSET 100
-             )",
-            [],
-        )?;
-        transaction.commit()?;
-        self.recents()
     }
 
     pub fn plugin_kv_get(&self, plugin_id: &str, key: &str) -> Result<Option<String>> {

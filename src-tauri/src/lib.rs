@@ -288,7 +288,7 @@ fn refresh_index(app: AppHandle) {
 
 #[tauri::command]
 #[specta::specta]
-async fn execute_action(app: AppHandle, path: String, action: ItemAction) -> Result<(), String> {
+async fn execute_action(app: AppHandle, path: String, action: ItemAction, query: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let index = app.state::<Index>();
         let item = {
@@ -308,10 +308,8 @@ async fn execute_action(app: AppHandle, path: String, action: ItemAction) -> Res
                 app.opener()
                     .open_path(&path, None::<&str>)
                     .map_err(error_message)?;
-                let mut db = index.db.lock().unwrap();
-                if let Ok(recents) = db.record_open(&path) {
-                    *index.recents.write().unwrap() = recents;
-                }
+                // An already successful open should still dismiss the launcher if storage fails.
+                let _ = index.record_open(&path, &query);
             }
             ItemAction::Reveal => {
                 app.opener()
@@ -995,6 +993,8 @@ pub fn run() {
             preferences::open_about_link,
             preferences::set_appearance,
             preferences::set_search_group_order,
+            preferences::set_search_ranking,
+            preferences::clear_search_history,
             preferences::set_opacity,
             preferences::set_open_at_login,
             preferences::set_launcher_shortcut,

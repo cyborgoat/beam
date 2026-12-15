@@ -32,9 +32,15 @@ import {
 } from "./preferences-client";
 import { initialIndexStatus } from "./search-client";
 import { ShortcutKeys } from "./ShortcutKeys";
-import { Button, Switch } from "./ui/controls";
+import { Button, ConfirmDialog, Switch } from "./ui/controls";
 
 const terminalKeywords = ["default terminal", "open in terminal", "Apple Terminal", "Windows Terminal", "Command Prompt", "Alacritty", "Warp"];
+
+const rankingOptions = [
+  { key: "learn_from_opens", label: "Learn from opened items", hint: "Favor apps, folders and files you open often or recently in Beam." },
+  { key: "remember_queries", label: "Remember search preferences", hint: "Favor the item you usually choose for the same search." },
+] as const;
+const rankingKeywords = ["Search Ranking", "Clear search history", "privacy", ...rankingOptions.map(option => option.label)];
 
 const sections = [
   {
@@ -43,7 +49,7 @@ const sections = [
     icon: Settings2,
     keywords: [
       "general",
-      "search result order", "search results", "ranking", "reorder",
+      "search result order", "search results", "ranking", "reorder", ...rankingKeywords,
       "hotkeys",
       "shortcut",
       "shortcuts",
@@ -193,6 +199,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
   const [recordHint, setRecordHint] = useState("");
   const [toast, setToast] = useState<{ label: string; keys?: string[] } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const clearButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [checkingForUpdates, setCheckingForUpdates] = useState(false);
@@ -516,7 +524,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   );
   const sectionVisible = !!activeModule || visibleSections.some((entry) => entry.value === section);
   const showOrder = settingVisible(navQuery, "General", "Search Result Order", "search results", "ranking", "reorder");
-  const generalHasRows = showOrder || showHotkeys || showStartup || showHelp;
+  const showRanking = settingVisible(navQuery, "General", ...rankingKeywords);
+  const generalHasRows = showRanking || showOrder || showHotkeys || showStartup || showHelp;
   const appearanceHasRows = visibleThemes.length > 0 || showOpacity;
   const terminalVisible = sectionVisible && section === "hotkeys" && showTerminal;
   const selectedTerminal = terminals?.find((terminal) => terminal.id === settings.preferred_terminal);
@@ -703,9 +712,39 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                 disabled={busy || recording}
                 onSave={order => run(() => commands.setSearchGroupOrder(order))} />}
 
+              {showRanking && (
+                <>
+                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder ? "" : " preferences-section-label-first")}>Search Ranking</h2>
+                  <div className="preference-card">
+                    {rankingOptions.map(({ key, label, hint }, index) => (
+                      <label key={key} className={index === 0 ? "toggle-row is-first" : "toggle-row"}>
+                        <span><strong>{label}</strong><small>{hint}</small></span>
+                        <Switch aria-label={label} checked={settings.ranking[key]} disabled={busy || recording}
+                          onCheckedChange={value => void run(() => commands.setSearchRanking({ ...settings.ranking, [key]: value }))} />
+                      </label>
+                    ))}
+                    <div className="hotkey-row">
+                      <span className="hotkey-row-title">History stays on this device.</span>
+                      <Button ref={clearButton} disabled={busy || recording}
+                        onClick={() => { setError(""); setConfirmClear(true); }}>Clear search history…</Button>
+                    </div>
+                  </div>
+                  {confirmClear && (
+                    <ConfirmDialog title="Clear search history?" confirmLabel="Clear history"
+                      description="Beam will forget opened items and learned search preferences on this device. Your files, search scope and result order will stay the same."
+                      busy={busy} error={error} returnFocus={clearButton}
+                      onCancel={() => { setConfirmClear(false); setError(""); }}
+                      onConfirm={() => void run(() => commands.clearSearchHistory(), () => {
+                        setConfirmClear(false);
+                        showToast("Search history cleared");
+                      })} />
+                  )}
+                </>
+              )}
+
               {showStartup && (
                 <>
-                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder ? "" : " preferences-section-label-first")}>Startup</h2>
+                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder || showRanking ? "" : " preferences-section-label-first")}>Startup</h2>
                   <div className="preference-card">
                     {showOpenAtLogin && (
                       <div className="toggle-row is-first">
@@ -752,7 +791,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
               {showHelp && (
                 <>
-                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
+                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder || showRanking || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
                   <div className="preference-card">
                     {showTutorial && (
                       <div className="hotkey-row">

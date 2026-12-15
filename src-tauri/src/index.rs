@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     path::Path,
     sync::{
         atomic::{AtomicU32, Ordering},
@@ -14,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::{
     core::{
         indexer::{self, Changes},
+        ranking::{now_ms, Ranking, RankingSettings},
         search::{self, IndexedItem, ItemKind, SearchFilters, SearchResponse, SearchScope},
     },
     db::Database,
@@ -44,7 +44,7 @@ pub struct IndexStatus {
 pub struct Index {
     pub db: Mutex<Database>,
     pub roots: RwLock<Vec<String>>,
-    pub recents: RwLock<HashMap<String, i64>>,
+    ranking: RwLock<Arc<Ranking>>,
     pub filters: RwLock<SearchFilters>,
     entries: RwLock<Arc<Vec<Arc<IndexedItem>>>>,
     refresh: Mutex<Refresh>,
@@ -54,12 +54,12 @@ pub struct Index {
 impl Index {
     pub fn new(db: Database) -> rusqlite::Result<Self> {
         let roots = db.roots()?;
-        let recents = db.recents()?;
+        let ranking = db.ranking()?;
         let filters = db.search_filters()?;
         Ok(Self {
             db: Mutex::new(db),
             roots: RwLock::new(roots),
-            recents: RwLock::new(recents),
+            ranking: RwLock::new(Arc::new(ranking)),
             filters: RwLock::new(filters),
             entries: RwLock::default(),
             refresh: Mutex::default(),
@@ -133,16 +133,38 @@ impl Index {
         self.refresh.lock().unwrap().watch_error = error;
     }
 
+    pub fn record_open(&self, path: &str, query: &str) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let update = db.record_open(&self.ranking.read().unwrap(), path, query, now_ms())?;
+        update.apply(Arc::make_mut(&mut self.ranking.write().unwrap()), path);
+        Ok(())
+    }
+
+    pub fn set_ranking(&self, settings: RankingSettings) -> rusqlite::Result<()> {
+        let db = self.db.lock().unwrap();
+        db.save_ranking_settings(settings)?;
+        Arc::make_mut(&mut self.ranking.write().unwrap()).settings = settings;
+        Ok(())
+    }
+
+    pub fn clear_search_history(&self) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let key = db.clear_search_history()?;
+        let mut ranking = self.ranking.write().unwrap();
+        *ranking = Arc::new(Ranking { key, settings: ranking.settings, ..Ranking::default() });
+        Ok(())
+    }
+
     pub fn search(&self, query: &str, scope: SearchScope, id: u32) -> SearchResponse {
         self.latest_query.fetch_max(id, Ordering::Relaxed);
         let entries = Arc::clone(&self.entries.read().unwrap());
         let roots = self.roots.read().unwrap().clone();
-        let recents = self.recents.read().unwrap().clone();
+        let ranking = self.ranking.read().unwrap().clone();
         let filters = self.filters.read().unwrap().clone();
         search::search(
             &entries,
             &roots,
-            &recents,
+            &ranking,
             &filters,
             query,
             scope,

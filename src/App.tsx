@@ -430,7 +430,7 @@ export function App({
     closeMenu();
     setError("");
     try {
-      await commands.executeAction(item.path, action);
+      await commands.executeAction(item.path, action, searchTerm);
       setRevision((value) => value + 1);
     } catch (reason) {
       setError(errorMessage(reason));

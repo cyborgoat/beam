@@ -1,6 +1,5 @@
 use std::{
     cmp::{Ordering as SortOrder, Reverse},
-    collections::HashMap,
     path::Path,
     sync::{
         atomic::{AtomicU32, Ordering},
@@ -8,6 +7,7 @@ use std::{
     },
 };
 
+use super::ranking::{now_ms, Ranking};
 use nucleo_matcher::{
     pattern::{AtomKind, CaseMatching, Normalization, Pattern},
     Config, Matcher, Utf32String,
@@ -275,7 +275,46 @@ pub fn sort_items(items: &mut [Arc<IndexedItem>]) {
     items.sort_by(|left, right| left.compare(right));
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum MatchTier {
+    Path,
+    Fuzzy,
+    Substring,
+    Prefix,
+    QualifiedExact,
+    Exact,
+}
+
 impl IndexedItem {
+    // Require literal evidence in both the basename and its parent path.
+    // Only allocate a lowercase parent for plausible multi-word candidates.
+    fn folder_match(&self, words: &[&str]) -> Option<(MatchTier, u8, u32)> {
+        if words.len() < 2 || !words.iter().any(|word| self.sort_name.contains(word)) {
+            return None;
+        }
+        let mut folders = words.iter().filter(|word| !self.sort_name.contains(**word));
+        let first = folders.next()?;
+        let (parent, _) = self.record.path.rsplit_once(['/', '\\'])?;
+        let parent = parent.to_lowercase();
+        let mut strength = 2;
+        for word in std::iter::once(first).chain(folders) {
+            if !parent.contains(word) {
+                return None;
+            }
+            if !parent.split(['/', '\\']).any(|part| part == *word) {
+                strength = 1;
+            }
+        }
+        let tier = if words.contains(&self.sort_name.as_str()) {
+            MatchTier::QualifiedExact
+        } else if words.iter().any(|word| self.sort_name.starts_with(word)) {
+            MatchTier::Prefix
+        } else {
+            MatchTier::Substring
+        };
+        Some((tier, strength, 0))
+    }
+
     fn compare(&self, other: &Self) -> SortOrder {
         self.sort_name
             .cmp(&other.sort_name)
@@ -293,7 +332,7 @@ pub fn in_scope(item: &ItemRecord, roots: &[String]) -> bool {
 pub fn search(
     entries: &[Arc<IndexedItem>],
     roots: &[String],
-    recents: &HashMap<String, i64>,
+    ranking: &Ranking,
     filters: &SearchFilters,
     query: &str,
     scope: SearchScope,
@@ -302,6 +341,8 @@ pub fn search(
 ) -> SearchResponse {
     let query = query.trim();
     let normalized_query = query.to_lowercase();
+    let signals = ranking.for_query(query, now_ms());
+    let words: Vec<_> = normalized_query.split_whitespace().collect();
     let pattern = Pattern::new(
         query,
         CaseMatching::Ignore,
@@ -331,34 +372,31 @@ pub fn search(
                         if !included || !filters.matches(item) || !in_scope(&item.record, roots) {
                             return None;
                         }
-                        let recent = recents.get(&item.record.path).copied().unwrap_or(0);
-                        let (relevance, score) = if query.is_empty() {
-                            (0, 0)
+                        let name = &item.sort_name;
+                        let (relevance, folder, text) = if query.is_empty() {
+                            (MatchTier::Path, 0, 0)
+                        } else if name == &normalized_query {
+                            (MatchTier::Exact, 0, 0)
+                        } else if let Some(hint) = item.folder_match(&words) {
+                            hint
                         } else if let Some(score) = pattern.score(item.name.slice(..), matcher) {
-                            let name = &item.sort_name;
-                            let relevance = if name == &normalized_query {
-                                4
-                            } else if name.starts_with(&normalized_query) {
-                                3
+                            let tier = if name.starts_with(&normalized_query) {
+                                MatchTier::Prefix
                             } else if name.contains(&normalized_query) {
-                                2
+                                MatchTier::Substring
                             } else {
-                                1
+                                MatchTier::Fuzzy
                             };
-                            (relevance, score)
+                            (tier, 0, score)
                         } else {
-                            (0, pattern.score(item.path.slice(..), matcher)?)
+                            (MatchTier::Path, 0, pattern.score(item.path.slice(..), matcher)?)
                         };
-                        let category_priority = match (query.is_empty(), kind) {
-                            (true, _) => 0,
-                            (false, ItemKind::App) => 2,
-                            (false, ItemKind::Folder) => 1,
-                            (false, ItemKind::File) => 0,
-                        };
+                        let (score, recent) =
+                            signals.score(&item.record.path, text, query.is_empty());
                         let index = chunk_index * 1024 + offset;
                         Some((
-                            category_priority,
                             relevance,
+                            folder,
                             score,
                             recent,
                             kind == ItemKind::App,
@@ -396,6 +434,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn repeated_names_are_ranked_before_chunk_and_global_limits() {
+        use crate::core::ranking::Usage;
+
+        let mut records: Vec<_> = (0..1100)
+            .map(|i| ItemRecord {
+                name: "config.json".into(),
+                path: format!("/Projects/{i}/config.json"),
+                kind: ItemKind::File,
+            })
+            .collect();
+        let usual = "/Projects/zzz/config.json";
+        let shortcut = "/Projects/Beam-old/config.json";
+        let target = "/Projects/Beam/config.json";
+        let near = "/Projects/zzz/config.json.bak";
+        for path in [usual, shortcut, target, near] {
+            records.push(ItemRecord {
+                name: path.rsplit('/').next().unwrap().into(),
+                path: path.into(),
+                kind: ItemKind::File,
+            });
+        }
+        let entries = prepare(records);
+        let mut ranking = Ranking::default();
+        let usage = |weight| Usage { weight, last_open: now_ms() };
+        let general = ranking.history.entry(vec![]).or_default();
+        general.insert(usual.into(), usage(20.0));
+        general.insert(shortcut.into(), usage(3.0));
+        general.insert(near.into(), usage(100.0));
+        let key = ranking.query_key("conf").unwrap();
+        ranking.history.entry(key.to_vec()).or_default().insert(shortcut.into(), usage(3.0));
+        let results = |query: &str| search(
+            &entries, &["/Projects".into()], &ranking, &SearchFilters::default(),
+            query, SearchScope::All, 1, &AtomicU32::new(1),
+        ).items;
+        let items = results("config.json");
+        assert_eq!(items.len(), RESULT_LIMIT);
+        assert_eq!(items[0].path, usual);
+        assert_eq!(results(" CONF ")[0].path, shortcut);
+        assert_eq!(results("beam config")[0].path, target);
+        assert_eq!(results("config BEAM")[0].path, target);
+        assert_eq!(results("Beam config.json")[0].path, target);
+    }
+
+    #[test]
     fn unified_search_includes_files_only_inside_indexed_roots() {
         let entries = prepare(vec![
             ItemRecord {
@@ -415,13 +497,13 @@ mod tests {
             },
         ]);
         let roots = ["/Projects".to_owned()];
-        let recents = HashMap::new();
+        let ranking = Ranking::default();
         let filters = SearchFilters::default();
         let latest = AtomicU32::new(1);
         let response = search(
             &entries,
             &roots,
-            &recents,
+            &ranking,
             &filters,
             "calculator",
             SearchScope::All,
@@ -439,7 +521,7 @@ mod tests {
             search(
                 &entries,
                 &roots,
-                &recents,
+                &ranking,
                 &filters,
                 "budget",
                 SearchScope::Files,
@@ -453,7 +535,7 @@ mod tests {
         assert!(search(
             &entries,
             &[],
-            &recents,
+            &ranking,
             &filters,
             "budget",
             SearchScope::Files,
@@ -504,12 +586,12 @@ mod tests {
             },
         ]);
         let roots = ["/Work".to_owned()];
-        let recents = HashMap::new();
+        let ranking = Ranking::default();
         let latest = AtomicU32::new(1);
 
         // Default filters include Apps, Folders, Images; exclude Archives & custom .sketch
         let defaults = SearchFilters::default();
-        let names: Vec<_> = search(&entries, &roots, &recents, &defaults, "", SearchScope::All, 1, &latest)
+        let names: Vec<_> = search(&entries, &roots, &ranking, &defaults, "", SearchScope::All, 1, &latest)
             .items
             .into_iter()
             .map(|item| item.name)
@@ -528,7 +610,7 @@ mod tests {
             custom.available_scopes(),
             [SearchScope::All, SearchScope::Files, SearchScope::Images]
         );
-        let names: Vec<_> = search(&entries, &roots, &recents, &custom, "", SearchScope::All, 1, &latest)
+        let names: Vec<_> = search(&entries, &roots, &ranking, &custom, "", SearchScope::All, 1, &latest)
             .items
             .into_iter()
             .map(|item| item.name)
@@ -555,7 +637,7 @@ mod tests {
                 SearchScope::Videos,
             ]
         );
-        let names: Vec<_> = search(&entries, &roots, &recents, &all_files, "", SearchScope::All, 1, &latest)
+        let names: Vec<_> = search(&entries, &roots, &ranking, &all_files, "", SearchScope::All, 1, &latest)
             .items
             .into_iter()
             .map(|item| item.name)
@@ -584,7 +666,7 @@ mod tests {
             ]
         );
         let audio_names: Vec<_> =
-            search(&entries, &roots, &recents, &media_enabled, "", SearchScope::Audio, 1, &latest)
+            search(&entries, &roots, &ranking, &media_enabled, "", SearchScope::Audio, 1, &latest)
                 .items
                 .into_iter()
                 .map(|item| item.name)
@@ -592,7 +674,7 @@ mod tests {
         assert_eq!(audio_names, ["VoiceMemo.m4a"]);
 
         let video_names: Vec<_> =
-            search(&entries, &roots, &recents, &media_enabled, "", SearchScope::Videos, 1, &latest)
+            search(&entries, &roots, &ranking, &media_enabled, "", SearchScope::Videos, 1, &latest)
                 .items
                 .into_iter()
                 .map(|item| item.name)
@@ -600,7 +682,7 @@ mod tests {
         assert_eq!(video_names, ["Demo.mp4"]);
 
         let image_names: Vec<_> =
-            search(&entries, &roots, &recents, &media_enabled, "", SearchScope::Images, 1, &latest)
+            search(&entries, &roots, &ranking, &media_enabled, "", SearchScope::Images, 1, &latest)
                 .items
                 .into_iter()
                 .map(|item| item.name)

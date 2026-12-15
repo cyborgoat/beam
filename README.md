@@ -47,6 +47,8 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 
 Type `settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, update check, project links and license.
 
+When several files share a name, Beam learns which one you open most often and which one you choose for a particular search. Try `beam config` or `config beam` to narrow `config.json` matches by folder. Manage learning and clear local history in **Settings → General → Search Ranking**.
+
 If the global launcher shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open or reveal a result, copy its path or name, or jump to **Search Scope…**.
 
 **Open in Terminal** starts in the selected folder or the folder containing a selected file. Set your **Default terminal** in **Settings → General → Startup**. Beam supports Apple Terminal, Alacritty, and Warp on macOS, and Windows Terminal, Command Prompt, Alacritty, and Warp on Windows. **Automatic** uses Apple Terminal on macOS and prefers Windows Terminal on Windows, with Command Prompt as a fallback. When using Windows Terminal, configure PowerShell or a WSL distribution as its default profile to use that shell from Beam.

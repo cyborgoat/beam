@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, Theme, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
 use crate::{
+    core::ranking::RankingSettings,
     db::{clamp_opacity, Database, StoredLauncherShortcuts},
     error_message,
     index::Index,
@@ -103,6 +104,7 @@ pub struct Preferences {
     appearance: Appearance,
     opacity: u8,
     search_group_order: Vec<String>,
+    ranking: RankingSettings,
     preferred_terminal: TerminalId,
     configured_shortcut: Option<String>,
     active_shortcut: Option<String>,
@@ -250,6 +252,7 @@ impl PreferenceState {
                     appearance,
                     opacity,
                     search_group_order: db.search_group_order()?,
+                    ranking: db.ranking_settings()?,
                     preferred_terminal,
                     configured_shortcut,
                     active_shortcut: active.map(|shortcut| shortcut.to_string()),
@@ -416,6 +419,28 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
     window.set_focus().map_err(error_message)?;
     let _ = window.emit("beam://preferences-section", section);
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_search_ranking(app: AppHandle, ranking: RankingSettings) -> Result<Preferences, String> {
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    app.state::<Index>().set_ranking(ranking).map_err(error_message)?;
+    settings.data.ranking = ranking;
+    let data = settings.data.clone();
+    drop(settings);
+    publish(&app, &data);
+    let _ = app.emit("launcher://index-updated", ());
+    Ok(data)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clear_search_history(app: AppHandle) -> Result<Preferences, String> {
+    app.state::<Index>().clear_search_history().map_err(error_message)?;
+    let _ = app.emit("launcher://index-updated", ());
+    Ok(app.state::<PreferenceState>().settings.lock().unwrap().data.clone())
 }
 
 #[tauri::command]

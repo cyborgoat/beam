@@ -13,7 +13,7 @@ const PAGES: &[Destination] = &[
         key: "settings",
         name: "Beam Settings",
         subtitle: "General, shortcuts, startup and help",
-        keywords: "general hotkeys shortcuts startup login tutorial help terminal autostart result order ranking reorder",
+        keywords: "general hotkeys shortcuts startup login tutorial help terminal autostart result order ranking reorder history privacy learn from opened items remember search preferences",
         section: PreferencesSection::Hotkeys,
     },
     Destination {

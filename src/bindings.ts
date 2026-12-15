@@ -16,6 +16,8 @@ export const commands = {
 	openAboutLink: (link: AboutLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_about_link", { link }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
 	setSearchGroupOrder: (order: string[], options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_search_group_order", { order }, options),
+	setSearchRanking: (ranking: RankingSettings, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_search_ranking", { ranking }, options),
+	clearSearchHistory: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("clear_search_history", undefined, options),
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
 	setOpenAtLogin: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_open_at_login", { enabled }, options),
 	setLauncherShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
@@ -28,7 +30,7 @@ export const commands = {
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_folder", undefined, options),
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
-	executeAction: (path: string, action: ItemAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action }, options),
+	executeAction: (path: string, action: ItemAction, query: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action, query }, options),
 	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("run_command", { request }, options),
 	pluginSettings: (options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("plugin_settings", undefined, options),
 	previewCalculation: (expression: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_calculation", { expression }, options),
@@ -375,6 +377,7 @@ export type Preferences_Deserialize = {
 	appearance: Appearance,
 	opacity: number,
 	search_group_order: string[],
+	ranking: RankingSettings,
 	preferred_terminal: TerminalId,
 	configured_shortcut?: string | null,
 	active_shortcut?: string | null,
@@ -389,6 +392,7 @@ export type Preferences_Serialize = {
 	appearance: Appearance,
 	opacity: number,
 	search_group_order: string[],
+	ranking: RankingSettings,
 	preferred_terminal: TerminalId,
 	configured_shortcut: string | null,
 	active_shortcut: string | null,
@@ -406,6 +410,11 @@ export type Quicklink = {
 	options: CommandOptions,
 	icon: string,
 	prompt: string,
+};
+
+export type RankingSettings = {
+	learn_from_opens: boolean,
+	remember_queries: boolean,
 };
 
 export type RowKind = "command" | "instant" | "web";
