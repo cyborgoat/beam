@@ -1,3 +1,4 @@
+import { formatBytes } from "../formatBytes";
 import type { ActionItem, DetailView, FormField, FormView, ListItem, ListView } from "@beam/plugin-sdk";
 import { Check, ExternalLink, FolderOpen, Link2, Paperclip, Plus, X } from "lucide-react";
 import { IconPicker } from "../IconPicker";
@@ -6,12 +7,6 @@ import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
 import { lazy, Suspense, Fragment, useState, type RefObject } from "react";
 
 const RichBody = lazy(() => import("./RichBody"));
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function ListIndicator({
   item,
@@ -208,23 +203,39 @@ export function FormBody({
     if (eventId !== undefined) setEdits((current) => ({ ...current, [id]: { eventId, value } }));
   }
 
+  function fieldValue(field: FormField) {
+    const edit = edits[field.id];
+    return edit && edit.eventId > acknowledgedEvent ? edit.value : "value" in field ? field.value : "";
+  }
+
+  const documentForm = view.layout === "document";
+  const title = documentForm && view.fields.find(field => field.kind === "text");
+  const body = documentForm && view.fields.find(field => field.kind === "textarea");
+  const destination = documentForm && view.fields.find(field => field.kind === "select");
+  const words = body ? fieldValue(body).match(/\S+/g)?.length ?? 0 : 0;
+
   function renderField(field: FormField) {
     const fieldError = view.errors?.[field.id];
-    const edit = edits[field.id];
-    const value = edit && edit.eventId > acknowledgedEvent ? edit.value : "value" in field ? field.value : "";
+    const value = fieldValue(field);
     switch (field.kind) {
       case "text": {
         const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? true);
         if (useRefForFocus) boundAutoFocus = true;
         return (
-          <div key={field.id} className="ext-field">
-            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+          <div key={field.id} className="ext-field" data-title={field === title || undefined}>
+            <label className={field === title ? "sr-only" : undefined} htmlFor={`ext-field-${field.id}`}>{field.label}</label>
             <input
               ref={useRefForFocus ? firstInputRef : undefined}
               id={`ext-field-${field.id}`}
               type="text"
               className="ext-input"
               required={field.required}
+              onKeyDown={event => {
+                if (field !== title || !body || event.key !== "Enter" || event.nativeEvent.isComposing ||
+                    event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                event.preventDefault();
+                event.currentTarget.form?.querySelector("textarea")?.focus();
+              }}
               maxLength={field.maxLength}
               placeholder={field.placeholder}
               value={value}
@@ -237,8 +248,8 @@ export function FormBody({
 
       case "textarea":
         return (
-          <div key={field.id} className="ext-field">
-            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+          <div key={field.id} className="ext-field" data-body={field === body || undefined}>
+            <label className={field === body ? "sr-only" : undefined} htmlFor={`ext-field-${field.id}`}>{field.label}</label>
             <textarea
               id={`ext-field-${field.id}`}
               className="ext-textarea"
@@ -253,6 +264,23 @@ export function FormBody({
         );
 
       case "select":
+        if (field === destination) {
+          const options = new Map(field.options.map(item => [item.value, item]));
+          const optionLabel = (v: string) => {
+            const option = options.get(v);
+            const Icon = option?.icon && resolveIconGlyph(option.icon);
+            return <span className="ext-document-option">
+              {Icon && <Icon size={14} aria-hidden="true"/>}
+              <span>{option?.label ?? v}</span>
+            </span>;
+          };
+          return <div className="ext-document-destination" key={field.id}>
+            {field.options.length === 1 ? optionLabel(value) :
+              <Select label={field.label} value={value} options={Array.from(options.keys())}
+                onChange={v => onFieldChange(field.id, v)} renderOption={optionLabel}/>}
+            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+          </div>;
+        }
         return (
           <div key={field.id} className="ext-field">
             <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
@@ -482,17 +510,21 @@ export function FormBody({
 
   return (
     <form
-      className="ext-scroll ext-form"
+      className="ext-scroll ext-form" data-editor={view.editor || undefined}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
       {view.notice && <div role="status" className="ext-editor-notice">{view.notice}</div>}
-      {view.toolbar && <div className="ext-editor-tools">{view.toolbar.map(action =>
+      {!documentForm && view.toolbar && <div className="ext-editor-tools">{view.toolbar.map(action =>
         <button key={action.id} type="button" className="text-button" onClick={() => onAction(action)}>{action.label}</button>
       )}</div>}
-      {view.fields.map(renderField)}
+      {view.fields.map(field => field === destination ? null : renderField(field))}
+      {documentForm && <div className="ext-document-status">
+        {destination && renderField(destination)}
+        {body && <span>{body.label} · {words} {words === 1 ? "word" : "words"}</span>}
+      </div>}
     </form>
   );
 }

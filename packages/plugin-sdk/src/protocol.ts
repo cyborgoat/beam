@@ -110,6 +110,7 @@ function view(v: unknown): boolean {
   if (
     !object(v) ||
     !actions(v) ||
+    !optional(v.preferredHeight, h => typeof h === "number" && Number.isFinite(h) && h > 0) ||
     !strings(v, "title", "subtitle") ||
     !optional(v.badge, (b) => object(b) && text(b.label) && strings(b, "icon"))
   )
@@ -147,6 +148,7 @@ function view(v: unknown): boolean {
         text(v.title) &&
         optional(v.dirty, b => typeof b === "boolean") &&
         optional(v.editor, b => typeof b === "boolean") &&
+        optional(v.layout, layout => layout === "document") &&
         strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
         text(v.submitLabel) &&
         text(v.submitActionId) &&

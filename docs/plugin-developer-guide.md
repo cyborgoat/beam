@@ -152,6 +152,14 @@ Add a top-level `searchExample` to a v1 manifest to show a static Beam search ba
 
 Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](../examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result below the query. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
 
+## Resizable plugin views
+
+Set `preferredHeight: 600` in `definePlugin` to request a resizable panel for all commands, or set it on an individual list, form or detail view. A view can override the plugin default. Beam sizes the panel to its content with some extra padding. The hint sets the automatic height limit in logical pixels, including the header and footer. Longer content scrolls inside the panel. Beam respects the available workspace and remembers manual height adjustments per plugin. Double-clicking the grip restores automatic sizing. Without a hint, the panel keeps its compact automatic layout. In a resizable form with `editor: true`, the text area grows to fill the available space.
+
+For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
+
+Plugins with the `notes:folder` permission show a **Notes folder** section in Settings. Users can choose, change or disconnect the folder there without deleting files.
+
 ## Rich views and icons
 
 Build [Reader](../examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts. Older hosts give the updated SDK an empty list. Keep a readable plain-text body as a fallback.

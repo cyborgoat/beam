@@ -1,4 +1,5 @@
 import {
+  Eye,
   Search,
   Camera,
   Video,
@@ -63,6 +64,7 @@ export const pluginIconMap: Record<string, typeof Link> = {
   terminal: Terminal,
   clock: Clock,
   trash: Trash2,
+  eye: Eye,
   search: Search,
   camera: Camera,
   video: Video,

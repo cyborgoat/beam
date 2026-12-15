@@ -153,7 +153,7 @@ export interface ListSection {
   items: ListItem[];
 }
 
-export interface ListView {
+export interface ListView extends ViewLayout {
   split?: boolean;
   preview?: { itemId: string; detail: DetailView };
   kind: "list";
@@ -247,8 +247,10 @@ export type FormField =
       openActionId?: string;
     };
 
-export interface FormView {
+export interface FormView extends ViewLayout {
   editor?: boolean;
+  /** A writing surface with an optional title, body and destination selector. */
+  layout?: "document";
   dirty?: boolean;
   notice?: string;
   toolbar?: ActionItem[];
@@ -278,7 +280,7 @@ export interface DetailAttachment {
   removeActionId?: string;
 }
 
-export interface DetailView {
+export interface DetailView extends ViewLayout {
   kind: "detail";
   title: string;
   subtitle?: string;
@@ -292,6 +294,11 @@ export interface DetailView {
   attachments?: DetailAttachment[];
   primaryAction?: ActionItem;
   actions?: ActionItem[];
+}
+
+export interface ViewLayout {
+  /** Automatic height limit in logical pixels, including header and footer. Enables vertical resizing. */
+  preferredHeight?: number;
 }
 
 export type PluginView = ListView | FormView | DetailView;

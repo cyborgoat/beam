@@ -2,12 +2,15 @@ import { Menu } from "@base-ui/react/menu";
 import { Tabs } from "@base-ui/react/tabs";
 import { SearchExamples } from "./SearchExample";
 import { presentations } from "./plugins/native";
+import { Channel } from "@tauri-apps/api/core";
+import { formatBytes } from "./formatBytes";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Check, FolderOpen, FolderInput, Unplug, LoaderCircle, ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
   type CatalogPlugin_Serialize,
+  type InstallProgress,
   type PluginChange,
   type PluginSettings,
   type Field,
@@ -45,7 +48,20 @@ function permissionLabel(permission: string): string {
   }
 }
 
+type Transfer = {
+  name: string;
+  update: boolean;
+  progress: InstallProgress | { stage: "connecting" | "complete" };
+};
+
 export function usePlugins() {
+  const [transfer, setTransfer] = useState<Transfer>();
+  useEffect(() => {
+    if (transfer?.progress.stage !== "complete") return;
+    const timeout = window.setTimeout(() => setTransfer(undefined), 2500);
+    return () => window.clearTimeout(timeout);
+  }, [transfer]);
+
   const [settings, setSettings] = useState<PluginSettings>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -100,8 +116,14 @@ export function usePlugins() {
     return runPluginAction(() => commands.installPluginFromFile());
   }
 
-  function installFromCatalog(pluginId: string) {
-    return runPluginAction(() => commands.installPluginFromCatalog(pluginId));
+  async function installFromCatalog(entry: Entry) {
+    const info = { name: entry.name, update: entry.action === "Update" };
+    const channel = new Channel<InstallProgress>();
+    setTransfer({ ...info, progress: { stage: "connecting" } });
+    channel.onmessage = progress => setTransfer({ ...info, progress });
+    const ok = await runPluginAction(() => commands.installPluginFromCatalog(entry.id, channel));
+    channel.onmessage = () => {};
+    setTransfer(ok ? { ...info, progress: { stage: "complete" } } : undefined);
   }
 
   function uninstallPlugin(pluginId: string, purgeData: boolean, hideBundled = true) {
@@ -112,6 +134,7 @@ export function usePlugins() {
     settings,
     error,
     busy,
+    transfer,
     update,
     setError,
     setCommandAlias,
@@ -162,6 +185,34 @@ function Setting({ field, save, disabled }: { field: Field; save: (value: string
 }
 
 type Entry = CatalogPlugin_Serialize;
+
+function DownloadStatus({ transfer }: { transfer?: Transfer }) {
+  if (!transfer) return null;
+  const { name, update, progress } = transfer;
+  const labels = {
+    connecting: `Connecting to registry for ${name}…`,
+    downloading: `Downloading ${name}`,
+    verifying: `Verifying ${name}…`,
+    installing: `${update ? "Updating" : "Installing"} ${name}…`,
+    complete: `${name} ${update ? "updated" : "installed"}`,
+  };
+  const label = labels[progress.stage];
+  const download = progress.stage === "downloading" ? progress : undefined;
+  const percent = download?.total ? Math.min(100, Math.floor(100 * download.received / download.total)) : undefined;
+  const value = download || progress.stage === "connecting" ? percent : 100;
+
+  return <div className="download-status">
+    <div className="download-summary">
+      {progress.stage === "complete" ? <Check size={15}/> : <LoaderCircle className="spin" size={15}/>}
+      <span role="status">{label}</span>
+      {download && <small>{formatBytes(download.received)}
+        {download.total ? ` / ${formatBytes(download.total)} · ${percent}%` : ""}</small>}
+    </div>
+    <div className="download-track" role="progressbar" aria-label={label} aria-valuenow={value}>
+      <div style={{ width: value === undefined ? undefined : `${value}%` }}/>
+    </div>
+  </div>;
+}
 const defaultRegistry = "https://beam.x21labs.com/plugins/catalog.json";
 
 type ManagementAction = "reset" | "restore" | "uninstall";
@@ -225,7 +276,7 @@ function InstalledRow({ item, state, update, open, ask }: {
       {builtIn ? <Badge>Built-in</Badge> : item.version && <small>v{item.version}</small>}
     </button>
     {update && <Button className="plugin-update" disabled={busy} title={"Update to v" + update.version}
-      aria-label={`Update ${item.name} to ${update.version}`} onClick={() => void state.installFromCatalog(item.id)}>Update</Button>}
+      aria-label={`Update ${item.name} to ${update.version}`} onClick={() => void state.installFromCatalog(update)}>Update</Button>}
     <Switch checked={item.enabled} aria-label={"Enable " + item.name} disabled={busy}
       onCheckedChange={async enabled => {
         setSaving(true);
@@ -409,11 +460,12 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
                 <small className="manager-description" title={entry.description}>{entry.description}</small></span>
             </button>
             {action ? <Button disabled={state.busy || loading || !!error}
-              onClick={() => void state.installFromCatalog(entry.id)}>{action}</Button> : <small>Installed</small>}
+              onClick={() => void state.installFromCatalog(entry)}>{action}</Button> : <small>Installed</small>}
           </div>;
         })}</div>
       </Tabs.Panel>
     </Tabs.Root>
+    <DownloadStatus transfer={state.transfer}/>
     {dialog && <ManagementDialog {...dialog} state={state} trigger={trigger} close={() => setDialog(undefined)} done={setNotice}/>}
   </div>;
 }
@@ -479,12 +531,12 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </div>
         <p>{description}</p>
       </div>
-      {canInstall && <Button disabled={busy} onClick={async () => {
-        if (await state.installFromCatalog(id)) {
-          setNotice(name + (module ? " updated." : " installed."));
-        }
+      {canInstall && <Button disabled={busy} onClick={() => {
+        setNotice("");
+        void state.installFromCatalog(entry);
       }}><CloudDownload size={14} />{module ? entry.action : "Install"}</Button>}
     </header>
+    <DownloadStatus transfer={state.transfer}/>
     {notice && <p role="status">{notice}</p>}
     {error && !action && <Alert>{error}</Alert>}
     {module && <div className="showcase-tabs">
@@ -588,6 +640,11 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   </div>;
 }
 
+// Only simplify the displayed path. The native folder grant keeps the canonical path.
+function displayFolderPath(path: string) {
+  return path.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
+}
+
 function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
   const [path, setPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -611,15 +668,25 @@ function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
     }
   }
   return <section className="plugin-section">
-    <h2 className="preferences-section-label">Markdown folder</h2>
-    <div className="preference-card"><div className="plugin-row">
-      <span style={{overflowWrap:"anywhere"}}>{path || "No folder connected"}</span>
-      {path && <Button variant="ghost" disabled={busy} onClick={() => void change("disconnect")}>Disconnect</Button>}
-      <Button disabled={busy} onClick={() => void change("choose")}>{path ? "Change folder" : "Choose folder"}</Button>
-    </div></div>
-    <p className="plugin-about">{searchable
+    <h2 className="preferences-section-label">Notes folder</h2>
+    <div className="preference-card notes-folder">
+      <div className="notes-folder-path">
+        <FolderOpen size={17} aria-hidden="true" />
+        <span>{path ? displayFolderPath(path) : "No folder connected"}</span>
+      </div>
+      <div className="notes-folder-actions">
+        <Button disabled={busy} onClick={() => void change("choose")}>
+          <FolderInput size={14} /> {path ? "Change folder" : "Choose folder"}
+        </Button>
+        {path && <Button variant="ghost" disabled={busy} onClick={() => void change("disconnect")}>
+          <Unplug size={14} /> Disconnect
+        </Button>}
+      </div>
+    </div>
+    <p className="plugin-section-hint">{searchable
       ? "Beam searches Markdown titles and content in this folder and its subfolders."
-      : "This plugin can read and edit Markdown in this folder and its subfolders."} Disconnecting leaves your files in place.</p>
+      : "This plugin can read and edit Markdown in this folder and its subfolders."}
+      {path && " Disconnecting leaves your files in place."}</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

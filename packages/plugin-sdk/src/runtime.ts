@@ -4,6 +4,7 @@ import type {
   HostToWorkerMessage,
   PluginEvent,
   PluginView,
+  ViewLayout,
   RpcMethod,
   StoredFile,
   WorkerToHostMessage,
@@ -57,7 +58,7 @@ export interface CommandHandler<State> {
   ): Promise<State | void> | State | void;
 }
 
-export interface PluginDefinition {
+export interface PluginDefinition extends ViewLayout {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   commands: Record<string, CommandHandler<any>>;
 }
@@ -111,7 +112,8 @@ export function definePlugin(definition: PluginDefinition): void {
         preferences: activePreferences,
         capabilities,
       });
-      scope.postMessage({ type: "render", view, eventId });
+      const preferredHeight = view.preferredHeight ?? definition.preferredHeight;
+      scope.postMessage({ type: "render", view: { ...view, preferredHeight }, eventId });
     } catch (error) {
       scope.postMessage({
         type: "error",

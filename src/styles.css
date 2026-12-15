@@ -2150,6 +2150,14 @@ kbd {
   font-size: 11.5px;
 }
 
+.notes-folder { padding: 12px var(--plugin-inset); }
+.notes-folder-path, .notes-folder-actions { display: flex; align-items: center; gap: 8px; }
+.notes-folder-path { font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+.notes-folder-path svg { color: var(--accent); flex: none; }
+.notes-folder-actions { margin-top: 10px; flex-wrap: wrap; }
+.notes-folder-actions .ui-button[data-variant="ghost"] { color: var(--muted); }
+.notes-folder-actions .ui-button[data-variant="ghost"]:hover { color: var(--text); }
+
 .plugin-page-meta {
   display: flex;
   flex-wrap: wrap;
@@ -2271,6 +2279,40 @@ kbd {
   max-height: var(--panel-height);
   flex: 1;
   flex-direction: column;
+}
+
+.ext-view[data-resizable] { flex: none; }
+.ext-view[data-resizable] .ext-body { min-height: 0; max-height: none; flex: auto; }
+.ext-view[data-resizable] :is(.ext-split, .ext-scroll) { flex: auto; }
+.ext-view[data-resizable] .ext-list { margin-bottom: 24px; }
+.ext-view[data-resizable] :is(.ext-detail, .ext-form) { padding-bottom: 26px; }
+.ext-view[data-resizable] .ext-footer-left,
+.ext-view[data-resizable] .footer-actions { flex: 1 1 0; }
+.ext-view[data-resizable] .footer-actions { justify-content: flex-end; }
+.ext-resize {
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border-radius: 7px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  color: var(--muted);
+}
+.ext-resize:hover, .ext-resize:active, .ext-resize:focus-visible {
+  color: var(--accent);
+  background: var(--raised);
+}
+.ext-view[data-resizable] .ext-form[data-editor] .ext-field:has(.ext-textarea) {
+  flex: auto;
+  min-height: 164px;
+}
+.ext-view[data-resizable] .ext-form[data-editor] .ext-textarea {
+  flex: auto;
+  field-sizing: content;
+  min-height: 136px;
+  resize: none;
 }
 
 .ext-scroll {
@@ -2816,6 +2858,8 @@ button.ext-leading:hover { background: var(--raised); }
 }
 
 .ext-footer {
+  flex: none;
+  height: 42px;
   gap: 12px;
 }
 
@@ -3015,12 +3059,14 @@ button.ext-leading:hover { background: var(--raised); }
   grid-template-rows: minmax(0, 1fr);
 }
 .ext-split aside {
+  min-height: 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
   border-left: 1px solid var(--divider);
 }
 .ext-split aside > strong {
+  flex: none;
   padding: 16px 16px 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3028,6 +3074,60 @@ button.ext-leading:hover { background: var(--raised); }
   font-size: 14px;
 }
 .ext-split .ext-detail > * { flex-shrink: 0; }
+/* Document forms keep editing controls in the header and metadata below the text. */
+.ext-document-action { background: var(--raised); color: var(--text); }
+.ext-document-action:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.ext-view[data-document] .ext-form { gap: 10px; padding: 16px 22px 12px; }
+.ext-view[data-document] .ext-editor-notice {
+  border-radius: 8px;
+  background: var(--error-panel);
+  color: var(--error-text);
+  padding: 7px 10px;
+}
+.ext-field[data-title] .ext-input, .ext-field[data-body] .ext-textarea {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  caret-color: var(--accent);
+}
+.ext-field[data-title] .ext-input {
+  font-size: 22px;
+  font-weight: 610;
+  line-height: 1.4;
+  letter-spacing: -.025em;
+}
+.ext-field[data-body] .ext-textarea { font-size: 15px; line-height: 1.65; }
+.ext-field[data-title] .ext-input::placeholder,
+.ext-field[data-body] .ext-textarea::placeholder { color: var(--muted); opacity: .85; }
+.ext-document-status, .ext-document-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ext-document-status {
+  margin-top: auto;
+  min-height: 26px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ext-document-status > span { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ext-document-destination { min-width: 0; flex: 1; }
+.ext-document-destination .ui-select-trigger {
+  position: relative;
+  left: -7px;
+  padding: 3px 6px;
+  color: inherit;
+  background: transparent;
+  border-color: transparent;
+}
+.ext-document-option svg { flex: none; }
+.ext-document-option span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ext-view[data-document] .open-button { color: var(--accent); font-weight: 550; }
+
 .ext-editor-tools { display: flex; flex-wrap: wrap; gap: 12px; }
 .ext-editor-notice { font-size: 13px; line-height: 1.5; }
 @media (max-width: 520px) {
@@ -3118,6 +3218,27 @@ button.ext-leading:hover { background: var(--raised); }
 .manager-search svg { position: absolute; left: 9px; top: 8px; pointer-events: none; color: var(--muted); }
 .manager-search .ui-input { width: 100%; height: 30px; padding-left: 29px; }
 .manager-list { overflow: hidden; }
+.download-status {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: var(--raised);
+}
+.download-summary { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.download-summary svg { color: var(--accent); flex: none; }
+.download-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download-summary small { margin-left: auto; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.download-track { margin-top: 8px; height: 4px; border-radius: 4px; background: var(--divider); overflow: hidden; }
+.download-track > div { height: 100%; border-radius: inherit; background: var(--accent); }
+.download-track:not([aria-valuenow]) > div { width: 35%; animation: download-slide 1.2s ease-in-out infinite alternate; }
+@keyframes download-slide { to { transform: translateX(185%); } }
+@media (prefers-reduced-motion: reduce) {
+  .download-track:not([aria-valuenow]) > div { animation: none; width: 100%; opacity: .45; }
+}
 .manager-row { gap: 12px; padding: 0 8px 0 12px; min-height: 46px; }
 .manager-row + .manager-row { border-top: 1px solid var(--divider); }
 .manager-row:hover, .manager-row:focus-within { background: var(--selected); }

@@ -439,11 +439,12 @@ fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
             let base_y = *anchor.get_or_insert(position.y);
             target_y = base_y;
             if let Ok(Some(monitor)) = window.current_monitor() {
-                let monitor_top = monitor.position().y;
-                let monitor_bottom = monitor_top + monitor.size().height as i32;
+                let area = monitor.work_area();
+                let monitor_top = area.position.y;
+                let monitor_bottom = monitor_top + area.size.height as i32;
                 let physical_height = (height * scale).round() as i32;
                 let max_y = (monitor_bottom - physical_height - 12).max(monitor_top);
-                target_y = base_y.min(max_y);
+                target_y = base_y.clamp(monitor_top, max_y);
             }
         }
     }

@@ -1,4 +1,5 @@
 use super::*;
+use tauri::ipc::Channel;
 #[tauri::command]
 #[specta::specta]
 pub async fn install_plugin_from_file(window: WebviewWindow) -> Result<PluginSettings, String> {
@@ -322,6 +323,7 @@ async fn install_package(
     registry: &tauri::Url,
     entry: &CatalogPlugin,
     prompt: bool,
+    on_progress: Option<Channel<InstallProgress>>,
 ) -> Result<PluginSettings, String> {
     {
         let host = app.state::<Registry>();
@@ -331,7 +333,13 @@ async fn install_package(
         }
     }
     let parsed = registry_asset(registry, &entry.download_url)?;
-    let bytes = download_bytes(registry, &parsed).await?;
+    let report = |event| {
+        if let Some(channel) = &on_progress {
+            let _ = channel.send(event);
+        }
+    };
+    let bytes = download_bytes(registry, &parsed, &report).await?;
+    report(InstallProgress::Verifying);
     let (package, manifest) = prepare_package(&app, bytes).await?;
     if entry.id != manifest.id
         || entry.version != manifest.version
@@ -344,6 +352,7 @@ async fn install_package(
     {
         return Err("Package ID, version or permissions differ from the catalog.".into());
     }
+    report(InstallProgress::Installing);
     activate(&app, package, manifest, registry.as_str(), prompt).await
 }
 
@@ -352,6 +361,7 @@ async fn install_package(
 pub async fn install_plugin_from_catalog(
     app: AppHandle,
     plugin_id: String,
+    on_progress: Channel<InstallProgress>,
 ) -> Result<PluginSettings, String> {
     if !valid_slug(&plugin_id) {
         return Err("Invalid plugin id.".into());
@@ -363,7 +373,7 @@ pub async fn install_plugin_from_catalog(
         .into_iter()
         .find(|plugin| plugin.id == plugin_id)
         .ok_or_else(|| format!("Plugin “{plugin_id}” was not found in the catalog."))?;
-    install_package(app, &registry, &entry, false).await
+    install_package(app, &registry, &entry, false, Some(on_progress)).await
 }
 
 pub fn handle_plugin_deep_link(app: &AppHandle, url: &tauri::Url) {
@@ -439,7 +449,7 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
             return;
         };
 
-        match install_package(app_handle.clone(), &registry, &entry, true).await {
+        match install_package(app_handle.clone(), &registry, &entry, true, None).await {
             Err(message) if message == "Installation cancelled." => return,
             Ok(_) => {
                 let _ = crate::preferences::open_preferences(

@@ -9,6 +9,7 @@ import { errorMessage, formatShortcut, isTextEditingShortcut, matchesShortcut } 
 import { Button, ConfirmDialog } from "../ui/controls";
 import { actionKeys, boundAction, formSubmitBinding, isActionBinding, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
 import { DetailBody, FormBody, ListBody } from "./PluginBodies";
+import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
 
 export type { ActivePluginTarget } from "./usePluginSession";
@@ -82,6 +83,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
   const { sessionRef, view, bundle, error, setError, generation, acknowledgedEvent } =
     usePluginSession(target, revision, onPop, showToast);
+  const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, view?.preferredHeight);
   const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
   const pendingSearch = searchEdit && searchEdit.eventId > acknowledgedEvent ? searchEdit.value : undefined;
   const searchValue = view?.kind === "list" ? pendingSearch ?? view.searchValue ?? "" : "";
@@ -167,7 +169,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     setSelection((current) => current?.id === selectedItem.id && current.index === selectedIndex
       ? current : { id: selectedItem.id, index: selectedIndex });
     document.getElementById(`beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex, selectedItem]);
+  }, [selectedIndex, selectedItem, height]);
 
   function selectItem(id: string) {
     const index = flatListItems.findIndex((item) => item.id === id);
@@ -367,12 +369,14 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     }
   }
 
+  const documentForm = view?.kind === "form" && view.layout === "document";
   const badgeIcon = view?.badge?.icon ?? bundle?.icon ?? target.icon;
   const badgeLabel = view?.badge?.label ?? target.title;
   const primaryKeys = activePrimaryAction && (view?.kind === "form" ? actionKeys(activePrimaryAction.action) : ["↵"]);
 
   return (
-    <div ref={contentRef} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}>
+    <div ref={contentRef} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
+      data-resizable={style ? true : undefined} data-document={documentForm || undefined} style={style}>
       <div className="ext-topbar">
         <button
           type="button"
@@ -440,6 +444,14 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
             {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
+        {documentForm && view.toolbar?.map(action => {
+          const Icon = action.icon && resolveIconGlyph(action.icon);
+          return <button key={action.id} type="button" className="toolbar-button ext-document-action"
+            onClick={() => dispatchAction(action)}>
+            {Icon && <Icon size={15} aria-hidden="true" />}
+            {action.label}
+          </button>;
+        })}
       </div>
 
       <section className={"launcher-body ext-body" + (actionsOpen ? " has-actions" : "")}>
@@ -585,6 +597,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
               </span>
             )}
           </div>
+          {grip}
           <div className="footer-actions">
             {activePrimaryAction && (
               <button
@@ -593,7 +606,8 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
                 onClick={() => dispatchAction(activePrimaryAction.action, activePrimaryAction.itemId)}
               >
                 <span>{activePrimaryAction.action.label}</span>
-                {primaryKeys?.map((key, index) => <kbd key={index}>{key}</kbd>)}
+                {documentForm && primaryKeys ? <kbd>{primaryKeys.join(" ")}</kbd> :
+                  primaryKeys?.map((key, index) => <kbd key={index}>{key}</kbd>)}
               </button>
             )}
             {activePrimaryAction && <span className="footer-divider" aria-hidden="true" />}

@@ -186,8 +186,20 @@ fn registry_client(registry: &tauri::Url) -> Result<reqwest::Client, String> {
         .map_err(crate::error_message)
 }
 
-pub(super) async fn download_bytes(registry: &tauri::Url, url: &str) -> Result<Vec<u8>, String> {
-    let response = registry_client(registry)?
+#[derive(Clone, Serialize, Type)]
+#[serde(tag = "stage", rename_all = "snake_case")]
+pub enum InstallProgress {
+    Downloading { received: u32, total: Option<u32> },
+    Verifying,
+    Installing,
+}
+
+pub(super) async fn download_bytes(
+    registry: &tauri::Url,
+    url: &str,
+    progress: impl Fn(InstallProgress),
+) -> Result<Vec<u8>, String> {
+    let mut response = registry_client(registry)?
         .get(url)
         .send()
         .await
@@ -198,14 +210,35 @@ pub(super) async fn download_bytes(registry: &tauri::Url, url: &str) -> Result<V
             response.status()
         ));
     }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|err| format!("Could not read plugin download: {err}"))?;
-    if bytes.len() as u64 > MAX_PACKAGE_BYTES {
+    let total = response.content_length().filter(|size| *size > 0);
+    if total.is_some_and(|size| size > MAX_PACKAGE_BYTES) {
         return Err("Plugin package is too large.".into());
     }
-    Ok(bytes.to_vec())
+    let mut bytes = Vec::with_capacity(total.unwrap_or_default() as usize);
+    let report = |received| {
+        progress(InstallProgress::Downloading {
+            received,
+            total: total.map(|size| size as u32),
+        })
+    };
+    report(0);
+    let mut last = Instant::now();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| format!("Could not read plugin download: {err}"))?
+    {
+        if (bytes.len() + chunk.len()) as u64 > MAX_PACKAGE_BYTES {
+            return Err("Plugin package is too large.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+        if last.elapsed() >= Duration::from_millis(80) {
+            report(bytes.len() as u32);
+            last = Instant::now();
+        }
+    }
+    report(bytes.len() as u32);
+    Ok(bytes)
 }
 
 #[tauri::command]

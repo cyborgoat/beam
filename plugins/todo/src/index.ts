@@ -59,6 +59,7 @@ const addCommand = defineCommand<TodoState>({
 });
 
 definePlugin({
+  preferredHeight: 580,
   commands: {
     list: listCommand,
     add: addCommand,

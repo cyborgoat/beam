@@ -36,7 +36,7 @@ const create = { id: "note.new", label: "New Note", icon: "plus-circle", keybind
 const refresh = { id: "refresh", label: "Refresh Notes", keybinding: "mod+KeyR" };
 const open = { id: "open", label: "Open in Default Editor" };
 const reveal = { id: "reveal", label: "Reveal in Folder" };
-const toggle = { id: "preview", label: "Preview" };
+const toggle = { id: "preview", label: "Preview", icon: "eye" };
 const reload = {
   id: "reload",
   label: "Reload",
@@ -128,7 +128,7 @@ async function save(s: State, ctx: CommandContext) {
   const d = s.draft;
   if (!d) return;
   if (!d.title.trim()) {
-    s.error = "Enter a filename.";
+    s.error = d.rename ? "Enter a filename." : "Add a title to save your note.";
     return;
   }
   try {
@@ -200,6 +200,8 @@ const command = defineCommand<State>({
       return {
         kind: "form",
         editor: true,
+        layout: d.rename ? undefined : "document",
+        badge: { icon: "book", label: "Quick Notes" },
         dirty: dirty(s),
         title: d.rename ? "Rename Note" : d.id ? d.title : "New Note",
         submitLabel: d.rename ? "Rename" : "Save Note",
@@ -210,7 +212,7 @@ const command = defineCommand<State>({
             : s.conflict
               ? "File changed or unavailable. Your draft is safe here. Reload from disk or save a copy."
               : s.error,
-        toolbar: d.rename ? undefined : [toggle, ...(d.id ? [reload, duplicate] : [])],
+        toolbar: d.rename ? undefined : s.conflict ? [reload, duplicate] : [toggle],
         actions: d.rename ? [] : [toggle, ...(d.id ? [reload, duplicate, open, reveal] : [])],
         fields: [
           ...(!d.id || d.rename
@@ -218,21 +220,24 @@ const command = defineCommand<State>({
                 {
                   kind: "text" as const,
                   id: "title",
-                  label: "Filename",
+                  label: d.rename ? "Filename" : "Note title",
                   value: d.title,
-                  placeholder: "Project ideas",
+                  autoFocus: d.rename || !d.title.trim(),
+                  placeholder: d.rename ? "Filename" : "Note title",
                   required: true,
                 },
               ]
             : []),
-          ...(!d.id && s.data && s.data.folders.length > 1
+          ...(!d.id && s.data && s.data.folders.length > 0
             ? [
                 {
                   kind: "select" as const,
                   id: "folder",
                   label: "Folder",
                   value: d.folder,
-                  options: s.data.folders.map((value) => ({ value, label: value || "Notes folder" })),
+                  options: s.data.folders.map((value) => ({
+                    value, label: value || "Notes folder", icon: "folder",
+                  })),
                 },
               ]
             : []),
@@ -242,7 +247,7 @@ const command = defineCommand<State>({
                   kind: "textarea" as const,
                   id: "body",
                   label: "Markdown",
-                  placeholder: "Start writing…",
+                  placeholder: "Start writing in Markdown…",
                   rows: d.id ? 12 : 7,
                   value: d.body,
                 },
@@ -392,4 +397,4 @@ const command = defineCommand<State>({
     }
   },
 });
-definePlugin({ commands: { list: command, new: command } });
+definePlugin({ preferredHeight: 620, commands: { list: command, new: command } });
