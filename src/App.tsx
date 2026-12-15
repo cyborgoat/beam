@@ -1,4 +1,5 @@
 import { groupId, orderResults, groupNames, type Row } from "./searchGroups";
+import { displayPath } from "./displayPath";
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
 import { PluginIcon } from "./PluginIcon";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
@@ -727,7 +728,7 @@ export function App({
                     const group = "item_label" in item ? item.group
                       : id === "priority" && !mergePriority ? "Top Results" : groupNames[id];
                     const previous = localItems[index - 1];
-                    const subtitle = "path" in item ? "" : item.subtitle;
+                    const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
                       : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : "Command";
                     return (
@@ -736,14 +737,15 @@ export function App({
                           <li role="presentation" aria-hidden="true" className="result-group-label">{group}</li>
                         )}
                         <li id={"beam-option-" + position} role="option"
-                          aria-selected={selectedPosition === position} className="result"
+                          aria-selected={selectedPosition === position} className="result" title={path}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => selectItem(rowId(item))}
                           onDoubleClick={() => void execute("open", item)}>
                           <ResultIcon item={item} revision={iconRevision} />
-                          <span className="item-text">
+                          <span className={path ? "item-text item-with-path" : "item-text"}>
                             <strong>{item.name}</strong>
-                            {subtitle && <span title={subtitle}>{subtitle}</span>}
+                            {path && <span><bdi dir="ltr">{path}</bdi></span>}
+                            {"subtitle" in item && item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
                           </span>
                           <span className="item-kind">{kindLabel}</span>
                         </li>

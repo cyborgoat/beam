@@ -31,7 +31,7 @@ Beam opens the search bar when it launches. Hide it with Esc, the global shortcu
 
 ## Usage
 
-Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
+Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. File and folder results show the path below the name. Hover over a result to see the full path. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
 
 | Action | macOS | Windows |
 | --- | --- | --- |

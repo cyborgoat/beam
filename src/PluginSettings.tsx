@@ -4,6 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { CommandHints } from "./CommandHints";
 import { presentations } from "./plugins/native";
 import { Channel } from "@tauri-apps/api/core";
+import { displayPath } from "./displayPath";
 import { formatBytes } from "./formatBytes";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -639,11 +640,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   </div>;
 }
 
-// Only simplify the displayed path. The native folder grant keeps the canonical path.
-function displayFolderPath(path: string) {
-  return path.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
-}
-
 function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
   const [path, setPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -671,7 +667,7 @@ function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
     <div className="preference-card notes-folder">
       <div className="notes-folder-path">
         <FolderOpen size={17} aria-hidden="true" />
-        <span>{path ? displayFolderPath(path) : "No folder connected"}</span>
+        <span>{path ? displayPath(path) : "No folder connected"}</span>
       </div>
       <div className="notes-folder-actions">
         <Button disabled={busy} onClick={() => void change("choose")}>

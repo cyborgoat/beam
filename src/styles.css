@@ -426,6 +426,20 @@ kbd {
   opacity: .8;
 }
 
+.item-with-path {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+/* Truncate from the left so the nearest parent folders stay visible. */
+.item-with-path span {
+  direction: rtl;
+  text-align: left;
+  font-size: 11.5px;
+  opacity: 1;
+}
+
 .item-kind {
   color: var(--muted);
   font-size: 11.5px;
