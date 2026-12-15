@@ -10,7 +10,7 @@ async function saveChange(ctx: CommandContext, state: TodoState, todos: TodoItem
 
 async function closeScreen(ctx: CommandContext, state: TodoState): Promise<TodoState> {
   if (state.screen === "form" && !state.startedInForm) {
-    return { ...state, screen: state.detailId ? "detail" : "list", draft: null };
+    return { ...state, screen: state.detailId ? "detail" : "list", draft: null, initialDraft: null };
   }
   if (state.screen === "detail") return { ...state, screen: "list", detailId: null };
   await ctx.popToRoot();
@@ -63,6 +63,7 @@ async function submitDraft(ctx: CommandContext, state: TodoState): Promise<TodoS
     detailId: returnToDetail ? state.detailId : null,
     startedInForm: false,
     draft: null,
+    initialDraft: null,
   };
 }
 
@@ -79,7 +80,12 @@ export async function handleTodoEvent(event: PluginEvent, state: TodoState, ctx:
     case "pop":
       return closeScreen(ctx, state);
     case "form_change":
-      return state.draft ? { ...state, draft: changeDraft(state.draft, event.fieldId, event.value) } : state;
+      if (!state.draft) return state;
+      return {
+        ...state,
+        initialDraft: state.initialDraft ?? state.draft,
+        draft: changeDraft(state.draft, event.fieldId, event.value),
+      };
     case "form_submit":
       return submitDraft(ctx, state);
     case "action":

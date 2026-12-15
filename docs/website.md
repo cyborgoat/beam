@@ -35,6 +35,8 @@ The website workflow builds and deploys the tagged commit. Desktop installer rel
 
 ## Plugin pages
 
+Plugin detail pages share their screenshot gallery with desktop Settings. The website build copies the preview images referenced by each plugin’s showcase into the exported site under `/plugin-previews/`.
+
 The homepage highlights downloadable plugins and the Plugins directory lists every package in the generated registry. Both pages tell visitors that more plugins are coming.
 
 The website build and dev server stage showcase images into the generated public plugin-previews directory. The shared catalog loader reads each plugin manifest and optional showcase, and the static export generates a detail page for every ID. The website build stages the production registry, metadata and versioned packages in the export automatically. The local server keeps its own development catalog.

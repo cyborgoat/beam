@@ -1,5 +1,4 @@
 import { groupId, orderResults, groupNames, type Row } from "./searchGroups";
-import { SearchField } from "./SearchExample";
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
 import { PluginIcon } from "./PluginIcon";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
@@ -648,7 +647,10 @@ export function App({
           />
         ) : (
           <>
-        <SearchField>
+        <div className="search-field">
+          <span className="search-logo" aria-hidden="true">
+            <span className="search-logo-glyph" />
+          </span>
           {prompt && <span className="argument-title">{prompt.row.name}</span>}
           <input ref={input} type="text" role="combobox"
             autoComplete="off" spellCheck={false} maxLength={256}
@@ -676,7 +678,7 @@ export function App({
           <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native || !!prompt} onClick={openFolders}>
             <FolderOpen size={16} aria-hidden="true" />
           </button>
-        </SearchField>
+        </div>
 
         {showTutorial && (
           <Tutorial

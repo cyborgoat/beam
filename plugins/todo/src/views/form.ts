@@ -22,9 +22,13 @@ export function renderFormView(state: TodoState, ctx: RenderContext): FormView {
 
   const lists = availableLists(state.todos, ctx.preferences.default_list ?? "Inbox");
   const isEditing = draft.editingId !== null;
+  const initial = state.initialDraft;
+  const dirty = !!initial && (["title", "notes", "priority", "dueDate", "list"] as const)
+    .some(key => initial[key] !== draft[key]);
 
   return {
     kind: "form",
+    dirty,
     title: isEditing ? "Edit Todo" : "Add Todo",
     badge: { icon: "check-square", label: isEditing ? "Edit Todo" : "Add Todo" },
     submitLabel: isEditing ? "Save Changes" : "Add Todo",
@@ -47,7 +51,7 @@ export function renderFormView(state: TodoState, ctx: RenderContext): FormView {
         label: "Notes",
         value: draft.notes,
         placeholder: "Add details, context, or checklist notes…",
-        rows: 3,
+        rows: 2,
         maxLength: 4000,
       },
       {
@@ -94,6 +98,11 @@ export function renderFormView(state: TodoState, ctx: RenderContext): FormView {
         label: "Cancel",
         group: 2,
         shortcut: ["Esc"],
+        confirmation: dirty ? {
+          title: "Discard changes?",
+          description: "Your unsaved edits will be lost.",
+          confirmLabel: "Discard",
+        } : undefined,
       },
     ],
   };

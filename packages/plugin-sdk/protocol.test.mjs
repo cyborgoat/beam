@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validMessage } from "./src/protocol.ts";
+import { validMessage, viewError } from "./src/protocol.ts";
 
 const render = view => validMessage({ type: "render", view });
 test("legacy and rich details use v1", () => {
@@ -26,6 +26,17 @@ test("document layout is optional and validated", () => {
   assert.ok(render(form));
   assert.ok(render({ ...form, layout: "document" }));
   assert.equal(render({ ...form, layout: "unknown" }), false);
+});
+test("composer accepts suggestions and diagnoses invalid hints", () => {
+  const field = { kind: "text", id: "language", label: "Language", value: "", suggestions: ["rust"] };
+  const view = { kind: "form", title: "Compose", editor: true, layout: "composer",
+    submitLabel: "Save", submitActionId: "save", fields: [field, { kind: "textarea", id: "body", label: "Text", value: "" }] };
+  assert.ok(render(view));
+  const invalid = { ...view, fields: [{ ...field, suggestions: [12] }] };
+  assert.equal(render(invalid), false);
+  assert.match(viewError(invalid), /fields\[0\]/);
+  assert.match(viewError({ ...view, layout: "unknown" }), /layout/);
+  assert.match(viewError({ ...view, preferredHeight: 0 }), /preferredHeight/);
 });
 test("select fields require valid icon options", () => {
   const form = icon => render({ kind: "form", title: "Settings", submitLabel: "Save", submitActionId: "save",

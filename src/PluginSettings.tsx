@@ -1,6 +1,7 @@
+import { PluginGallery } from "../packages/plugin-gallery";
 import { Menu } from "@base-ui/react/menu";
 import { Tabs } from "@base-ui/react/tabs";
-import { SearchExamples } from "./SearchExample";
+import { CommandHints } from "./CommandHints";
 import { presentations } from "./plugins/native";
 import { Channel } from "@tauri-apps/api/core";
 import { formatBytes } from "./formatBytes";
@@ -215,7 +216,19 @@ function DownloadStatus({ transfer }: { transfer?: Transfer }) {
 }
 const defaultRegistry = "https://beam.x21labs.com/plugins/catalog.json";
 
-type ManagementAction = "reset" | "restore" | "uninstall";
+const managementActions = [
+  { id: "reset", label: "Reset to Defaults", Icon: RotateCcw },
+  { id: "restore", label: "Restore Bundled", Icon: Undo2 },
+  { id: "uninstall", label: "Uninstall", Icon: Trash2 },
+] as const;
+
+type ManagementAction = typeof managementActions[number]["id"];
+
+function actionsForPlugin(plugin: ModuleInfo) {
+  return managementActions.filter(({ id }) =>
+    id === "reset" || (plugin.source !== "builtin" && (id === "uninstall" || plugin.overriding_bundled))
+  );
+}
 
 function ManagementDialog({ state, target, action, close, trigger, done }: {
   state: State;
@@ -291,11 +304,12 @@ function InstalledRow({ item, state, update, open, ask }: {
         <Menu.Positioner align="end" sideOffset={4} className="manager-positioner">
           <Menu.Popup className="manager-menu">
             <Menu.Item onClick={() => open(true)}><Settings2 size={14}/> Settings</Menu.Item>
-            <Menu.Item onClick={() => ask("reset", trigger.current)}><RotateCcw size={14}/> Reset to Defaults</Menu.Item>
-            {item.overriding_bundled && <Menu.Item onClick={() => ask("restore", trigger.current)}>
-              <Undo2 size={14}/> Restore Bundled</Menu.Item>}
-            {!builtIn && <Menu.Item className="danger" onClick={() => ask("uninstall", trigger.current)}>
-              <Trash2 size={14}/> Uninstall</Menu.Item>}
+            {actionsForPlugin(item).map(({ id, label, Icon }) => (
+              <Menu.Item key={id} className={id === "uninstall" ? "danger" : undefined}
+                onClick={() => ask(id, trigger.current)}>
+                <Icon size={14}/> {label}
+              </Menu.Item>
+            ))}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
@@ -487,9 +501,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const [action, setAction] = useState<ManagementAction>();
   const [resetVersion, setResetVersion] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [preview, setPreview] = useState(0);
-  const [failed, setFailed] = useState("");
-  const image = entry?.previews[preview];
   const showSettings = settings && !!module;
   const canInstall = entry && (!module || (entry.action === "Update" && entry.version !== module.version));
   const fields = module?.fields ?? [];
@@ -544,20 +555,16 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       <button aria-pressed={showSettings} onClick={() => setSettings(true)}>Settings</button>
     </div>}
     {!showSettings ? <>
+      <PluginGallery previews={native?.previews ?? entry?.previews ?? []} classes={{
+        gallery: "showcase-gallery", frame: "showcase-frame", options: "showcase-options",
+      }}/>
       {native && module && <native.Overview state={state} module={module} add={link => {
         setTemplate(link);
         setSettings(true);
       }} />}
       {!native && (module && !module.enabled
         ? <p className="plugin-about">Enable {name} in Settings to try it in Beam.</p>
-        : <SearchExamples examples={examples} installed={!!module} />)}
-      {image && failed !== image.url && <div className="showcase-frame">
-        <img src={image.url} alt={image.alt} onError={() => setFailed(image.url)} />
-      </div>}
-      {image && failed !== image.url && entry && entry.previews.length > 1 && <div className="showcase-options">
-        {entry.previews.map((item,index) => <button key={item.url} aria-pressed={index === preview}
-          onClick={() => setPreview(index)}>{item.label}</button>)}
-      </div>}
+        : <CommandHints examples={examples} installed={!!module} />)}
       {entry?.about && <p className="plugin-about">{entry.about}</p>}
       {items.length > 1 && <section className="plugin-section">
         <h2 className="preferences-section-label">Commands</h2>
@@ -575,17 +582,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
       {permissions.includes("notes:folder") && <NotesFolder key={id} id={id} searchable={module.searchable_content}/>}
-      <div className="plugin-actions reset-actions">
-      <Button variant="ghost" className="plugin-reset" disabled={busy}
-        onClick={event => {
-          trigger.current = event.currentTarget;
-          setNotice("");
-          state.setError("");
-          setAction("reset");
-        }}>
-        <RotateCcw size={14} /> Reset to Defaults
-      </Button>
-      </div>
       {native && <native.Settings key={resetVersion} module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
       {groups.map((group) => (
         <section key={group} className="plugin-section">
@@ -614,20 +610,23 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </section>
       )}
 
-      {module.source !== "builtin" && <div className="plugin-actions">
-        {module.overriding_bundled && <Button disabled={busy} variant="ghost" onClick={event => {
-          trigger.current = event.currentTarget;
-          state.setError("");
-          retain();
-          setAction("restore");
-        }}>Restore Bundled</Button>}
-        <Button variant="destructive" disabled={busy} onClick={event => {
-          trigger.current = event.currentTarget;
-          state.setError("");
-          retain();
-          setAction("uninstall");
-        }}><Trash2 size={13}/> Uninstall</Button>
-      </div>}
+      <section className="plugin-section">
+        <h2 className="preferences-section-label">Management</h2>
+        <div className="preference-card plugin-management">
+          {actionsForPlugin(module).map(({ id, label, Icon }) => (
+            <Button key={id} variant="ghost" className="plugin-row" data-action={id} disabled={busy}
+              onClick={event => {
+                trigger.current = event.currentTarget;
+                setNotice("");
+                state.setError("");
+                if (id !== "reset") retain();
+                setAction(id);
+              }}>
+              <Icon size={15} aria-hidden="true" />{label}
+            </Button>
+          ))}
+        </div>
+      </section>
     </>}
     {action && module && <ManagementDialog state={state} target={module} action={action} trigger={trigger}
       close={() => setAction(undefined)} done={message => {

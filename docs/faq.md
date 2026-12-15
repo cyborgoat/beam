@@ -101,7 +101,7 @@ Beam saves a local 128 × 128 PNG copy in its database. Choose a static PNG, JPE
 
 ### How do I reset a plugin?
 
-Open the installed plugin in Settings, select the **Settings** tab, choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences and command aliases. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.
+Open the installed plugin in Settings, select the **Settings** tab and scroll to **Management**. Choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences and command aliases. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.
 
 ### Can I put files above commands?
 

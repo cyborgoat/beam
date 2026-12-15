@@ -201,6 +201,7 @@ export type FormField =
       required?: boolean;
       maxLength?: number;
       autoFocus?: boolean;
+      suggestions?: string[];
     }
   | {
       kind: "textarea";
@@ -249,8 +250,8 @@ export type FormField =
 
 export interface FormView extends ViewLayout {
   editor?: boolean;
-  /** A writing surface with an optional title, body and destination selector. */
-  layout?: "document";
+  /** Document uses a destination selector. Composer keeps extra form fields below the body. */
+  layout?: "document" | "composer";
   dirty?: boolean;
   notice?: string;
   toolbar?: ActionItem[];

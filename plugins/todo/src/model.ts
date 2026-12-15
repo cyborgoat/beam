@@ -34,6 +34,7 @@ export interface TodoState {
   showCompleted: boolean | null;
   detailId: string | null;
   draft: TodoDraft | null;
+  initialDraft?: TodoDraft | null;
 }
 
 export function showsCompleted(state: TodoState, ctx: RenderContext): boolean {

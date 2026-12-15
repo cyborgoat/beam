@@ -59,7 +59,7 @@ function detail(item: Snippet): DetailView {
     title: item.title,
     body: item.body,
     bodyFormat: item.format === "Code" ? "code" : "text",
-    language: item.language || undefined,
+    language: item.language?.trim().toLowerCase() || undefined,
     metadata: [
       { label: "Format", value: item.format },
       ...(item.tags ? [{ label: "Tags", value: item.tags }] : []),
@@ -127,18 +127,19 @@ const command = defineCommand<State>({
     if (ctx.commandId === "new") edit(s, blank(ctx.argument ?? ""));
     return s;
   },
-  render(s) {
+  render(s, ctx) {
     if (s.prompt)
       return {
         kind: "form",
         title: s.prompt.item.title,
         submitLabel: "Copy Snippet",
         submitActionId: "copy",
-        notice: s.error,
+        notice: s.error || "Fill in the template, then copy the finished text.",
         fields: Object.entries(s.prompt.values).map(([id, value]) => ({
           kind: "text",
           id,
-          label: id,
+          label: id.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()),
+          placeholder: "Value for {" + id + "}",
           value,
           required: true,
         })),
@@ -149,6 +150,7 @@ const command = defineCommand<State>({
       return {
         kind: "form",
         editor: true,
+        layout: ctx.capabilities.includes("composer") ? "composer" : undefined,
         dirty: s.original !== JSON.stringify(d),
         title: s.items.some((x) => x.id === d.id) ? "Edit Snippet" : "New Snippet",
         submitActionId: "save",
@@ -157,12 +159,19 @@ const command = defineCommand<State>({
           s.error ||
           (d.format === "Template" ? "Use {date}, {time}, {datetime} or a prompt like {name}." : undefined),
         fields: [
-          { kind: "text", id: "title", label: "Title", value: d.title, required: true, maxLength: 150 },
-          { kind: "textarea", id: "body", label: "Content", value: d.body, rows: 5 },
+          {
+            kind: "text", id: "title", label: "Title", placeholder: "Snippet title",
+            value: d.title, autoFocus: !d.title.trim(), required: true, maxLength: 150,
+          },
+          {
+            kind: "textarea", id: "body", label: "Content", value: d.body, rows: 5,
+            placeholder: d.format === "Code" ? "Paste your code…" : d.format === "Template" ? "Hi {name}, …" : "Text to copy…",
+          },
           {
             kind: "select",
             id: "format",
             label: "Format",
+            style: "segmented",
             value: d.format,
             options: ["Text", "Code", "Template"].map((value) => ({ label: value, value })),
           },
@@ -172,12 +181,13 @@ const command = defineCommand<State>({
                   kind: "text" as const,
                   id: "language",
                   label: "Language",
-                  placeholder: "javascript",
+                  placeholder: "e.g. javascript",
+                  suggestions: ["javascript", "typescript", "python", "rust", "go", "bash", "json", "sql", "css", "xml", "yaml"],
                   value: d.language,
                 },
               ]
             : []),
-          { kind: "text", id: "category", label: "Category", value: d.category },
+          { kind: "text", id: "category", label: "Category", placeholder: "e.g. Work", value: d.category },
           { kind: "text", id: "tags", label: "Tags", placeholder: "email, work", value: d.tags },
         ],
       };
@@ -292,4 +302,4 @@ const command = defineCommand<State>({
     }
   },
 });
-definePlugin({ commands: { list: command, new: command } });
+definePlugin({ preferredHeight: 560, commands: { list: command, new: command } });

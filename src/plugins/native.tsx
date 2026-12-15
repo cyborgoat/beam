@@ -1,8 +1,9 @@
-import { SearchExamples } from "../SearchExample";
+import type { Preview } from "../../packages/plugin-gallery";
+import { CommandHints } from "../CommandHints";
 import { IconPicker } from "../IconPicker";
 import { iconPicker } from "@beam/plugin-sdk";
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Copy, Ellipsis, Plus } from "lucide-react";
+import { Check, Copy, Ellipsis, Plus } from "lucide-react";
 import { commands, type PluginChange, type Field, type ModuleInfo, type Quicklink } from "../bindings";
 import { PluginIcon } from "../PluginIcon";
 import type { State } from "../PluginSettings";
@@ -14,6 +15,7 @@ type Add = (link?: Quicklink) => void;
 type OverviewProps = { module: ModuleInfo; state: State; add: Add };
 type SettingsProps = { module: ModuleInfo; state: State; initial?: Quicklink; clear: () => void };
 interface Presentation {
+  previews: Preview[];
   Overview: ComponentType<OverviewProps>;
   Settings: ComponentType<SettingsProps>;
   hidden?: (field: Field, fields: Field[]) => boolean;
@@ -22,13 +24,26 @@ interface Presentation {
 const value = (fields: Field[], key: string) => fields.find((field) => field.key === key)?.value;
 export const presentations: Record<string, Presentation> = {
   calculator: {
+    previews: [
+      { label: "Quick calculation", url: new URL("./previews/quick.webp", import.meta.url).href, alt: "Beam displays the result of an arithmetic expression in search" },
+      { label: "Expression", url: new URL("./previews/expression.webp", import.meta.url).href, alt: "Using the calc alias with parentheses to calculate a total" },
+      { label: "Formatting", url: new URL("./previews/format.webp", import.meta.url).href, alt: "Calculator formatting preview with a rounded result and copy button" },
+    ],
     Overview: Calculator,
     Settings: CalculatorPreview,
     hidden: (field, fields) =>
       (["digits", "trim"].includes(field.key) && value(fields, "precision") !== "Fixed") ||
       (field.key === "formatted" && value(fields, "copy") === "Expression only"),
   },
-  quicklinks: { Overview: Quicklinks, Settings: Links },
+  quicklinks: {
+    previews: [
+      { label: "Search Wikipedia", url: new URL("./previews/wiki.webp", import.meta.url).href, alt: "A Wikipedia search for lunar eclipse using the wiki alias" },
+      { label: "Create Quicklink", url: new URL("./previews/create.webp", import.meta.url).href, alt: "Setting the name, alias, icon and destination of a Quicklink" },
+      { label: "Manage links", url: new URL("./previews/links.webp", import.meta.url).href, alt: "Saved Quicklinks with aliases, switches and action menus" },
+    ],
+    Overview: Quicklinks,
+    Settings: Links,
+  },
 };
 
 function Calculator({ module }: OverviewProps) {
@@ -50,20 +65,15 @@ function Calculator({ module }: OverviewProps) {
       input,
       description: (
         <>
-          Press <kbd>Enter</kbd> to copy {target}.
+          <CalculationResult module={module} expression={input} />
+          Press Enter to copy {target}.
         </>
       ),
     },
     ...(auto ? [{ input: prefix + " (12 + 8) / 4", description: "Use the calculation prefix" }] : []),
     ...(alias ? [{ input: alias + " 100 / 3", description: "Use your alias" }] : []),
   ];
-  return (
-    <SearchExamples
-      examples={examples}
-      more="More ways to calculate"
-      result={<CalculationResult module={module} expression={input} />}
-    />
-  );
+  return <CommandHints examples={examples} />;
 }
 
 function useCalculation(module: ModuleInfo, expression: string) {
@@ -92,7 +102,7 @@ function useCalculation(module: ModuleInfo, expression: string) {
 
 function CalculationResult({ module, expression }: { module: ModuleInfo; expression: string }) {
   const { result } = useCalculation(module, expression);
-  return result ? <output className="example-result example-value">{result}</output> : null;
+  return result ? <output>= {result} · </output> : null;
 }
 
 function CalculatorPreview({ module }: SettingsProps) {
@@ -100,14 +110,21 @@ function CalculatorPreview({ module }: SettingsProps) {
   const [feedback, setFeedback] = useState("");
   const { result, error } = useCalculation(module, expression);
   useEffect(() => setFeedback(""), [expression, module]);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(""), 2000);
+    return () => clearTimeout(timer);
+  }, [feedback]);
   return (
     <div className="native-demo">
       <label>
         Formatting preview
-        <Input maxLength={256} value={expression} onChange={(e) => setExpression(e.target.value)} />
+        <Input placeholder="Enter an expression" aria-invalid={!!error} maxLength={256} value={expression} onChange={(e) => setExpression(e.target.value)} />
       </label>
       <div className="demo-answer">
-        <output>{error || result || "…"}</output>
+        <output data-error={!!error || undefined}>
+          {error || result || (expression.trim() ? "…" : "Enter an expression to preview its result.")}
+        </output>
         <Button
           disabled={!result}
           onClick={async () => {
@@ -119,7 +136,7 @@ function CalculatorPreview({ module }: SettingsProps) {
             }
           }}
         >
-          <Copy size={14} /> {feedback || "Copy result"}
+          {feedback === "Copied" ? <Check size={14} /> : <Copy size={14} />} {feedback || "Copy result"}
         </Button>
       </div>
     </div>
@@ -128,21 +145,24 @@ function CalculatorPreview({ module }: SettingsProps) {
 
 function Destination({ url, query }: { url: string; query: string }) {
   const [target, setTarget] = useState("");
+  const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
+    setTarget("");
+    setError("");
     commands
       .previewQuicklink(url.trim(), query)
       .then((answer) => {
         if (active) setTarget(answer);
       })
       .catch((reason) => {
-        if (active) setTarget(errorMessage(reason));
+        if (active) setError(errorMessage(reason));
       });
     return () => {
       active = false;
     };
   }, [url, query]);
-  return <output className="destination">{target}</output>;
+  return <output className="destination" data-error={!!error || undefined}>{error || target}</output>;
 }
 
 function quicklinkExample(module: ModuleInfo, links: Quicklink[]) {
@@ -170,25 +190,10 @@ function quicklinkExample(module: ModuleInfo, links: Quicklink[]) {
     if (!input || input.length > 256) continue;
     const site = templates.find((item) => item.url === link.url);
     if (inline) input += " " + (site?.term ?? "beam");
-    const instruction =
-      search && !inline ? (
-        <>
-          Press <kbd>Enter</kbd>, type a search term, then press <kbd>Enter</kbd> again.
-        </>
-      ) : (
-        <>
-          Press <kbd>Enter</kbd> to {site === wikipedia ? "search Wikipedia" : "open " + link.name}.
-        </>
-      );
-    let destination = link.name;
-    if (enabled("url")) {
-      try {
-        destination = new URL(link.url).hostname;
-      } catch {
-        continue;
-      }
-    }
-    return { input, instruction, url: link.url, destination };
+    const instruction = search && !inline
+      ? "Press Enter, type a search term, then press Enter again."
+      : site === wikipedia ? "Press Enter to search Wikipedia." : `Press Enter to open ${link.name}.`;
+    return { input, instruction, url: link.url };
   }
 }
 
@@ -196,24 +201,19 @@ function Quicklinks({ state, add, module }: OverviewProps) {
   const example = quicklinkExample(module, state.settings?.links ?? []);
   return (
     <>
-      <section className="plugin-section">
-        {example ? (
-          <SearchExamples
-            examples={[{ input: example.input, description: example.instruction }]}
-            result={<div className="example-result example-destination">{example.destination}</div>}
-          />
-        ) : (
-          <p className="plugin-section-hint">
-            {module.enabled
-              ? "Create a Quicklink or choose a starter template to get started."
-              : "Enable Quicklinks in Settings to try a shortcut in Beam."}
-          </p>
-        )}
-        <Button className="create-link" onClick={() => add(blank)}>
-          <Plus size={14} />
-          Create Quicklink
-        </Button>
-      </section>
+      {example ? (
+        <CommandHints examples={[{ input: example.input, description: example.instruction }]} />
+      ) : (
+        <p className="plugin-section-hint">
+          {module.enabled
+            ? "Create a Quicklink or choose a starter template to get started."
+            : "Enable Quicklinks in Settings to try a shortcut in Beam."}
+        </p>
+      )}
+      <Button className="create-link" onClick={() => add(blank)}>
+        <Plus size={14} />
+        Create Quicklink
+      </Button>
       <Templates state={state} add={add} exampleUrl={example?.url} />
       <p className="plugin-about">
         Set up custom URLs, search parameters, aliases and icons in{" "}
@@ -269,7 +269,7 @@ function Templates({ state, add, exampleUrl }: { state: State; add: Add; example
                   })
                 }
               >
-                {saved ? "Added" : "Add"}
+                {saved ? <Check size={14}/> : <Plus size={14}/>} {saved ? "Added" : "Add"}
               </Button>
             </div>
           );
@@ -311,7 +311,7 @@ function Links({ state, initial, clear, module }: SettingsProps) {
   const alias = draft?.options.alias.trim().toLowerCase() ?? "";
   const search = draft?.url.includes("{query}");
   const issue = aliasUsed(state, alias, draft?.id)
-    ? "This alias is already in use."
+    ? `“${alias}” is already assigned. Pick another alias or leave it blank.`
     : alias && !/^[a-z][a-z0-9_-]{0,31}$/.test(alias)
       ? "Start with a letter. Use letters, numbers, _ or -."
       : "";
@@ -370,6 +370,7 @@ function Links({ state, initial, clear, module }: SettingsProps) {
             Alias
             <Input
               placeholder="Optional, e.g. docs"
+              aria-invalid={!!issue}
               maxLength={32}
               value={draft.options.alias}
               onChange={(event) =>
@@ -440,6 +441,9 @@ function Links({ state, initial, clear, module }: SettingsProps) {
               required
               spellCheck={false}
               value={draft.url}
+              type="url"
+              pattern="[Hh][Tt][Tt][Pp][Ss]?://.+"
+              title="Enter a full HTTP or HTTPS address."
               placeholder="https://example.com"
               onChange={(event) => setDraft({ ...draft, url: event.target.value })}
             />

@@ -77,6 +77,9 @@ function field(v: unknown): boolean {
   if (!object(v) || !text(v.id) || !text(v.label)) return false;
   switch (v.kind) {
     case "text":
+      return text(v.value) && strings(v, "placeholder") &&
+        optional(v.autoFocus, b => typeof b === "boolean") &&
+        optional(v.suggestions, items => array(items, text));
     case "textarea":
       return text(v.value) && strings(v, "placeholder");
     case "select":
@@ -106,11 +109,14 @@ function field(v: unknown): boolean {
       return false;
   }
 }
+const validHeight = (h: unknown) => typeof h === "number" && Number.isFinite(h) && h > 0;
+const validLayout = (layout: unknown) => layout === "document" || layout === "composer";
+
 function view(v: unknown): boolean {
   if (
     !object(v) ||
     !actions(v) ||
-    !optional(v.preferredHeight, h => typeof h === "number" && Number.isFinite(h) && h > 0) ||
+    !optional(v.preferredHeight, validHeight) ||
     !strings(v, "title", "subtitle") ||
     !optional(v.badge, (b) => object(b) && text(b.label) && strings(b, "icon"))
   )
@@ -148,7 +154,7 @@ function view(v: unknown): boolean {
         text(v.title) &&
         optional(v.dirty, b => typeof b === "boolean") &&
         optional(v.editor, b => typeof b === "boolean") &&
-        optional(v.layout, layout => layout === "document") &&
+        optional(v.layout, validLayout) &&
         strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
         text(v.submitLabel) &&
         text(v.submitActionId) &&
@@ -188,6 +194,8 @@ function view(v: unknown): boolean {
 
 export function viewError(v: unknown) {
   if (!object(v)) return "Expected a plugin view.";
+  if (!optional(v.preferredHeight, validHeight)) return "Expected a positive, finite preferredHeight.";
+  if (v.kind === "form" && !optional(v.layout, validLayout)) return "Expected document or composer as the form layout.";
   if (v.kind === "form" && Array.isArray(v.fields)) {
     const index = v.fields.findIndex((item) => !field(item));
     if (index >= 0) return "Invalid form.fields[" + index + "]. Check the field kind, value and options.";

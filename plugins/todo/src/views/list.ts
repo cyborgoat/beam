@@ -223,7 +223,7 @@ export function renderListView(state: TodoState, ctx: RenderContext): ListView {
     badge: { icon: "check-square", label: "My Todos" },
     searchPlaceholder: "Filter by title…",
     searchValue: state.search,
-    header: state.search.trim()
+    header: !sections.length || state.search.trim()
       ? undefined
       : {
           title: greetingTitle(),
@@ -242,10 +242,10 @@ export function renderListView(state: TodoState, ctx: RenderContext): ListView {
     },
     sections,
     emptyState: {
-      title: state.search.trim() ? "No matching tasks" : "No tasks yet",
-      description: state.search.trim()
+      title: state.todos.length ? "No matching tasks" : "No tasks yet",
+      description: state.todos.length
         ? "Try a different filter or create a new task."
-        : "Press Add Todo to create your first task with priority and due date.",
+        : "Add your first task, then set a priority or a due date.",
       action: addTaskAction,
     },
     primaryAction: addTaskAction,

@@ -10,5 +10,21 @@
       "description": "Start a new note with this title."
     }
   ],
-  "previews": []
+  "previews": [
+    {
+      "label": "Browse notes",
+      "file": "list.webp",
+      "alt": "Recently modified notes beside a Markdown preview of a launch checklist"
+    },
+    {
+      "label": "New note",
+      "file": "new.webp",
+      "alt": "A new note titled Launch plan with Markdown checkboxes and the Work folder selected"
+    },
+    {
+      "label": "Markdown preview",
+      "file": "preview.webp",
+      "alt": "Rendered headings and task list with a Keep Editing action"
+    }
+  ]
 }

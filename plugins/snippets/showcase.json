@@ -10,5 +10,21 @@
       "description": "Start a new snippet with this title."
     }
   ],
-  "previews": []
+  "previews": [
+    {
+      "label": "Browse snippets",
+      "file": "list.webp",
+      "alt": "Pinned JavaScript snippet with a syntax-highlighted date formatting function"
+    },
+    {
+      "label": "Create snippet",
+      "file": "new.webp",
+      "alt": "An email signature with format, category and tag controls"
+    },
+    {
+      "label": "Fill template",
+      "file": "template.webp",
+      "alt": "Name and project prompts for a meeting follow-up message"
+    }
+  ]
 }

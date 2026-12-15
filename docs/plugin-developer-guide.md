@@ -128,7 +128,7 @@ Choose **Plugins → Install from File…** to install a `.beam-plugin` file or 
 
 ## Publishing previews and configuring a registry
 
-The website discovers each `plugins/<folder>/manifest.json`. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Place the named WebP files under `previews/` alongside the manifest. Commands and default aliases come from the manifest.
+The website discovers each `plugins/<folder>/manifest.json`. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. A failed image is skipped without hiding the remaining previews. Commands and default aliases come from the manifest.
 
 In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
 
@@ -136,7 +136,7 @@ For a local install from the [development website](website.md#local-development)
 
 ## Show a search example in Overview
 
-Add a top-level `searchExample` to a v1 manifest to show a static Beam search bar in the installed plugin’s Overview. Beam reads this metadata without starting the worker. The query is selectable. Typing and execution happen in the launcher.
+Add a top-level `searchExample` to a v1 manifest to show a compact command hint in the installed plugin’s Overview, below the screenshot gallery if present. Beam reads this metadata without starting the worker. The query is selectable. Typing and execution happen in the launcher.
 
 ```json
 {
@@ -150,11 +150,13 @@ Add a top-level `searchExample` to a v1 manifest to show a static Beam search ba
 }
 ```
 
-Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](../examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result below the query. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
+Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](../examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result inline when its text is not already in the command. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
 
 ## Resizable plugin views
 
 Set `preferredHeight: 600` in `definePlugin` to request a resizable panel for all commands, or set it on an individual list, form or detail view. A view can override the plugin default. Beam sizes the panel to its content with some extra padding. The hint sets the automatic height limit in logical pixels, including the header and footer. Longer content scrolls inside the panel. Beam respects the available workspace and remembers manual height adjustments per plugin. Double-clicking the grip restores automatic sizing. Without a hint, the panel keeps its compact automatic layout. In a resizable form with `editor: true`, the text area grows to fill the available space.
+
+Check `ctx.capabilities` for `preferredHeight`, `document`, `composer` and `suggestions`. On older hosts omit unsupported layout hints and keep ordinary labeled fields. Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
 
 For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
 

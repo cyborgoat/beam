@@ -209,17 +209,17 @@ export function FormBody({
   }
 
   const documentForm = view.layout === "document";
-  const title = documentForm && view.fields.find(field => field.kind === "text");
-  const body = documentForm && view.fields.find(field => field.kind === "textarea");
+  const title = view.layout && view.fields.find(field => field.kind === "text");
+  const body = view.layout && view.fields.find(field => field.kind === "textarea");
   const destination = documentForm && view.fields.find(field => field.kind === "select");
-  const words = body ? fieldValue(body).match(/\S+/g)?.length ?? 0 : 0;
+  const words = documentForm && body ? fieldValue(body).match(/\S+/g)?.length ?? 0 : 0;
 
   function renderField(field: FormField) {
     const fieldError = view.errors?.[field.id];
     const value = fieldValue(field);
     switch (field.kind) {
       case "text": {
-        const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? true);
+        const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? (!title || field === title));
         if (useRefForFocus) boundAutoFocus = true;
         return (
           <div key={field.id} className="ext-field" data-title={field === title || undefined}>
@@ -230,6 +230,7 @@ export function FormBody({
               type="text"
               className="ext-input"
               required={field.required}
+              list={field.suggestions?.length ? `ext-suggestions-${field.id}` : undefined}
               onKeyDown={event => {
                 if (field !== title || !body || event.key !== "Enter" || event.nativeEvent.isComposing ||
                     event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
@@ -241,6 +242,9 @@ export function FormBody({
               value={value}
               onChange={(event) => onFieldChange(field.id, event.target.value)}
             />
+            {!!field.suggestions?.length && <datalist id={`ext-suggestions-${field.id}`}>
+              {field.suggestions.map(item => <option key={item} value={item}/>)}
+            </datalist>}
             {fieldError && <span className="ext-field-error">{fieldError}</span>}
           </div>
         );
@@ -510,7 +514,7 @@ export function FormBody({
 
   return (
     <form
-      className="ext-scroll ext-form" data-editor={view.editor || undefined}
+      className="ext-scroll ext-form" data-editor={view.editor || undefined} data-layout={view.layout}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
@@ -520,7 +524,13 @@ export function FormBody({
       {!documentForm && view.toolbar && <div className="ext-editor-tools">{view.toolbar.map(action =>
         <button key={action.id} type="button" className="text-button" onClick={() => onAction(action)}>{action.label}</button>
       )}</div>}
-      {view.fields.map(field => field === destination ? null : renderField(field))}
+      {view.layout === "composer" && title && body ? <>
+        {renderField(title)}
+        {renderField(body)}
+        <div className="ext-composer-options">
+          {view.fields.filter(field => field !== title && field !== body).map(renderField)}
+        </div>
+      </> : view.fields.map(field => field === destination ? null : renderField(field))}
       {documentForm && <div className="ext-document-status">
         {destination && renderField(destination)}
         {body && <span>{body.label} · {words} {words === 1 ? "word" : "words"}</span>}

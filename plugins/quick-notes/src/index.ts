@@ -131,6 +131,10 @@ async function save(s: State, ctx: CommandContext) {
     s.error = d.rename ? "Enter a filename." : "Add a title to save your note.";
     return;
   }
+  if ((!d.id || d.rename) && /^\.|\.$|[\\/:*?"<>|\x00-\x1f]/.test(d.title.trim())) {
+    s.error = "Use a filename without slashes or reserved characters. Avoid leading or trailing dots.";
+    return;
+  }
   try {
     if (!d.id) await ctx.notes.create(s.data!.notebook, d.folder, d.title, d.body);
     else if (d.rename) {
@@ -210,7 +214,7 @@ const command = defineCommand<State>({
           s.conflict && d.rename
             ? "File changed. Go back and reopen it before renaming."
             : s.conflict
-              ? "File changed or unavailable. Your draft is safe here. Reload from disk or save a copy."
+              ? "This file changed or moved. Save a copy to keep your edits, or reload to discard them."
               : s.error,
         toolbar: d.rename ? undefined : s.conflict ? [reload, duplicate] : [toggle],
         actions: d.rename ? [] : [toggle, ...(d.id ? [reload, duplicate, open, reveal] : [])],
@@ -266,7 +270,7 @@ const command = defineCommand<State>({
         emptyState: {
           title: "Connect a notes folder",
           description:
-            "Read and edit Markdown in this folder and all subfolders. Beam includes note titles and content in search.",
+            "Choose a folder to read and edit Markdown files. Beam searches titles and content in this folder and its subfolders.",
           action: choose,
         },
       };
@@ -293,8 +297,10 @@ const command = defineCommand<State>({
       actions: [create, refresh],
       primaryAction: create,
       emptyState: {
-        title: "No notes found",
-        description: "Create a Markdown note or refresh after adding files.",
+        title: s.query || filter.value !== "all" ? "No matching notes" : "No Markdown notes yet",
+        description: s.query || filter.value !== "all"
+          ? "Try another search or switch to All Notes."
+          : "Create a note here or add Markdown files to your connected folder.",
         action: create,
       },
       sections: [true, false]

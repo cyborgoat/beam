@@ -4,6 +4,8 @@ The panel fits its content and scrolls when it reaches its height limit. Drag th
 
 Search `todo` to open My Todos. Type `td Buy milk` to add a task.
 
+Beam asks before discarding changes when you use Back, Esc or Cancel. Restoring the original values clears that prompt.
+
 In **My Todos**, click a row to select it or double-click it to open details. The checkbox toggles completion. Completed tasks move to **Completed** by default, and **All Tasks → Show Completed** controls their visibility. Enter opens details by default and follows any saved **Primary Enter action** preference.
 
 | Shortcut in Todo | Action |
