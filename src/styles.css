@@ -167,14 +167,12 @@ button svg { flex: none; }
 
 .search-logo-glyph {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   background: var(--muted);
   -webkit-mask: url("../src-tauri/icons/trayTemplate@2x.png") center / contain no-repeat;
   mask: url("../src-tauri/icons/trayTemplate@2x.png") center / contain no-repeat;
 }
-
-.search-logo-glyph { opacity: .62; }
 
 .search-field input {
   flex: 1;

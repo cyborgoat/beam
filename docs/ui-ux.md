@@ -50,6 +50,7 @@ Use Geist Sans (self-hosted via the `geist` package) with a light weight scale a
 | ⇧⌘R / Ctrl+Shift+R | Reveal the highlighted result in Finder / File Explorer |
 | ⇧⌘C / Ctrl+Shift+C | Copy the highlighted result's full path |
 | Escape | Close Actions, clear the query, hide Beam, or cancel shortcut recording |
+| Backspace | Go back one level from a plugin list, detail view, Quicklink prompt, Actions or filter menu when its search field is empty. After deleting text, release the key and press again. Plugin forms and the main search keep normal editing behavior. |
 | Click / double-click on a row | Highlight / open the result |
 
 The search input exposes its expansion state, listbox, and active option to assistive technology. Keep the keyboard focus treatment distinct from a selected row. Return focus to the search input after dismissing Actions. Keep index status and errors available to assistive technology.

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { ArrowUpRight } from "lucide-react";
-import { formatShortcutParts, matchesShortcut } from "./preferences-client";
+import { formatShortcutParts, isEmptyBackspace, matchesShortcut } from "./preferences-client";
 
 export interface ActionPanelEntry {
   id: string;
@@ -61,7 +61,7 @@ export function ActionPanel({
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape" || matchesShortcut(event, actionsShortcut)) {
+    if (event.key === "Escape" || isEmptyBackspace(event, filter) || matchesShortcut(event, actionsShortcut)) {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) onClose();

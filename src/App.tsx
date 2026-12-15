@@ -21,7 +21,7 @@ import {
   type SearchItem,
   type SearchScope,
 } from "./bindings";
-import { errorMessage, formatShortcut, formatShortcutParts, mac, matchesShortcut } from "./preferences-client";
+import { errorMessage, formatShortcut, formatShortcutParts, isEmptyBackspace, mac, matchesShortcut } from "./preferences-client";
 import { PluginView, type ActivePluginTarget } from "./plugins/PluginView";
 import { initialIndexStatus } from "./search-client";
 import { Tutorial } from "./Tutorial";
@@ -557,7 +557,7 @@ export function App({
     if (activePlugin) return;
 
     if (prompt) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" || isEmptyBackspace(event, argument)) {
         event.preventDefault();
         setError("");
         setPrompt(undefined);

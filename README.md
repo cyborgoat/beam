@@ -43,6 +43,7 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Reveal in Finder / File Explorer | Shift+Command+R | Ctrl+Shift+R |
 | Copy path | Shift+Command+C | Ctrl+Shift+C |
 | Open in Terminal | Shift+Command+T | Ctrl+Shift+T |
+| Go back from a plugin search, Quicklink prompt or Actions with an empty field | ⌫ | Backspace |
 | Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
 Type `settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, update check, project links and license.

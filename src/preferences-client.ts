@@ -67,6 +67,15 @@ export function formatShortcut(shortcut: string): string {
   return formatShortcutParts(shortcut).join(mac ? " " : " + ");
 }
 
+// Deleting the last character must not also leave the current mode on key repeat.
+export function isEmptyBackspace(
+  event: Pick<KeyboardEvent, "key" | "repeat" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  value: string,
+): boolean {
+  return event.key === "Backspace" && value === "" && !event.repeat &&
+    !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+}
+
 export function isTextEditingShortcut({ key, ctrlKey, metaKey, altKey, shiftKey }: {
   key: string;
   ctrlKey: boolean;

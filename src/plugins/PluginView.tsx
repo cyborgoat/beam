@@ -5,7 +5,7 @@ import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState,
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
-import { errorMessage, formatShortcut, isTextEditingShortcut, matchesShortcut } from "../preferences-client";
+import { errorMessage, formatShortcut, isEmptyBackspace, isTextEditingShortcut, matchesShortcut } from "../preferences-client";
 import { Button, ConfirmDialog } from "../ui/controls";
 import { actionKeys, boundAction, formSubmitBinding, isActionBinding, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
 import { DetailBody, FormBody, ListBody } from "./PluginBodies";
@@ -263,7 +263,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
   function handleFilterKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape") {
+    if (event.key === "Escape" || isEmptyBackspace(event, filterQuery)) {
       event.preventDefault();
       event.stopPropagation();
       setFilterOpen(false);
@@ -315,7 +315,9 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       return;
     }
 
-    if (event.key === "Escape") {
+    const backspace = !actionsOpen && view?.kind !== "form" &&
+      isEmptyBackspace(event, filterOpen ? filterQuery : searchValue);
+    if (event.key === "Escape" || backspace) {
       event.preventDefault();
       if (event.repeat) return;
       if (filterOpen || actionsOpen) {
@@ -382,7 +384,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
           type="button"
           className="icon-button ext-back-button"
           aria-label="Back"
-          title="Back (Esc)"
+          title={view?.kind === "form" || searchValue ? "Back (Esc)" : "Back (Esc or Backspace)"}
           onClick={navigateBack}
         >
           <ChevronLeft size={18} />
