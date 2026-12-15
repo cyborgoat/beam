@@ -10,6 +10,8 @@ function method<Result>() {
 }
 const action = method<void>();
 export const rpcContract = {
+  "notes.request": method<string>()({ request: "string" }, "notes:folder"),
+  "notes.choose": method<boolean>()({}, "notes:folder"),
   "storage.get": method<string | null>()({ key: "string" }, "storage"),
   "storage.set": action({ key: "string", value: "string" }, "storage"),
   "storage.remove": action({ key: "string" }, "storage"),
@@ -115,6 +117,8 @@ function view(v: unknown): boolean {
   switch (v.kind) {
     case "list":
       return (
+        optional(v.split, b => typeof b === "boolean") &&
+        optional(v.preview, p => object(p) && text(p.itemId) && object(p.detail) && p.detail.kind === "detail" && view(p.detail)) &&
         strings(v, "searchValue", "searchPlaceholder") &&
         optional(
           v.header,
@@ -141,6 +145,9 @@ function view(v: unknown): boolean {
     case "form":
       return (
         text(v.title) &&
+        optional(v.dirty, b => typeof b === "boolean") &&
+        optional(v.editor, b => typeof b === "boolean") &&
+        strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
         text(v.submitLabel) &&
         text(v.submitActionId) &&
         array(v.fields, field) &&

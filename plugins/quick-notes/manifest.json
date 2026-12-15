@@ -1,0 +1,51 @@
+{
+  "apiVersion": 1,
+  "id": "quick-notes",
+  "name": "Quick Notes",
+  "version": "1.0.0",
+  "description": "Search and edit local Markdown files in a folder you choose.",
+  "icon": "book",
+  "entry": "dist/index.js",
+  "permissions": [
+    "storage",
+    "clipboard",
+    "notes:folder"
+  ],
+  "searchProvider": {
+    "source": "markdown",
+    "commandId": "list",
+    "itemLabel": "Note",
+    "actionLabel": "Open Note"
+  },
+  "searchExample": {
+    "commandId": "list",
+    "argument": "meeting",
+    "description": "Press Enter to search Quick Notes for “meeting”."
+  },
+  "commands": [
+    {
+      "id": "list",
+      "name": "Quick Notes",
+      "subtitle": "Search and edit local Markdown files in a folder you choose.",
+      "label": "Open Command",
+      "alias": "notes",
+      "keywords": [
+        "note",
+        "search",
+        "quick notes"
+      ]
+    },
+    {
+      "id": "new",
+      "name": "New Note",
+      "subtitle": "Create a note with a title",
+      "label": "Open Command",
+      "alias": "note",
+      "keywords": [
+        "note",
+        "create",
+        "add"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Plugin Developer Guide
 
-Beam plugins are hot-swappable TypeScript packages that run in a Web Worker and render through Beam’s native launcher UI. The **Todo** plugin is the reference implementation: it uses only the public `@beam/plugin-sdk` and the standard host APIs. Todo is not bundled with the desktop app by default; install it from [beam.x21labs.com/plugins/todo](https://beam.x21labs.com/plugins/todo), Settings → **Plugins**, or **Plugins → Install from File…** with a downloaded `.beam-plugin` package.
+Beam plugins are hot-swappable TypeScript packages that run in a Web Worker and render through Beam’s native launcher UI. Use the public `@beam/plugin-sdk` and declare permissions in the package manifest.
 
 ## Folder layout
 
@@ -26,10 +26,10 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 ```json
 {
   "apiVersion": 1,
-  "id": "todo",
-  "name": "Todo",
+  "id": "example",
+  "name": "Example",
   "version": "1.0.0",
-  "description": "Manage tasks with priority, due dates, lists, and notes.",
+  "description": "Browse saved records.",
   "icon": "check-square",
   "entry": "dist/index.js",
   "permissions": ["storage", "clipboard"],
@@ -37,10 +37,10 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
   "commands": [
     {
       "id": "list",
-      "name": "My Todos",
-      "subtitle": "View, filter, and manage your tasks",
+      "name": "My records",
+      "subtitle": "View saved records",
       "label": "Open Command",
-      "keywords": ["todo", "tasks"]
+      "keywords": ["example", "records"]
     }
   ]
 }
@@ -60,16 +60,16 @@ Declare only what you need. The host rejects undeclared calls.
 | Permission | Host capability |
 | --- | --- |
 | `storage` | Per-plugin key/value storage in `beam.sqlite` (`plugin_kv`) |
+| `notes:folder` | Request a folder and work with its Markdown files through `ctx.notes` |
 | `files:pick` | Native file picker; copies into `plugin-data/<id>/files/` |
 | `files:open` | Open / reveal managed files |
 | `clipboard` | Copy text to the clipboard |
 | `open_url` | Open `http://` or `https://` URLs |
 
-Todo v1 uses `storage` and `clipboard` only.
 
 ## Authoring with the SDK
 
-Start with [Tally](../examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage. The Todo plugin shows how to apply the same contract to a multi-screen workflow.
+Start with [Tally](../examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage.
 
 Plugins in this repository depend on the public SDK and their own dependencies. The plugin build rejects imports from desktop host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
@@ -104,7 +104,7 @@ pnpm tauri dev
 
 For live iteration without rebuilding Beam:
 
-1. Copy `plugins/todo/` (after `pnpm build:plugins`) to `<app_data_dir>/plugins/todo/`, or choose a packaged build in **Plugins → Install from File…**.
+1. Copy `plugins/<id>/` (after `pnpm build:plugins`) to `<app_data_dir>/plugins/<id>/`, or choose a packaged build in **Plugins → Install from File…**.
 2. Edit `manifest.json` or replace `dist/index.js`
 3. Beam reloads the open session when code or permissions change. Settings-only changes reach the active worker through `preferences_change`. The worker keeps its state when the bundle and settings match.
 
@@ -123,17 +123,16 @@ Choose **Plugins → Install from File…** to install a `.beam-plugin` file or 
 ## Reference
 
 - SDK sources: [`packages/plugin-sdk`](../packages/plugin-sdk)
-- Todo plugin: [`plugins/todo`](../plugins/todo)
 - Host loader: [`src-tauri/src/plugins/dynamic/mod.rs`](../src-tauri/src/plugins/dynamic/mod.rs)
 - UI renderer: [`src/plugins/PluginView.tsx`](../src/plugins/PluginView.tsx)
 
 ## Publishing previews and configuring a registry
 
-The website discovers each `plugins/<folder>/manifest.json`. Add an optional [showcase.json](../plugins/todo/showcase.json) with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Place the named WebP files under `previews/` alongside the manifest. Commands and default aliases come from the manifest.
+The website discovers each `plugins/<folder>/manifest.json`. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Place the named WebP files under `previews/` alongside the manifest. Commands and default aliases come from the manifest.
 
-In **Settings → Plugins → Change registry**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Use semantic versions so Beam can identify newer releases.
+In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
 
-For a local install from the [development website](website.md#local-development), run both development servers. To browse the same packages in a debug build, set the registry to `http://localhost:3000/plugins/catalog.json`. Release builds require HTTPS.
+For a local install from the [development website](website.md#local-development), run both development servers. To browse local packages in a debug build, enter `http://localhost:3000/plugins/catalog.json` in Registry settings. All builds default to the public x21labs registry when the field is empty. Release builds require HTTPS.
 
 ## Show a search example in Overview
 
@@ -141,17 +140,17 @@ Add a top-level `searchExample` to a v1 manifest to show a static Beam search ba
 
 ```json
 {
-  "commands": [{ "id": "add", "name": "Add task", "alias": "td" }],
+  "commands": [{ "id": "add", "name": "Add record", "alias": "rec" }],
   "searchExample": {
     "commandId": "add",
-    "argument": "Buy groceries",
-    "preview": { "kind": "task", "text": "Buy groceries" },
-    "description": "Press Enter to create a task with this title."
+    "argument": "Example entry",
+    "preview": { "kind": "value", "text": "Example entry" },
+    "description": "Press Enter to create a record with this title."
   }
 }
 ```
 
-Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `td Buy groceries`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](../examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result below the query. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
+Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](../examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result below the query. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
 
 ## Rich views and icons
 
@@ -163,3 +162,28 @@ Build [Reader](../examples/reader/README.md) for a working offline example. API 
 - With `detailStatus`, pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.
 
 Future network requests, managed file editing and navigation are described in the [architecture roadmap](architecture.md#future-plugin-capabilities). These capabilities have no SDK methods yet.
+
+### Searchable libraries and note editing
+
+Check `ctx.capabilities` for `split`, `editor` and `notes` on older hosts.
+
+- Set `split: true` on a list. Handle `selection_change` by returning `preview: { itemId, detail }`. The host only shows a preview for the current item. Keep a full view or edit action available for narrow windows. Use `libraryFilter` for groups and pins and `matchesQuery` for local search.
+- Forms can supply `editor: true` for ⌘S or Ctrl+S, a `notice`, and a `toolbar` of actions. Set `dirty` while there are unsaved edits to confirm before Back sends `pop`.
+- Declare `notes:folder`. Call `ctx.notes.search(query, true)` to scan or refresh. A null response means no grant. Offer a button that calls `ctx.notes.choose()`, then search again. Reuse the index with `search(query)` while typing. Refresh on `notes_change` and offer a manual refresh if `watching` is false.
+- Use `read(id)` to obtain a body and revision. Pass that revision to `save(id, revision, body)`, `rename(id, revision, title)` or `trash(id, revision)`. Retain drafts on error and confirm destructive actions. Use `create(results.notebook, folder, title, body)` with a folder from the latest results. Use `open(id)` for an external editor or `open(id, true)` to reveal the file.
+
+### Launcher result groups
+
+To surface matching files in launcher search, declare `notes:folder` and opt in with a manifest entry such as the following.
+
+```json
+{
+  "searchProvider": { "source": "markdown", "commandId": "list", "itemLabel": "Page", "actionLabel": "Open Page" }
+}
+```
+
+The command must exist in the manifest. Beam passes the relative path as its argument when the user opens a result. Without this declaration the folder permission alone does not publish content.
+
+The host marks providers with `searchable_content` and supplies `PluginSearchResult` rows separately from commands. Beam uses the plugin name for the heading, the stable `plugin:<id>` key for ordering and the declared item label for the row. Users can move each group in General settings.
+
+Future SDK providers should publish bounded local records for the host to search and validate before opening. Plugin workers do not run for each launcher query. There is currently no public record publishing API. Declaring a command or storage permission alone does not expose saved content.

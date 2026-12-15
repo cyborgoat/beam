@@ -1,4 +1,4 @@
-import { resolveIconGlyph } from "../../../src/PluginIcon";
+import { resolveIconGlyph } from "../../../src/pluginGlyphs";
 
 export function PluginIcon({ icon }: { icon: string }) {
   const Icon = resolveIconGlyph(icon);

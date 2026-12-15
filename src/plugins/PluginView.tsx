@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import type { ActionItem, FilterOption, ListItem } from "@beam/plugin-sdk";
 import { Check, ChevronDown, ChevronLeft, ChevronUp, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
 import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -103,7 +104,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }
 
   const focusTarget = useCallback(() =>
-    searchInputRef.current ?? firstFormInputRef.current ?? contentRef.current, []);
+    searchInputRef.current ?? firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, []);
 
   // Focus appropriate input whenever the view kind changes or Beam is summoned.
   useEffect(() => {
@@ -144,6 +145,22 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const foundIndex = flatListItems.findIndex((item) => item.id === selection?.id);
   const selectedIndex = foundIndex >= 0 ? foundIndex : Math.min(selection?.index ?? 0, flatListItems.length - 1);
   const selectedItem = flatListItems[selectedIndex];
+  const previewId = view?.kind === "list" && view.split ? selectedItem?.id : undefined;
+  useEffect(() => {
+    if (!previewId) return;
+    const timer = setTimeout(() => sessionRef.current?.dispatch({type:"selection_change",itemId:previewId}), 60);
+    return () => clearTimeout(timer);
+  }, [previewId, generation]);
+
+  useEffect(() => {
+    if (!bundle?.permissions.includes("notes:folder")) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const stop = listen("beam://notes-changed", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => sessionRef.current?.dispatch({type:"notes_change"}), 250);
+    });
+    return () => { clearTimeout(timer); void stop.then(remove => remove()); };
+  }, [bundle]);
 
   useEffect(() => {
     if (!selectedItem) return;
@@ -158,6 +175,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }
 
   const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
+    if (view?.kind === "form" && confirmed && action.id === "discard" && view.dirty) {
+      sessionRef.current?.dispatch({ type: "pop" });
+      return;
+    }
     if (view?.kind === "form" && action.id === view.submitActionId) {
       sessionRef.current?.dispatch({ type: "form_submit", actionId: action.id, confirmed });
       return;
@@ -272,7 +293,11 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }
 
   function navigateBack() {
-    if (view) sessionRef.current?.dispatch({ type: "pop" });
+    if (view?.kind === "form" && view.dirty) {
+      dispatchAction({id:"discard", label:"Discard changes", style:"destructive", confirmation:{
+        title:"Discard changes?", description:"Your unsaved edits will be lost.", confirmLabel:"Discard"
+      }});
+    } else if (view) sessionRef.current?.dispatch({ type: "pop" });
     else onPop();
   }
 
@@ -305,7 +330,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
     if (!view || actionsOpen || filterOpen) return;
 
-    if (view.kind === "form" && isActionBinding(event, formSubmitBinding)) {
+    if (view.kind === "form" && (isActionBinding(event, formSubmitBinding) || (view.editor && isActionBinding(event, "mod+KeyS")))) {
       event.preventDefault();
       if (!event.repeat && activePrimaryAction) dispatchAction(activePrimaryAction.action);
       return;
@@ -501,12 +526,18 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         )}
 
         {view?.kind === "list" && (
-          <ListBody
-            view={view}
-            selectedIndex={selectedIndex}
-            onSelect={selectItem}
-            onAction={dispatchAction}
-          />
+          <div className={previewId ? "ext-split" : "ext-list-only"}>
+            <ListBody
+              view={view}
+              selectedIndex={selectedIndex}
+              onSelect={selectItem}
+              onAction={dispatchAction}
+            />
+            {previewId && <aside key={previewId} aria-label="Preview">
+              <strong>{selectedItem.title}</strong>
+              {view.preview?.itemId === previewId && <DetailBody view={view.preview.detail} onAction={dispatchAction}/>}
+            </aside>}
+          </div>
         )}
 
         {view?.kind === "form" && (

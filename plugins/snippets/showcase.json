@@ -1,0 +1,14 @@
+{
+  "about": "Search titles, categories, tags and content in Snippets. Press Enter to copy and hide Beam, then paste with ⌘V or Ctrl+V. Choose Template to expand {date}, {time}, {datetime} or prompt for a value such as {name}.",
+  "examples": [
+    {
+      "input": "sn signature",
+      "description": "Press Enter to search Snippets for “signature”."
+    },
+    {
+      "input": "snnew Signature",
+      "description": "Start a new snippet with this title."
+    }
+  ],
+  "previews": []
+}

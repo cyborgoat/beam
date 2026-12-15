@@ -75,9 +75,13 @@ Check the [release notes](https://github.com/x21labs/beam/releases) for your ver
 
 ## Plugins
 
-### Why does Beam ask to replace a plugin?
+### Where does the development registry come from?
 
-A different registry or local file can supply a plugin with the same ID. Accept only if you trust the source with the existing settings, files and data. To start fresh, uninstall and choose to delete saved data before reinstalling.
+Run `pnpm --filter @x21labs/beam-site dev` alongside `pnpm tauri dev`. For local testing, set the registry URL to `http://localhost:3000/plugins/catalog.json` in Settings → Plugins → Registry. Clear it to restore the x21labs catalog in any build. A local build does not publish that catalog.
+
+### Why is there no Update button for a plugin?
+
+Beam shows **Update** only for a newer semantic version. Equal, older or incomparable versions have no update action, even if the source changed. To try a same-version development build, choose **Install from File…**. Only install packages you trust with the plugin’s existing data.
 
 ### Can I remove Calculator or Quicklinks?
 
@@ -98,3 +102,7 @@ Beam saves a local 128 × 128 PNG copy in its database. Choose a static PNG, JPE
 ### How do I reset a plugin?
 
 Open the installed plugin in Settings, select the **Settings** tab, choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences and command aliases. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.
+
+### Can I put files above commands?
+
+Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, and Search Web stays pinned at the bottom.

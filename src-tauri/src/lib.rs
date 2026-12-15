@@ -172,8 +172,9 @@ async fn search_query(
     }
     tauri::async_runtime::spawn_blocking(move || {
         let indexed = app.state::<Index>().search(&query, scope, query_id);
-        app.state::<plugins::Registry>()
-            .search(query.trim(), scope, indexed)
+        let mut result = app.state::<plugins::Registry>().search(query.trim(), scope, indexed);
+        plugins::dynamic::append_note_results(&app, query.trim(), scope, &mut result);
+        result
     })
     .await
     .map_err(error_message)
@@ -992,6 +993,7 @@ pub fn run() {
             preferences::open_preferences,
             preferences::open_about_link,
             preferences::set_appearance,
+            preferences::set_search_group_order,
             preferences::set_opacity,
             preferences::set_open_at_login,
             preferences::set_launcher_shortcut,
@@ -1014,6 +1016,8 @@ pub fn run() {
             plugins::dynamic::plugin_storage_get,
             plugins::dynamic::plugin_storage_set,
             plugins::dynamic::plugin_storage_remove,
+            plugins::dynamic::plugin_notes,
+            plugins::dynamic::notes_folder,
             plugins::dynamic::plugin_storage_list,
             plugins::dynamic::plugin_pick_files,
             plugins::dynamic::plugin_open_file,
@@ -1099,6 +1103,7 @@ pub fn run() {
             let registry = plugins::Registry::with_paths(&db, plugin_paths)?;
             registry.seed_quicklink(&mut db)?;
             app.manage(registry);
+            app.manage(plugins::dynamic::Notebooks::default());
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;

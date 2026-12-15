@@ -1,8 +1,10 @@
+import { Menu } from "@base-ui/react/menu";
+import { Tabs } from "@base-ui/react/tabs";
 import { SearchExamples } from "./SearchExample";
 import { presentations } from "./plugins/native";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CloudDownload, PackagePlus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
   type CatalogPlugin_Serialize,
@@ -26,6 +28,8 @@ function sourceLabel(module: ModuleInfo): string {
 
 function permissionLabel(permission: string): string {
   switch (permission) {
+    case "notes:folder":
+      return "Read, edit and trash Markdown files in a folder you choose, including subfolders";
     case "storage":
       return "Save data locally";
     case "files:pick":
@@ -160,6 +164,94 @@ function Setting({ field, save, disabled }: { field: Field; save: (value: string
 type Entry = CatalogPlugin_Serialize;
 const defaultRegistry = "https://beam.x21labs.com/plugins/catalog.json";
 
+type ManagementAction = "reset" | "restore" | "uninstall";
+
+function ManagementDialog({ state, target, action, close, trigger, done }: {
+  state: State;
+  target: ModuleInfo;
+  action: ManagementAction;
+  close: () => void;
+  trigger: React.RefObject<HTMLButtonElement | null>;
+  done: (notice: string) => void;
+}) {
+  const [purge, setPurge] = useState(false);
+  const [pending, setPending] = useState(false);
+  const { id, name } = target;
+  const reset = action === "reset";
+  const restore = action === "restore";
+  const busy = pending || state.busy;
+  async function confirm() {
+    if (busy) return;
+    setPending(true);
+    const success = reset ? await state.update({ kind: "reset", id })
+      : await state.uninstallPlugin(id, !restore && purge, !restore);
+    setPending(false);
+    if (success) {
+      close();
+      done(reset ? name + " defaults restored." : restore ? "Bundled " + name + " restored." : name + " uninstalled.");
+    }
+  }
+  return <ConfirmDialog
+    title={reset ? `Reset ${name} to defaults?` : restore ? `Restore bundled ${name}?` : `Uninstall ${name}?`}
+    description={reset ? id === "quicklinks"
+      ? "This enables Quicklinks, restores Wikipedia (wiki) and resets search settings. All saved links will be enabled and their other aliases cleared. Links, icons and prompts are kept. Unsaved edits will be discarded."
+      : "This enables the plugin and restores its original settings and command aliases. Saved data and files are kept."
+      : restore ? "Remove the override and keep your saved data."
+      : "Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently."}
+    confirmLabel={reset ? "Reset to Defaults" : restore ? "Restore Bundled" : "Uninstall"}
+    busy={busy} error={state.error} returnFocus={trigger} onCancel={() => { close(); state.setError(""); }}
+    onConfirm={() => void confirm()}>
+    {action === "uninstall" && <div className="plugin-purge-option"><span>Also delete saved data</span>
+      <Switch aria-label="Also delete saved data" checked={purge} disabled={busy} onCheckedChange={setPurge} />
+    </div>}
+  </ConfirmDialog>;
+}
+
+function InstalledRow({ item, state, update, open, ask }: {
+  item: ModuleInfo;
+  state: State;
+  update?: Entry;
+  open: (configure: boolean) => void;
+  ask: (action: ManagementAction, button: HTMLButtonElement | null) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = state.busy || saving;
+  const builtIn = item.source === "builtin";
+  return <div className="manager-row" data-disabled={!item.enabled || undefined}>
+    <button className="manager-summary" onClick={() => open(false)} title={item.description}>
+      <PluginIcon icon={item.icon} />
+      <strong>{item.name}</strong>
+      {builtIn ? <Badge>Built-in</Badge> : item.version && <small>v{item.version}</small>}
+    </button>
+    {update && <Button className="plugin-update" disabled={busy} title={"Update to v" + update.version}
+      aria-label={`Update ${item.name} to ${update.version}`} onClick={() => void state.installFromCatalog(item.id)}>Update</Button>}
+    <Switch checked={item.enabled} aria-label={"Enable " + item.name} disabled={busy}
+      onCheckedChange={async enabled => {
+        setSaving(true);
+        await state.update({ kind: "toggle", id: item.id, enabled });
+        setSaving(false);
+      }} />
+    <Menu.Root>
+      <Menu.Trigger ref={trigger} aria-label={"Manage " + item.name} disabled={busy} className="icon-button">
+        <Ellipsis size={16} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} className="manager-positioner">
+          <Menu.Popup className="manager-menu">
+            <Menu.Item onClick={() => open(true)}><Settings2 size={14}/> Settings</Menu.Item>
+            <Menu.Item onClick={() => ask("reset", trigger.current)}><RotateCcw size={14}/> Reset to Defaults</Menu.Item>
+            {item.overriding_bundled && <Menu.Item onClick={() => ask("restore", trigger.current)}>
+              <Undo2 size={14}/> Restore Bundled</Menu.Item>}
+            {!builtIn && <Menu.Item className="danger" onClick={() => ask("uninstall", trigger.current)}>
+              <Trash2 size={14}/> Uninstall</Menu.Item>}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  </div>;
+}
+
 export function PluginBrowser({ state, module, browse, onBrowse }: {
   state: State;
   module?: ModuleInfo;
@@ -174,7 +266,36 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   const [selected, setSelected] = useState<Entry | ModuleInfo>();
   const request = useRef(0);
   const builtin = module?.source === "builtin";
-  const builtins = state.settings?.modules.filter(item => item.source === "builtin") ?? [];
+  const [tab, setTab] = useState("installed");
+  const [queries, setQueries] = useState<Record<string, string>>({});
+  const [configure, setConfigure] = useState(false);
+  const [dialog, setDialog] = useState<{target: ModuleInfo; action: ManagementAction}>();
+  const [notice, setNotice] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const scroll = useRef(0);
+  const modules = state.settings?.modules ?? [];
+  const versions = JSON.stringify(modules.map(m => [m.id, m.version, m.source]));
+  const installed = tab === "installed";
+  const query = queries[tab] ?? "";
+  const matches = (item: ModuleInfo | Entry) =>
+    [item.name, item.description, item.id].join(" ").toLowerCase().includes(query.trim().toLowerCase());
+  const localItems = modules.filter(matches).sort((a, b) =>
+    Number(b.source === "builtin") - Number(a.source === "builtin") || a.name.localeCompare(b.name));
+  const available = catalog?.filter(matches) ?? [];
+
+  function open(item: Entry | ModuleInfo, settings = false) {
+    const container = list.current?.closest(".preferences-content");
+    scroll.current = container?.scrollTop ?? 0;
+    container?.scrollTo(0, 0);
+    state.setError("");
+    setNotice("");
+    setConfigure(settings);
+    setSelected(item);
+  }
+  useLayoutEffect(() => {
+    if (!selected) list.current?.closest(".preferences-content")?.scrollTo(0, scroll.current);
+  }, [selected]);
 
   const refresh = useCallback(async () => {
     const token = ++request.current;
@@ -194,9 +315,9 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   }, []);
 
   useEffect(() => {
-    if (!builtin) void refresh();
+    if (!builtin && state.settings) void refresh();
     return () => { request.current++; };
-  }, [refresh, builtin]);
+  }, [refresh, builtin, versions, !!state.settings]);
 
   async function saveRegistry() {
     if (draft === undefined) return;
@@ -216,66 +337,84 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
     const local = state.settings?.modules.find(item => item.id === detail.id);
     return <PluginDetails key={detail.id} state={state} fallback={detail} module={local}
       entry={local?.source === "builtin" ? undefined : catalog?.find(item => item.id === detail.id)}
-      configure={!browse} back={() => { setSelected(undefined); onBrowse(); }}
+      configure={!browse || configure} back={() => { setSelected(undefined); if (!browse) onBrowse(); }}
       retain={() => setSelected(detail)} />;
   }
   if (!browse) return <Button variant="ghost" onClick={onBrowse}>Plugins</Button>;
-  return <div className="plugin-page">
+  return <div className="plugin-page" ref={list}>
     <div className="preferences-header preferences-header-row">
       <h1>Plugins</h1>
       <Button disabled={state.busy} onClick={() => void state.installFromFile()}>
         <PackagePlus size={14} /> Install from File…
       </Button>
     </div>
-    {builtins.length > 0 && <section className="plugin-section">
-      <h2 className="preferences-section-label">Included with Beam</h2>
-      <div className="preference-card">
-        {builtins.map(item => <button key={item.id} className="plugin-row browse-entry" onClick={() => setSelected(item)}>
-          <PluginIcon icon={item.icon} />
-          <span><strong>{item.name}</strong><small>{item.description}</small></span>
-          <small>{item.enabled ? "" : "Disabled"}</small><ChevronRight size={15} />
-        </button>)}
+    <Tabs.Root value={tab} onValueChange={value => { setTab(String(value)); setNotice(""); }}>
+      <div className="manager-toolbar">
+        <Tabs.List aria-label="Plugin lists" className="manager-tabs">
+          <Tabs.Tab value="installed">Installed <span>{modules.length}</span></Tabs.Tab>
+          <Tabs.Tab value="registry">Registry</Tabs.Tab>
+        </Tabs.List>
+        <label className="manager-search"><Search size={14}/>
+          <Input type="search" placeholder="Search plugins…" aria-label="Search plugins"
+            value={query} onChange={event => setQueries({...queries, [tab]:event.target.value})}/>
+        </label>
+        {!installed && <Button variant="ghost" aria-label="Registry settings" title="Registry settings"
+          onClick={() => setDraft(draft === undefined ? registry ?? "" : undefined)}><Settings2 size={15}/></Button>}
       </div>
-    </section>}
-    <div className="registry-controls">
-      {draft === undefined ? <>
-        <span title={registry || defaultRegistry}>{registry || "Beam registry"}</span>
-        <Button variant="ghost" onClick={() => setDraft(registry ?? "")}>Change registry</Button>
-      </> : <form onSubmit={event => { event.preventDefault(); void saveRegistry(); }}>
+      {state.error && !dialog && <Alert>{state.error}</Alert>}
+      {notice && <p role="status">{notice}</p>}
+      <Tabs.Panel value="installed">
+        {!state.settings && !state.error && <p>Loading installed plugins…</p>}
+        {state.settings && !localItems.length && <p>No matching installed plugins.</p>}
+        <div className="preference-card manager-list">{localItems.map(item => {
+          const entry = catalog?.find(entry => entry.id === item.id);
+          return <InstalledRow key={item.id} item={item} state={state}
+            update={!loading && !error && entry?.action === "Update" && entry.version !== item.version ? entry : undefined}
+            open={settings => open(item, settings)}
+            ask={(action, button) => {
+              state.setError("");
+              trigger.current = button;
+              setDialog({target:item, action});
+            }} />;
+        })}</div>
+        {!!state.settings?.plugin_errors.length && <details className="plugin-load-issues">
+          <summary><TriangleAlert size={13}/> Plugin Load Issues ({state.settings.plugin_errors.length})</summary>
+          <ul>{state.settings.plugin_errors.map(({folder,message}) =>
+            <li key={folder}><strong>{folder}</strong> {message}</li>)}</ul>
+        </details>}
+      </Tabs.Panel>
+      <Tabs.Panel value="registry">
+        {draft !== undefined && <div className="registry-controls">
+        <form onSubmit={event => { event.preventDefault(); void saveRegistry(); }}>
         <label>Plugin registry URL
           <Input type="url" autoFocus placeholder={defaultRegistry} value={draft}
             onChange={event => setDraft(event.target.value)} />
         </label>
-        <span>Leave blank to use the Beam registry. Only use sources you trust.</span>
+        <span>Leave blank to use the x21labs registry. Only use sources you trust.</span>
         <div className="plugin-actions">
           <Button type="button" variant="ghost" onClick={() => setDraft(undefined)}>Cancel</Button>
           <Button type="submit">Save</Button>
         </div>
-      </form>}
-    </div>
-    {state.error && <Alert>{state.error}</Alert>}
-    {error && <Alert>{error} <Button variant="ghost" disabled={loading} onClick={() => void refresh()}>Retry</Button></Alert>}
-    {!!state.settings?.plugin_errors.length && <details className="plugin-load-issues">
-      <summary><TriangleAlert size={13} /> Plugin Load Issues ({state.settings.plugin_errors.length})</summary>
-      <ul>{state.settings.plugin_errors.map(({ folder, message }) =>
-        <li key={folder}><strong>{folder}</strong> {message}</li>)}</ul>
-    </details>}
-    {loading && !catalog && <p>Loading plugins…</p>}
-    {!loading && !error && catalog?.length === 0 && <p>No plugins in this registry.</p>}
-    <div className="preference-card">
-      {catalog?.map(entry => {
-        const local = state.settings?.modules.find(item => item.id === entry.id);
-        return <button key={entry.id} className="plugin-row browse-entry" onClick={() => {
-          state.setError("");
-          setSelected(entry);
-        }}>
-          <PluginIcon icon={entry.icon} />
-          <span><strong>{entry.name}</strong><small>{entry.description}</small></span>
-          <small>{local ? entry.action === "Update" ? "Update available" : entry.action === "Replace" ? "Different source" : "Installed" : "v" + entry.version}</small>
-          <ChevronRight size={15} />
-        </button>;
-      })}
-    </div>
+        </form></div>}
+        {error && <Alert>{error} <Button variant="ghost" disabled={loading} onClick={() => void refresh()}>Retry</Button></Alert>}
+        {loading && !catalog && <p>Loading registry…</p>}
+        {!loading && !error && !available.length && <p>{query ? "No matching plugins." : "No plugins in this registry."}</p>}
+        <div className="preference-card manager-list">{available.map(entry => {
+          const local = modules.find(item => item.id === entry.id);
+          const action = local ? entry.action === "Update" && entry.version !== local.version ? "Update" : null : "Install";
+          return <div className="manager-row registry-row" key={entry.id}>
+            <button className="manager-summary" onClick={() => open(entry)}>
+              <PluginIcon icon={entry.icon}/>
+              <span><strong>{entry.name}</strong> <small>v{entry.version}</small>
+                <small className="manager-description" title={entry.description}>{entry.description}</small></span>
+            </button>
+            {action ? <Button disabled={state.busy || loading || !!error}
+              onClick={() => void state.installFromCatalog(entry.id)}>{action}</Button> : <small>Installed</small>}
+          </div>;
+        })}</div>
+      </Tabs.Panel>
+    </Tabs.Root>
+    {dialog && <ManagementDialog {...dialog} state={state} trigger={trigger} close={() => setDialog(undefined)} done={setNotice}/>}
   </div>;
 }
 
@@ -292,20 +431,15 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const plugin = module ?? entry ?? fallback;
   const { id, name, icon, description, version, permissions } = plugin;
   const [settings, setSettings] = useState(configure && !!module);
-  const [completed, setCompleted] = useState(false);
   const [notice, setNotice] = useState("");
-  const [resetOpen, setResetOpen] = useState(false);
-  const [resetting, setResetting] = useState(false);
+  const [action, setAction] = useState<ManagementAction>();
   const [resetVersion, setResetVersion] = useState(0);
-  const [remove, setRemove] = useState<"restore" | "uninstall">();
-  const [purge, setPurge] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState(0);
   const [failed, setFailed] = useState("");
   const image = entry?.previews[preview];
-  const restore = remove === "restore";
   const showSettings = settings && !!module;
-  const canInstall = entry && !completed && (!module || !!entry.action && entry.action !== "Install");
+  const canInstall = entry && (!module || (entry.action === "Update" && entry.version !== module.version));
   const fields = module?.fields ?? [];
   const native = module?.source === "builtin" ? presentations[id] : undefined;
   const [template, setTemplate] = useState<Quicklink>();
@@ -332,27 +466,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       ? [{input: items[0].alias || items[0].name, description: "Press Enter to open " + items[0].name + "."}]
       : [];
 
-  async function resetDefaults() {
-    if (resetting) return;
-    setResetting(true);
-    if (await update({ kind: "reset", id })) {
-      setTemplate(undefined);
-      setResetVersion(version => version + 1);
-      setResetOpen(false);
-      setNotice(name + " defaults restored.");
-    }
-    setResetting(false);
-  }
-
-  async function confirm() {
-    retain();
-    if (!await state.uninstallPlugin(id, !restore && purge, !restore)) return;
-    setRemove(undefined);
-    setCompleted(false);
-    setSettings(false);
-    setNotice(restore ? "Bundled " + name + " restored." : name + " uninstalled.");
-  }
-
   return <div className="plugin-page">
     <Button variant="ghost" onClick={back}><ChevronLeft size={14}/> Plugins</Button>
     <header className="showcase-header">
@@ -368,13 +481,12 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       </div>
       {canInstall && <Button disabled={busy} onClick={async () => {
         if (await state.installFromCatalog(id)) {
-          setCompleted(true);
           setNotice(name + (module ? " updated." : " installed."));
         }
       }}><CloudDownload size={14} />{module ? entry.action : "Install"}</Button>}
     </header>
     {notice && <p role="status">{notice}</p>}
-    {error && !resetOpen && !remove && <Alert>{error}</Alert>}
+    {error && !action && <Alert>{error}</Alert>}
     {module && <div className="showcase-tabs">
       <button aria-pressed={!showSettings} onClick={() => setSettings(false)}>Overview</button>
       <button aria-pressed={showSettings} onClick={() => setSettings(true)}>Settings</button>
@@ -410,13 +522,14 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
+      {permissions.includes("notes:folder") && <NotesFolder key={id} id={id} searchable={module.searchable_content}/>}
       <div className="plugin-actions reset-actions">
-      <Button variant="ghost" className="plugin-reset" disabled={busy || resetting}
+      <Button variant="ghost" className="plugin-reset" disabled={busy}
         onClick={event => {
           trigger.current = event.currentTarget;
           setNotice("");
           state.setError("");
-          setResetOpen(true);
+          setAction("reset");
         }}>
         <RotateCcw size={14} /> Reset to Defaults
       </Button>
@@ -453,31 +566,60 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         {module.overriding_bundled && <Button disabled={busy} variant="ghost" onClick={event => {
           trigger.current = event.currentTarget;
           state.setError("");
-          setRemove("restore");
+          retain();
+          setAction("restore");
         }}>Restore Bundled</Button>}
         <Button variant="destructive" disabled={busy} onClick={event => {
           trigger.current = event.currentTarget;
           state.setError("");
-          setPurge(false);
-          setRemove("uninstall");
+          retain();
+          setAction("uninstall");
         }}><Trash2 size={13}/> Uninstall</Button>
       </div>}
     </>}
-    {resetOpen && <ConfirmDialog title={`Reset ${name} to defaults?`}
-      description={id === "quicklinks"
-        ? "This enables Quicklinks, restores Wikipedia (wiki) and resets search settings. All saved links will be enabled and their other aliases cleared. Links, icons and prompts are kept. Unsaved edits will be discarded."
-        : "This enables the plugin and restores its original settings and command aliases. Saved data and files are kept."}
-      confirmLabel="Reset to Defaults" busy={busy || resetting} error={error} returnFocus={trigger}
-      onCancel={() => { setResetOpen(false); state.setError(""); }}
-      onConfirm={() => void resetDefaults()} />}
-    {remove && <ConfirmDialog title={restore ? `Restore bundled ${name}?` : `Uninstall ${name}?`}
-      description={restore ? "Remove the override and keep your saved data." :
-        "Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently."}
-      confirmLabel={restore ? "Restore Bundled" : "Uninstall"} busy={busy} error={error} returnFocus={trigger}
-      onCancel={() => setRemove(undefined)} onConfirm={() => void confirm()}>
-      {!restore && <div className="plugin-purge-option"><span>Also delete saved data</span>
-        <Switch aria-label="Also delete saved data" checked={purge} disabled={busy} onCheckedChange={setPurge} />
-      </div>}
-    </ConfirmDialog>}
+    {action && module && <ManagementDialog state={state} target={module} action={action} trigger={trigger}
+      close={() => setAction(undefined)} done={message => {
+        if (action === "reset") {
+          setTemplate(undefined);
+          setResetVersion(version => version + 1);
+        } else setSettings(false);
+        setNotice(message);
+      }} />}
   </div>;
+}
+
+function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
+  const [path, setPath] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const refresh = () => void commands.notesFolder(id, "status").then(setPath, reason => setError(errorMessage(reason)));
+    refresh();
+    const stop = listen("beam://notes-changed", refresh);
+    return () => { void stop.then(remove => remove()); };
+  }, [id]);
+  async function change(action: "disconnect" | "choose") {
+    setBusy(true);
+    setError("");
+    try {
+      const next = await commands.notesFolder(id, action);
+      if (next || action === "disconnect") setPath(next);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="plugin-section">
+    <h2 className="preferences-section-label">Markdown folder</h2>
+    <div className="preference-card"><div className="plugin-row">
+      <span style={{overflowWrap:"anywhere"}}>{path || "No folder connected"}</span>
+      {path && <Button variant="ghost" disabled={busy} onClick={() => void change("disconnect")}>Disconnect</Button>}
+      <Button disabled={busy} onClick={() => void change("choose")}>{path ? "Change folder" : "Choose folder"}</Button>
+    </div></div>
+    <p className="plugin-about">{searchable
+      ? "Beam searches Markdown titles and content in this folder and its subfolders."
+      : "This plugin can read and edit Markdown in this folder and its subfolders."} Disconnecting leaves your files in place.</p>
+    {error && <p role="alert">{error}</p>}
+  </section>;
 }

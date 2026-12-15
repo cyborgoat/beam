@@ -1,0 +1,44 @@
+{
+  "apiVersion": 1,
+  "id": "snippets",
+  "name": "Snippets",
+  "version": "1.0.0",
+  "description": "Find and copy reusable text, templates and code.",
+  "icon": "code",
+  "entry": "dist/index.js",
+  "permissions": [
+    "storage",
+    "clipboard"
+  ],
+  "searchExample": {
+    "commandId": "list",
+    "argument": "signature",
+    "description": "Press Enter to search Snippets for “signature”."
+  },
+  "commands": [
+    {
+      "id": "list",
+      "name": "Snippets",
+      "subtitle": "Find and copy reusable text, templates and code.",
+      "label": "Open Command",
+      "alias": "sn",
+      "keywords": [
+        "snippet",
+        "search",
+        "snippets"
+      ]
+    },
+    {
+      "id": "new",
+      "name": "New Snippet",
+      "subtitle": "Create a snippet with a title",
+      "label": "Open Command",
+      "alias": "snnew",
+      "keywords": [
+        "snippet",
+        "create",
+        "add"
+      ]
+    }
+  ]
+}

@@ -1,5 +1,10 @@
 # Beam Agent Guidelines
 
+## Plugin boundaries
+
+- Keep downloadable plugin behavior, names, aliases, examples and user documentation in each plugin package. Beam desktop code and core docs should cover native features and reusable host or SDK capabilities only.
+- Discover optional integrations through validated manifest metadata. Do not branch on downloadable plugin IDs or require downloaded plugin sources for a desktop build. Use synthetic fixtures in host tests.
+
 ## After Feature Implementations and Refactors
 
 - **Update documentation:** Keep relevant docs in sync with code and behavior changes (`README.md`, `docs/architecture.md`, `docs/ui-ux.md`, `docs/releases.md`, `docs/faq.md`).

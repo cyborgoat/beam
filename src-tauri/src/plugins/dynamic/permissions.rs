@@ -5,6 +5,8 @@ pub enum PluginPermission {
     Storage,
     #[serde(rename = "files:pick")]
     FilesPick,
+    #[serde(rename = "notes:folder")]
+    NotesFolder,
     #[serde(rename = "files:open")]
     FilesOpen,
     #[serde(rename = "clipboard")]
@@ -17,6 +19,7 @@ impl PluginPermission {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Storage => "storage",
+            Self::NotesFolder => "notes:folder",
             Self::FilesPick => "files:pick",
             Self::FilesOpen => "files:open",
             Self::Clipboard => "clipboard",

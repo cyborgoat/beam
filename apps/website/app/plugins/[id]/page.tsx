@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { LocalInstall } from "@/components/local-install";
 import { SiteHeader } from "@/components/site-header";
 import { getSitePlugin, listSitePlugins } from "@/lib/plugins";
@@ -6,7 +7,7 @@ import { PluginPreview } from "@/components/plugin-preview";
 
 const access: Record<string,string> = {
   storage: "Save data locally", clipboard: "Copy text to the clipboard",
-  "files:pick": "Pick files", "files:open": "Open files", open_url: "Open links",
+  "notes:folder": "Read and edit Markdown in a folder you choose", "files:pick": "Pick files", "files:open": "Open files", open_url: "Open links",
 };
 import { notFound } from "next/navigation";
 
@@ -47,10 +48,14 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
               <p className="mt-1 text-muted-foreground">{plugin.description}</p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
+          <div className="flex flex-wrap items-start gap-3 text-sm font-medium">
             {process.env.NODE_ENV === "development" ? <LocalInstall id={plugin.id} /> :
-              <a href={plugin.installUrl} className="rounded-lg bg-primary px-5 py-3 text-primary-foreground">Install in Beam</a>}
-            <a download href={new URL(plugin.downloadUrl).pathname} className="underline-offset-4 hover:underline">Download .beam-plugin</a>
+              <a href={plugin.installUrl} className="inline-flex h-11 items-center rounded-lg bg-primary px-5 text-primary-foreground transition-colors hover:bg-primary/90">Install in Beam</a>}
+            <a download href={new URL(plugin.downloadUrl).pathname}
+              aria-label={`Download ${plugin.name} plugin`} title={`Download ${plugin.id}.beam-plugin`}
+              className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-background px-4 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2">
+              <Download size={16} aria-hidden="true" /> Download
+            </a>
           </div>
         </header>
         <PluginPreview previews={plugin.previews} />

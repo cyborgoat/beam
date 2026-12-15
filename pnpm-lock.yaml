@@ -280,6 +280,10 @@ importers:
 
   packages/plugin-sdk: {}
 
+  plugins/quick-notes: {}
+
+  plugins/snippets: {}
+
   plugins/todo: {}
 
 packages:

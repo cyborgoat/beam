@@ -49,7 +49,17 @@ pub struct SearchExampleSpec {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SearchProvider {
+    pub source: String,
+    pub command_id: String,
+    pub item_label: String,
+    pub action_label: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    pub search_provider: Option<SearchProvider>,
     pub search_example: Option<SearchExampleSpec>,
     pub api_version: u32,
     pub id: String,
@@ -465,6 +475,17 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
                 "Command “{}” requires a name (1–80 chars).",
                 cmd.id
             ));
+        }
+    }
+
+    if let Some(provider) = &manifest.search_provider {
+        if provider.source != "markdown" || !manifest.permissions.contains(&PluginPermission::NotesFolder) {
+            return Err("A Markdown search provider requires notes:folder.".into());
+        }
+        if !seen_cmds.contains(&provider.command_id)
+            || provider.item_label.trim().is_empty() || provider.item_label.chars().count() > 32
+            || provider.action_label.trim().is_empty() || provider.action_label.chars().count() > 64 {
+            return Err("Invalid searchProvider command or labels.".into());
         }
     }
 

@@ -1,0 +1,16 @@
+# Todo
+
+Search `todo` to open My Todos. Type `td Buy milk` to add a task.
+
+In **My Todos**, click a row to select it or double-click it to open details. The checkbox toggles completion. Completed tasks move to **Completed** by default, and **All Tasks → Show Completed** controls their visibility. Enter opens details by default and follows any saved **Primary Enter action** preference.
+
+| Shortcut in Todo | Action |
+| --- | --- |
+| Enter on task details | Edit task |
+| ⌘N / Ctrl+N | Add todo |
+| ⌘E / Ctrl+E | Edit task |
+| ⌘Enter / Ctrl+Enter | Toggle completion in the list or details, or save a form |
+| ⌘⇧D / Ctrl+Shift+D | Open delete confirmation |
+| Esc | Dismiss a popup or return to the previous screen |
+
+The delete dialog names the task and starts on **Cancel**. Returning to the list restores the query, filter, and selected task. If the selected task leaves the visible results, the highlight moves to the nearest row.

@@ -12,7 +12,7 @@ Keep the example screenshots visually synced with the hero demo video (unified c
 
 ## Local development
 
-For plugin installation, run `pnpm tauri dev` alongside `pnpm --filter @x21labs/beam-site dev`. Open [Todo](http://localhost:3000/plugins/todo) and choose **Install in Beam**. The website stages the local catalog and ZIPs at startup. Run `node apps/website/scripts/stage-plugin-assets.mjs --dev` after editing plugin code or rebuilding the static site. The generated `apps/website/public/plugins/` directory is reserved for these files.
+For plugin installation, run `pnpm tauri dev` alongside `pnpm --filter @x21labs/beam-site dev`. Select a package in the [local plugin catalog](http://localhost:3000/plugins) and choose **Install in Beam**. The website stages the local catalog and ZIPs at startup. Run `node apps/website/scripts/stage-plugin-assets.mjs --dev` after editing plugin code. To browse the local catalog in development, set the registry URL to `http://localhost:3000/plugins/catalog.json`. Clearing the field restores the public x21labs catalog. The generated `apps/website/public/plugins/` directory is reserved for these files.
 
 Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev` from the repository root. `pnpm --filter @x21labs/beam-site build` exports the site to `apps/website/out`.
 
@@ -37,4 +37,4 @@ The website workflow builds and deploys the tagged commit. Desktop installer rel
 
 The homepage highlights downloadable plugins and the Plugins directory lists every package in the generated registry. Both pages tell visitors that more plugins are coming.
 
-The website build and dev server stage showcase images into the generated public plugin-previews directory. The shared catalog loader reads each plugin manifest and optional showcase, and the static export generates a detail page for every ID. Run `node apps/website/scripts/stage-plugin-assets.mjs` from the repository root after the website build to generate the registry, per-plugin latest metadata, and versioned `.beam-plugin` packages.
+The website build and dev server stage showcase images into the generated public plugin-previews directory. The shared catalog loader reads each plugin manifest and optional showcase, and the static export generates a detail page for every ID. The website build stages the production registry, metadata and versioned packages in the export automatically. The local server keeps its own development catalog.

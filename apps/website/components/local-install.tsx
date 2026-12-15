@@ -24,7 +24,7 @@ export function LocalInstall({ id }: { id: string }) {
   }
 
   return <div>
-    <button className="cursor-pointer rounded-lg bg-primary px-5 py-3 text-primary-foreground"
+    <button className="inline-flex h-11 cursor-pointer items-center rounded-lg bg-primary px-5 text-primary-foreground transition-colors hover:bg-primary/90"
       disabled={pending} onClick={install}>{pending ? "Opening Beam…" : "Install in Beam"}</button>
     {message && <p className="mt-2 max-w-xs text-sm" role="status">{message}</p>}
   </div>;

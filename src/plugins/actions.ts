@@ -52,7 +52,7 @@ export function resolveActions(view: PluginView, item?: ListItem): ViewAction[] 
 export function primaryAction(view: PluginView, item?: ListItem): ViewAction | undefined {
   if (view.kind === "form") {
     const submit = view.actions?.find((action) => action.id === view.submitActionId);
-    return { action: { ...submit, id: view.submitActionId, label: view.submitLabel, keybinding: formSubmitBinding } };
+    return { action: { ...submit, id: view.submitActionId, label: view.submitLabel, keybinding: view.editor ? "mod+KeyS" : formSubmitBinding } };
   }
   const row = view.kind === "list" ? item : undefined;
   const action = row?.primaryAction ?? row?.actions?.[0] ?? view.primaryAction ??

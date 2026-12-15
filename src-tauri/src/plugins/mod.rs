@@ -24,6 +24,20 @@ use tauri::{AppHandle, Emitter, Manager};
 pub struct LauncherResponse {
     pub indexed: SearchResponse,
     commands: Vec<CommandRow>,
+    plugin_results: Vec<PluginSearchResult>,
+}
+
+#[derive(Serialize, Type)]
+struct PluginSearchResult {
+    id: String,
+    plugin: String,
+    group: String,
+    item_label: String,
+    icon: String,
+    name: String,
+    subtitle: String,
+    version: u32,
+    actions: Vec<CommandAction>,
 }
 
 #[derive(Serialize, Type, PartialEq)]
@@ -191,6 +205,10 @@ pub use registry::{PluginNotification, Registry};
 #[tauri::command]
 #[specta::specta]
 pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome, String> {
+    if request.id.starts_with(dynamic::CONTENT_RESULT_PREFIX) {
+        return tauri::async_runtime::spawn_blocking(move || dynamic::open_note_result(&app, &request))
+            .await.map_err(crate::error_message)?;
+    }
     match app.state::<Registry>().resolve(&request)? {
         Effect::Settings(section) => crate::preferences::open_preferences(app.clone(), section)?,
         Effect::Url(url) => crate::open_browser(app.clone(), url).await?,
@@ -217,6 +235,7 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
 
 #[derive(Serialize, Type)]
 struct ModuleInfo {
+    searchable_content: bool,
     search_example: Option<dynamic::UsageExample>,
     icon: String,
     description: String,
@@ -537,23 +556,23 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         user_dir: dir.path().join("user"),
         data_dir: dir.path().join("data"),
     };
-    let todo_dir = paths.bundled_dir.join("todo");
-    std::fs::create_dir_all(todo_dir.join("dist")).unwrap();
-    std::fs::write(todo_dir.join("dist/index.js"), "/* bundle */").unwrap();
+    let fixture_dir = paths.bundled_dir.join("fixture");
+    std::fs::create_dir_all(fixture_dir.join("dist")).unwrap();
+    std::fs::write(fixture_dir.join("dist/index.js"), "/* bundle */").unwrap();
     std::fs::write(
-        todo_dir.join("manifest.json"),
+        fixture_dir.join("manifest.json"),
         r#"{
           "apiVersion": 1,
-          "id": "todo",
-          "name": "Todo",
+          "id": "fixture",
+          "name": "Record",
           "version": "1.0.0",
           "description": "Task manager",
           "icon": "check-square",
           "entry": "dist/index.js",
           "permissions": ["storage"],
           "commands": [
-            { "id": "list", "name": "My Todos", "subtitle": "View tasks", "keywords": ["todo"] },
-            { "id": "add", "name": "Add Todo", "subtitle": "Create task", "alias": "td", "keywords": ["todo"] }
+            { "id": "list", "name": "My Records", "subtitle": "View tasks", "keywords": ["fixture"] },
+            { "id": "add", "name": "Add Record", "subtitle": "Create task", "alias": "rec", "keywords": ["fixture"] }
           ]
         }"#,
     )
@@ -563,12 +582,12 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         alias: String::new(),
         enabled: false,
     }
-    .save(&db.0, "beam.todo/list")
+    .save(&db.0, "beam.fixture/list")
     .unwrap();
 
     let registry = Registry::with_paths(&db, paths.clone()).unwrap();
     let named_rows = registry.search(
-        "My Todos",
+        "My Records",
         SearchScope::All,
         SearchResponse {
             query_id: 1,
@@ -578,10 +597,10 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert!(named_rows
         .commands
         .iter()
-        .any(|row| row.id == "beam.todo/list" && !row.exact));
+        .any(|row| row.id == "beam.fixture/list" && !row.exact));
 
     let res = registry.search(
-        "td Buy milk",
+        "rec Example entry",
         SearchScope::All,
         SearchResponse {
             query_id: 1,
@@ -591,8 +610,8 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     let add_row = res
         .commands
         .iter()
-        .find(|row| row.id == "beam.todo/add")
-        .expect("expected Add Todo command row");
+        .find(|row| row.id == "beam.fixture/add")
+        .expect("expected Add Record command row");
     assert!(add_row.exact);
 
     let effect = registry
@@ -600,7 +619,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
             id: add_row.id.clone(),
             action: "run".into(),
             version: add_row.version,
-            query: "td Buy milk".into(),
+            query: "rec Example entry".into(),
             scope: SearchScope::All,
             argument: None,
         })
@@ -612,50 +631,50 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
             command_id,
             argument: Some(arg),
             ..
-        } if plugin_id == "todo" && command_id == "add" && arg == "Buy milk"
+        } if plugin_id == "fixture" && command_id == "add" && arg == "Example entry"
     ));
 
     // The launcher can open the installed plugin’s settings directly.
     let configure = Invocation {
-        id: "beam.core/configure/todo".into(),
+        id: "beam.core/configure/fixture".into(),
         action: "run".into(),
         version: 0,
-        query: "todo settings".into(),
+        query: "fixture settings".into(),
         scope: SearchScope::All,
         argument: None,
     };
     assert!(
-        matches!(registry.resolve(&configure), Ok(Effect::Settings(PreferencesSection::Plugin(id))) if id == "todo")
+        matches!(registry.resolve(&configure), Ok(Effect::Settings(PreferencesSection::Plugin(id))) if id == "fixture")
     );
 
     // Hot-swap override in user_dir
-    let override_dir = paths.user_dir.join("todo");
+    let override_dir = paths.user_dir.join("fixture");
     std::fs::create_dir_all(override_dir.join("dist")).unwrap();
     std::fs::write(override_dir.join("dist/index.js"), "/* override */").unwrap();
     std::fs::write(
         override_dir.join("manifest.json"),
         r#"{
           "apiVersion": 1,
-          "id": "todo",
-          "name": "Todo Pro",
+          "id": "fixture",
+          "name": "Record Pro",
           "version": "2.0.0",
           "entry": "dist/index.js",
           "commands": [
-            { "id": "list", "name": "My Tasks", "keywords": ["todo"] }
+            { "id": "list", "name": "My Tasks", "keywords": ["fixture"] }
           ]
         }"#,
     )
     .unwrap();
 
     let settings = registry.reload_plugins(&db).unwrap();
-    let todo_info = settings
+    let fixture_info = settings
         .modules
         .iter()
-        .find(|m| m.id == "todo")
-        .expect("todo module in settings");
-    assert_eq!(todo_info.name, "Todo Pro");
-    assert_eq!(todo_info.source, PluginSource::User);
-    assert!(todo_info.overriding_bundled);
+        .find(|m| m.id == "fixture")
+        .expect("fixture module in settings");
+    assert_eq!(fixture_info.name, "Record Pro");
+    assert_eq!(fixture_info.source, PluginSource::User);
+    assert!(fixture_info.overriding_bundled);
 }
 
 #[test]

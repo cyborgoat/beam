@@ -38,6 +38,8 @@ mod manifest;
 pub use manifest::*;
 mod permissions;
 pub use permissions::*;
+mod notes;
+pub use notes::*;
 mod storage;
 pub use storage::*;
 mod watcher;
@@ -121,11 +123,13 @@ mod tests {
 
     #[test]
     fn registry_defaults_and_asset_boundaries() {
-        assert_eq!(registry_url(" ").unwrap().as_str(), PLUGIN_CATALOG_URL);
+        for value in ["", " "] {
+            assert_eq!(registry_url(value).unwrap().as_str(), "https://beam.x21labs.com/plugins/catalog.json");
+        }
         let registry = registry_url("https://example.org/plugins/catalog.json").unwrap();
         assert_eq!(
-            registry_asset(&registry, "todo.zip").unwrap(),
-            "https://example.org/plugins/todo.zip"
+            registry_asset(&registry, "fixture.zip").unwrap(),
+            "https://example.org/plugins/fixture.zip"
         );
         assert!(registry_asset(&registry, "https://other.example/test.zip").is_err());
         assert!(registry_url("http://example.org").is_err());
@@ -133,8 +137,8 @@ mod tests {
         {
             let local = registry_url(DEV_CATALOG).unwrap();
             assert_eq!(
-                registry_asset(&local, "/plugins/todo/1/plugin.zip").unwrap(),
-                "http://localhost:3000/plugins/todo/1/plugin.zip"
+                registry_asset(&local, "/plugins/fixture/1/plugin.zip").unwrap(),
+                "http://localhost:3000/plugins/fixture/1/plugin.zip"
             );
             assert!(registry_asset(&local, "http://localhost:4000/test.zip").is_err());
         }
@@ -157,7 +161,7 @@ mod tests {
                 {{ "group": "General", "key": "default_list", "label": "Default list", "type": "text", "default": "Inbox" }}
               ],
               "commands": [
-                {{ "id": "list", "name": "My Todos", "subtitle": "Tasks", "keywords": ["todo"] }}
+                {{ "id": "list", "name": "My Records", "subtitle": "Tasks", "keywords": ["fixture"] }}
               ]
             }}"#
         );
@@ -191,7 +195,7 @@ mod tests {
             .options
             .commands
             .insert(id.clone(), CommandOptions::default());
-        assert_eq!(plugin.search_example(&config).unwrap().input, "My Todos");
+        assert_eq!(plugin.search_example(&config).unwrap().input, "My Records");
         assert!(plugin.search_example(&config).unwrap().preview.is_none());
         config.options.commands.get_mut(&id).unwrap().alias = "tasks".into();
         assert_eq!(
@@ -221,34 +225,34 @@ mod tests {
             data_dir: dir.path().join("data"),
         };
         write_sample_plugin(
-            &paths.bundled_dir.join("todo"),
-            "todo",
-            "Bundled Todo",
+            &paths.bundled_dir.join("fixture"),
+            "fixture",
+            "Bundled Record",
             "dist/index.js",
         );
         let (plugins, errors) = discover_plugins(&paths);
         assert!(errors.is_empty());
         assert_eq!(plugins.len(), 1);
-        assert_eq!(plugins[0].manifest.name, "Bundled Todo");
+        assert_eq!(plugins[0].manifest.name, "Bundled Record");
         assert_eq!(plugins[0].source, PluginSource::Bundled);
         assert!(!plugins[0].overriding_bundled);
 
         write_sample_plugin(
-            &paths.user_dir.join("todo"),
-            "todo",
-            "Hot-Swapped Todo",
+            &paths.user_dir.join("fixture"),
+            "fixture",
+            "Hot-Swapped Record",
             "dist/index.js",
         );
         let (plugins, errors) = discover_plugins(&paths);
         assert!(errors.is_empty());
         assert_eq!(plugins.len(), 1);
-        assert_eq!(plugins[0].manifest.name, "Hot-Swapped Todo");
+        assert_eq!(plugins[0].manifest.name, "Hot-Swapped Record");
         assert_eq!(plugins[0].source, PluginSource::User);
         assert!(plugins[0].overriding_bundled);
 
-        fs::remove_dir_all(paths.user_dir.join("todo")).unwrap();
+        fs::remove_dir_all(paths.user_dir.join("fixture")).unwrap();
         let (plugins, _) = discover_plugins(&paths);
-        assert_eq!(plugins[0].manifest.name, "Bundled Todo");
+        assert_eq!(plugins[0].manifest.name, "Bundled Record");
         assert_eq!(plugins[0].source, PluginSource::Bundled);
     }
 
@@ -263,31 +267,31 @@ mod tests {
         let file = dir.path().join("beam.sqlite");
         let mut db = Database::open(&file).unwrap();
         write_sample_plugin(
-            &paths.bundled_dir.join("todo"),
-            "todo",
-            "Todo",
+            &paths.bundled_dir.join("fixture"),
+            "fixture",
+            "Record",
             "dist/index.js",
         );
-        let data = paths.data_dir.join("todo");
+        let data = paths.data_dir.join("fixture");
         fs::create_dir_all(&data).unwrap();
-        db.plugin_kv_set("todo", "items", "[]").unwrap();
+        db.plugin_kv_set("fixture", "items", "[]").unwrap();
         for (purge, hide) in [(false, false), (false, true), (true, true)] {
             write_sample_plugin(
-                &paths.user_dir.join("todo"),
-                "todo",
+                &paths.user_dir.join("fixture"),
+                "fixture",
                 "Override",
                 "dist/index.js",
             );
-            db.clear_plugin_uninstalled("todo").unwrap();
+            db.clear_plugin_uninstalled("fixture").unwrap();
             let registry = Registry::with_paths(&db, paths.clone()).unwrap();
-            assert!(registry.is_plugin_installed("todo"));
-            remove_plugin(&registry, &mut db, "todo", purge, hide).unwrap();
-            assert!(!paths.user_dir.join("todo").exists());
+            assert!(registry.is_plugin_installed("fixture"));
+            remove_plugin(&registry, &mut db, "fixture", purge, hide).unwrap();
+            assert!(!paths.user_dir.join("fixture").exists());
             db = Database::open(&file).unwrap();
             let reopened = Registry::with_paths(&db, paths.clone()).unwrap();
-            assert_eq!(reopened.is_plugin_installed("todo"), !hide);
+            assert_eq!(reopened.is_plugin_installed("fixture"), !hide);
             assert_eq!(data.exists(), !purge);
-            assert_eq!(db.plugin_kv_get("todo", "items").unwrap().is_some(), !purge);
+            assert_eq!(db.plugin_kv_get("fixture", "items").unwrap().is_some(), !purge);
         }
     }
 
@@ -295,21 +299,21 @@ mod tests {
     fn kv_and_files_are_isolated_per_plugin() {
         let dir = tempdir().unwrap();
         let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
-        db.plugin_kv_set("todo", "items", "[1,2]").unwrap();
+        db.plugin_kv_set("fixture", "items", "[1,2]").unwrap();
         db.plugin_kv_set("other", "items", "[9]").unwrap();
         assert_eq!(
-            db.plugin_kv_get("todo", "items").unwrap().as_deref(),
+            db.plugin_kv_get("fixture", "items").unwrap().as_deref(),
             Some("[1,2]")
         );
         assert_eq!(
             db.plugin_kv_get("other", "items").unwrap().as_deref(),
             Some("[9]")
         );
-        assert_eq!(db.plugin_kv_list("todo").unwrap(), vec!["items".to_owned()]);
+        assert_eq!(db.plugin_kv_list("fixture").unwrap(), vec!["items".to_owned()]);
 
         db.plugin_file_insert(&PluginFileRecord {
             id: "f1".into(),
-            plugin_id: "todo".into(),
+            plugin_id: "fixture".into(),
             name: "spec.pdf".into(),
             rel_path: "f1-spec.pdf".into(),
             size_bytes: 1024,
@@ -317,7 +321,7 @@ mod tests {
         })
         .unwrap();
         assert!(db.plugin_file_get("other", "f1").unwrap().is_none());
-        assert!(db.plugin_file_get("todo", "f1").unwrap().is_some());
+        assert!(db.plugin_file_get("fixture", "f1").unwrap().is_some());
 
         let paths = PluginPaths {
             bundled_dir: dir.path().join("bundled"),
@@ -325,24 +329,24 @@ mod tests {
             data_dir: dir.path().join("data"),
         };
         write_sample_plugin(
-            &paths.user_dir.join("todo"),
-            "todo",
-            "Todo",
+            &paths.user_dir.join("fixture"),
+            "fixture",
+            "Record",
             "dist/index.js",
         );
         let registry = Registry::with_paths(&db, paths).unwrap();
-        remove_plugin(&registry, &mut db, "todo", true, true).unwrap();
+        remove_plugin(&registry, &mut db, "fixture", true, true).unwrap();
         assert_eq!(
             db.0.query_row(
-                "SELECT count(*) FROM uninstalled_plugins WHERE id='todo'",
+                "SELECT count(*) FROM uninstalled_plugins WHERE id='fixture'",
                 [],
                 |row| row.get::<_, i32>(0)
             )
             .unwrap(),
             1
         );
-        assert!(db.plugin_file_get("todo", "f1").unwrap().is_none());
-        assert!(db.plugin_kv_get("todo", "items").unwrap().is_none());
+        assert!(db.plugin_file_get("fixture", "f1").unwrap().is_none());
+        assert!(db.plugin_kv_get("fixture", "items").unwrap().is_none());
         assert_eq!(
             db.plugin_kv_get("other", "items").unwrap().as_deref(),
             Some("[9]")

@@ -1,0 +1,14 @@
+{
+  "about": "Choose a folder to include Markdown files in every subfolder. Search by path or content, preview Markdown and press Enter to edit. Save with ⌘S or Ctrl+S. Search Beam directly by note title or content.",
+  "examples": [
+    {
+      "input": "notes meeting",
+      "description": "Press Enter to search Quick Notes for “meeting”."
+    },
+    {
+      "input": "note Project ideas",
+      "description": "Start a new note with this title."
+    }
+  ],
+  "previews": []
+}

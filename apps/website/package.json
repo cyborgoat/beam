@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/preview-assets.mjs && node scripts/stage-plugin-assets.mjs --dev && next dev",
-    "build": "node scripts/preview-assets.mjs && next build --webpack"
+    "build": "node scripts/preview-assets.mjs && next build --webpack && node scripts/stage-plugin-assets.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.0",

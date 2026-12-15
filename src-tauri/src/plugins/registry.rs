@@ -206,7 +206,7 @@ impl Registry {
             }
         }
         commands.sort_by_key(|row| !row.exact);
-        LauncherResponse { indexed, commands }
+        LauncherResponse { indexed, commands, plugin_results: Vec::new() }
     }
     pub(super) fn resolve(&self, request: &Invocation) -> Result<Effect, String> {
         let config = self.config.read().unwrap();
@@ -241,6 +241,7 @@ impl Registry {
         permissions: Vec<String>,
     ) -> ModuleInfo {
         ModuleInfo {
+            searchable_content: config.plugins.iter().any(|p| p.id() == module.id() && p.manifest.search_provider.is_some()),
             search_example: module.search_example(config),
             id: module.id().into(),
             name: module.name().into(),

@@ -15,6 +15,7 @@ export const commands = {
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
 	openAboutLink: (link: AboutLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_about_link", { link }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
+	setSearchGroupOrder: (order: string[], options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_search_group_order", { order }, options),
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
 	setOpenAtLogin: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_open_at_login", { enabled }, options),
 	setLauncherShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
@@ -37,6 +38,8 @@ export const commands = {
 	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
+	pluginNotes: (pluginId: string, session: number, request: NoteRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_notes", { pluginId, session, request }, options),
+	notesFolder: (pluginId: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", { pluginId, action }, options),
 	pluginStorageList: (pluginId: string, session: number, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("plugin_storage_list", { pluginId, session }, options),
 	pluginPickFiles: (pluginId: string, session: number, multiple: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoredFile[]>("plugin_pick_files", { pluginId, session, multiple }, options),
 	pluginOpenFile: (pluginId: string, session: number, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_file", { pluginId, session, fileId }, options),
@@ -58,6 +61,8 @@ export const commands = {
 export type AboutLink = "website" | "repository" | "license";
 
 export type Appearance = "dark" | "light" | "system";
+
+export type CatalogAction = "Install" | "Update";
 
 export type CatalogCommand = CatalogCommand_Serialize | CatalogCommand_Deserialize;
 
@@ -82,7 +87,6 @@ export type CatalogPlugin_Deserialize = {
 	description: string,
 	icon: string,
 	permissions: string[],
-	action?: string,
 	downloadUrl: string,
 	detailPath?: string,
 	about?: string,
@@ -98,7 +102,7 @@ export type CatalogPlugin_Serialize = {
 	description: string,
 	icon: string,
 	permissions: string[],
-	action: string,
+	action: CatalogAction | null,
 	downloadUrl: string,
 	detailPath: string,
 	about: string,
@@ -201,6 +205,7 @@ export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path" |
 export type LauncherResponse = {
 	indexed: SearchResponse,
 	commands: CommandRow[],
+	plugin_results: PluginSearchResult[],
 };
 
 export type LauncherShortcuts = LauncherShortcuts_Serialize | LauncherShortcuts_Deserialize;
@@ -224,6 +229,7 @@ export type LauncherShortcuts_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
+	searchable_content: boolean,
 	search_example?: UsageExample_Deserialize | null,
 	icon: string,
 	description: string,
@@ -239,6 +245,7 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
+	searchable_content: boolean,
 	search_example: UsageExample_Serialize | null,
 	icon: string,
 	description: string,
@@ -252,6 +259,8 @@ export type ModuleInfo_Serialize = {
 	overriding_bundled: boolean,
 	permissions: string[],
 };
+
+export type NoteRequest = { kind: "search"; query: string; refresh: boolean } | { kind: "read"; id: string } | { kind: "create"; notebook: string; folder: string; title: string; body: string } | { kind: "save"; id: string; revision: string; body: string } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
 
 export type Outcome = Outcome_Serialize | Outcome_Deserialize;
 
@@ -313,12 +322,24 @@ export type PluginNotification = {
 	revision: number,
 };
 
-export type PluginPermission = "storage" | "files:pick" | "files:open" | "clipboard" | "open_url";
+export type PluginPermission = "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url";
 
 export type PluginPreview = {
 	label: string,
 	url: string,
 	alt: string,
+};
+
+export type PluginSearchResult = {
+	id: string,
+	plugin: string,
+	group: string,
+	item_label: string,
+	icon: string,
+	name: string,
+	subtitle: string,
+	version: number,
+	actions: CommandAction[],
 };
 
 export type PluginSettings = PluginSettings_Serialize | PluginSettings_Deserialize;
@@ -347,6 +368,7 @@ export type Preferences_Deserialize = {
 	version: string,
 	appearance: Appearance,
 	opacity: number,
+	search_group_order: string[],
 	preferred_terminal: TerminalId,
 	configured_shortcut?: string | null,
 	active_shortcut?: string | null,
@@ -360,6 +382,7 @@ export type Preferences_Serialize = {
 	version: string,
 	appearance: Appearance,
 	opacity: number,
+	search_group_order: string[],
 	preferred_terminal: TerminalId,
 	configured_shortcut: string | null,
 	active_shortcut: string | null,

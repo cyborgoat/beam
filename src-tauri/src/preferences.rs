@@ -102,6 +102,7 @@ pub struct Preferences {
     pub version: String,
     appearance: Appearance,
     opacity: u8,
+    search_group_order: Vec<String>,
     preferred_terminal: TerminalId,
     configured_shortcut: Option<String>,
     active_shortcut: Option<String>,
@@ -248,6 +249,7 @@ impl PreferenceState {
                     version: app.package_info().version.to_string(),
                     appearance,
                     opacity,
+                    search_group_order: db.search_group_order()?,
                     preferred_terminal,
                     configured_shortcut,
                     active_shortcut: active.map(|shortcut| shortcut.to_string()),
@@ -414,6 +416,27 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
     window.set_focus().map_err(error_message)?;
     let _ = window.emit("beam://preferences-section", section);
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_search_group_order(app: AppHandle, order: Vec<String>) -> Result<Preferences, String> {
+    let mut seen = std::collections::HashSet::new();
+    for id in &order {
+        let valid = matches!(id.as_str(), "commands" | "applications" | "folders" | "files")
+            || id.strip_prefix("plugin:").is_some_and(crate::plugins::dynamic::valid_slug);
+        if !valid || !seen.insert(id) {
+            return Err("Invalid search group order.".into());
+        }
+    }
+    app.state::<Index>().db.lock().unwrap().save_search_group_order(&order).map_err(error_message)?;
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    settings.data.search_group_order = order;
+    let data = settings.data.clone();
+    drop(settings);
+    publish(&app, &data);
+    Ok(data)
 }
 
 #[tauri::command]

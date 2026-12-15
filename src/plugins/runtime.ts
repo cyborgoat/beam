@@ -174,7 +174,7 @@ export class PluginSession {
       this.mounted = true;
       this.post({
         type: "mount",
-        capabilities: ["icons", "markdown", "code", "detailStatus"],
+        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes"],
         commandId: this.commandId,
         argument: this.argument,
         preferences: this.bundle?.preferences ?? {},
@@ -231,8 +231,17 @@ export class PluginSession {
     const revision = this.bundle.revision;
     try {
       const args = validateRpc(method, params, this.permissions);
-      let result: unknown = null;
+      let result: unknown;
       switch (method) {
+        case "notes.choose":
+          result = !!(await commands.notesFolder(this.pluginId, "choose"));
+          break;
+        case "notes.request": {
+          const request = JSON.parse(String(args.request));
+          const response = commands.pluginNotes(this.pluginId, revision, request);
+          result = await (["search", "read", "open"].includes(request.kind) ? response : this.trackWrite(response));
+          break;
+        }
         case "storage.get":
           result = await commands.pluginStorageGet(this.pluginId, revision, String(args.key ?? ""));
           break;

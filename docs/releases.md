@@ -14,7 +14,7 @@ Set the version in [Tauri's configuration](../src-tauri/tauri.conf.json), commit
 
 ```sh
 git tag -a v0.1.0 -m "Beam v0.1.0"
-git push origin v0.1.0
+git push upstream v0.1.0
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -28,3 +28,7 @@ The Finder window for the `.dmg` uses a custom light background and icon layout 
 ## Plugin distribution
 
 Calculator and Quicklinks ship with the desktop app. Publish downloadable plugins through the [website workflow](website.md#plugin-pages). Bump the manifest version for each package update and verify the exported catalog and versioned `.beam-plugin` archive before publishing.
+
+### Packaging downloadable plugins
+
+The website build compiles the plugins and stages the catalog automatically. The website discovers packages from their manifests. Desktop builds run independently of catalog builds. For local testing, package each plugin's manifest.json and dist/index.js at the archive root with the .beam-plugin extension.

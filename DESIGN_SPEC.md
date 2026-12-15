@@ -4,7 +4,7 @@
 
 ### 1.1 Product Goal
 
-Build a fast, keyboard-first, cross-platform desktop launcher and productivity hub (modeled after Raycast's UX and architectural principles) supporting macOS and Windows. The launcher must summon instantaneously via a global hotkey, perform sub-50ms local search across files, applications, clipboard history, snippets, and custom commands, and execute actions without disrupting the user's active workflow.
+Build a fast, keyboard-first, cross-platform desktop launcher and productivity hub (modeled after Raycast's UX and architectural principles) supporting macOS and Windows. The launcher must summon instantaneously via a global hotkey, perform sub-50ms local search across files, applications, clipboard history, and custom commands, and execute actions without disrupting the user's active workflow.
 
 ### 1.2 Architecture Model (3-Layer Hybrid + Optional Plugin Runtime)
 
@@ -18,11 +18,11 @@ Instead of running four separate runtime processes from day one, this system imp
 ├──────────────────────────────────────────────────────────────────────┤
 │ Layer 2: Shared WebView UI (React 19 + TypeScript + Tailwind/Zustand + shadcn/ui) │
 │  - OS WebViews (WKWebView on macOS, WebView2 on Windows)             │
-│  - Single-window multi-view router (Search, Clipboard, Snippets, AI) │
+│  - Single-window multi-view router (Search, Clipboard, Plugins, AI ) │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Layer 3: Rust Core Engine (Tokio + SQLite/FTS5 + Tantivy/Nucleo)     │
 │  - File System Crawler & Watcher, Fuzzy Ranking, Frecency Engine     │
-│  - Clipboard Monitor, Snippet Expander, Typed IPC Command Router     │
+│  - Clipboard Monitor, Plugin Host     , Typed IPC Command Router     │
 └──────────────────────────────────────────────────────────────────────┘
 
 ```
@@ -85,7 +85,7 @@ launcher-app/
 │   ├── views/
 │   │   ├── RootSearchView.tsx          # Primary command palette + grouped results
 │   │   ├── ClipboardHistoryView.tsx    # Split-pane clipboard list + rich preview
-│   │   ├── SnippetsView.tsx            # Snippet manager & dynamic placeholder editor
+│   │   ├── PluginView.tsx              # Shared plugin renderer
 │   │   └── SettingsView.tsx            # Settings window / sub-view
 │   ├── components/
 │   │   ├── SearchHeader.tsx            # Input bar, back-navigation breadcrumb, loading bar
@@ -121,7 +121,7 @@ launcher-app/
         │   └── calculator.rs           # Inline math/unit/timezone instant evaluator
         └── db/
             ├── mod.rs
-            ├── schema.sql              # SQLite tables (items, frecency, clipboard, snippets)
+            ├── schema.sql              # SQLite tables (items, frecency, clipboard, plugin data)
             └── repo.rs                 # Prepared statement repository layer
 
 ```
@@ -141,7 +141,7 @@ To achieve sub-50ms summon latency and avoid focus-stealing glitches:
 
 2. **Focus & Active-App Tracking (`platform/`):**
 * **Before** showing the launcher window, capture the currently focused external application (`frontmostApplication` via `NSWorkspace` on macOS; `GetForegroundWindow()` on Windows) and store its PID/HWND in `AppState.previous_app`.
-* When an action requires pasting into the target app (e.g., Clipboard History paste or Snippet insertion), hide the launcher, restore focus to `previous_app`, wait `15ms` for OS focus handoff, and synthesize `Cmd+V` / `Ctrl+V`.
+* When an action requires pasting into the target app (e.g., Clipboard History paste), hide the launcher, restore focus to `previous_app`, wait `15ms` for OS focus handoff, and synthesize `Cmd+V` / `Ctrl+V`.
 
 
 3. **macOS Specifics (`platform/macos.rs`):**
@@ -228,7 +228,7 @@ PRAGMA synchronous = NORMAL;
 
 CREATE TABLE IF NOT EXISTS indexed_items (
     id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL,              -- 'app' | 'file' | 'folder' | 'command' | 'snippet'
+    kind TEXT NOT NULL,              -- 'app' | 'file' | 'folder' | 'command' | 'plugin_result'
     title TEXT NOT NULL,
     subtitle TEXT NOT NULL,
     path TEXT,
@@ -283,7 +283,7 @@ pub enum ItemKind {
     File,
     Folder,
     Command,
-    Snippet,
+    PluginResult,
     Calculator,
     Clipboard,
 }

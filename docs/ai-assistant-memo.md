@@ -51,6 +51,6 @@ Treat documents, plugin results, and command output as untrusted data. Instructi
 
 1. **Search and summaries.** Ship an explicit assistant view with one provider, a user-supplied API key, streaming, cancellation, scoped file search, and on-demand text extraction. Show source files and support Open and Reveal.
 2. **Desktop actions.** Add multi-step tasks, file previews, and approved command execution. Evaluate local models and opt-in conversation history.
-3. **Plugins and coding agents.** Let plugins declare typed tools so a user can turn meeting notes into Todo items after reviewing them. Consider MCP for external tools. Verify authentication, billing, and sandbox behavior for each coding agent before offering it.
+3. **Plugins and coding agents.** Let plugins declare typed tools so a user can turn meeting notes into tasks after reviewing them. Consider MCP for external tools. Verify authentication, billing, and sandbox behavior for each coding agent before offering it.
 
 Defer a separate semantic index until real searches show a need. If users frequently remember wording inside files, try SQLite FTS5 for full-text search first. Consider optional local embeddings if users still miss relevant documents when their wording differs from the source.

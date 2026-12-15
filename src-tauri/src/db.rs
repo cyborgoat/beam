@@ -48,6 +48,7 @@ impl Database {
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
+             CREATE TABLE IF NOT EXISTS note_grants (plugin TEXT PRIMARY KEY, root TEXT NOT NULL, fingerprint INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_kv (
                 plugin_id TEXT NOT NULL,
                 key TEXT NOT NULL,
@@ -213,6 +214,21 @@ impl Database {
         self.0.execute(
             "UPDATE preferences SET opacity = ?1 WHERE id = 1",
             params![i64::from(clamped)],
+        )?;
+        Ok(())
+    }
+
+    pub fn search_group_order(&self) -> Result<Vec<String>> {
+        let raw: String = self.0.query_row(
+            "SELECT search_group_order FROM preferences WHERE id = 1", [], |row| row.get(0),
+        )?;
+        Ok(serde_json::from_str(&raw).unwrap_or_default())
+    }
+
+    pub fn save_search_group_order(&self, order: &[String]) -> Result<()> {
+        self.0.execute(
+            "UPDATE preferences SET search_group_order = ?1 WHERE id = 1",
+            [serde_json::to_string(order).expect("string list")],
         )?;
         Ok(())
     }
@@ -600,6 +616,7 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("shortcut_reveal", "TEXT"),
         ("shortcut_copy_path", "TEXT"),
         ("shortcut_open_in_terminal", "TEXT"),
+        ("search_group_order", "TEXT NOT NULL DEFAULT '[]'"),
         ("preferred_terminal", "TEXT NOT NULL DEFAULT 'automatic'"),
     ];
     for (name, definition) in columns {
@@ -666,6 +683,8 @@ mod tests {
         assert!(!db.defaults_seeded().unwrap());
         assert!(!db.tutorial_completed().unwrap());
         assert_eq!(db.opacity().unwrap(), DEFAULT_OPACITY);
+        assert!(db.search_group_order().unwrap().is_empty());
+        db.save_search_group_order(&["files".into(), "plugin:fixture".into()]).unwrap();
         assert_eq!(db.preferred_terminal().unwrap(), TerminalId::Automatic);
         assert_eq!(
             db.launcher_shortcuts().unwrap(),
@@ -704,6 +723,7 @@ mod tests {
         assert!(reopened.defaults_seeded().unwrap());
         assert!(reopened.tutorial_completed().unwrap());
         assert_eq!(reopened.opacity().unwrap(), 72);
+        assert_eq!(reopened.search_group_order().unwrap(), ["files", "plugin:fixture"]);
         assert_eq!(
             reopened.preferred_terminal().unwrap(),
             TerminalId::Alacritty

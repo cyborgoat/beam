@@ -8,6 +8,7 @@ export type SemanticColor =
   | "red";
 
 export type PluginPermission =
+  | "notes:folder"
   | "storage"
   | "files:pick"
   | "files:open"
@@ -43,6 +44,8 @@ export interface SearchExampleSpec {
 }
 
 export interface PluginManifest {
+  /** Opt in to launcher results from a user-granted Markdown folder. */
+  searchProvider?: { source: "markdown"; commandId: string; itemLabel: string; actionLabel: string };
   searchExample?: SearchExampleSpec;
   apiVersion: 1;
   id: string;
@@ -151,6 +154,8 @@ export interface ListSection {
 }
 
 export interface ListView {
+  split?: boolean;
+  preview?: { itemId: string; detail: DetailView };
   kind: "list";
   title?: string;
   badge?: { icon?: string; label: string };
@@ -243,6 +248,10 @@ export type FormField =
     };
 
 export interface FormView {
+  editor?: boolean;
+  dirty?: boolean;
+  notice?: string;
+  toolbar?: ActionItem[];
   kind: "form";
   title: string;
   badge?: { icon?: string; label: string };
@@ -288,6 +297,8 @@ export interface DetailView {
 export type PluginView = ListView | FormView | DetailView;
 
 export type PluginEvent =
+  | { type: "selection_change"; itemId: string }
+  | { type: "notes_change" }
   | { type: "search_change"; value: string }
   | { type: "filter_change"; filterId: string; value: string }
   | { type: "action"; actionId: string; itemId?: string; payload?: unknown; confirmed?: true }

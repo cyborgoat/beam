@@ -1,4 +1,44 @@
 use super::*;
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, PartialEq, Eq)]
+pub enum CatalogAction {
+    Install,
+    Update,
+}
+
+fn version_action(local: Option<&str>, available: &str) -> Option<CatalogAction> {
+    use semver::Version;
+    let Some(local) = local else {
+        return Some(CatalogAction::Install);
+    };
+    let old = Version::parse(local).ok()?;
+    let new = Version::parse(available).ok()?;
+    new.cmp_precedence(&old)
+        .is_gt()
+        .then_some(CatalogAction::Update)
+}
+
+pub(super) fn catalog_action(config: &Config, id: &str, available: &str) -> Option<CatalogAction> {
+    let local = config.plugins.iter().find(|p| p.manifest.id == id);
+    version_action(local.map(|p| p.manifest.version.as_str()), available)
+}
+
+#[test]
+fn catalog_only_updates_to_strictly_newer_versions() {
+    assert_eq!(version_action(None, "1.0.0"), Some(CatalogAction::Install));
+    for version in ["1.0.0", "0.9.9", "1.0.0+other", "1.0.0-beta", "dev"] {
+        assert_eq!(version_action(Some("1.0.0"), version), None);
+    }
+    assert_eq!(version_action(Some("dev"), "2.0.0"), None);
+    assert_eq!(
+        version_action(Some("1.0.0-beta"), "1.0.0"),
+        Some(CatalogAction::Update)
+    );
+    assert_eq!(
+        version_action(Some("1.9.0"), "1.10.0"),
+        Some(CatalogAction::Update)
+    );
+}
+
 pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog.json";
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub struct CatalogCommand {
@@ -49,8 +89,8 @@ pub struct CatalogPlugin {
     pub description: String,
     pub icon: String,
     pub permissions: Vec<String>,
-    #[serde(default)]
-    pub action: String,
+    #[serde(skip_deserializing)]
+    pub action: Option<CatalogAction>,
     pub download_url: String,
     #[serde(default)]
     pub detail_path: String,
@@ -173,33 +213,10 @@ pub(super) async fn download_bytes(registry: &tauri::Url, url: &str) -> Result<V
 pub async fn fetch_plugin_catalog(app: AppHandle) -> Result<PluginCatalog, String> {
     let registry = registry_url(&plugin_registry(app.clone())?)?;
     let mut catalog = load_catalog(&registry).await?;
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
     let host = app.state::<Registry>();
     let config = host.config.read().unwrap();
     for entry in &mut catalog.plugins {
-        let local = config
-            .plugins
-            .iter()
-            .find(|plugin| plugin.manifest.id == entry.id);
-        entry.action = match local {
-            None => "Install",
-            Some(_)
-                if installation_source(&db, &entry.id)?.as_deref() != Some(registry.as_str()) =>
-            {
-                "Replace"
-            }
-            Some(plugin) => match (
-                semver::Version::parse(&plugin.manifest.version),
-                semver::Version::parse(&entry.version),
-            ) {
-                (Ok(old), Ok(new)) if new.cmp_precedence(&old).is_gt() => "Update",
-                (Ok(_), Ok(_)) => "",
-                _ if plugin.manifest.version == entry.version => "",
-                _ => "Replace",
-            },
-        }
-        .into();
+        entry.action = catalog_action(&config, &entry.id, &entry.version);
     }
     Ok(catalog)
 }

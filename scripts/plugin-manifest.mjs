@@ -1,6 +1,6 @@
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
-const permissions = new Set(["storage", "clipboard", "open_url", "files:pick", "files:open"]);
+const permissions = new Set(["storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
 
 // Both publishing paths consume the same in-repository package layout.
 export function validateManifest(manifest, folder) {
@@ -28,6 +28,12 @@ export function validateManifest(manifest, folder) {
       "alias",
     );
     aliases.add(alias.toLowerCase());
+  }
+  if (manifest.searchProvider !== undefined) {
+    const provider = manifest.searchProvider;
+    check(provider?.source === "markdown" && requested.includes("notes:folder"), "searchProvider.source");
+    check(ids.has(provider.commandId), "searchProvider.commandId");
+    check(label(provider.itemLabel, 32) && label(provider.actionLabel, 64), "searchProvider labels");
   }
   if (manifest.searchExample !== undefined) {
     const example = manifest.searchExample;

@@ -488,6 +488,10 @@ export function FormBody({
         onSubmit();
       }}
     >
+      {view.notice && <div role="status" className="ext-editor-notice">{view.notice}</div>}
+      {view.toolbar && <div className="ext-editor-tools">{view.toolbar.map(action =>
+        <button key={action.id} type="button" className="text-button" onClick={() => onAction(action)}>{action.label}</button>
+      )}</div>}
       {view.fields.map(renderField)}
     </form>
   );

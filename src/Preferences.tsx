@@ -1,3 +1,4 @@
+import { SearchOrder } from "./SearchOrder";
 import beamIcon from "../src-tauri/icons/128x128@2x.png";
 import { PluginBrowser, usePlugins } from "./PluginSettings";
 import { PluginIcon } from "./PluginIcon";
@@ -42,6 +43,7 @@ const sections = [
     icon: Settings2,
     keywords: [
       "general",
+      "search result order", "search results", "ranking", "reorder",
       "hotkeys",
       "shortcut",
       "shortcuts",
@@ -77,7 +79,7 @@ const sections = [
     label: "Plugins",
     icon: Puzzle,
     keywords: [
-      "browse plugins", "plugins", "catalog", "registry", "package", "install from file", "install plugin", "marketplace", "todo", "add plugin",
+      "browse plugins", "plugins", "catalog", "registry", "package", "install from file", "install plugin", "marketplace", "add plugin",
     ],
   },
   {
@@ -513,7 +515,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     "opacity", "transparency", "translucent", "launcher opacity", "glass",
   );
   const sectionVisible = !!activeModule || visibleSections.some((entry) => entry.value === section);
-  const generalHasRows = showHotkeys || showStartup || showHelp;
+  const showOrder = settingVisible(navQuery, "General", "Search Result Order", "search results", "ranking", "reorder");
+  const generalHasRows = showOrder || showHotkeys || showStartup || showHelp;
   const appearanceHasRows = visibleThemes.length > 0 || showOpacity;
   const terminalVisible = sectionVisible && section === "hotkeys" && showTerminal;
   const selectedTerminal = terminals?.find((terminal) => terminal.id === settings.preferred_terminal);
@@ -613,7 +616,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                   }
                 >
                   <RotateCcw size={13} aria-hidden="true" />
-                  Reset defaults
+                  Reset Hotkeys
                 </button>
               </header>
 
@@ -696,9 +699,13 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               )}
               {error && <p className="preferences-error" role="alert">{error}</p>}
 
+              {showOrder && <SearchOrder saved={settings.search_group_order} modules={plugins.settings?.modules ?? []}
+                disabled={busy || recording}
+                onSave={order => run(() => commands.setSearchGroupOrder(order))} />}
+
               {showStartup && (
                 <>
-                  <h2 className={"preferences-section-label" + (showHotkeys ? "" : " preferences-section-label-first")}>Startup</h2>
+                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder ? "" : " preferences-section-label-first")}>Startup</h2>
                   <div className="preference-card">
                     {showOpenAtLogin && (
                       <div className="toggle-row is-first">
@@ -745,7 +752,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
               {showHelp && (
                 <>
-                  <h2 className={"preferences-section-label" + (showHotkeys || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
+                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
                   <div className="preference-card">
                     {showTutorial && (
                       <div className="hotkey-row">

@@ -1,3 +1,4 @@
+import { groupId, orderResults, groupNames, type Row } from "./searchGroups";
 import { SearchField } from "./SearchExample";
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
 import { PluginIcon } from "./PluginIcon";
@@ -16,6 +17,7 @@ import {
   type ItemAction,
   type LauncherShortcuts,
   type Preferences,
+  type PluginSearchResult,
   type SearchItem,
   type SearchScope,
 } from "./bindings";
@@ -45,7 +47,7 @@ const categoryShortLabels: Record<FileCategory, string> = {
   archive: "Archive",
   other: "File",
 };
-type Row = SearchItem | CommandRow;
+const emptyPluginResults: PluginSearchResult[] = [];
 const emptyItems: SearchItem[] = [];
 const emptyCommands: CommandRow[] = [];
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
@@ -53,13 +55,6 @@ let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
 function rowId(item: Row) {
   return "path" in item ? item.path : item.id;
-}
-
-function resultGroupLabel(item: Row) {
-  if ("kind" in item) return "Beam Commands";
-  if (item.category === "app") return "Applications";
-  if (item.category === "folder") return "Folders";
-  return "Files";
 }
 
 function isWebSearchItem(item?: Row) {
@@ -72,9 +67,9 @@ function canOpenInTerminal(item: Row) {
 
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
-  if ("kind" in item) {
+  if ("actions" in item) {
     if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} custom={item.plugin === "quicklinks"} /> : <span aria-hidden="true" />;
-    const Glyph = item.kind === "web" ? Globe : Settings;
+    const Glyph = "kind" in item && item.kind === "web" ? Globe : Settings;
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">
         <Glyph size={16} />
@@ -100,12 +95,14 @@ function ResultIcon({ item, revision }: { item: Row; revision: number }) {
 export function App({
   shortcut,
   launcherShortcuts,
+  searchGroupOrder,
   tutorialCompleted,
   preferencesReady,
   onPreferencesChange,
 }: {
   shortcut: string | null;
   launcherShortcuts: LauncherShortcuts;
+  searchGroupOrder: string[];
   tutorialCompleted: boolean;
   preferencesReady: boolean;
   onPreferencesChange: (settings: Preferences) => void;
@@ -115,7 +112,7 @@ export function App({
   const [index, setIndex] = useState(initialIndexStatus);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
-  const [response, setResponse] = useState<{ key: string; items: SearchItem[]; commands: CommandRow[] }>();
+  const [response, setResponse] = useState<{ key: string; items: SearchItem[]; commands: CommandRow[]; pluginResults: PluginSearchResult[] }>();
   const [prompt, setPrompt] = useState<{ row: CommandRow; label: string; action: string }>();
   const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
@@ -150,6 +147,7 @@ export function App({
   const searchKey = activeScope + ":" + searchTerm;
   const rawItems = hasQuery && response ? response.items : emptyItems;
   const rows = hasQuery && response ? response.commands : emptyCommands;
+  const pluginResults = hasQuery && response ? response.pluginResults : emptyPluginResults;
   const webItem = rows.find((row) => row.kind === "web");
   const localItems = useMemo(() => {
     const term = searchTerm.toLowerCase();
@@ -165,8 +163,10 @@ export function App({
       .map((item) => ({ item, rank: rank(item) }))
       .sort((left, right) => left.rank - right.rank)
       .map(({ item }) => item);
-    return [...commandItems, ...rawItems];
-  }, [rawItems, rows, searchTerm]);
+    return orderResults([...commandItems, ...pluginResults, ...rawItems], searchGroupOrder);
+  }, [rawItems, rows, pluginResults, searchTerm, searchGroupOrder]);
+  const firstRegular = localItems.find(item => groupId(item) !== "priority");
+  const mergePriority = firstRegular && groupId(firstRegular) === "commands";
   const orderedItems = webItem ? [...localItems, webItem] : localItems;
 
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
@@ -268,11 +268,11 @@ export function App({
 
     commands.searchQuery(searchTerm, activeScope, id).then((result) => {
       if (active && result.indexed.query_id === id) {
-        setResponse({ key: searchKey, items: result.indexed.items, commands: result.commands });
+        setResponse({ key: searchKey, items: result.indexed.items, commands: result.commands, pluginResults: result.plugin_results });
       }
     }).catch((reason: unknown) => {
       if (active) {
-        setResponse({ key: searchKey, items: [], commands: [] });
+        setResponse({ key: searchKey, items: [], commands: [], pluginResults: [] });
         setSelection(null);
         setError(errorMessage(reason));
       }
@@ -385,7 +385,7 @@ export function App({
       const outcome = await commands.runCommand({
         id: row.id, version: row.version, action, query: searchTerm, scope: activeScope, argument: value,
       });
-      if (outcome.kind === "prompt" && "name" in row) {
+      if (outcome.kind === "prompt" && "kind" in row) {
         if (input.current?.value.trim() !== searchTerm) return;
         setArgument("");
         setPrompt({ row, label: outcome.value, action });
@@ -721,14 +721,16 @@ export function App({
                 >
                   {localItems.map((item, index) => {
                     const position = optionCursor++;
-                    const group = resultGroupLabel(item);
+                    const id = groupId(item);
+                    const group = "item_label" in item ? item.group
+                      : id === "priority" && !mergePriority ? "Top Results" : groupNames[id];
                     const previous = localItems[index - 1];
                     const subtitle = "path" in item ? "" : item.subtitle;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
-                      : item.kind === "instant" ? item.group : "Command";
+                      : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : "Command";
                     return (
                       <Fragment key={rowId(item)}>
-                        {(!previous || group !== resultGroupLabel(previous)) && (
+                        {(!previous || (id !== groupId(previous) && !(id === "commands" && groupId(previous) === "priority"))) && (
                           <li role="presentation" aria-hidden="true" className="result-group-label">{group}</li>
                         )}
                         <li id={"beam-option-" + position} role="option"

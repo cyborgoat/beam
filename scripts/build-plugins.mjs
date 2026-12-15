@@ -20,6 +20,9 @@ if (!stageBundled) {
   }
 }
 
+// Desktop builds only clear previously staged bundles. Catalog packaging builds the workers.
+if (process.argv.includes("--prepare-desktop")) process.exit(0);
+
 const entries = fs.existsSync(pluginsDir)
   ? fs
       .readdirSync(pluginsDir, { withFileTypes: true })

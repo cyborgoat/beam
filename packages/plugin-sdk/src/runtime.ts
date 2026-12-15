@@ -1,3 +1,4 @@
+import { notesApi } from "./library";
 import type { RpcParams, RpcResult } from "./protocol";
 import type {
   HostToWorkerMessage,
@@ -29,6 +30,7 @@ export interface CommandContext {
   argument: string | null;
   preferences: Record<string, string>;
   capabilities: readonly string[];
+  notes: ReturnType<typeof notesApi>;
   storage: StorageApi;
   files: FilesApi;
   copyText(text: string, options?: { hide?: boolean }): Promise<void>;
@@ -92,7 +94,7 @@ export function definePlugin(definition: PluginDefinition): void {
       const timer = setTimeout(() => {
         pendingRpc.delete(id);
         reject(new Error("Plugin request timed out: " + method));
-      }, method === "files.pick" ? 300000 : 30000);
+      }, method === "files.pick" || method === "notes.choose" ? 300000 : 30000);
       pendingRpc.set(id, {
         resolve: value => { clearTimeout(timer); resolve(value as RpcResult<M>); },
         reject: error => { clearTimeout(timer); reject(error); },
@@ -125,6 +127,7 @@ export function definePlugin(definition: PluginDefinition): void {
       argument: activeArgument,
       preferences: activePreferences,
       capabilities,
+      notes: notesApi(() => rpc("notes.choose"), request => rpc("notes.request", { request })),
       storage: {
         get: (key) => rpc("storage.get", { key }),
         async getJson<T>(key: string) {

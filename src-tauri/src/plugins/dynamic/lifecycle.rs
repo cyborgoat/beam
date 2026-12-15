@@ -70,6 +70,7 @@ pub fn uninstall_plugin(
     let result = remove_plugin(&registry, &mut db, &plugin_id, purge_data, hide_bundled);
     drop(db);
     if result.is_ok() {
+        refresh_grants(&app, &plugin_id);
         registry.notify(
             &app,
             &plugin_id,
@@ -184,6 +185,13 @@ fn transition(
             }
         }
         let tx = db.0.unchecked_transaction().map_err(crate::error_message)?;
+        if install.is_none_or(|(_, source, _)| {
+            source == "file"
+                || installation_source(db, id).ok().flatten().as_deref() != Some(source)
+        }) {
+            tx.execute("DELETE FROM note_grants WHERE plugin=?1", [id])
+                .map_err(crate::error_message)?;
+        }
         if let Some((package, source, version)) = install {
             fs::rename(package, &target).map_err(crate::error_message)?;
             tx.execute(
@@ -210,6 +218,16 @@ fn transition(
             || install.is_some() && !active.is_some_and(|p| p.source == PluginSource::User)
         {
             return Err("Could not activate the requested plugin state.".to_owned());
+        }
+        if let Some(plugin) = active.filter(|p| p.has_permission(PluginPermission::NotesFolder)) {
+            tx.execute(
+                "UPDATE note_grants SET fingerprint=?1 WHERE plugin=?2",
+                rusqlite::params![plugin.fingerprint, id],
+            )
+            .map_err(crate::error_message)?;
+        } else {
+            tx.execute("DELETE FROM note_grants WHERE plugin=?1", [id])
+                .map_err(crate::error_message)?;
         }
         let settings = registry.settings(&next);
         if !hide {
@@ -260,6 +278,9 @@ pub(super) async fn activate(
         let db = index.db.lock().unwrap();
         let previous = installation_source(&db, id)?;
         let config = registry.config.read().unwrap();
+        if source != "file" && catalog_action(&config, id, &manifest.version).is_none() {
+            return Ok(registry.settings(&config));
+        }
         let switching = match &previous {
             // Local packages have no verifiable publisher identity.
             Some(old) => old!=source || source=="file",
@@ -273,7 +294,7 @@ pub(super) async fn activate(
         };
         (previous, switching, config.revision)
     };
-    if (prompt || switching) && !confirm_plugin_install(app, id, &manifest.name, switching).await {
+    if (prompt || switching) && !confirm_plugin_install(app, id, &manifest.name, switching, source == "file").await {
         return Err("Installation cancelled.".into());
     }
     let mut db = index.db.lock().unwrap();
@@ -291,6 +312,7 @@ pub(super) async fn activate(
         false,
     )?;
     drop(db);
+    refresh_grants(app, id);
     registry.notify(app, id, "installed");
     Ok(settings)
 }
@@ -301,6 +323,13 @@ async fn install_package(
     entry: &CatalogPlugin,
     prompt: bool,
 ) -> Result<PluginSettings, String> {
+    {
+        let host = app.state::<Registry>();
+        let config = host.config.read().unwrap();
+        if catalog_action(&config, &entry.id, &entry.version).is_none() {
+            return Ok(host.settings(&config));
+        }
+    }
     let parsed = registry_asset(registry, &entry.download_url)?;
     let bytes = download_bytes(registry, &parsed).await?;
     let (package, manifest) = prepare_package(&app, bytes).await?;
@@ -429,9 +458,9 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
     });
 }
 
-async fn confirm_plugin_install(app: &AppHandle, id: &str, name: &str, switching: bool) -> bool {
-    let action = if switching {
-        "Replace"
+async fn confirm_plugin_install(app: &AppHandle, id: &str, name: &str, switching: bool, manual: bool) -> bool {
+    let action = if manual {
+        "Install from File"
     } else if app.state::<Registry>().is_plugin_installed(id) {
         "Update"
     } else {
@@ -446,7 +475,7 @@ async fn confirm_plugin_install(app: &AppHandle, id: &str, name: &str, switching
     let mut dialog = app
         .dialog()
         .message(if switching {
-            format!("Replace “{name}”? The new source will reuse this plugin’s saved data.")
+            format!("{action} “{name}”? This package can access existing plugin data. Continue only if you trust its source.")
         } else {
             format!("{action} “{name}”?")
         })
@@ -481,13 +510,13 @@ mod tests {
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
-        let original = paths.user_dir.join("todo");
+        let original = paths.user_dir.join("fixture");
         let staged = dir.path().join("staged");
         let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
-        write_sample_plugin(&original, "todo", "Original", "dist/index.js");
-        db.plugin_kv_set("todo", "items", "kept").unwrap();
+        write_sample_plugin(&original, "fixture", "Original", "dist/index.js");
+        db.plugin_kv_set("fixture", "items", "kept").unwrap();
         let registry = Registry::with_paths(&db, paths.clone()).unwrap();
-        write_sample_plugin(&staged, "todo", "Replacement", "dist/index.js");
+        write_sample_plugin(&staged, "fixture", "Replacement", "dist/index.js");
         let file = staged.join("manifest.json");
         let mut manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
@@ -496,7 +525,7 @@ mod tests {
         let error = transition(
             &registry,
             &mut db,
-            "todo",
+            "fixture",
             Some((&staged, "file", "1.0.0")),
             false,
             false,
@@ -504,25 +533,25 @@ mod tests {
         .err()
         .unwrap();
         assert!(error.contains("conflicts"), "{error}");
-        assert_eq!(installation_source(&db, "todo").unwrap(), None);
+        assert_eq!(installation_source(&db, "fixture").unwrap(), None);
         assert!(fs::read_to_string(original.join("manifest.json"))
             .unwrap()
             .contains("Original"));
 
         db.0.execute(
-            "INSERT INTO plugin_operations(id,had_user) VALUES ('todo',1)",
+            "INSERT INTO plugin_operations(id,had_user) VALUES ('fixture',1)",
             [],
         )
         .unwrap();
-        fs::rename(&original, paths.user_dir.join(".rollback-todo")).unwrap();
-        write_sample_plugin(&original, "todo", "Interrupted", "dist/index.js");
+        fs::rename(&original, paths.user_dir.join(".rollback-fixture")).unwrap();
+        write_sample_plugin(&original, "fixture", "Interrupted", "dist/index.js");
         let reopened = Registry::with_paths(&db, paths).unwrap();
         assert_eq!(
             reopened.config.read().unwrap().plugins[0].manifest.name,
             "Original"
         );
         assert_eq!(
-            db.plugin_kv_get("todo", "items").unwrap().as_deref(),
+            db.plugin_kv_get("fixture", "items").unwrap().as_deref(),
             Some("kept")
         );
     }

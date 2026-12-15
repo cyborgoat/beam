@@ -1,13 +1,13 @@
 {
   "name": "beam-launcher",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.28.0",
   "scripts": {
     "build:plugins": "node scripts/build-plugins.mjs",
-    "dev": "pnpm build:plugins && vite",
-    "build": "pnpm build:plugins && tsc --noEmit && vite build",
+    "dev": "node scripts/build-plugins.mjs --prepare-desktop && vite",
+    "build": "node scripts/build-plugins.mjs --prepare-desktop && tsc --noEmit && vite build",
     "tauri": "tauri"
   },
   "dependencies": {
