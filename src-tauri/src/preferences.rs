@@ -110,9 +110,13 @@ pub struct Preferences {
     active_shortcut: Option<String>,
     launcher_shortcuts: LauncherShortcuts,
     open_at_login: bool,
+    can_set_open_at_login: bool,
     tutorial_completed: bool,
     section: PreferencesSection,
 }
+
+// Autostart registers the current executable. A dev server won't be running at login.
+const CAN_SET_OPEN_AT_LOGIN: bool = !tauri::is_dev();
 
 fn open_at_login_enabled(app: &AppHandle) -> bool {
     use tauri_plugin_autostart::ManagerExt;
@@ -258,6 +262,7 @@ impl PreferenceState {
                     active_shortcut: active.map(|shortcut| shortcut.to_string()),
                     launcher_shortcuts,
                     open_at_login: open_at_login_enabled(app),
+                    can_set_open_at_login: CAN_SET_OPEN_AT_LOGIN,
                     tutorial_completed,
                     section: PreferencesSection::Hotkeys,
                 },
@@ -325,6 +330,10 @@ pub fn preferences(app: AppHandle) -> Preferences {
 #[specta::specta]
 pub fn set_open_at_login(app: AppHandle, enabled: bool) -> Result<Preferences, String> {
     use tauri_plugin_autostart::ManagerExt;
+
+    if !CAN_SET_OPEN_AT_LOGIN {
+        return Err("Change Open at login in the installed Beam app.".into());
+    }
 
     let manager = app.autolaunch();
     if enabled {

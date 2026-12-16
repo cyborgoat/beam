@@ -61,6 +61,10 @@ The Windows installer is **unsigned**. SmartScreen warns when it does not recogn
 
 ## After install
 
+### Why are Search and Settings blank after login?
+
+If you previously enabled **Open at login** from a development build, your computer may be launching a copy that needs the Vite server. Quit Beam from the menu bar or tray, then open the installed app. Under **Settings… → General → Startup**, turn **Open at login** off and back on to register that copy for your next sign-in.
+
 ### Beam does not appear when I press the shortcut
 
 On macOS the default shortcut is **Option+Space**; on Windows it is **Alt+Space**. If that combination is taken, Beam tries the same keys with Shift. Open **Settings…** from the menu bar or tray to record a new shortcut under **General → Hotkeys**.

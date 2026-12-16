@@ -383,6 +383,7 @@ export type Preferences_Deserialize = {
 	active_shortcut?: string | null,
 	launcher_shortcuts: LauncherShortcuts_Deserialize,
 	open_at_login: boolean,
+	can_set_open_at_login: boolean,
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
@@ -398,6 +399,7 @@ export type Preferences_Serialize = {
 	active_shortcut: string | null,
 	launcher_shortcuts: LauncherShortcuts_Serialize,
 	open_at_login: boolean,
+	can_set_open_at_login: boolean,
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };

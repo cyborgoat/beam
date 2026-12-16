@@ -748,9 +748,15 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                   <div className="preference-card">
                     {showOpenAtLogin && (
                       <div className="toggle-row is-first">
-                        <span className="hotkey-row-title">Open at login</span>
+                        <span>
+                          <strong>Open at login</strong>
+                          {!settings.can_set_open_at_login && (
+                            <small id="login-hint">Change this setting in the installed Beam app.</small>
+                          )}
+                        </span>
                         <Switch aria-label="Open at login" checked={settings.open_at_login}
-                          disabled={busy || recording} onCheckedChange={(enabled) => {
+                          aria-describedby={settings.can_set_open_at_login ? undefined : "login-hint"}
+                          disabled={!settings.can_set_open_at_login || busy || recording} onCheckedChange={(enabled) => {
                             void run(
                               () => commands.setOpenAtLogin(enabled),
                               () => showToast(enabled ? "Opens at login" : "Won’t open at login"),
