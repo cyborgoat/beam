@@ -9,7 +9,7 @@ export const groupNames: Record<string, string> = {
   files: "Files",
   priority: "Beam Commands",
   best: "Best Match",
-  exact: "Exact Matches",
+  names: "Name Matches",
 };
 
 export function opensOnClick(row: Row) {
@@ -68,27 +68,31 @@ export function orderResults(items: Row[], saved: string[], query: string) {
   const order = orderedGroups(saved, [...plugins]);
   const regular = order.flatMap(id => groups.get(id) ?? []);
 
-  // Scan in display order so ties retain saved group order and learned rankings.
-  let bestIndex = -1;
-  let bestRank = 0;
-  const exactMatches = new Set<Row>();
-  for (const [index, item] of regular.entries()) {
+  // The index already orders apps by full name, then prefix and learned preference.
+  // Only the winner gets this preference. Other rows keep their normal match tiers.
+  let bestMatch = term
+    ? groups.get("applications")?.find(item => item.name.toLowerCase().startsWith(term))
+    : undefined;
+  let bestRank = bestMatch ? matchRank.exact : 0;
+  const nameMatches = new Set<Row>();
+  for (const item of regular) {
     const score = rank(item, term);
-    if (score === matchRank.exact) exactMatches.add(item);
+    if (score >= matchRank.prefix) nameMatches.add(item);
     if (!score || score < bestRank) continue;
     if (score > bestRank ||
-        (groupId(item) === "applications" && groupId(regular[bestIndex]) !== "applications")) {
-      bestIndex = index;
+        (bestMatch && groupId(item) === "applications" && groupId(bestMatch) !== "applications")) {
+      bestMatch = item;
       bestRank = score;
     }
   }
-  const bestMatch = bestIndex < 0 ? undefined : regular.splice(bestIndex, 1)[0];
   const localItems = groups.get("priority") ?? [];
   if (bestMatch) {
     localItems.push(bestMatch);
-    exactMatches.delete(bestMatch);
+    nameMatches.delete(bestMatch);
   }
-  localItems.push(...exactMatches, ...regular.filter(item => !exactMatches.has(item)));
-  const displayGroup = (row: Row) => exactMatches.has(row) ? "exact" : groupId(row, bestMatch);
+  // Stable sorting preserves the saved groups and learned ordering within each tier.
+  const promoted = [...nameMatches].sort((a, b) => rank(b, term) - rank(a, term));
+  localItems.push(...promoted, ...regular.filter(item => item !== bestMatch && !nameMatches.has(item)));
+  const displayGroup = (row: Row) => nameMatches.has(row) ? "names" : groupId(row, bestMatch);
   return { localItems, bestMatch, displayGroup, webItem };
 }

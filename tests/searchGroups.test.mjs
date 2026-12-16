@@ -19,29 +19,59 @@ test("a strong app match appears once above weak command and content matches", (
   }
 });
 
+test("app name prefixes win Best Match over whole folder names, regardless of group order", () => {
+  for (const [query, name] of [["chat", "ChatGPT"], ["CAL", "Calendar"]]) {
+    const application = { ...app, name, path: "/Applications/" + name + ".app" };
+    const folders = [1, 2, 3].map(i => ({
+      name: query.toLowerCase(), path: "/projects/" + i + "/" + query,
+      category: "folder", match_tier: "exact",
+    }));
+    const result = orderResults([...folders, application], ["folders", "applications"], query);
+    assert.equal(result.bestMatch, application);
+    assert.deepEqual(result.localItems, [application, ...folders]);
+    assert.deepEqual(result.localItems.map(result.displayGroup), ["best", "names", "names", "names"]);
+    const partial = { ...application, name: "My " + name, match_tier: "substring" };
+    assert.equal(orderResults([partial, ...folders], [], query).bestMatch, folders[0]);
+  }
+});
+
 test("apps win equal tiers, preserving learned order and saved groups below the winner", () => {
   const other = { ...app, name: "Chat Client", path: "/Applications/Chat Client.app" };
   const prefix = command("Chat Tools");
   const saved = ["files", "commands", "plugin:fixture", "applications"];
   const rows = [weak, prefix, content, app, other, file];
-  assert.deepEqual(orderResults(rows, saved, "chat").localItems, [app, file, prefix, weak, content, other]);
+  assert.deepEqual(orderResults(rows, saved, "chat").localItems, [app, file, prefix, other, weak, content]);
   const exact = command("Chat");
-  assert.equal(orderResults([...rows, exact], saved, "chat").bestMatch, exact);
+  assert.equal(orderResults([...rows, exact], saved, "chat").bestMatch, app);
+  assert.equal(orderResults([file, exact], saved, "chat").bestMatch, exact);
   assert.equal(orderResults([prefix, file], saved, "chat").bestMatch, file);
 });
 
-test("aliases and instant answers precede the winning plugin title and web stays separate", () => {
+test("aliases and instant answers precede the app prefix and web stays separate", () => {
   const alias = { ...command("Shortcut"), exact: true };
   const instant = { kind: "instant", name: "Answer" };
   const web = { kind: "web", name: "Search Web" };
   const title = { ...content, name: "Chat", match_tier: "exact" };
   const result = orderResults([alias, web, weak, instant, app, title], [], "chat");
-  assert.deepEqual(result.localItems, [alias, instant, title, weak, app]);
-  assert.equal(result.bestMatch, title);
+  assert.deepEqual(result.localItems, [alias, instant, app, title, weak]);
+  assert.equal(result.bestMatch, app);
+  assert.equal(orderResults([weak, title], [], "chat").bestMatch, title);
   assert.equal(result.webItem, web);
 });
 
-test("all exact filenames stay ahead of prefixes, including provider rows with shortened titles", () => {
+test("a partial query promotes every name prefix across groups without requiring a full match", () => {
+  const first = { ...file, name: "assessment.md", path: "/2026/assessment.md" };
+  const second = { ...file, name: "Assessment notes.md", path: "/2026/Assessment notes.md" };
+  const note = { ...content, name: "Assessment summary", match_tier: "prefix" };
+  const substring = command("Self Assessment");
+  const rows = [substring, weak, content, note, first, second];
+  const result = orderResults(rows, ["commands", "files", "plugin:fixture"], "  AsSeSs ");
+  assert.deepEqual(result.localItems, [first, second, note, substring, weak, content]);
+  assert.deepEqual(result.localItems.map(result.displayGroup),
+    ["best", "names", "names", "commands", "commands", "plugin:fixture"]);
+});
+
+test("full filenames and prefixes share the promoted group, including shortened provider titles", () => {
   const first = { ...file, name: "assessment.md", path: "/2026/assessment.md", match_tier: "exact" };
   const second = { ...first, path: "/2025/assessment.md" };
   const note = { ...content, name: "assessment", match_tier: "exact" };
@@ -49,7 +79,7 @@ test("all exact filenames stay ahead of prefixes, including provider rows with s
   const rows = [prefix, note, first, second, weak];
   const result = orderResults(rows, ["commands", "files", "plugin:fixture"], "ASSESSMENT.md");
   assert.deepEqual(result.localItems, [first, second, note, prefix, weak]);
-  assert.deepEqual(result.localItems.map(result.displayGroup), ["best", "exact", "exact", "commands", "commands"]);
+  assert.deepEqual(result.localItems.map(result.displayGroup), ["best", "names", "names", "names", "commands"]);
 });
 
 test("single click opens files, folders and file-backed results without running commands", () => {

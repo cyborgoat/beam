@@ -109,15 +109,15 @@ Open the installed plugin in Settings, select the **Settings** tab and scroll to
 
 ### Can I put files above commands?
 
-Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, followed by **Best Match** and any other exact matches. Search Web stays pinned at the bottom.
+Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, followed by **Best Match** and other names starting with your query. Search Web stays pinned at the bottom.
 
 ### Why did an app appear above my first group?
 
-Beam compares names across groups and gives apps the tie when matches are equally strong. For example, `chat` can select ChatGPT ahead of `chat.md`, while a command named exactly `Chat` beats both. App names also accept one missing, extra or mistyped character, or two adjacent letters in reverse order, for queries of at least four characters.
+When an app name starts with your query, Beam gives the highest-ranked matching app **Best Match**. For example, `chat` selects ChatGPT ahead of folders named `chat` and files named `chat.md`. Switch to **Files** to leave apps out. App names also accept one missing, extra or mistyped character, or two adjacent letters in reverse order, for queries of at least four characters.
 
 ### How do I find the right file when several have the same name?
 
-Type the full filename, including the extension, to put exact matches ahead of partial ones. To narrow the results, include a folder name, for example `beam config` or `config beam`. When you open a result in Beam, it learns which path you prefer. Choosing a different file for `conf` can teach Beam a separate preference for that shorter search. Older choices gradually carry less weight.
+Start typing the filename. For example, `assess` puts `assessment.md` and `assessment notes.md` ahead of `self-assessment.md`. To narrow the results, include a folder name, for example `beam config` or `config beam`. When you open a result in Beam, it learns which path you prefer. Choosing a different file for `conf` can teach Beam a separate preference for that shorter search. Older choices gradually carry less weight.
 
 ### Can I turn off search history?
 

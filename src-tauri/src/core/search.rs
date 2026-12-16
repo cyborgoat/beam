@@ -419,13 +419,13 @@ pub fn search(
                             })
                         {
                             (MatchTier::Exact, 0, 0)
+                        } else if name.starts_with(&normalized_query) {
+                            let score = pattern.score(item.name.slice(..), matcher).unwrap_or(0);
+                            (MatchTier::Prefix, 0, score)
                         } else if let Some(hint) = item.folder_match(&words) {
                             hint
                         } else {
                             match pattern.score(item.name.slice(..), matcher) {
-                                Some(score) if name.starts_with(&normalized_query) => {
-                                    (MatchTier::Prefix, 0, score)
-                                }
                                 Some(score) if name.contains(&normalized_query) => {
                                     (MatchTier::Substring, 0, score)
                                 }
@@ -447,8 +447,11 @@ pub fn search(
                             signals.score(&item.record.path, text, query.is_empty());
                         let index = chunk_index * 1024 + offset;
                         Some((
+                            // Preserve literal app prefixes even when whole folder names fill a chunk.
+                            kind == ItemKind::App
+                                && !query.is_empty()
+                                && name.starts_with(&normalized_query),
                             relevance,
-                            // Retain an equally strong app candidate through both result limits.
                             kind == ItemKind::App && relevance >= MatchTier::Typo,
                             folder,
                             // An exact stem beats other file prefixes regardless of usage.
@@ -474,7 +477,7 @@ pub fn search(
     let items = ranked
         .into_iter()
         .take(RESULT_LIMIT)
-        .map(|(match_tier, .., Reverse(index))| {
+        .map(|(_, match_tier, .., Reverse(index))| {
             let entry = &entries[index];
             SearchItem {
                 name: entry.record.name.clone(),
@@ -537,6 +540,42 @@ mod tests {
         assert!(results("chzzgpt").is_empty());
         assert!(one_edit_apart("café", "cafe"));
         assert!(one_edit_apart("首页", "页首"));
+    }
+
+    #[test]
+    fn app_prefix_beats_full_folder_names_before_both_cutoffs() {
+        let mut records: Vec<_> = (0..1100)
+            .map(|i| ItemRecord {
+                name: "cal".into(),
+                path: format!("/Projects/{i}/cal"),
+                kind: ItemKind::Folder,
+            })
+            .collect();
+        records.push(ItemRecord {
+            name: "Calendar".into(),
+            path: "/Applications/Calendar.app".into(),
+            kind: ItemKind::App,
+        });
+        let entries = prepare(records);
+        let results = |scope| {
+            search(
+                &entries,
+                &["/Projects".into()],
+                &Ranking::default(),
+                &SearchFilters::default(),
+                "CAL",
+                scope,
+                1,
+                &AtomicU32::new(1),
+            )
+            .items
+        };
+        let all = results(SearchScope::All);
+        assert_eq!(all.len(), RESULT_LIMIT);
+        assert_eq!(all[0].name, "Calendar");
+        assert_eq!(all[0].match_tier, MatchTier::Prefix);
+        assert_eq!(all[1].match_tier, MatchTier::Exact);
+        assert_eq!(results(SearchScope::Files)[0].name, "cal");
     }
 
     #[test]

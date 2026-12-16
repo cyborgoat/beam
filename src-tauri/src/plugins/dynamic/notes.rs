@@ -414,10 +414,14 @@ impl Notebook {
                 let path = Path::new(&entry.relative);
                 let title = path.file_stem().unwrap_or_default().to_string_lossy();
                 let name = title.to_lowercase();
-                let filename = path.file_name().unwrap_or_default().to_string_lossy();
-                let tier = if name == term || filename.to_lowercase() == term {
+                let filename = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_lowercase();
+                let tier = if name == term || filename == term {
                     MatchTier::Exact
-                } else if name.starts_with(&term) {
+                } else if filename.starts_with(&term) {
                     MatchTier::Prefix
                 } else if name.contains(&term) {
                     MatchTier::Substring
@@ -684,6 +688,10 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].1.name, "Plan");
         assert_eq!(rows[0].1.match_tier, MatchTier::Exact);
+        assert_eq!(
+            book.launcher_rows(&plugin, "plan.m")[0].1.match_tier,
+            MatchTier::Prefix
+        );
         assert_eq!(
             book.launcher_rows(&plugin, "plan.md")[0].1.match_tier,
             MatchTier::Exact
