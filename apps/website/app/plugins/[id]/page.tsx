@@ -30,6 +30,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const plugin = getSitePlugin(id);
   if (!plugin) notFound();
+  const download = new URL(plugin.downloadUrl);
 
   return (
     <>
@@ -51,7 +52,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
           <div className="flex flex-wrap items-start gap-3 text-sm font-medium">
             {process.env.NODE_ENV === "development" ? <LocalInstall id={plugin.id} /> :
               <a href={plugin.installUrl} className="inline-flex h-11 items-center rounded-lg bg-primary px-5 text-primary-foreground transition-colors hover:bg-primary/90">Install in Beam</a>}
-            <a download href={new URL(plugin.downloadUrl).pathname}
+            <a download href={download.pathname + download.search}
               aria-label={`Download ${plugin.name} plugin`} title={`Download ${plugin.id}.beam-plugin`}
               className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-background px-4 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2">
               <Download size={16} aria-hidden="true" /> Download

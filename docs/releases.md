@@ -29,6 +29,8 @@ The Finder window for the `.dmg` uses a custom light background and icon layout 
 
 Calculator and Quicklinks ship with the desktop app. Publish downloadable plugins through the [website workflow](website.md#plugin-pages). Bump the manifest version for each package update and verify the exported catalog and versioned `.beam-plugin` archive before publishing.
 
+For an intentional same-version replacement, the catalog and website append the deployment commit as `?rev=` to bypass cached downloads. Existing installations only offer Update for newer versions. Use Install from File to replace an installed copy at the same version.
+
 ### Packaging downloadable plugins
 
 The website build compiles the plugins and stages the catalog automatically. The website discovers packages from their manifests. Desktop builds run independently of catalog builds. For local testing, package each plugin's manifest.json and dist/index.js at the archive root with the .beam-plugin extension.

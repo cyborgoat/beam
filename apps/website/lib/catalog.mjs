@@ -26,6 +26,9 @@ export function discoverPlugins(root) {
     const showcase = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
     const detailPath = "/plugins/" + id;
     const base = "https://beam.x21labs.com" + detailPath + "/" + version;
+    // A same-version rebuild must bypass previously cached immutable downloads.
+    const download = new URL(base + "/" + id + ".beam-plugin");
+    if (process.env.GITHUB_SHA) download.searchParams.set("rev", process.env.GITHUB_SHA);
     const previews = (showcase.previews ?? []).map(({ label, alt, file }) => {
       if (!/^[\w-]+\.webp$/.test(file) || !existsSync(path.join(source, "previews", file))) {
         throw new Error("Invalid preview in " + folder);
@@ -42,7 +45,7 @@ export function discoverPlugins(root) {
         version,
         permissions,
         detailPath,
-        downloadUrl: base + "/" + id + ".beam-plugin",
+        downloadUrl: download.href,
         about: showcase.about ?? "",
         examples: showcase.examples ?? [],
         previews,

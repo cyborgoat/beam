@@ -64,10 +64,11 @@ async function main() {
   await mkdir(pluginsOut, { recursive: true });
   const plugins = [];
   for (const { source, entry } of discoverPlugins(path.join(repoRoot, "plugins"))) {
-    if (dev) entry.downloadUrl = new URL(entry.downloadUrl).pathname;
+    const download = new URL(entry.downloadUrl);
+    if (dev) entry.downloadUrl = download.pathname + download.search;
     const destination = path.join(pluginsOut, entry.id);
     const versionDir = path.join(destination, entry.version);
-    const archive = path.join(versionDir, path.basename(entry.downloadUrl));
+    const archive = path.join(versionDir, path.basename(download.pathname));
     await zipPlugin(source, archive);
     // Older clients may still have the previous catalog cached.
     await copyFile(archive, path.join(versionDir, "plugin.zip"));
