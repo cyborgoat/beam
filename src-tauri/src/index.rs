@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     core::{
+        filters::Query,
         indexer::{self, Changes},
         ranking::{now_ms, Ranking, RankingSettings},
         search::{self, IndexedItem, ItemKind, SearchFilters, SearchResponse, SearchScope},
@@ -155,7 +156,7 @@ impl Index {
         Ok(())
     }
 
-    pub fn search(&self, query: &str, scope: SearchScope, id: u32) -> SearchResponse {
+    pub fn search(&self, query: Query<'_>, scope: SearchScope, id: u32) -> SearchResponse {
         self.latest_query.fetch_max(id, Ordering::Relaxed);
         let entries = Arc::clone(&self.entries.read().unwrap());
         let roots = self.roots.read().unwrap().clone();
@@ -306,7 +307,9 @@ impl Index {
                 entries.push(item.clone());
             } else {
                 match discovered.remove(&record.path) {
-                    Some(current) if current == *record => entries.push(item.clone()),
+                    Some(current) if current == *record && item.modified.get().is_none() => {
+                        entries.push(item.clone())
+                    }
                     Some(current) => updated.push(current),
                     None => removed.push(record.path.as_str()),
                 }

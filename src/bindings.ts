@@ -6,6 +6,9 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<LauncherResponse>("search_query", { query, scope, queryId }, options),
+	favorites: (options?: InvokeOptions) => __TAURI_INVOKE<Favorites>("favorites", undefined, options),
+	setFavorite: (id: string, commandName: string | null, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { id, commandName, pinned }, options),
+	previewFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<Preview>("preview_file", { path }, options),
 	indexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("index_status", undefined, options),
 	setSearchFilters: (filters: SearchFilters, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("set_search_filters", { filters }, options),
 	resetSearchScope: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("reset_search_scope", undefined, options),
@@ -145,6 +148,11 @@ export type CommandSetting = {
 export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" };
 
 export type ExamplePreview = { kind: "value"; text: string } | { kind: "task"; text: string } | { kind: "excerpt"; text: string };
+
+export type Favorites = {
+	ids: string[],
+	results: LauncherResponse,
+};
 
 export type Field = {
 	group: string,
@@ -406,6 +414,8 @@ export type Preferences_Serialize = {
 	tutorial_completed: boolean,
 	section: PreferencesSection,
 };
+
+export type Preview = { kind: "text"; text: string; truncated: boolean } | { kind: "image"; url: string } | { kind: "pdf"; data: string };
 
 export type Quicklink = {
 	id: number,

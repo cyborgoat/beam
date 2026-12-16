@@ -85,6 +85,7 @@ impl Database {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL, url TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1
              );
+             CREATE TABLE IF NOT EXISTS favorites (id TEXT PRIMARY KEY, command_name TEXT);
              CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS entries (
                 path TEXT PRIMARY KEY NOT NULL,

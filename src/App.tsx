@@ -1,3 +1,4 @@
+import { FilePreview } from "./FilePreview";
 import { opensOnClick, orderResults, groupNames, type Row } from "./searchGroups";
 import { displayPath } from "./displayPath";
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
@@ -5,7 +6,7 @@ import { PluginIcon } from "./PluginIcon";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Copy,
+  Eye, Pin, PinOff, ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Copy,
   CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe,
   LoaderCircle, Settings, SlidersHorizontal, Terminal, X,
 } from "lucide-react";
@@ -13,10 +14,12 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import {
   commands,
   type CommandRow,
+  type Favorites,
   type FileCategory,
   type ItemAction,
   type LauncherShortcuts,
   type Preferences,
+  type SearchItem,
   type SearchScope,
 } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, isEmptyBackspace, mac, matchesShortcut } from "./preferences-client";
@@ -54,6 +57,10 @@ function rowId(item: Row) {
 
 function isWebSearchItem(item?: Row) {
   return item && "kind" in item && item.kind === "web";
+}
+
+function canPreview(item?: Row): item is SearchItem {
+  return !!item && "path" in item && item.category !== "app" && item.category !== "folder";
 }
 
 function canOpenInTerminal(item: Row) {
@@ -102,6 +109,8 @@ export function App({
   preferencesReady: boolean;
   onPreferencesChange: (settings: Preferences) => void;
 }) {
+  const [preview, setPreview] = useState<SearchItem>();
+  const [favorites, setFavorites] = useState<Favorites>();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   const [index, setIndex] = useState(initialIndexStatus);
@@ -140,9 +149,27 @@ export function App({
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
   const searchKey = activeScope + ":" + searchTerm;
+  useEffect(() => {
+    if (!native) return;
+    let active = true;
+    void commands.favorites().then(data => { if (active) setFavorites(data); })
+      .catch(reason => { if (active) setError(errorMessage(reason)); });
+    return () => { active = false; };
+  }, [revision]);
+  const favoriteOrder = useMemo(
+    () => new Map(favorites?.ids.map((id, position) => [id, position])),
+    [favorites],
+  );
+  const favoriteRows = useMemo(() => {
+    if (!favorites) return [];
+    const rows = [...favorites.results.commands, ...favorites.results.indexed.items];
+    return rows.sort((a, b) => (favoriteOrder.get(rowId(a)) ?? 0) - (favoriteOrder.get(rowId(b)) ?? 0));
+  }, [favorites, favoriteOrder]);
+  const showResults = hasQuery || favoriteRows.length > 0;
   const { localItems, displayGroup, webItem } = useMemo(
-    () => orderResults(response?.items ?? [], searchGroupOrder, response?.term ?? ""),
-    [response, searchGroupOrder],
+    () => hasQuery ? orderResults(response?.items ?? [], searchGroupOrder, response?.term ?? "")
+      : { localItems: favoriteRows, displayGroup: () => "favorites", webItem: undefined },
+    [response, searchGroupOrder, hasQuery, favoriteRows],
   );
   const firstRegular = localItems.find(item => displayGroup(item) !== "priority");
   const mergePriority = firstRegular && displayGroup(firstRegular) === "commands";
@@ -193,9 +220,14 @@ export function App({
       if (active) update();
       return stop;
     }).catch(reportError);
+    const onHide = listen("launcher://hidden", () => {
+      if (!active) return;
+      setPreview(undefined);
+    }).catch(reportError);
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
       setActionRowId(null);
+      setPreview(undefined);
       setIconRevision((value) => value + 1);
       setSummonTick((value) => value + 1);
       update();
@@ -210,6 +242,7 @@ export function App({
       active = false;
       void onPlugins.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);
+      void onHide.then((stop) => stop?.(), reportError);
       void onSummon.then((stop) => stop?.(), reportError);
     };
   }, []);
@@ -365,7 +398,8 @@ export function App({
     setError("");
     try {
       const outcome = await commands.runCommand({
-        id: row.id, version: row.version, action, query: searchTerm, scope: activeScope, argument: value,
+        id: row.id, version: row.version, action,
+        query: searchTerm || ("name" in row ? row.name : ""), scope: hasQuery ? activeScope : "all", argument: value,
       });
       if (outcome.kind === "prompt" && "kind" in row) {
         if (input.current?.value.trim() !== searchTerm) return;
@@ -431,6 +465,22 @@ export function App({
     }
   }
 
+  function backToSearch() {
+    setPreview(undefined);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
+  async function toggleFavorite(item: Row) {
+    closeMenu();
+    const id = rowId(item);
+    const pinned = !favoriteOrder.has(id);
+    try {
+      await commands.setFavorite(id, "path" in item ? null : item.name, pinned);
+      setRevision(value => value + 1);
+      showToast(pinned ? "Pinned to Favorites" : "Unpinned");
+    } catch (reason) { setError(errorMessage(reason)); }
+  }
+
   const allActions: ActionPanelEntry[] = useMemo(() => {
     if (!actionItem) return [];
     const searchScopeAction: ActionPanelEntry = {
@@ -476,6 +526,15 @@ export function App({
       icon: ArrowUpRight,
       run: () => void runCommand(actionItem, action.id),
     }));
+    if (canPreview(actionItem)) {
+      actions.push({ id: "preview", label: "Preview", group: 0, shortcut: ["⇧", "Space"], icon: Eye,
+        run: () => { closeMenu(); setPreview(actionItem); } });
+    }
+    if (isLocal || ("kind" in actionItem && actionItem.kind === "command")) {
+      const pinned = favoriteOrder.has(rowId(actionItem));
+      actions.push({ id: "pin", label: pinned ? "Unpin from Favorites" : "Pin to Favorites", group: 0,
+        icon: pinned ? PinOff : Pin, run: () => void toggleFavorite(actionItem) });
+    }
     if (isLocal) {
       actions.push({
         id: "reveal",
@@ -496,7 +555,7 @@ export function App({
         run: () => void execute("open_in_terminal", actionItem),
       });
     }
-    actions.push({
+    if (hasQuery) actions.push({
       id: "search-web",
       label: "Search Web",
       group: 0,
@@ -532,11 +591,11 @@ export function App({
       });
     }
     return actions;
-  }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults]);
+  }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults, favoriteOrder]);
 
   function handleKey(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (activePlugin) return;
+    if (activePlugin || preview) return;
 
     if (prompt) {
       if (event.key === "Escape" || isEmptyBackspace(event, argument)) {
@@ -593,6 +652,12 @@ export function App({
 
     if (actionItem || event.target !== input.current) return;
 
+    if (event.key === " " && (selection || event.shiftKey) && !event.metaKey && !event.ctrlKey && !event.altKey
+        && !awaitingResults && canPreview(selected)) {
+      event.preventDefault();
+      if (!event.repeat) setPreview(selected);
+      return;
+    }
     const nav = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n") ? 1
       : event.key === "ArrowUp" || (event.ctrlKey && event.key === "p") ? -1
       : 0;
@@ -628,6 +693,8 @@ export function App({
             launcherShortcuts={launcherShortcuts}
             onPop={popPluginView}
           />
+        ) : preview ? (
+          <FilePreview file={preview} back={backToSearch} open={() => { backToSearch(); void execute("open", preview); }} />
         ) : (
           <>
         <div className="search-field">
@@ -638,8 +705,8 @@ export function App({
           <input ref={input} type="text" role="combobox"
             autoComplete="off" spellCheck={false} maxLength={256}
             aria-label={prompt?.label ?? "Search apps, files, folders, and commands"}
-            aria-autocomplete="list" aria-expanded={hasQuery && !prompt}
-            aria-controls={hasQuery && !prompt ? "beam-results" : undefined}
+            aria-autocomplete="list" aria-expanded={showResults && !prompt}
+            aria-controls={showResults && !prompt ? "beam-results" : undefined}
             aria-activedescendant={selected && !prompt ? "beam-option-" + selectedPosition : undefined}
             placeholder={prompt?.label ?? "Search Beam…"}
             value={prompt ? argument : query}
@@ -680,9 +747,9 @@ export function App({
           />
         )}
         {prompt && notice}
-        {hasQuery && !prompt && (
+        {showResults && !prompt && (
           <section className={"launcher-body" + (actionItem ? " has-actions" : "")}>
-                <div className="subbar">
+                {hasQuery && <div className="subbar">
                   <div className="scopes" role="group" aria-label="Search scope">
                     {index.available_scopes.map((option) => (
                       <button key={option} aria-pressed={activeScope === option}
@@ -693,7 +760,7 @@ export function App({
                   {!index.indexing && toast && (
                     <span className="launcher-toast" role="status"><Check size={12} aria-hidden="true" /> {toast}</span>
                   )}
-                </div>
+                </div>}
 
                 <ul
                   id="beam-results"
@@ -739,7 +806,10 @@ export function App({
                             {path && <span><bdi dir="ltr">{path}</bdi></span>}
                             {"subtitle" in item && item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
                           </span>
-                          <span className="item-kind">{kindLabel}</span>
+                          <span className="item-kind">
+                            {favoriteOrder.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label="Pinned" />}
+                            {kindLabel}
+                          </span>
                         </li>
                       </Fragment>
                     );
@@ -790,6 +860,7 @@ export function App({
                     <kbd><ArrowUp size={11} /></kbd>
                     <kbd><ArrowDown size={11} /></kbd>
                     <span>Navigate</span>
+                    {canPreview(selected) && <button onClick={() => setPreview(selected)} disabled={awaitingResults}><kbd>{selection ? "Space" : "⇧ Space"}</kbd> Preview</button>}
                   </div>
                   <div className="footer-actions">
                     <button className="open-button" disabled={!selected || awaitingResults || !openLabel} onClick={() => void execute("open")}>

@@ -1,0 +1,13 @@
+{
+  "about": "Convert length, mass, temperature, area, volume, speed, time and data units offline.",
+  "examples": [
+    {
+      "input": "convert 180 cm to ft",
+      "description": "Open Unit Converter with this value.",
+      "preview": {
+        "kind": "value",
+        "text": "5.905511811 ft"
+      }
+    }
+  ]
+}

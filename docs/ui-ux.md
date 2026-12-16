@@ -79,3 +79,9 @@ The **Management** section at the bottom of each plugin’s Settings tab groups 
 Plugin text fields, selects, and command aliases share a right-hand control column. Commands in enabled plugins stay searchable by name. Adding an alias gives the command a launcher shortcut, and clearing the field removes the shortcut.
 
 Parameterized Quicklinks accept an inline argument after the alias, or switch the search field into argument entry when prompting is enabled. Enter opens the encoded URL and Escape restores the previous query and selection. A changed or unavailable link requires reopening the command.
+
+## Favorites and file previews
+
+The empty launcher shows Favorites when pins are available. Pin or unpin from Actions. Active searches keep their regular ranking and show a pin beside saved items. Filters such as `ext:pdf`, `in:downloads`, `type:folder` and `modified:today` work alongside search words.
+
+Shift+Space previews the highlighted file. After keyboard selection, Space also previews it. While typing normally, Space separates words. Space or Esc closes the preview without resetting the query. PDFs have previous and next page controls.

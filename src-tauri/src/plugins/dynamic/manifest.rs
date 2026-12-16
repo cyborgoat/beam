@@ -292,7 +292,7 @@ impl Plugin for DynamicPlugin {
             if !options.enabled {
                 continue;
             }
-            let alias = options.argument(query);
+            let alias = options.named_argument(query, &cmd.name);
             let matches_text = if alias.is_some() {
                 true
             } else {
@@ -341,7 +341,7 @@ impl Plugin for DynamicPlugin {
             .options
             .commands
             .get(&full_id)
-            .and_then(|opts| opts.argument(&request.query))
+            .and_then(|opts| opts.named_argument(&request.query, &cmd.name))
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
         let argument = inline.or_else(|| request.argument.clone());

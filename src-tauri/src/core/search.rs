@@ -240,6 +240,7 @@ pub struct IndexedItem {
     pub record: ItemRecord,
     pub category: FileCategory,
     pub extension: Option<String>,
+    pub modified: std::sync::OnceLock<Option<std::time::SystemTime>>,
     sort_name: String,
     name: Utf32String,
     path: Utf32String,
@@ -259,6 +260,7 @@ pub fn prepare(records: Vec<ItemRecord>) -> Vec<Arc<IndexedItem>> {
             };
             let category = classify_file(record.kind, extension.as_deref());
             Arc::new(IndexedItem {
+                modified: Default::default(),
                 sort_name: record.name.to_lowercase(),
                 name: Utf32String::from(record.name.as_str()),
                 path: Utf32String::from(record.path.as_str()),
@@ -362,23 +364,24 @@ pub fn in_scope(item: &ItemRecord, roots: &[String]) -> bool {
             .any(|root| Path::new(&item.path).starts_with(root))
 }
 
-pub fn search(
+pub fn search<'a>(
     entries: &[Arc<IndexedItem>],
     roots: &[String],
     ranking: &Ranking,
     filters: &SearchFilters,
-    query: &str,
+    query: impl Into<super::filters::Query<'a>>,
     scope: SearchScope,
     query_id: u32,
     latest: &AtomicU32,
 ) -> SearchResponse {
-    let query = query.trim();
+    let parsed = query.into();
+    let signals = ranking.for_query(parsed.original, now_ms());
+    let query = parsed.text.as_ref();
     let normalized_query = query.to_lowercase();
     let path_query = normalized_query
         .rsplit_once(['/', '\\'])
         .map(|(_, leaf)| (leaf, normalized_query.replace('\\', "/")));
     let allow_app_typo = normalized_query.chars().nth(3).is_some();
-    let signals = ranking.for_query(query, now_ms());
     let words: Vec<_> = normalized_query.split_whitespace().collect();
     let pattern = Pattern::new(
         query,
@@ -443,6 +446,9 @@ pub fn search(
                                 ),
                             }
                         };
+                        if !parsed.matches(item) {
+                            return None;
+                        }
                         let (score, recent) =
                             signals.score(&item.record.path, text, query.is_empty());
                         let index = chunk_index * 1024 + offset;

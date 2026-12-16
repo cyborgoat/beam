@@ -268,16 +268,17 @@ fn add_event(batch: &mut Scan, event: notify::Result<Event>) {
             batch.merge(Scan::Paths(event.paths.into_iter().collect()));
         }
     } else if matches!(event.kind, EventKind::Modify(_)) {
-        let ignore_files: HashSet<_> = event
+        let modified: HashSet<_> = event
             .paths
             .into_iter()
             .filter(|path| {
-                path.ends_with(".gitignore")
+                path.is_file()
+                    || path.ends_with(".gitignore")
                     || path.ends_with(".ignore")
                     || path.ends_with(".git/info/exclude")
             })
             .collect();
-        batch.merge(Scan::Paths(ignore_files));
+        batch.merge(Scan::Paths(modified));
     }
 }
 
@@ -312,7 +313,7 @@ mod tests {
         let wait_for_results = |expected: &[&Path]| {
             let deadline = Instant::now() + Duration::from_secs(8);
             loop {
-                let result = index.search("beam", SearchScope::Files, 1);
+                let result = index.search("beam".into(), SearchScope::Files, 1);
                 let actual: HashSet<_> = result
                     .items
                     .iter()

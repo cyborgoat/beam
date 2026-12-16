@@ -4,7 +4,7 @@
 
 ### 1.1 Product Goal
 
-Build a fast, keyboard-first, cross-platform desktop launcher and productivity hub (modeled after Raycast's UX and architectural principles) supporting macOS and Windows. The launcher must summon instantaneously via a global hotkey, perform sub-50ms local search across files, applications, clipboard history, and custom commands, and execute actions without disrupting the user's active workflow.
+Build a fast, keyboard-first, cross-platform desktop launcher and productivity hub (modeled after Raycast's UX and architectural principles) supporting macOS and Windows. The launcher must summon instantaneously via a global hotkey, perform sub-50ms local search across files, applications, and custom commands, and execute actions without disrupting the user's active workflow.
 
 ### 1.2 Architecture Model (3-Layer Hybrid + Optional Plugin Runtime)
 
@@ -18,11 +18,11 @@ Instead of running four separate runtime processes from day one, this system imp
 ├──────────────────────────────────────────────────────────────────────┤
 │ Layer 2: Shared WebView UI (React 19 + TypeScript + Tailwind/Zustand + shadcn/ui) │
 │  - OS WebViews (WKWebView on macOS, WebView2 on Windows)             │
-│  - Single-window multi-view router (Search, Clipboard, Plugins, AI ) │
+│  - Single-window multi-view router (Search, Preview, Plugins, AI)    │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Layer 3: Rust Core Engine (Tokio + SQLite/FTS5 + Tantivy/Nucleo)     │
 │  - File System Crawler & Watcher, Fuzzy Ranking, Frecency Engine     │
-│  - Clipboard Monitor, Plugin Host     , Typed IPC Command Router     │
+│  - File previews, Plugin Host, Typed IPC Command Router              │
 └──────────────────────────────────────────────────────────────────────┘
 
 ```
@@ -84,7 +84,6 @@ launcher-app/
 │   │   └── useSettingsStore.ts         # Hotkey config, indexed paths, theme preferences
 │   ├── views/
 │   │   ├── RootSearchView.tsx          # Primary command palette + grouped results
-│   │   ├── ClipboardHistoryView.tsx    # Split-pane clipboard list + rich preview
 │   │   ├── PluginView.tsx              # Shared plugin renderer
 │   │   └── SettingsView.tsx            # Settings window / sub-view
 │   ├── components/
@@ -107,7 +106,6 @@ launcher-app/
         │   ├── mod.rs
         │   ├── search.rs               # search_query, record_selection commands
         │   ├── window.rs               # toggle_window, hide_window, resize_window
-        │   ├── clipboard.rs            # get_clipboard_history, paste_clipboard_item
         │   └── system.rs               # launch_app, reveal_in_finder, run_shell
         ├── platform/
         │   ├── mod.rs                  # Platform trait abstraction
@@ -117,11 +115,10 @@ launcher-app/
         │   ├── mod.rs
         │   ├── indexer.rs              # App discovery + background file crawler + FS watcher
         │   ├── search_engine.rs        # In-memory Nucleo matcher + frecency ranker
-        │   ├── clipboard_watcher.rs    # OS clipboard polling/event loop + deduplication
         │   └── calculator.rs           # Inline math/unit/timezone instant evaluator
         └── db/
             ├── mod.rs
-            ├── schema.sql              # SQLite tables (items, frecency, clipboard, plugin data)
+            ├── schema.sql              # SQLite tables (items, frecency, favorites, plugin data)
             └── repo.rs                 # Prepared statement repository layer
 
 ```
@@ -139,23 +136,18 @@ To achieve sub-50ms summon latency and avoid focus-stealing glitches:
 * **Never destroy** the WebView on close/blur; intercept `WindowEvent::CloseRequested` and `WindowEvent::Focused(false)` (unless pinned) to hide the window (`window.hide()`).
 
 
-2. **Focus & Active-App Tracking (`platform/`):**
-* **Before** showing the launcher window, capture the currently focused external application (`frontmostApplication` via `NSWorkspace` on macOS; `GetForegroundWindow()` on Windows) and store its PID/HWND in `AppState.previous_app`.
-* When an action requires pasting into the target app (e.g., Clipboard History paste), hide the launcher, restore focus to `previous_app`, wait `15ms` for OS focus handoff, and synthesize `Cmd+V` / `Ctrl+V`.
-
-
-3. **macOS Specifics (`platform/macos.rs`):**
+2. **macOS Specifics (`platform/macos.rs`):**
 * Convert the underlying `NSWindow` into a non-activating floating `NSPanel` (`NSWindowStyleMask::NonactivatingPanel`), set `collectionBehavior` to `CanJoinAllSpaces | FullScreenAuxiliary` so it renders over full-screen apps and across Mission Control Spaces without triggering a Space switch.
 * Apply `NSVisualEffectView` (`HudWindow` or `Popover` material).
 
 
-4. **Windows Specifics (`platform/windows.rs`):**
+3. **Windows Specifics (`platform/windows.rs`):**
 * Apply `WS_EX_TOOLWINDOW` to keep the launcher out of `Alt+Tab` and the taskbar.
 * Handle Windows foreground lock restrictions cleanly when summoning via `RegisterHotKey` (`SetForegroundWindow` + `AttachThreadInput` fallback if needed).
 * Apply Mica/Acrylic backdrop via DWM attributes (`DWMWA_SYSTEMBACKDROP_TYPE`).
 
 
-5. **Dynamic Window Sizing:**
+4. **Dynamic Window Sizing:**
 * Empty query state (compact mode): `750px` width × `68px` height (search bar only) or `440px` height (pinned/recent commands).
 * Active results state: `750px` width × `480px` height. Resize natively from Rust before or simultaneously with showing to avoid WebView layout reflow flicker.
 
@@ -166,7 +158,7 @@ To achieve sub-50ms summon latency and avoid focus-stealing glitches:
 ### 4.2 Layer 2: Shared WebView UI & Navigation Architecture
 
 1. **View Stack Navigation (No URL Router):**
-* Maintain a stack of views in Zustand: `ViewFrame[]` (e.g., `[{ type: 'root' }]` → push `{ type: 'clipboard' }` on Enter → pop on `Escape`).
+* Maintain a stack of views in Zustand: `ViewFrame[]` (e.g., `[{ type: 'root' }]` → push `{ type: 'preview' }` on Enter → pop on `Escape`).
 * `Escape` key behavior:
 * If `ActionPanel` (`⌘K`) is open → close `ActionPanel`.
 * Else if `query.length > 0` → clear `query`.
@@ -245,24 +237,6 @@ CREATE TABLE IF NOT EXISTS usage_stats (
     pinned_rank INTEGER              -- NULL if unpinned; 0..N if pinned to top
 );
 
-CREATE TABLE IF NOT EXISTS clipboard_history (
-    id TEXT PRIMARY KEY,
-    content_type TEXT NOT NULL,      -- 'text' | 'html' | 'image' | 'file'
-    text_content TEXT,
-    blob_path TEXT,                  -- Path on disk for images > 16KB
-    content_hash TEXT NOT NULL UNIQUE,
-    source_app TEXT,
-    created_at INTEGER NOT NULL,
-    is_pinned INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE VIRTUAL TABLE IF NOT EXISTS clipboard_fts USING fts5(
-    id UNINDEXED,
-    text_content,
-    content='clipboard_history',
-    content_rowid='rowid'
-);
-
 ```
 
 ---
@@ -286,7 +260,6 @@ pub enum ItemKind {
     Command,
     PluginResult,
     Calculator,
-    Clipboard,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -340,13 +313,6 @@ pub async fn hide_window() -> Result<(), String>;
 #[specta::specta]
 pub async fn set_window_height(height_px: u32) -> Result<(), String>;
 
-#[tauri::command]
-#[specta::specta]
-pub async fn search_clipboard(
-    query: String,
-    limit: u32,
-) -> Result<Vec<SearchResultItem>, String>;
-
 ```
 
 ### 5.2 Backend-to-Frontend Events (`tauri::Emitter`)
@@ -372,10 +338,9 @@ Instruct your coding agent to execute sequentially, verifying compilation and la
 * Add SQLite `usage_stats` frecency persistence.
 
 
-* **Milestone 3: Background File Crawler, Calculator & Clipboard History**
+* **Milestone 3: Background File Crawler & Calculator**
 * Add parallel `ignore` file walker + `notify` watcher with debounced SQLite/in-memory sync.
 * Add inline math/unit evaluator (`core/calculator.rs`).
-* Implement `core/clipboard_watcher.rs` with SQLite `FTS5` search, `ClipboardHistoryView`, and paste-to-previous-app action.
 
 
 * **Milestone 4: Polish, Settings & Extension Readiness**
@@ -391,5 +356,4 @@ Instruct your coding agent to execute sequentially, verifying compilation and la
 * [ ] Pressing global hotkey summons window over a full-screen application without switching macOS Spaces or showing a Windows taskbar button.
 * [ ] Typing 10 characters rapidly shows no out-of-order stale result flicker (`query_id` monotonically enforced).
 * [ ] Pressing `Escape` cascades cleanly: `ActionPanel` → clear query → pop sub-view → hide window.
-* [ ] Selecting a clipboard item pastes it directly into the previously active editor/browser window.
 * [ ] `pnpm tauri build` produces clean signed/bundleable artifacts on both macOS and Windows with zero TypeScript or Clippy errors.

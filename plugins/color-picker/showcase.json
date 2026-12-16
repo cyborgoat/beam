@@ -1,0 +1,13 @@
+{
+  "about": "Pick a color and copy it as HEX, RGB or HSL.",
+  "examples": [
+    {
+      "input": "color #0F766E",
+      "description": "Open Color Picker & Converter with this value.",
+      "preview": {
+        "kind": "value",
+        "text": "rgb(15, 118, 110)"
+      }
+    }
+  ]
+}

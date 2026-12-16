@@ -3,6 +3,7 @@ import type { CommandRow, MatchTier, PluginSearchResult, SearchItem } from "./bi
 export type Row = SearchItem | CommandRow | PluginSearchResult;
 
 export const groupNames: Record<string, string> = {
+  favorites: "Favorites",
   commands: "Beam Commands",
   applications: "Applications",
   folders: "Folders",

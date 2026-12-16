@@ -218,6 +218,23 @@ export function FormBody({
     const fieldError = view.errors?.[field.id];
     const value = fieldValue(field);
     switch (field.kind) {
+      case "color": {
+        const channels = [1, 3, 5].map(i => Number.parseInt(value.slice(i, i + 2), 16));
+        return <fieldset key={field.id} className="ext-color-field">
+          <legend>{field.label}</legend>
+          <div className="ext-color-swatch" style={{ backgroundColor: value }} />
+          {["Red", "Green", "Blue"].map((label, i) => <label key={label}>
+            {label}
+            <input type="range" min={0} max={255} value={channels[i]} aria-label={label}
+              onChange={event => {
+                const next = [...channels];
+                next[i] = Number(event.target.value);
+                onFieldChange(field.id, "#" + next.map(channel => channel.toString(16).padStart(2, "0")).join(""));
+              }} />
+            <output>{channels[i]}</output>
+          </label>)}
+        </fieldset>;
+      }
       case "text": {
         const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? (!title || field === title));
         if (useRefForFocus) boundAutoFocus = true;

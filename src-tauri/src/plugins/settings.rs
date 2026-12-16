@@ -73,6 +73,12 @@ impl CommandOptions {
         (!self.alias.is_empty() && self.alias.eq_ignore_ascii_case(token))
             .then(|| query[token.len()..].trim())
     }
+    // Favorites reopen by title, which can itself start with the command alias.
+    pub fn named_argument<'a>(&self, query: &'a str, title: &str) -> Option<&'a str> {
+        self.argument(query)
+            .filter(|arg| arg.is_empty() || !query.eq_ignore_ascii_case(title))
+    }
+
     pub fn validate_alias(alias: &str) -> Result<(), String> {
         if !alias.is_empty()
             && (alias.len() > 32

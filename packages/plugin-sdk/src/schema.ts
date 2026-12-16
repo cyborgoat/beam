@@ -192,6 +192,7 @@ export interface UrlAttachment {
 }
 
 export type FormField =
+  | { kind: "color"; id: string; label: string; value: string }
   | {
       kind: "text";
       id: string;

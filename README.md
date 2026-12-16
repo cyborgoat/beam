@@ -56,6 +56,14 @@ If the global launcher shortcut is occupied, Beam tries the same combination wit
 
 **Open in Terminal** starts in the selected folder or the folder containing a selected file. Set your **Default terminal** in **Settings → General → Startup**. Beam supports Apple Terminal, Alacritty, and Warp on macOS, and Windows Terminal, Command Prompt, Alacritty, and Warp on Windows. **Automatic** uses Apple Terminal on macOS and prefers Windows Terminal on Windows, with Command Prompt as a fallback. When using Windows Terminal, configure PowerShell or a WSL distribution as its default profile to use that shell from Beam.
 
+## Favorites, filters and previews
+
+Choose **Actions → Pin to Favorites** on an app, file, folder or command. Clear the search field to see your favorites, newest first. Choose **Unpin from Favorites** to remove one. Pinned commands open without saving the arguments you typed.
+
+Combine keywords and filters in any order. Try `invoice ext:pdf in:downloads`, `type:folder projects` or `type:image modified:today`. Folder filters match a parent folder name or a slash-separated path. Use `modified:yesterday` or a local date such as `modified:2026-12-15`. Supported types are `app`, `folder`, `file`, `document`, `text`, `image`, `audio`, `video` and `archive`. Your search scope and enabled file types still apply.
+
+Press **Shift+Space** for the highlighted file, or **Space** after moving the selection with the arrow keys. **Actions → Preview** does the same. Beam displays UTF-8 text and code up to 128 KiB, plus common images and PDFs up to 16 MiB. Use Space or Esc to return and Enter to open.
+
 ## Features and settings
 
 - **Unified expanding launcher with grouped results.** Typing expands the translucent search bar into a single shell and organizes matches by category (`Applications`, `Folders`, `Documents`, `Text & Code`, `Images`, `Audio & Video`, `Archives`) with item counts and native app or file-opener icons.

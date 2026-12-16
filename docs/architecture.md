@@ -30,6 +30,12 @@ The [preferences module](../src-tauri/src/preferences.rs) (internal name; UI say
 - The [watcher](../src-tauri/src/watch.rs) batches filesystem events over 250 milliseconds. The indexer reconciles affected paths with the filesystem, commits the changes to SQLite, then publishes the next snapshot and emits `launcher://index-updated`. Indexing falls back to a full scan when changes are too broad to reconcile safely. If the native watcher cannot start, the polling fallback checks every two seconds.
 - Result artwork is fetched lazily through the [local icon protocol](../src-tauri/src/icons/mod.rs), which validates each path against the index and current scope. macOS resolves a file’s opener through NSWorkspace. Windows uses Shell associations and resolves Start Menu shortcuts to their target or packaged app identity. Only rendered artwork is cached in memory. Summoning Beam refreshes file association lookups.
 
+### Filtered search and previews
+
+The [query parser](../src-tauri/src/core/filters.rs) separates extension, type, parent folder and local modification date operators from the words passed to the matcher. Filters run before the per-chunk cutoff. File modification timestamps load on demand and live on the indexed object. File change events invalidate those objects. Explicit aliases and the browser action remain available during filtered searches.
+
+[Launcher commands](../src-tauri/src/launcher.rs) store favorite paths or command IDs and names in SQLite. Empty searches recheck scope, file types and command availability. Preview validates the indexed file and resolved root and reads a bounded byte range. Text renders as plain UTF-8. PDF.js loads only for local PDF previews and renders one page at a time.
+
 ## Persistence and IPC
 
 `beam.sqlite` lives in Tauri's application data directory. Its WAL-mode database stores configured roots, cached item names and paths, local search ranking history and preferences, saved appearance and launcher shortcut, search filter toggles, custom extensions, the one-time `defaults_seeded` flag, and `tutorial_completed` (both migrated idempotently on open). Existing installs that already have `defaults_seeded` skip the first-run tour when `tutorial_completed` is added. File search uses names and paths. Indexed items carry a name, path, and category.

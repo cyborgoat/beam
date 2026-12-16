@@ -157,7 +157,7 @@ impl Plugin for Quicklinks {
         };
         let mut matches_found = Vec::new();
         for link in config.links.iter().filter(|l| l.options.enabled) {
-            let alias = link.options.argument(query);
+            let alias = link.options.named_argument(query, &link.name);
             let template = link.url.contains(FIELD);
             let inline = template && enabled("inline") && alias.is_some_and(|arg| !arg.is_empty());
             if alias.is_some_and(|arg| !arg.is_empty()) && !inline {
@@ -207,7 +207,7 @@ impl Plugin for Quicklinks {
             .ok_or("Quicklink unavailable")?;
         let inline = link
             .options
-            .argument(&request.query)
+            .named_argument(&request.query, &link.name)
             .filter(|s| !s.is_empty() && config.options.get("quicklinks", "inline") == "true");
         link.target(inline.or(request.argument.as_deref()))
     }

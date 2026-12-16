@@ -27,6 +27,13 @@ pub struct LauncherResponse {
     plugin_results: Vec<PluginSearchResult>,
 }
 
+impl LauncherResponse {
+    pub fn retain_explicit_commands(&mut self) {
+        self.commands
+            .retain(|row| row.kind == RowKind::Web || row.exact);
+    }
+}
+
 #[derive(Serialize, Type)]
 struct PluginSearchResult {
     id: String,
@@ -573,7 +580,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
           "permissions": ["storage"],
           "commands": [
             { "id": "list", "name": "My Records", "subtitle": "View tasks", "keywords": ["fixture"] },
-            { "id": "add", "name": "Add Record", "subtitle": "Create task", "alias": "rec", "keywords": ["fixture"] }
+            { "id": "add", "name": "Rec Entry", "subtitle": "Create task", "alias": "rec", "keywords": ["fixture"] }
           ]
         }"#,
     )
@@ -612,7 +619,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         .commands
         .iter()
         .find(|row| row.id == "beam.fixture/add")
-        .expect("expected Add Record command row");
+        .expect("expected Rec Entry command row");
     assert!(add_row.exact);
 
     let effect = registry
@@ -633,6 +640,21 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
             argument: Some(arg),
             ..
         } if plugin_id == "fixture" && command_id == "add" && arg == "Example entry"
+    ));
+
+    // A pinned command name beginning with its alias must not become an inline argument.
+    let favorites = registry.favorites(vec![(add_row.id.clone(), add_row.name.clone())], vec![]);
+    let pinned = &favorites.commands[0];
+    assert!(matches!(
+        registry.resolve(&Invocation {
+            id: pinned.id.clone(),
+            action: "run".into(),
+            version: pinned.version,
+            query: pinned.name.clone(),
+            scope: SearchScope::All,
+            argument: None,
+        }),
+        Ok(Effect::OpenView { argument: None, .. })
     ));
 
     // The launcher can open the installed plugin’s settings directly.

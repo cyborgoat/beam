@@ -2,6 +2,7 @@ mod core;
 mod db;
 mod icons;
 mod index;
+mod launcher;
 mod plugins;
 mod preferences;
 mod shortcut_capture;
@@ -171,9 +172,15 @@ async fn search_query(
         return Err("Search queries are limited to 256 characters.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let indexed = app.state::<Index>().search(&query, scope, query_id);
+        let parsed = core::filters::Query::from(query.as_str());
+        let filtered = parsed.filtered();
+        let indexed = app.state::<Index>().search(parsed, scope, query_id);
         let mut result = app.state::<plugins::Registry>().search(query.trim(), scope, indexed);
-        plugins::dynamic::append_note_results(&app, query.trim(), scope, &mut result);
+        if filtered {
+            result.retain_explicit_commands();
+        } else {
+            plugins::dynamic::append_note_results(&app, query.trim(), scope, &mut result);
+        }
         result
     })
     .await
@@ -393,6 +400,7 @@ pub(crate) fn hide_launcher(app: &AppHandle) {
     }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
+        let _ = window.emit("launcher://hidden", ());
     }
 }
 
@@ -983,6 +991,9 @@ pub fn run() {
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
             search_query,
+            launcher::favorites,
+            launcher::set_favorite,
+            launcher::preview_file,
             index_status,
             set_search_filters,
             reset_search_scope,

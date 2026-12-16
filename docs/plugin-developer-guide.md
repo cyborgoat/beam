@@ -211,3 +211,7 @@ The command must exist in the manifest. Beam passes the relative path as its arg
 The host marks providers with `searchable_content` and supplies `PluginSearchResult` rows separately from commands. Beam uses the plugin name for the heading, the stable `plugin:<id>` key for ordering and the declared item label for the row. Users can move each group in General settings.
 
 Future SDK providers should publish bounded local records for the host to search and validate before opening. Plugin workers do not run for each launcher query. There is currently no public record publishing API. Declaring a command or storage permission alone does not expose saved content.
+
+### Color fields
+
+When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch and keyboard-accessible RGB sliders. Changes arrive through `form_change` as six-digit hex colors. Use a text field on older hosts.

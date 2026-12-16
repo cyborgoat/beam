@@ -185,6 +185,37 @@ impl Registry {
         Ok(settings)
     }
 
+    pub fn favorites(
+        &self,
+        pins: Vec<(String, String)>,
+        items: Vec<crate::core::search::SearchItem>,
+    ) -> LauncherResponse {
+        let mut commands = Vec::new();
+        for (id, name) in pins {
+            let results = self.search(
+                &name,
+                SearchScope::All,
+                SearchResponse {
+                    query_id: 0,
+                    items: vec![],
+                },
+            );
+            if let Some(mut row) = results
+                .commands
+                .into_iter()
+                .find(|r| r.id == id && r.kind == RowKind::Command && r.name == name)
+            {
+                row.exact = false;
+                commands.push(row);
+            }
+        }
+        LauncherResponse {
+            indexed: SearchResponse { query_id: 0, items },
+            commands,
+            plugin_results: vec![],
+        }
+    }
+
     pub fn search(
         &self,
         query: &str,

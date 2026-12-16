@@ -76,6 +76,8 @@ const option = (v: unknown) => object(v) && text(v.value) && text(v.label);
 function field(v: unknown): boolean {
   if (!object(v) || !text(v.id) || !text(v.label)) return false;
   switch (v.kind) {
+    case "color":
+      return text(v.value) && /^#[a-f0-9]{6}$/i.test(v.value);
     case "text":
       return text(v.value) && strings(v, "placeholder") &&
         optional(v.autoFocus, b => typeof b === "boolean") &&
