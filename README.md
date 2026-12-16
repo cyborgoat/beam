@@ -48,6 +48,8 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 
 Type `settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, update check, project links and license.
 
+**Best Match** puts one strong name match above your saved groups, after any aliases and instant answers. Apps win ties. For example, typing `chat` can select ChatGPT ahead of commands that only match in their descriptions. Beam also recognizes one typo in a full app name when you type at least four characters.
+
 When several files share a name, Beam learns which one you open most often and which one you choose for a particular search. Try `beam config` or `config beam` to narrow `config.json` matches by folder. Manage learning and clear local history in **Settings → General → Search Ranking**.
 
 If the global launcher shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open or reveal a result, copy its path or name, or jump to **Search Scope…**.
@@ -87,6 +89,7 @@ Run these commands from the repository root.
 | --- | --- |
 | `pnpm build:plugins` | Build plugins under `plugins/` (CDN/source; not staged into the app by default) |
 | `pnpm build` | Build plugins, type-check, and build the frontend |
+| `node --test tests/searchGroups.test.mjs` | Check launcher result ordering with Node.js 24 or later |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |
 | `pnpm tauri build` | Build installers for the host platform |
 | `cargo run --manifest-path src-tauri/Cargo.toml -- --export-bindings` | Regenerate the TypeScript IPC bindings |

@@ -109,7 +109,11 @@ Open the installed plugin in Settings, select the **Settings** tab and scroll to
 
 ### Can I put files above commands?
 
-Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, and Search Web stays pinned at the bottom.
+Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, followed by a single **Best Match** when available. Search Web stays pinned at the bottom.
+
+### Why did an app appear above my first group?
+
+Beam compares names across groups and gives apps the tie when matches are equally strong. For example, `chat` can select ChatGPT ahead of `chat.md`, while a command named exactly `Chat` beats both. App names also accept one missing, extra or mistyped character, or two adjacent letters in reverse order, for queries of at least four characters.
 
 ### How do I find the right file when several have the same name?
 

@@ -234,6 +234,8 @@ export type LauncherShortcuts_Serialize = {
 	open_in_terminal: string | null,
 };
 
+export type MatchTier = "path" | "fuzzy" | "typo" | "substring" | "prefix" | "qualified_exact" | "exact";
+
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
@@ -438,6 +440,7 @@ export type SearchItem = {
 	name: string,
 	path: string,
 	category: FileCategory,
+	match_tier: MatchTier,
 };
 
 export type SearchResponse = {

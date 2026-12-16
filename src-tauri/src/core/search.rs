@@ -59,6 +59,7 @@ pub struct SearchItem {
     pub name: String,
     pub path: String,
     pub category: FileCategory,
+    pub match_tier: MatchTier,
 }
 
 #[derive(Serialize, Type)]
@@ -275,14 +276,39 @@ pub fn sort_items(items: &mut [Arc<IndexedItem>]) {
     items.sort_by(|left, right| left.compare(right));
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum MatchTier {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchTier {
     Path,
     Fuzzy,
+    Typo,
     Substring,
     Prefix,
     QualifiedExact,
     Exact,
+}
+
+// At the first differing character only one edit is left, so the rest must match.
+fn one_edit_apart(query: &str, name: &str) -> bool {
+    let mut query = query.chars();
+    let mut name = name.chars();
+    loop {
+        let query_tail = query.as_str();
+        let name_tail = name.as_str();
+        match (query.next(), name.next()) {
+            (Some(a), Some(b)) if a == b => continue,
+            (Some(a), Some(b)) => {
+                return query.as_str() == name.as_str()
+                    || query.as_str() == name_tail
+                    || query_tail == name.as_str()
+                    || (query.next() == Some(b)
+                        && name.next() == Some(a)
+                        && query.as_str() == name.as_str());
+            }
+            (None, None) => return false,
+            _ => return query.as_str().is_empty() && name.as_str().is_empty(),
+        }
+    }
 }
 
 impl IndexedItem {
@@ -341,6 +367,7 @@ pub fn search(
 ) -> SearchResponse {
     let query = query.trim();
     let normalized_query = query.to_lowercase();
+    let allow_app_typo = normalized_query.chars().nth(3).is_some();
     let signals = ranking.for_query(query, now_ms());
     let words: Vec<_> = normalized_query.split_whitespace().collect();
     let pattern = Pattern::new(
@@ -379,23 +406,35 @@ pub fn search(
                             (MatchTier::Exact, 0, 0)
                         } else if let Some(hint) = item.folder_match(&words) {
                             hint
-                        } else if let Some(score) = pattern.score(item.name.slice(..), matcher) {
-                            let tier = if name.starts_with(&normalized_query) {
-                                MatchTier::Prefix
-                            } else if name.contains(&normalized_query) {
-                                MatchTier::Substring
-                            } else {
-                                MatchTier::Fuzzy
-                            };
-                            (tier, 0, score)
                         } else {
-                            (MatchTier::Path, 0, pattern.score(item.path.slice(..), matcher)?)
+                            match pattern.score(item.name.slice(..), matcher) {
+                                Some(score) if name.starts_with(&normalized_query) => {
+                                    (MatchTier::Prefix, 0, score)
+                                }
+                                Some(score) if name.contains(&normalized_query) => {
+                                    (MatchTier::Substring, 0, score)
+                                }
+                                _ if kind == ItemKind::App
+                                    && allow_app_typo
+                                    && one_edit_apart(&normalized_query, name) =>
+                                {
+                                    (MatchTier::Typo, 0, 0)
+                                }
+                                Some(score) => (MatchTier::Fuzzy, 0, score),
+                                None => (
+                                    MatchTier::Path,
+                                    0,
+                                    pattern.score(item.path.slice(..), matcher)?,
+                                ),
+                            }
                         };
                         let (score, recent) =
                             signals.score(&item.record.path, text, query.is_empty());
                         let index = chunk_index * 1024 + offset;
                         Some((
                             relevance,
+                            // Retain an equally strong app candidate through both result limits.
+                            kind == ItemKind::App && relevance >= MatchTier::Typo,
                             folder,
                             score,
                             recent,
@@ -417,12 +456,13 @@ pub fn search(
     let items = ranked
         .into_iter()
         .take(RESULT_LIMIT)
-        .map(|(_, _, _, _, _, Reverse(index))| {
+        .map(|(match_tier, _, _, _, _, _, Reverse(index))| {
             let entry = &entries[index];
             SearchItem {
                 name: entry.record.name.clone(),
                 path: entry.record.path.clone(),
                 category: entry.category,
+                match_tier,
             }
         })
         .collect();
@@ -432,6 +472,88 @@ pub fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_name_matches_include_single_edits_for_longer_queries() {
+        let entries = prepare(vec![
+            ItemRecord {
+                name: "ChatGPT".into(),
+                path: "/Applications/ChatGPT.app".into(),
+                kind: ItemKind::App,
+            },
+            ItemRecord {
+                name: "ChatGPT".into(),
+                path: "/Projects/ChatGPT".into(),
+                kind: ItemKind::Folder,
+            },
+        ]);
+        let results = |query: &str| {
+            search(
+                &entries,
+                &["/Projects".into()],
+                &Ranking::default(),
+                &SearchFilters::default(),
+                query,
+                SearchScope::All,
+                1,
+                &AtomicU32::new(1),
+            )
+            .items
+        };
+        for (query, tier) in [
+            ("chat", MatchTier::Prefix),
+            (" CHATGPT ", MatchTier::Exact),
+            ("gpt", MatchTier::Substring),
+            ("chagGPT", MatchTier::Typo),
+            ("chaatgpt", MatchTier::Typo),
+            ("chagpt", MatchTier::Typo),
+            ("chatgptx", MatchTier::Typo),
+            ("chagtpt", MatchTier::Typo),
+            ("cgt", MatchTier::Fuzzy),
+        ] {
+            let items = results(query);
+            assert_eq!(items[0].match_tier, tier, "{query}");
+            assert_eq!(items[0].category, FileCategory::App, "{query}");
+        }
+        assert_eq!(results("chagGPT").len(), 1);
+        assert!(results("chzzgpt").is_empty());
+        assert!(one_edit_apart("café", "cafe"));
+        assert!(one_edit_apart("首页", "页首"));
+    }
+
+    #[test]
+    fn app_prefix_survives_popular_file_matches_before_cutoff() {
+        use crate::core::ranking::Usage;
+
+        let mut ranking = Ranking::default();
+        let mut records = vec![ItemRecord {
+            name: "ChatGPT".into(),
+            path: "/Applications/ChatGPT.app".into(),
+            kind: ItemKind::App,
+        }];
+        let usage = ranking.history.entry(vec![]).or_default();
+        for i in 0..1100 {
+            let path = format!("/Projects/{i}/chat.md");
+            usage.insert(path.clone(), Usage { weight: 100.0, last_open: now_ms() });
+            records.push(ItemRecord {
+                name: "chat.md".into(),
+                path,
+                kind: ItemKind::File,
+            });
+        }
+        let result = search(
+            &prepare(records),
+            &["/Projects".into()],
+            &ranking,
+            &SearchFilters::default(),
+            "chat",
+            SearchScope::All,
+            1,
+            &AtomicU32::new(1),
+        );
+        assert_eq!(result.items.len(), RESULT_LIMIT);
+        assert_eq!(result.items[0].name, "ChatGPT");
+    }
 
     #[test]
     fn repeated_names_are_ranked_before_chunk_and_global_limits() {

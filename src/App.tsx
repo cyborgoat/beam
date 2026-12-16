@@ -17,8 +17,6 @@ import {
   type ItemAction,
   type LauncherShortcuts,
   type Preferences,
-  type PluginSearchResult,
-  type SearchItem,
   type SearchScope,
 } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, isEmptyBackspace, mac, matchesShortcut } from "./preferences-client";
@@ -47,9 +45,6 @@ const categoryShortLabels: Record<FileCategory, string> = {
   archive: "Archive",
   other: "File",
 };
-const emptyPluginResults: PluginSearchResult[] = [];
-const emptyItems: SearchItem[] = [];
-const emptyCommands: CommandRow[] = [];
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
@@ -112,7 +107,7 @@ export function App({
   const [index, setIndex] = useState(initialIndexStatus);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
-  const [response, setResponse] = useState<{ key: string; items: SearchItem[]; commands: CommandRow[]; pluginResults: PluginSearchResult[] }>();
+  const [response, setResponse] = useState<{ key: string; term: string; items: Row[] }>();
   const [prompt, setPrompt] = useState<{ row: CommandRow; label: string; action: string }>();
   const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
@@ -145,28 +140,12 @@ export function App({
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
   const searchKey = activeScope + ":" + searchTerm;
-  const rawItems = hasQuery && response ? response.items : emptyItems;
-  const rows = hasQuery && response ? response.commands : emptyCommands;
-  const pluginResults = hasQuery && response ? response.pluginResults : emptyPluginResults;
-  const webItem = rows.find((row) => row.kind === "web");
-  const localItems = useMemo(() => {
-    const term = searchTerm.toLowerCase();
-    const rank = (item: CommandRow) => {
-      if (item.exact || item.kind === "instant") return 0;
-      const name = item.name.toLowerCase();
-      if (name === term) return 1;
-      if (name.startsWith(term)) return 2;
-      if (name.includes(term)) return 3;
-      return 4;
-    };
-    const commandItems = rows.filter((row) => row.kind !== "web")
-      .map((item) => ({ item, rank: rank(item) }))
-      .sort((left, right) => left.rank - right.rank)
-      .map(({ item }) => item);
-    return orderResults([...commandItems, ...pluginResults, ...rawItems], searchGroupOrder);
-  }, [rawItems, rows, pluginResults, searchTerm, searchGroupOrder]);
-  const firstRegular = localItems.find(item => groupId(item) !== "priority");
-  const mergePriority = firstRegular && groupId(firstRegular) === "commands";
+  const { localItems, bestMatch, webItem } = useMemo(
+    () => orderResults(response?.items ?? [], searchGroupOrder, response?.term ?? ""),
+    [response, searchGroupOrder],
+  );
+  const firstRegular = localItems.find(item => groupId(item, bestMatch) !== "priority");
+  const mergePriority = firstRegular && groupId(firstRegular, bestMatch) === "commands";
   const orderedItems = webItem ? [...localItems, webItem] : localItems;
 
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
@@ -268,11 +247,14 @@ export function App({
 
     commands.searchQuery(searchTerm, activeScope, id).then((result) => {
       if (active && result.indexed.query_id === id) {
-        setResponse({ key: searchKey, items: result.indexed.items, commands: result.commands, pluginResults: result.plugin_results });
+        setResponse({
+          key: searchKey, term: searchTerm,
+          items: [...result.commands, ...result.plugin_results, ...result.indexed.items],
+        });
       }
     }).catch((reason: unknown) => {
       if (active) {
-        setResponse({ key: searchKey, items: [], commands: [], pluginResults: [] });
+        setResponse({ key: searchKey, term: searchTerm, items: [] });
         setSelection(null);
         setError(errorMessage(reason));
       }
@@ -724,16 +706,16 @@ export function App({
                 >
                   {localItems.map((item, index) => {
                     const position = optionCursor++;
-                    const id = groupId(item);
-                    const group = "item_label" in item ? item.group
+                    const id = groupId(item, bestMatch);
+                    const group = "item_label" in item && item !== bestMatch ? item.group
                       : id === "priority" && !mergePriority ? "Top Results" : groupNames[id];
-                    const previous = localItems[index - 1];
+                    const previous = index > 0 ? groupId(localItems[index - 1], bestMatch) : undefined;
                     const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
                       : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : "Command";
                     return (
                       <Fragment key={rowId(item)}>
-                        {(!previous || (id !== groupId(previous) && !(id === "commands" && groupId(previous) === "priority"))) && (
+                        {id !== previous && !(id === "commands" && previous === "priority") && (
                           <li role="presentation" aria-hidden="true" className="result-group-label">{group}</li>
                         )}
                         <li id={"beam-option-" + position} role="option"
