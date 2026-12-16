@@ -11,7 +11,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
 const LATEST_RELEASE: &str = "https://api.github.com/repos/x21labs/beam/releases/latest";
-const RELEASE_PAGE: &str = "https://github.com/x21labs/beam/releases/tag";
+const DOWNLOAD_PAGE: &str = "https://beam.x21labs.com/#download";
 
 pub(crate) struct UpdateCheck {
     menu_item: IconMenuItem<tauri::Wry>,
@@ -52,18 +52,15 @@ pub(crate) async fn run(app: &AppHandle, parent: Option<&WebviewWindow>) {
                 MessageDialogButtons::OkCancelCustom("View Downloads".into(), "Cancel".into()),
             )
             .await;
-            if view_downloads {
-                let url = format!("{RELEASE_PAGE}/v{version}");
-                if app.opener().open_url(&url, None::<&str>).is_err() {
-                    show_message(
-                        app,
-                        parent,
-                        format!("Couldn’t open the release page. Visit {url} to download Beam {version}."),
-                        MessageDialogKind::Error,
-                        MessageDialogButtons::Ok,
-                    )
-                    .await;
-                }
+            if view_downloads && app.opener().open_url(DOWNLOAD_PAGE, None::<&str>).is_err() {
+                show_message(
+                    app,
+                    parent,
+                    format!("Couldn’t open the download page. Visit {DOWNLOAD_PAGE} to download Beam {version}."),
+                    MessageDialogKind::Error,
+                    MessageDialogButtons::Ok,
+                )
+                .await;
             }
         }
         Ok(None) => {
