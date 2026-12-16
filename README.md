@@ -31,7 +31,7 @@ Beam opens the search bar when it launches. Hide it with Esc, the global shortcu
 
 ## Usage
 
-Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. File and folder results show the path below the name. Hover over a result to see the full path. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
+Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. File and folder results show the path below the name. Hover to see the full path, click once to open the file or folder, or right-click for Actions. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
 
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 
 Type `settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, update check, project links and license.
 
-**Best Match** puts one strong name match above your saved groups, after any aliases and instant answers. Apps win ties. For example, typing `chat` can select ChatGPT ahead of commands that only match in their descriptions. Beam also recognizes one typo in a full app name when you type at least four characters.
+**Best Match** puts one strong name match above your saved groups, after any aliases and instant answers. Other exact matches follow immediately. Apps win ties. For example, typing `chat` can select ChatGPT ahead of commands that only match in their descriptions. Beam also recognizes one typo in a full app name when you type at least four characters.
 
 When several files share a name, Beam learns which one you open most often and which one you choose for a particular search. Try `beam config` or `config beam` to narrow `config.json` matches by folder. Manage learning and clear local history in **Settings → General → Search Ranking**.
 
@@ -62,7 +62,7 @@ If the global launcher shortcut is occupied, Beam tries the same combination wit
 - **Searchable Actions panel and quick shortcuts.** Press `Command+K` (`Ctrl+K` on Windows) to open the anchored Actions panel and filter actions by typing, or trigger **Reveal** (`Shift+Command+R` / `Ctrl+Shift+R`) and **Copy Path** (`Shift+Command+C` / `Ctrl+Shift+C`) directly with inline toast confirmation. Every query keeps a pinned **Search Web** row under the scrolling results (Google in your default browser); press `Command+Enter` / `Ctrl+Enter`, or open a typed URL such as `example.com`.
 - **Ready out of the box.** On first launch, Beam indexes installed apps plus existing `Desktop`, `Documents`, and `Downloads` folders on both macOS and Windows, and shows an interactive tip so you can practice search and Actions without leaving the launcher.
 - **Custom search scope and file types.** Open **Settings… → Search Scope** to view live index counts, toggle preset result types, add custom extensions such as `.sketch` or `.blend`, enable **Search all file types**, or reset to default folders.
-- **Keep file results current.** Beam searches names and paths up to five levels deep in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
+- **Keep file results current.** Beam searches names and paths at every depth in watched folders, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
 - **Make the launcher yours.** Open **Settings…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, enable **Open at login**, and configure Search Scope. Beam persists all settings across restarts.
 
 ## Built-in plugins

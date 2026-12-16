@@ -365,6 +365,7 @@ kbd {
   user-select: none;
 }
 
+.result.single-click { cursor: pointer; }
 .result:hover { background: rgb(255 255 255 / 4%); }
 :root[data-theme="light"] .result:hover { background: rgb(24 25 28 / 4%); }
 

@@ -347,6 +347,7 @@ export type PluginSearchResult = {
 	item_label: string,
 	icon: string,
 	name: string,
+	match_tier: MatchTier,
 	subtitle: string,
 	version: number,
 	actions: CommandAction[],

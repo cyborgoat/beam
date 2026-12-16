@@ -9,7 +9,7 @@ use walkdir::WalkDir;
 
 use super::search::{ItemKind, ItemRecord};
 
-const MAX_DEPTH: usize = 5;
+const APP_MAX_DEPTH: usize = 5;
 
 pub struct Changes {
     targets: HashSet<PathBuf>,
@@ -37,10 +37,9 @@ impl Changes {
                 roots.iter().any(|root| {
                     Path::new(root).starts_with(path)
                         || path.strip_prefix(root).is_ok_and(|relative| {
-                            relative.components().count() <= MAX_DEPTH
-                                && !relative.components().any(|component| {
-                                    component.as_os_str().to_str().is_some_and(is_excluded)
-                                })
+                            !relative.components().any(|component| {
+                                component.as_os_str().to_str().is_some_and(is_excluded)
+                            })
                         })
                 })
             })
@@ -75,7 +74,7 @@ pub fn discover(roots: &[String]) -> Vec<ItemRecord> {
     for root in application_roots() {
         let mut walker = WalkDir::new(root)
             .min_depth(1)
-            .max_depth(MAX_DEPTH)
+            .max_depth(APP_MAX_DEPTH)
             .into_iter();
         while let Some(entry) = walker.next() {
             let Ok(entry) = entry else { continue };
@@ -121,7 +120,6 @@ fn discover_files(
         let visit = changes.clone();
         let mut walker = WalkBuilder::new(root);
         walker
-            .max_depth(Some(MAX_DEPTH))
             .require_git(false)
             .follow_links(false)
             .filter_entry(move |entry| {
@@ -224,4 +222,56 @@ pub fn application_roots() -> Vec<PathBuf> {
         }
     }
     roots.into_iter().filter(|path| path.is_dir()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::{
+        ranking::Ranking,
+        search::{prepare, search, MatchTier, SearchFilters, SearchScope},
+    };
+    use std::{fs, sync::atomic::AtomicU32};
+
+    #[test]
+    fn deep_files_are_included_in_scans_and_live_updates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Documents");
+        let folder = root.join("Personal/2026/Performance/2026H2/annual-self");
+        fs::create_dir_all(folder.join("target")).unwrap();
+        let file = folder.join("assessment.md");
+        let excluded = folder.join("target/assessment.md");
+        fs::write(&file, "").unwrap();
+        fs::write(&excluded, "").unwrap();
+        let roots = [root.to_str().unwrap().to_owned()];
+        let mut items = HashMap::new();
+        discover_files(&mut items, &roots, None);
+        let contains = |items: &HashMap<String, ItemRecord>, path: &Path| {
+            items.values().any(|item| Path::new(&item.path) == path)
+        };
+        assert!(!contains(&items, &excluded));
+        let results = search(
+            &prepare(items.into_values().collect()),
+            &roots,
+            &Ranking::default(),
+            &SearchFilters::default(),
+            "assessment.md",
+            SearchScope::All,
+            1,
+            &AtomicU32::new(1),
+        );
+        assert_eq!(results.items.len(), 1);
+        assert_eq!(Path::new(&results.items[0].path), file);
+        assert_eq!(results.items[0].match_tier, MatchTier::Exact);
+
+        let renamed = folder.join("updated.md");
+        fs::rename(&file, &renamed).unwrap();
+        let paths = HashSet::from([file.clone(), renamed.clone(), excluded.clone()]);
+        let changes = Arc::new(Changes::from_events(&roots, &paths));
+        assert!(changes.affects(&file));
+        assert!(!changes.affects(&excluded));
+        let updated = discover_changes(&roots, changes);
+        assert_eq!(updated.len(), 1);
+        assert!(contains(&updated, &renamed));
+    }
 }

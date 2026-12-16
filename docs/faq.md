@@ -109,7 +109,7 @@ Open the installed plugin in Settings, select the **Settings** tab and scroll to
 
 ### Can I put files above commands?
 
-Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, followed by a single **Best Match** when available. Search Web stays pinned at the bottom.
+Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, followed by **Best Match** and any other exact matches. Search Web stays pinned at the bottom.
 
 ### Why did an app appear above my first group?
 
@@ -117,7 +117,7 @@ Beam compares names across groups and gives apps the tie when matches are equall
 
 ### How do I find the right file when several have the same name?
 
-Include a folder name, for example `beam config` or `config beam`. When you open a result in Beam, it learns which path you prefer. Choosing a different file for `conf` can teach Beam a separate preference for that shorter search. Older choices gradually carry less weight.
+Type the full filename, including the extension, to put exact matches ahead of partial ones. To narrow the results, include a folder name, for example `beam config` or `config beam`. When you open a result in Beam, it learns which path you prefer. Choosing a different file for `conf` can teach Beam a separate preference for that shorter search. Older choices gradually carry less weight.
 
 ### Can I turn off search history?
 

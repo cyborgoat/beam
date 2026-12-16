@@ -312,6 +312,11 @@ fn one_edit_apart(query: &str, name: &str) -> bool {
 }
 
 impl IndexedItem {
+    fn file_stem(&self) -> Option<&str> {
+        self.extension.as_ref()?;
+        self.sort_name.rsplit_once('.').map(|(stem, _)| stem)
+    }
+
     // Require literal evidence in both the basename and its parent path.
     // Only allocate a lowercase parent for plausible multi-word candidates.
     fn folder_match(&self, words: &[&str]) -> Option<(MatchTier, u8, u32)> {
@@ -331,7 +336,9 @@ impl IndexedItem {
                 strength = 1;
             }
         }
-        let tier = if words.contains(&self.sort_name.as_str()) {
+        let tier = if words.contains(&self.sort_name.as_str())
+            || self.file_stem().is_some_and(|stem| words.contains(&stem))
+        {
             MatchTier::QualifiedExact
         } else if words.iter().any(|word| self.sort_name.starts_with(word)) {
             MatchTier::Prefix
@@ -367,6 +374,9 @@ pub fn search(
 ) -> SearchResponse {
     let query = query.trim();
     let normalized_query = query.to_lowercase();
+    let path_query = normalized_query
+        .rsplit_once(['/', '\\'])
+        .map(|(_, leaf)| (leaf, normalized_query.replace('\\', "/")));
     let allow_app_typo = normalized_query.chars().nth(3).is_some();
     let signals = ranking.for_query(query, now_ms());
     let words: Vec<_> = normalized_query.split_whitespace().collect();
@@ -402,7 +412,12 @@ pub fn search(
                         let name = &item.sort_name;
                         let (relevance, folder, text) = if query.is_empty() {
                             (MatchTier::Path, 0, 0)
-                        } else if name == &normalized_query {
+                        } else if name == &normalized_query
+                            || path_query.as_ref().is_some_and(|(leaf, path)| {
+                                name == leaf
+                                    && item.record.path.to_lowercase().replace('\\', "/") == *path
+                            })
+                        {
                             (MatchTier::Exact, 0, 0)
                         } else if let Some(hint) = item.folder_match(&words) {
                             hint
@@ -436,6 +451,9 @@ pub fn search(
                             // Retain an equally strong app candidate through both result limits.
                             kind == ItemKind::App && relevance >= MatchTier::Typo,
                             folder,
+                            // An exact stem beats other file prefixes regardless of usage.
+                            relevance == MatchTier::Prefix
+                                && item.file_stem() == Some(normalized_query.as_str()),
                             score,
                             recent,
                             kind == ItemKind::App,
@@ -456,7 +474,7 @@ pub fn search(
     let items = ranked
         .into_iter()
         .take(RESULT_LIMIT)
-        .map(|(match_tier, _, _, _, _, _, Reverse(index))| {
+        .map(|(match_tier, .., Reverse(index))| {
             let entry = &entries[index];
             SearchItem {
                 name: entry.record.name.clone(),
@@ -553,6 +571,57 @@ mod tests {
         );
         assert_eq!(result.items.len(), RESULT_LIMIT);
         assert_eq!(result.items[0].name, "ChatGPT");
+    }
+
+    #[test]
+    fn exact_filenames_and_stems_survive_popular_prefixes() {
+        use crate::core::ranking::Usage;
+
+        let mut ranking = Ranking::default();
+        let usage = ranking.history.entry(vec![]).or_default();
+        let mut records: Vec<_> = (0..1100)
+            .map(|i| {
+                let name = format!("assessment.md-{i}.md");
+                let path = format!("D:/Documents/annual-self/{name}");
+                usage.insert(
+                    path.clone(),
+                    Usage {
+                        weight: 100.0,
+                        last_open: now_ms(),
+                    },
+                );
+                ItemRecord {
+                    name,
+                    path,
+                    kind: ItemKind::File,
+                }
+            })
+            .collect();
+        records.push(ItemRecord {
+            name: "assessment.md".into(),
+            path: "D:/Documents/annual-self/assessment.md".into(),
+            kind: ItemKind::File,
+        });
+        let entries = prepare(records);
+        for (query, tier) in [
+            ("ASSESSMENT.md", MatchTier::Exact),
+            ("assessment", MatchTier::Prefix),
+            ("annual-self assessment", MatchTier::QualifiedExact),
+            (r"d:\Documents\annual-self\assessment.md", MatchTier::Exact),
+        ] {
+            let result = search(
+                &entries,
+                &["D:/Documents".into()],
+                &ranking,
+                &SearchFilters::default(),
+                query,
+                SearchScope::All,
+                1,
+                &AtomicU32::new(1),
+            );
+            assert_eq!(result.items[0].name, "assessment.md", "{query}");
+            assert_eq!(result.items[0].match_tier, tier, "{query}");
+        }
     }
 
     #[test]

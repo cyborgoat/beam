@@ -1,5 +1,6 @@
 use super::super::{CommandAction, LauncherResponse, Outcome, PluginSearchResult};
 use super::*;
+use crate::core::search::MatchTier;
 use crate::error_message as err;
 use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
@@ -406,31 +407,39 @@ impl Notebook {
             return vec![];
         };
         let term = query.to_lowercase();
-        let mut files = self.matches(query);
-        files.sort_by_cached_key(|(_, entry)| {
-            let name = Path::new(&entry.relative)
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_lowercase();
-            (
-                name != term,
-                !name.starts_with(&term),
-                !name.contains(&term),
-            )
-        });
-        files
+        let mut files: Vec<_> = self
+            .matches(query)
             .into_iter()
-            .take(8)
             .map(|(id, entry)| {
                 let path = Path::new(&entry.relative);
                 let title = path.file_stem().unwrap_or_default().to_string_lossy();
+                let name = title.to_lowercase();
+                let filename = path.file_name().unwrap_or_default().to_string_lossy();
+                let tier = if name == term || filename.to_lowercase() == term {
+                    MatchTier::Exact
+                } else if name.starts_with(&term) {
+                    MatchTier::Prefix
+                } else if name.contains(&term) {
+                    MatchTier::Substring
+                } else {
+                    MatchTier::Path
+                };
+                (tier, id, entry, title)
+            })
+            .collect();
+        files.sort_by_key(|(tier, ..)| std::cmp::Reverse(*tier));
+        files
+            .into_iter()
+            .take(8)
+            .map(|(match_tier, id, entry, title)| {
+                let path = Path::new(&entry.relative);
                 let row = PluginSearchResult {
                     id: format!("{CONTENT_RESULT_PREFIX}{}/{id}", plugin.id()),
                     plugin: plugin.id().into(),
                     group: plugin.name().into(),
                     item_label: provider.item_label.clone(),
                     name: title.into_owned(),
+                    match_tier,
                     icon: plugin.icon().into(),
                     subtitle: entry.relative.clone(),
                     version: plugin.fingerprint,
@@ -486,14 +495,18 @@ pub(crate) fn append_note_results(
     scope: SearchScope,
     result: &mut LauncherResponse,
 ) {
-    let notes = note_results(app, query, scope);
+    let mut notes = note_results(app, query, scope);
     if notes.is_empty() {
         return;
     }
-    result
-        .indexed
-        .items
-        .retain(|item| !notes.iter().any(|(path, _)| Path::new(&item.path) == path));
+    // Keep folder-qualified and full-path matches when a provider takes over the row.
+    result.indexed.items.retain(|item| {
+        if let Some((_, row)) = notes.iter_mut().find(|(path, _)| Path::new(&item.path) == path) {
+            row.match_tier = row.match_tier.max(item.match_tier);
+            return false;
+        }
+        true
+    });
     result
         .plugin_results
         .extend(notes.into_iter().map(|(_, row)| row));
@@ -670,6 +683,11 @@ mod tests {
         let rows = book.launcher_rows(&plugin, "PLAN");
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].1.name, "Plan");
+        assert_eq!(rows[0].1.match_tier, MatchTier::Exact);
+        assert_eq!(
+            book.launcher_rows(&plugin, "plan.md")[0].1.match_tier,
+            MatchTier::Exact
+        );
         assert_eq!(rows[0].1.group, "Example");
         assert_eq!(rows[0].1.item_label, "Page");
         assert!(rows[0].1.id.starts_with("content/fixture/"));

@@ -9,7 +9,12 @@ export const groupNames: Record<string, string> = {
   files: "Files",
   priority: "Beam Commands",
   best: "Best Match",
+  exact: "Exact Matches",
 };
+
+export function opensOnClick(row: Row) {
+  return "item_label" in row || ("path" in row && row.category !== "app");
+}
 
 export function groupId(row: Row, bestMatch?: Row) {
   if (row === bestMatch) return "best";
@@ -35,8 +40,8 @@ const matchRank: Record<MatchTier, number> = {
 
 function rank(row: Row, term: string) {
   if (!term) return 0;
-  if ("path" in row) return matchRank[row.match_tier];
-  // A provider may have matched a description, keyword or body instead of the title.
+  if ("match_tier" in row) return matchRank[row.match_tier];
+  // Commands can match a description or keyword instead of the title.
   const name = row.name.toLowerCase();
   if (name === term) return matchRank.exact;
   if (name.startsWith(term)) return matchRank.prefix;
@@ -66,8 +71,10 @@ export function orderResults(items: Row[], saved: string[], query: string) {
   // Scan in display order so ties retain saved group order and learned rankings.
   let bestIndex = -1;
   let bestRank = 0;
+  const exactMatches = new Set<Row>();
   for (const [index, item] of regular.entries()) {
     const score = rank(item, term);
+    if (score === matchRank.exact) exactMatches.add(item);
     if (!score || score < bestRank) continue;
     if (score > bestRank ||
         (groupId(item) === "applications" && groupId(regular[bestIndex]) !== "applications")) {
@@ -77,7 +84,11 @@ export function orderResults(items: Row[], saved: string[], query: string) {
   }
   const bestMatch = bestIndex < 0 ? undefined : regular.splice(bestIndex, 1)[0];
   const localItems = groups.get("priority") ?? [];
-  if (bestMatch) localItems.push(bestMatch);
-  localItems.push(...regular);
-  return { localItems, bestMatch, webItem };
+  if (bestMatch) {
+    localItems.push(bestMatch);
+    exactMatches.delete(bestMatch);
+  }
+  localItems.push(...exactMatches, ...regular.filter(item => !exactMatches.has(item)));
+  const displayGroup = (row: Row) => exactMatches.has(row) ? "exact" : groupId(row, bestMatch);
+  return { localItems, bestMatch, displayGroup, webItem };
 }

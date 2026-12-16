@@ -8,7 +8,7 @@ pub mod dynamic;
 #[path = "native/quicklinks.rs"]
 pub mod quicklinks;
 use crate::{
-    core::search::{SearchResponse, SearchScope},
+    core::search::{MatchTier, SearchResponse, SearchScope},
     db::Database,
     index::Index,
     preferences::PreferencesSection,
@@ -35,6 +35,7 @@ struct PluginSearchResult {
     item_label: String,
     icon: String,
     name: String,
+    match_tier: MatchTier,
     subtitle: String,
     version: u32,
     actions: Vec<CommandAction>,

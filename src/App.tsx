@@ -1,4 +1,4 @@
-import { groupId, orderResults, groupNames, type Row } from "./searchGroups";
+import { opensOnClick, orderResults, groupNames, type Row } from "./searchGroups";
 import { displayPath } from "./displayPath";
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
 import { PluginIcon } from "./PluginIcon";
@@ -140,12 +140,12 @@ export function App({
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
   const searchKey = activeScope + ":" + searchTerm;
-  const { localItems, bestMatch, webItem } = useMemo(
+  const { localItems, displayGroup, webItem } = useMemo(
     () => orderResults(response?.items ?? [], searchGroupOrder, response?.term ?? ""),
     [response, searchGroupOrder],
   );
-  const firstRegular = localItems.find(item => groupId(item, bestMatch) !== "priority");
-  const mergePriority = firstRegular && groupId(firstRegular, bestMatch) === "commands";
+  const firstRegular = localItems.find(item => displayGroup(item) !== "priority");
+  const mergePriority = firstRegular && displayGroup(firstRegular) === "commands";
   const orderedItems = webItem ? [...localItems, webItem] : localItems;
 
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
@@ -706,10 +706,11 @@ export function App({
                 >
                   {localItems.map((item, index) => {
                     const position = optionCursor++;
-                    const id = groupId(item, bestMatch);
-                    const group = "item_label" in item && item !== bestMatch ? item.group
+                    const id = displayGroup(item);
+                    const group = "item_label" in item && id.startsWith("plugin:") ? item.group
                       : id === "priority" && !mergePriority ? "Top Results" : groupNames[id];
-                    const previous = index > 0 ? groupId(localItems[index - 1], bestMatch) : undefined;
+                    const previous = index > 0 ? displayGroup(localItems[index - 1]) : undefined;
+                    const singleClick = opensOnClick(item);
                     const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
                       : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : "Command";
@@ -719,10 +720,19 @@ export function App({
                           <li role="presentation" aria-hidden="true" className="result-group-label">{group}</li>
                         )}
                         <li id={"beam-option-" + position} role="option"
-                          aria-selected={selectedPosition === position} className="result" title={path}
+                          aria-selected={selectedPosition === position} className={singleClick ? "result single-click" : "result"} title={path}
                           onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => selectItem(rowId(item))}
-                          onDoubleClick={() => void execute("open", item)}>
+                          onClick={(event) => {
+                            selectItem(rowId(item));
+                            if (singleClick && event.detail <= 1) void execute("open", item);
+                          }}
+                          onDoubleClick={singleClick ? undefined : () => void execute("open", item)}
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            if (awaitingResults) return;
+                            setSelection(rowId(item));
+                            setActionRowId(rowId(item));
+                          }}>
                           <ResultIcon item={item} revision={iconRevision} />
                           <span className={path ? "item-text item-with-path" : "item-text"}>
                             <strong>{item.name}</strong>
