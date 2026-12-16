@@ -1,35 +1,23 @@
-import type { ActionItem, ListItem, PluginView } from "@beam/plugin-sdk";
+import { shortcuts, type ActionItem, type ListItem, type PluginView } from "@beam/plugin-sdk";
 import { ArrowUpRight } from "lucide-react";
 import type { ActionPanelEntry } from "../ActionPanel";
 import { resolveIconGlyph } from "../PluginIcon";
-import { formatShortcutParts, mac, matchesShortcut } from "../preferences-client";
+import { formatShortcutParts, matchesShortcut } from "../shortcuts";
 
 export interface ViewAction {
   action: ActionItem;
   itemId?: string;
 }
 
-export const formSubmitBinding = "mod+Enter";
-
-function platformBinding(keybinding: string): string {
-  return keybinding.split("+").map((part) =>
-    part === "mod" ? (mac ? "super" : "control") : part,
-  ).join("+");
-}
-
-export function isActionBinding(event: Parameters<typeof matchesShortcut>[0], binding: string) {
-  return matchesShortcut(event, platformBinding(binding));
-}
-
 function legacyKeybinding(action: ActionItem): string | undefined {
   if (action.keybinding) return undefined;
-  if (action.shortcut?.includes("N") || action.id.endsWith(".new")) return "mod+KeyN";
-  if (action.shortcut?.includes("E") || action.id.endsWith(".edit")) return "mod+KeyE";
+  if (action.shortcut?.includes("N") || action.id.endsWith(".new")) return shortcuts.new;
+  if (action.shortcut?.includes("E") || action.id.endsWith(".edit")) return shortcuts.edit;
   return undefined;
 }
 
 export function actionKeys(action: ActionItem): string[] | undefined {
-  return action.keybinding ? formatShortcutParts(platformBinding(action.keybinding)) : action.shortcut;
+  return action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;
 }
 
 export function resolveActions(view: PluginView, item?: ListItem): ViewAction[] {
@@ -52,7 +40,8 @@ export function resolveActions(view: PluginView, item?: ListItem): ViewAction[] 
 export function primaryAction(view: PluginView, item?: ListItem): ViewAction | undefined {
   if (view.kind === "form") {
     const submit = view.actions?.find((action) => action.id === view.submitActionId);
-    return { action: { ...submit, id: view.submitActionId, label: view.submitLabel, keybinding: view.editor ? "mod+KeyS" : formSubmitBinding } };
+    const keybinding = view.editor || submit?.keybinding === shortcuts.save ? shortcuts.save : shortcuts.submit;
+    return { action: { ...submit, id: view.submitActionId, label: view.submitLabel, keybinding } };
   }
   const row = view.kind === "list" ? item : undefined;
   const action = row?.primaryAction ?? row?.actions?.[0] ?? view.primaryAction ??
@@ -62,12 +51,12 @@ export function primaryAction(view: PluginView, item?: ListItem): ViewAction | u
 }
 
 export function boundAction(event: Parameters<typeof matchesShortcut>[0], actions: ViewAction[]) {
-  const match = actions.find(({ action }) => action.keybinding && isActionBinding(event, action.keybinding));
+  const match = actions.find(({ action }) => matchesShortcut(event, action.keybinding));
   if (match) return match;
   // Keep the two shortcuts supported by the original v1 host.
   return actions.find(({ action }) => {
     const keybinding = legacyKeybinding(action);
-    return keybinding && isActionBinding(event, keybinding);
+    return matchesShortcut(event, keybinding);
   });
 }
 
@@ -78,7 +67,7 @@ export function toPanelEntry(action: ActionItem, run: () => void): ActionPanelEn
     label: action.label,
     group: action.group ?? 0,
     shortcut: action.shortcut,
-    keybinding: keybinding ? platformBinding(keybinding) : undefined,
+    keybinding,
     icon: action.icon ? resolveIconGlyph(action.icon) : ArrowUpRight,
     destructive: action.style === "destructive",
     run,

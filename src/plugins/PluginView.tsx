@@ -1,13 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
-import type { ActionItem, FilterOption, ListItem } from "@beam/plugin-sdk";
+import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
 import { Check, ChevronDown, ChevronLeft, ChevronUp, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
 import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
-import { errorMessage, formatShortcut, isEmptyBackspace, isTextEditingShortcut, matchesShortcut } from "../preferences-client";
+import { errorMessage } from "../preferences-client";
+import { canRunActionShortcut, formatShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
 import { Button, ConfirmDialog } from "../ui/controls";
-import { actionKeys, boundAction, formSubmitBinding, isActionBinding, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
+import { actionKeys, boundAction, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
 import { DetailBody, FormBody, ListBody } from "./PluginBodies";
 import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
@@ -334,7 +335,8 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
     if (!view || actionsOpen || filterOpen) return;
 
-    if (view.kind === "form" && (isActionBinding(event, formSubmitBinding) || (view.editor && isActionBinding(event, "mod+KeyS")))) {
+    if (view.kind === "form" && (matchesShortcut(event, shortcuts.submit) ||
+        matchesShortcut(event, activePrimaryAction?.action.keybinding))) {
       event.preventDefault();
       if (!event.repeat && activePrimaryAction) dispatchAction(activePrimaryAction.action);
       return;
@@ -343,7 +345,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     const element = event.target instanceof HTMLElement ? event.target : null;
     const editing = element !== searchInputRef.current && element?.closest("input, textarea, select, [contenteditable]");
     const modified = event.metaKey || event.ctrlKey || event.altKey;
-    if (!editing && modified && !(element === searchInputRef.current && isTextEditingShortcut(event))) {
+    if (!editing && canRunActionShortcut(event, element === searchInputRef.current ? searchInputRef.current : null)) {
       const bound = boundAction(event, availableActions);
       if (bound) {
         event.preventDefault();

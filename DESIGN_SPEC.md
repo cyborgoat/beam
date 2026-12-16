@@ -180,6 +180,7 @@ To achieve sub-50ms summon latency and avoid focus-stealing glitches:
 * The `<input>` in `SearchHeader` must retain focus at all times during list navigation (`ArrowUp` / `ArrowDown` / `Ctrl+N` / `Ctrl+P` move `selectedIndex` without blurring the input).
 * Prevent default browser keybindings globally (`Cmd/Ctrl+R`, `Cmd/Ctrl+P`, `Cmd/Ctrl+F`, `F5`, context menu).
 * Support `⌘K` (macOS) / `Ctrl+K` (Windows) to toggle the `ActionPanel` overlay showing secondary actions for the highlighted item (e.g., *Open*, *Reveal in Finder/Explorer*, *Copy Path*, *Move to Trash*).
+* For new plugin actions, use the [shared SDK shortcuts](docs/plugin-developer-guide.md#platform-shortcuts). Check the keycaps and behavior on both platforms. Delete the selected item with ⌘⌫ on macOS or Delete on Windows, with confirmation focused on Cancel. Preserve text editing, IME input, and plain Backspace navigation. Reserve Return for the primary action.
 
 
 3. **Icon Rendering Pipeline:**

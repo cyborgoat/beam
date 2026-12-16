@@ -2,6 +2,7 @@ import {
   defineCommand,
   definePlugin,
   libraryFilter,
+  shortcuts,
   type CommandContext,
   type NoteDocument,
   type NoteResults,
@@ -32,9 +33,9 @@ interface State {
   error?: string;
 }
 const choose = { id: "choose", label: "Choose Folder", icon: "folder" };
-const create = { id: "note.new", label: "New Note", icon: "plus-circle", keybinding: "mod+KeyN" };
-const refresh = { id: "refresh", label: "Refresh Notes", keybinding: "mod+KeyR" };
-const open = { id: "open", label: "Open in Default Editor" };
+const create = { id: "note.new", label: "New Note", icon: "plus-circle", keybinding: shortcuts.new };
+const refresh = { id: "refresh", label: "Refresh Notes", keybinding: shortcuts.refresh };
+const open = { id: "open", label: "Open in Default Editor", keybinding: shortcuts.open };
 const reveal = { id: "reveal", label: "Reveal in Folder" };
 const toggle = { id: "preview", label: "Preview", icon: "eye" };
 const reload = {
@@ -159,16 +160,17 @@ async function save(s: State, ctx: CommandContext) {
 }
 function actions(item: NoteItem, pinned: boolean, revision?: string): ActionItem[] {
   return [
-    ...(!item.problem ? [{ id: "note.edit", label: "Edit Note", keybinding: "mod+KeyE" }] : []),
+    ...(!item.problem ? [{ id: "note.edit", label: "Edit Note", keybinding: shortcuts.edit }] : []),
     open,
     reveal,
     { id: "pin", label: pinned ? "Unpin" : "Pin" },
     ...(!item.problem
       ? [
-          { id: "copy", label: "Copy Markdown" },
-          { id: "rename", label: "Rename" },
+          { id: "copy", label: "Copy Markdown", keybinding: shortcuts.copy },
+          { id: "rename", label: "Rename", keybinding: shortcuts.rename },
           {
             id: "trash",
+            keybinding: shortcuts.delete,
             payload: revision,
             label: "Move to Trash",
             group: 2,

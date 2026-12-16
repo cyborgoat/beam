@@ -13,8 +13,10 @@ In **My Todos**, click a row to select it or double-click it to open details. Th
 | Enter on task details | Edit task |
 | ⌘N / Ctrl+N | Add todo |
 | ⌘E / Ctrl+E | Edit task |
+| ⌘C / Ctrl+C | Copy task title when no text is selected |
+| ⌘S / Ctrl+S | Save a new or edited task |
 | ⌘Enter / Ctrl+Enter | Toggle completion in the list or details, or save a form |
-| ⌘⇧D / Ctrl+Shift+D | Open delete confirmation |
+| ⌘⌫ / Delete | Open delete confirmation from the list or task details |
 | Esc | Dismiss a popup or return to the previous screen |
 
-The delete dialog names the task and starts on **Cancel**. Returning to the list restores the query, filter, and selected task. If the selected task leaves the visible results, the highlight moves to the nearest row.
+With text in the search field, deletion edits the query. Use Actions to delete a task while keeping the query. The delete dialog names the task and starts on **Cancel**. Returning to the list restores the query, filter, and selected task. If the selected task leaves the visible results, the highlight moves to the nearest row.

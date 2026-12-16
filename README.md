@@ -89,7 +89,7 @@ Run these commands from the repository root.
 | --- | --- |
 | `pnpm build:plugins` | Build plugins under `plugins/` (CDN/source; not staged into the app by default) |
 | `pnpm build` | Build plugins, type-check, and build the frontend |
-| `node --test tests/searchGroups.test.mjs` | Check launcher result ordering with Node.js 24 or later |
+| `node --test tests/*.test.mjs` | Check launcher result ordering and platform shortcuts with Node.js 24 or later |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |
 | `pnpm tauri build` | Build installers for the host platform |
 | `cargo run --manifest-path src-tauri/Cargo.toml -- --export-bindings` | Regenerate the TypeScript IPC bindings |

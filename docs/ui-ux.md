@@ -54,6 +54,8 @@ Use Geist Sans (self-hosted via the `geist` package) with a light weight scale a
 | Backspace | Go back one level from a plugin list, detail view, Quicklink prompt, Actions or filter menu when its search field is empty. After deleting text, release the key and press again. Plugin forms and the main search keep normal editing behavior. |
 | Click / double-click on a row | Highlight / open the result |
 
+Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Confirmation opens on Cancel. In Quicklinks settings, focus a saved link's controls to edit, duplicate or delete that link.
+
 The search input exposes its expansion state, listbox, and active option to assistive technology. Keep the keyboard focus treatment distinct from a selected row. Return focus to the search input after dismissing Actions. Keep index status and errors available to assistive technology.
 
 Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics and keyboard navigation. The [coss UI Command examples](https://coss.com/ui/docs/components/command) informed the compact layout and shortcut treatment.

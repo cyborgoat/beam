@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { ArrowUpRight } from "lucide-react";
-import { formatShortcutParts, isEmptyBackspace, matchesShortcut } from "./preferences-client";
+import { canRunActionShortcut, formatShortcutParts, isEmptyBackspace, matchesShortcut } from "./shortcuts";
 
 export interface ActionPanelEntry {
   id: string;
@@ -68,7 +68,7 @@ export function ActionPanel({
       return;
     }
     const modified = event.ctrlKey || event.metaKey || event.altKey;
-    if (modified) {
+    if (canRunActionShortcut(event, inputRef.current)) {
       const action = actions.find(({ keybinding }) => matchesShortcut(event, keybinding));
       if (action) {
         event.preventDefault();

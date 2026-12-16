@@ -1,11 +1,11 @@
-import type { ActionItem } from "@beam/plugin-sdk";
+import { shortcuts, type ActionItem } from "@beam/plugin-sdk";
 import { addDaysIso, todayIso, type TodoItem } from "./model";
 
 export const addTaskAction: ActionItem = {
   id: "todo.new",
   label: "Add Todo",
   icon: "plus-circle",
-  keybinding: "mod+KeyN",
+  keybinding: shortcuts.new,
 };
 
 export function completedVisibilityAction(showCompleted: boolean): ActionItem {
@@ -29,14 +29,14 @@ export function taskActions(todo: TodoItem, primary: "open" | "toggle" | "edit")
     id: "todo.toggle",
     label: todo.completed ? "Mark as Incomplete" : "Mark as Completed",
     icon: "check-square",
-    keybinding: "mod+Enter",
+    keybinding: shortcuts.submit,
     payload: { id: todo.id },
   };
   const edit: ActionItem = {
     id: "todo.edit",
     label: "Edit Task",
     icon: "tag",
-    keybinding: "mod+KeyE",
+    keybinding: shortcuts.edit,
     payload: { id: todo.id },
   };
   const primaryAction = primary === "open" ? openAction : primary === "toggle" ? toggle : edit;
@@ -47,7 +47,7 @@ export function taskActions(todo: TodoItem, primary: "open" | "toggle" | "edit")
     label: "Delete Task",
     icon: "trash",
     style: "destructive",
-    keybinding: "mod+shift+KeyD",
+    keybinding: shortcuts.delete,
     confirmation: {
       title: `Delete “${todo.title}”?`,
       description: "This permanently removes the task from your lists.",
@@ -109,6 +109,7 @@ export function taskActions(todo: TodoItem, primary: "open" | "toggle" | "edit")
   actions.push({
     id: "todo.copy",
     label: "Copy Title",
+    keybinding: shortcuts.copy,
     icon: "file",
     group: 4,
     payload: { id: todo.id },

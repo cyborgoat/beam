@@ -87,7 +87,21 @@ Call `definePlugin` in the worker entry point and register one `defineCommand` p
 
 A tap on a list row selects it. Double-click runs its optional `openAction` and falls back to its primary or first action. Enter runs the selected primary action. An actionable leading indicator dispatches its action with the row ID. Supply a stable accessible `leading.label` and set `leading.checked` when it represents a toggle.
 
-Actions are visible in Beam's shared Actions panel. To give an action an executable shortcut, set `keybinding` to a modified key code such as `mod+KeyE` or `mod+shift+KeyD`. Beam maps `mod` to Command on macOS and Ctrl on Windows. Use distinct bindings per view and leave standard text-editing chords available in text fields. Beam's Actions shortcut, overlay navigation, and form submission take precedence. The original `shortcut` array still supplies display labels, including the legacy add and edit bindings.
+### Platform shortcuts
+
+Import `shortcuts` from `@beam/plugin-sdk` and set the action's `keybinding` to a shared default. Beam uses the same binding to draw the keycaps and run the action in the plugin and its Actions panel.
+
+| SDK default | macOS | Windows |
+| --- | --- | --- |
+| `shortcuts.delete` | ⌘⌫ | Delete |
+| `shortcuts.new`, `edit`, `open` | ⌘N, ⌘E, ⌘O | Ctrl+N, Ctrl+E, Ctrl+O |
+| `shortcuts.save`, `submit` | ⌘S, ⌘Enter | Ctrl+S, Ctrl+Enter |
+| `shortcuts.copy`, `duplicate`, `refresh` | ⌘C, ⌘D, ⌘R | Ctrl+C, Ctrl+D, Ctrl+R |
+| `shortcuts.rename` | Use Actions. Return runs the primary action. | F2 |
+
+Give delete actions a confirmation naming the item and check `event.confirmed` before removing it. Only offer a delete shortcut when the target is clear. For forms that save an item, set `keybinding: shortcuts.save` on the action matching `submitActionId`. Editor forms already use Save. Both accept `shortcuts.submit` as well.
+
+Keep bindings distinct within a view. For a custom action use a modified key code such as `mod+shift+KeyI`. Beam maps `mod` to Command on macOS and Ctrl on Windows. Only Windows Delete and F2 can run as unmodified plugin shortcuts. Leave ordinary typing, selected text and nonempty filters to native editing. Beam's Actions shortcut, overlay navigation and form submission take precedence. The legacy `shortcut` array supplies display labels.
 
 For a destructive action, supply `confirmation` with a title, description, and confirm label. Beam sends an event with `confirmed: true` after approval. Check that field and verify the target still exists before writing. This also prevents new bundles from silently applying these actions on older v1 hosts. Existing v1 manifests and events still load. Executable bindings, confirmations, and indicator labels require a Beam build that includes these SDK fields.
 

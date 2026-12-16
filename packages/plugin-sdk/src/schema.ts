@@ -72,7 +72,7 @@ export interface ActionItem {
   icon?: string;
   group?: number;
   shortcut?: string[];
-  /** A launcher-local shortcut, such as "mod+KeyE". */
+  /** Prefer SDK shortcuts (e.g. shortcuts.delete) for standard actions. */
   keybinding?: string;
   confirmation?: {
     title: string;

@@ -1,7 +1,8 @@
 import type { Preview } from "../../packages/plugin-gallery";
 import { CommandHints } from "../CommandHints";
 import { IconPicker } from "../IconPicker";
-import { iconPicker } from "@beam/plugin-sdk";
+import { iconPicker, shortcuts } from "@beam/plugin-sdk";
+import { formatShortcut, matchesShortcut } from "../shortcuts";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Check, Copy, Ellipsis, Plus } from "lucide-react";
 import { commands, type PluginChange, type Field, type ModuleInfo, type Quicklink } from "../bindings";
@@ -335,14 +336,37 @@ function Links({ state, initial, clear, module }: SettingsProps) {
     setBusy(false);
   }
 
+  function duplicate(link: Quicklink) {
+    edit({
+      ...link, id: 0, version: 0, name: link.name + " copy",
+      options: { alias: "", enabled: link.options.enabled },
+    });
+  }
+
+  function confirmRemoval(link: Quicklink, target: HTMLElement) {
+    removeFocus.current = target.closest(".quicklink-row")?.querySelector<HTMLButtonElement>(".quicklink-actions button") ?? null;
+    setMenu(undefined);
+    state.setError("");
+    setRemoving(link);
+  }
+
   return (
-    <section className="plugin-section">
+    <section className="plugin-section" onKeyDown={(event) => {
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || removing) return;
+      if (!draft && matchesShortcut(event, shortcuts.new)) {
+        event.preventDefault();
+        if (!event.repeat && !busy && !state.busy) edit(blank);
+      } else if (draft && matchesShortcut(event, shortcuts.save)) {
+        event.preventDefault();
+        if (!event.repeat) event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      }
+    }}>
       <div className="scope-section-header">
         <h2 className="preferences-section-label">
           {draft ? (draft.id ? "Edit Quicklink" : "New Quicklink") : "Saved Links"}
         </h2>
         {!draft && (
-          <Button onClick={() => edit(blank)}>
+          <Button onClick={() => edit(blank)} title={formatShortcut(shortcuts.new)}>
             <Plus size={14} /> Add Quicklink
           </Button>
         )}
@@ -521,6 +545,7 @@ function Links({ state, initial, clear, module }: SettingsProps) {
             </Button>
             <Button
               type="submit"
+              title={formatShortcut(shortcuts.save)}
               disabled={!!issue || busy || state.busy || !draft.name.trim() || !draft.url.trim()}
             >
               Save Quicklink
@@ -543,7 +568,16 @@ function Links({ state, initial, clear, module }: SettingsProps) {
       {!draft && (
         <div className="preference-card">
           {filtered.map((link) => (
-            <div key={link.id} className="quicklink-row">
+            <div key={link.id} className="quicklink-row" onKeyDown={(event) => {
+              if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || removing) return;
+              const action = matchesShortcut(event, shortcuts.edit) ? () => edit(link)
+                : matchesShortcut(event, shortcuts.duplicate) ? () => duplicate(link)
+                : matchesShortcut(event, shortcuts.delete) ? () => confirmRemoval(link, event.currentTarget)
+                : undefined;
+              if (!action) return;
+              event.preventDefault();
+              if (!event.repeat && !busy && !state.busy) action();
+            }}>
               <PluginIcon icon={link.icon} custom />
               <div className="quicklink-text">
                 <strong>{link.name}</strong>
@@ -572,34 +606,22 @@ function Links({ state, initial, clear, module }: SettingsProps) {
                 </Button>
                 {menu === link.id && (
                   <div className="link-menu">
-                    <Button variant="ghost" disabled={busy || state.busy} onClick={() => edit(link)}>
+                    <Button variant="ghost" title={formatShortcut(shortcuts.edit)} disabled={busy || state.busy} onClick={() => edit(link)}>
                       Edit
                     </Button>
                     <Button
                       variant="ghost"
                       disabled={busy || state.busy}
-                      onClick={() =>
-                        edit({
-                          ...link,
-                          id: 0,
-                          version: 0,
-                          name: link.name + " copy",
-                          options: { alias: "", enabled: link.options.enabled },
-                        })
-                      }
+                      title={formatShortcut(shortcuts.duplicate)}
+                      onClick={() => duplicate(link)}
                     >
                       Duplicate
                     </Button>
                     <Button
                       variant="ghost"
                       disabled={busy || state.busy}
-                      onClick={(event) => {
-                        removeFocus.current =
-                          event.currentTarget.closest(".quicklink-actions")?.querySelector("button") ?? null;
-                        setMenu(undefined);
-                        state.setError("");
-                        setRemoving(link);
-                      }}
+                      title={formatShortcut(shortcuts.delete)}
+                      onClick={(event) => confirmRemoval(link, event.currentTarget)}
                     >
                       Delete
                     </Button>

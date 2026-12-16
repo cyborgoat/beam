@@ -2,8 +2,10 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { commands, type LauncherShortcuts, type Preferences } from "./bindings";
+import { mac } from "./shortcuts";
 
-export const mac = /Mac/.test(navigator.platform);
+export { mac, formatShortcutParts, formatShortcut, isEmptyBackspace, matchesShortcut } from "./shortcuts";
+
 export const DEFAULT_OPACITY = 95;
 export const MIN_OPACITY = 35;
 export const MAX_OPACITY = 100;
@@ -26,101 +28,6 @@ export function applyUiOpacity(value: number) {
 
 export function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
-}
-
-export function formatShortcutParts(shortcut: string): string[] {
-  const labels: Record<string, string> = {
-    control: mac ? "⌃" : "Ctrl",
-    alt: mac ? "⌥" : "Alt",
-    shift: mac ? "⇧" : "Shift",
-    super: mac ? "⌘" : "Win",
-    ArrowUp: "↑",
-    ArrowDown: "↓",
-    ArrowLeft: "←",
-    ArrowRight: "→",
-    Enter: "↵",
-    NumpadEnter: "↵",
-    Escape: "Esc",
-    Backspace: "⌫",
-    Delete: "⌦",
-    Tab: "⇥",
-    Space: "Space",
-    Comma: ",",
-    Period: ".",
-    Slash: "/",
-    Semicolon: ";",
-    Quote: "'",
-    Backquote: "`",
-    Minus: "-",
-    Equal: "=",
-    BracketLeft: "[",
-    BracketRight: "]",
-    Backslash: "\\",
-  };
-  return shortcut
-    .split("+")
-    .filter(Boolean)
-    .map((part) => labels[part] ?? labels[part.toLowerCase()] ?? part.replace(/^(Key|Digit)(?=.$)/, ""));
-}
-
-export function formatShortcut(shortcut: string): string {
-  return formatShortcutParts(shortcut).join(mac ? " " : " + ");
-}
-
-// Deleting the last character must not also leave the current mode on key repeat.
-export function isEmptyBackspace(
-  event: Pick<KeyboardEvent, "key" | "repeat" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
-  value: string,
-): boolean {
-  return event.key === "Backspace" && value === "" && !event.repeat &&
-    !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
-}
-
-export function isTextEditingShortcut({ key, ctrlKey, metaKey, altKey, shiftKey }: {
-  key: string;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}): boolean {
-  return (mac ? metaKey && !ctrlKey : ctrlKey && !metaKey) && !altKey &&
-    (shiftKey ? /^[vz]$/i.test(key) : /^[acvxyz]$/i.test(key));
-}
-
-export function matchesShortcut(
-  event: {
-    ctrlKey: boolean;
-    altKey: boolean;
-    shiftKey: boolean;
-    metaKey: boolean;
-    code: string;
-    key?: string;
-  },
-  shortcut?: string | null,
-): boolean {
-  if (!shortcut) return false;
-  const parts = shortcut.split("+").filter(Boolean);
-  if (parts.length === 0) return false;
-  let ctrl = false;
-  let alt = false;
-  let shift = false;
-  let meta = false;
-  let code = "";
-  for (const part of parts) {
-    const lower = part.toLowerCase();
-    if (lower === "control" || lower === "ctrl") ctrl = true;
-    else if (lower === "alt" || lower === "option") alt = true;
-    else if (lower === "shift") shift = true;
-    else if (lower === "super" || lower === "meta" || lower === "command" || lower === "cmd") meta = true;
-    else code = part;
-  }
-  if (event.ctrlKey !== ctrl || event.altKey !== alt || event.shiftKey !== shift || event.metaKey !== meta) {
-    return false;
-  }
-  if (event.code === code) return true;
-  if (code === "Enter" && (event.code === "NumpadEnter" || event.key === "Enter")) return true;
-  if (code === "Escape" && event.key === "Escape") return true;
-  return false;
 }
 
 export function usePreferences() {

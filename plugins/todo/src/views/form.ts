@@ -1,4 +1,4 @@
-import type { FormView, RenderContext } from "@beam/plugin-sdk";
+import { shortcuts, type FormView, type RenderContext } from "@beam/plugin-sdk";
 import {
   addDaysIso,
   availableLists,
@@ -22,6 +22,7 @@ export function renderFormView(state: TodoState, ctx: RenderContext): FormView {
 
   const lists = availableLists(state.todos, ctx.preferences.default_list ?? "Inbox");
   const isEditing = draft.editingId !== null;
+  const submitLabel = isEditing ? "Save Changes" : "Add Todo";
   const initial = state.initialDraft;
   const dirty = !!initial && (["title", "notes", "priority", "dueDate", "list"] as const)
     .some(key => initial[key] !== draft[key]);
@@ -31,7 +32,7 @@ export function renderFormView(state: TodoState, ctx: RenderContext): FormView {
     dirty,
     title: isEditing ? "Edit Todo" : "Add Todo",
     badge: { icon: "check-square", label: isEditing ? "Edit Todo" : "Add Todo" },
-    submitLabel: isEditing ? "Save Changes" : "Add Todo",
+    submitLabel,
     submitActionId: "form.submit",
     errors: draft.errors,
     fields: [
@@ -93,6 +94,7 @@ export function renderFormView(state: TodoState, ctx: RenderContext): FormView {
       },
     ],
     actions: [
+      { id: "form.submit", label: submitLabel, keybinding: shortcuts.save },
       {
         id: "form.cancel",
         label: "Cancel",

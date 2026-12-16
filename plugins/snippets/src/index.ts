@@ -3,6 +3,7 @@ import {
   definePlugin,
   libraryFilter,
   matchesQuery,
+  shortcuts,
   type CommandContext,
   type DetailView,
   type ActionItem,
@@ -34,9 +35,9 @@ const create: ActionItem = {
   id: "snippet.new",
   label: "New Snippet",
   icon: "plus-circle",
-  keybinding: "mod+KeyN",
+  keybinding: shortcuts.new,
 };
-const copy = { id: "copy", label: "Copy Snippet" };
+const copy = { id: "copy", label: "Copy Snippet", keybinding: shortcuts.copy };
 const blank = (title = ""): Snippet => ({
   version: 1,
   id: "snippet-" + crypto.randomUUID(),
@@ -233,12 +234,13 @@ const command = defineCommand<State>({
               },
               actions: [
                 copy,
-                { id: "snippet.edit", label: "Edit Snippet", keybinding: "mod+KeyE" },
+                { id: "snippet.edit", label: "Edit Snippet", keybinding: shortcuts.edit },
                 { id: "view", label: "View Snippet" },
-                { id: "duplicate", label: "Duplicate" },
+                { id: "duplicate", label: "Duplicate", keybinding: shortcuts.duplicate },
                 { id: "pin", label: pinned ? "Unpin" : "Pin" },
                 {
                   id: "delete",
+                  keybinding: shortcuts.delete,
                   label: "Delete Snippet",
                   style: "destructive" as const,
                   group: 2,
