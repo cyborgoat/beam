@@ -1,3 +1,5 @@
+import { PendingOpen } from "./launcherActivation";
+import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { FilePreview } from "./FilePreview";
 import { opensOnClick, orderResults, groupNames, type Row } from "./searchGroups";
 import { displayPath } from "./displayPath";
@@ -10,7 +12,7 @@ import {
   CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe,
   LoaderCircle, Settings, SlidersHorizontal, Terminal, X,
 } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   commands,
   type CommandRow,
@@ -50,6 +52,8 @@ const categoryShortLabels: Record<FileCategory, string> = {
 };
 const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
+
+type Search = { term: string; scope: SearchScope };
 
 function rowId(item: Row) {
   return "path" in item ? item.path : item.id;
@@ -116,7 +120,7 @@ export function App({
   const [index, setIndex] = useState(initialIndexStatus);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
-  const [response, setResponse] = useState<{ key: string; term: string; items: Row[] }>();
+  const [response, setResponse] = useState<{ search: Search; items: Row[] }>();
   const [prompt, setPrompt] = useState<{ row: CommandRow; label: string; action: string }>();
   const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
@@ -132,6 +136,7 @@ export function App({
   const resultsListRef = useRef<HTMLUListElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionPending = useRef(false);
+  const [pendingOpen] = useState(() => new PendingOpen<Search>());
   const readySignaled = useRef(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
@@ -148,7 +153,8 @@ export function App({
 
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
-  const searchKey = activeScope + ":" + searchTerm;
+  // Returning to a previous query still needs a fresh result (A → B → A).
+  const search = useMemo(() => ({ term: searchTerm, scope: activeScope }), [searchTerm, activeScope]);
   useEffect(() => {
     if (!native) return;
     let active = true;
@@ -167,7 +173,7 @@ export function App({
   }, [favorites, favoriteOrder]);
   const showResults = hasQuery || favoriteRows.length > 0;
   const { localItems, displayGroup, webItem } = useMemo(
-    () => hasQuery ? orderResults(response?.items ?? [], searchGroupOrder, response?.term ?? "")
+    () => hasQuery ? orderResults(response?.items ?? [], searchGroupOrder, response?.search.term ?? "")
       : { localItems: favoriteRows, displayGroup: () => "favorites", webItem: undefined },
     [response, searchGroupOrder, hasQuery, favoriteRows],
   );
@@ -178,7 +184,7 @@ export function App({
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
   const selected = orderedItems[selectedPosition];
   const actionItem = actionRowId === null ? undefined : orderedItems.find((item) => rowId(item) === actionRowId);
-  const awaitingResults = native && hasQuery && response?.key !== searchKey;
+  const awaitingResults = native && hasQuery && response?.search !== search;
   const selectedId = selected && rowId(selected);
   const openLabel = selected && "actions" in selected ? selected.actions[0]?.label : "Open";
 
@@ -222,30 +228,29 @@ export function App({
     }).catch(reportError);
     const onHide = listen("launcher://hidden", () => {
       if (!active) return;
+      pendingOpen.cancel();
       setPreview(undefined);
     }).catch(reportError);
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
+      pendingOpen.cancel();
       setActionRowId(null);
       setPreview(undefined);
       setIconRevision((value) => value + 1);
       setSummonTick((value) => value + 1);
       update();
-      requestAnimationFrame(() => {
-        // PluginView focuses its own input when summonTick changes.
-        if (!input.current || document.activeElement?.closest(".ext-view")) return;
-        input.current.focus();
-        input.current.select();
-      });
     }).catch(reportError);
+    const cancelOpen = () => pendingOpen.cancel();
+    window.addEventListener("blur", cancelOpen);
     return () => {
+      window.removeEventListener("blur", cancelOpen);
       active = false;
       void onPlugins.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);
       void onHide.then((stop) => stop?.(), reportError);
       void onSummon.then((stop) => stop?.(), reportError);
     };
-  }, []);
+  }, [pendingOpen]);
 
   useEffect(() => {
     const element = launcher.current;
@@ -272,33 +277,45 @@ export function App({
   }, []);
 
   useEffect(() => {
-    if (!native || !searchTerm) return;
+    if (!native || !search.term) return;
 
     let active = true;
     const id = ++querySequence;
     sessionStorage.setItem("beam.searchSequence", String(id));
 
-    commands.searchQuery(searchTerm, activeScope, id).then((result) => {
+    commands.searchQuery(search.term, search.scope, id).then((result) => {
       if (active && result.indexed.query_id === id) {
         setResponse({
-          key: searchKey, term: searchTerm,
+          search,
           items: [...result.commands, ...result.plugin_results, ...result.indexed.items],
         });
       }
     }).catch((reason: unknown) => {
       if (active) {
-        setResponse({ key: searchKey, term: searchTerm, items: [] });
+        setResponse({ search, items: [] });
         setSelection(null);
         setError(errorMessage(reason));
       }
     });
 
     return () => { active = false; };
-  }, [searchTerm, activeScope, revision, searchKey]);
+  }, [search, revision]);
 
-  useEffect(() => {
-    input.current?.focus();
-  }, [showTutorial]);
+  const surface = activePlugin ? "plugin" : preview ? "preview" : actionItem ? "actions" : prompt ? "prompt" : "search";
+  const previousFocus = useRef({ surface, summonTick, showTutorial });
+  useLayoutEffect(() => {
+    const before = previousFocus.current;
+    previousFocus.current = { surface, summonTick, showTutorial };
+    if (surface !== "search") pendingOpen.cancel();
+    if (surface !== "search" && surface !== "prompt") return;
+    const field = input.current;
+    field?.focus({ preventScroll: true });
+    if (before.surface === "plugin" || before.summonTick !== summonTick || (before.showTutorial && !showTutorial)) {
+      field?.select();
+    }
+  }, [surface, summonTick, showTutorial, pendingOpen]);
+
+  useFocusRecovery(surface === "search" || surface === "prompt", () => input.current, handleKey);
 
   useEffect(() => {
     if (!native || !preferencesReady || readySignaled.current) return;
@@ -315,7 +332,7 @@ export function App({
   useEffect(() => {
     if (!selected || isWebSearchItem(selected)) return;
     document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
-  }, [selectedId, selectedPosition]);
+  }, [selectedId, selectedPosition, surface]);
 
   function syncWebSticky() {
     const list = resultsListRef.current;
@@ -329,17 +346,14 @@ export function App({
 
   useLayoutEffect(() => {
     syncWebSticky();
-  }, [orderedItems.length, searchKey, actionItem]);
+  }, [orderedItems.length, search, actionItem]);
 
   useEffect(() => {
-    if (actionRowId === null) return;
-    if (!actionItem) {
-      setActionRowId(null);
-      input.current?.focus();
-    }
+    if (actionRowId !== null && !actionItem) setActionRowId(null);
   }, [actionRowId, actionItem]);
 
   function changeQuery(value: string) {
+    pendingOpen.cancel();
     setQuery(value);
     const trimmed = value.trim();
     if (trimmed === searchTerm) return;
@@ -353,14 +367,10 @@ export function App({
     setViewStack((stack) => stack.slice(0, -1));
     setActionRowId(null);
     setError("");
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.select();
-    });
   }
 
-
   function changeScope(value: SearchScope) {
+    pendingOpen.cancel();
     setScope(value);
     setSelection(null);
     setActionRowId(null);
@@ -369,6 +379,7 @@ export function App({
   }
 
   function openFolders() {
+    pendingOpen.cancel();
     setError("");
     setActionRowId(null);
     if (native) {
@@ -387,12 +398,14 @@ export function App({
   }
 
   function selectItem(id: string) {
+    pendingOpen.cancel();
     setSelection(id);
-    if (actionItem) closeMenu();
+    closeMenu();
   }
 
   async function runCommand(row: CommandRow | { id: string; version: number }, action: string, value?: string) {
     if (actionPending.current) return;
+    pendingOpen.cancel();
     actionPending.current = true;
     closeMenu();
     setError("");
@@ -465,9 +478,23 @@ export function App({
     }
   }
 
+  function openSelection() {
+    if (actionPending.current || surface !== "search") return;
+    if (awaitingResults) {
+      pendingOpen.queue(search, selection);
+      return;
+    }
+    pendingOpen.cancel();
+    void execute("open");
+  }
+
+  useLayoutEffect(() => {
+    if (surface !== "search" || awaitingResults) return;
+    if (pendingOpen.take(search, selectedId)) void execute("open");
+  }, [surface, awaitingResults, search, selectedId, pendingOpen]);
+
   function backToSearch() {
     setPreview(undefined);
-    requestAnimationFrame(() => input.current?.focus());
   }
 
   async function toggleFavorite(item: Row) {
@@ -593,16 +620,16 @@ export function App({
     return actions;
   }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults, favoriteOrder]);
 
-  function handleKey(event: KeyboardEvent<HTMLElement>) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (activePlugin || preview) return;
+  function handleKey(event: LauncherKey) {
+    if (ignoreKey(event) || activePlugin || preview) return;
+    const inSearch = document.activeElement === input.current;
 
     if (prompt) {
       if (event.key === "Escape" || isEmptyBackspace(event, argument)) {
         event.preventDefault();
         setError("");
         setPrompt(undefined);
-      } else if (event.key === "Enter") {
+      } else if (inSearch && event.key === "Enter") {
         event.preventDefault();
         if (!event.repeat) void runCommand(prompt.row, prompt.action, argument);
       }
@@ -619,7 +646,7 @@ export function App({
 
     if (matchesShortcut(event, launcherShortcuts.search_web) && hasQuery) {
       event.preventDefault();
-      void searchWeb();
+      if (!event.repeat) void searchWeb();
       return;
     }
 
@@ -644,13 +671,16 @@ export function App({
 
     if (event.key === "Escape") {
       event.preventDefault();
+      if (event.repeat) return;
       if (actionRowId !== null) closeMenu();
-      else if (query) changeQuery("");
-      else if (native) void commands.hideWindow().catch((reason: unknown) => setError(errorMessage(reason)));
+      else if (query) {
+        changeQuery("");
+        input.current?.focus();
+      } else if (native) void commands.hideWindow().catch((reason: unknown) => setError(errorMessage(reason)));
       return;
     }
 
-    if (actionItem || event.target !== input.current) return;
+    if (actionItem || !inSearch) return;
 
     if (event.key === " " && (selection || event.shiftKey) && !event.metaKey && !event.ctrlKey && !event.altKey
         && !awaitingResults && canPreview(selected)) {
@@ -664,10 +694,10 @@ export function App({
     if (nav && orderedItems.length) {
       event.preventDefault();
       const next = (selectedPosition + nav + orderedItems.length) % orderedItems.length;
-      setSelection(rowId(orderedItems[next]));
-    } else if (event.key === "Enter") {
+      selectItem(rowId(orderedItems[next]));
+    } else if (matchesShortcut(event, "Enter")) {
       event.preventDefault();
-      void execute("open");
+      if (!event.repeat) openSelection();
     }
   }
 
@@ -710,6 +740,7 @@ export function App({
             aria-activedescendant={selected && !prompt ? "beam-option-" + selectedPosition : undefined}
             placeholder={prompt?.label ?? "Search Beam…"}
             value={prompt ? argument : query}
+            onBlur={() => pendingOpen.cancel()}
             onChange={(event) => prompt ? setArgument(event.target.value) : changeQuery(event.target.value)} />
           {prompt ? (
             <button className="open-button" disabled={!argument.trim()} onClick={() => void runCommand(prompt.row, prompt.action, argument)}>
@@ -736,13 +767,7 @@ export function App({
             actionsShortcut={launcherShortcuts.actions}
             hasQuery={hasQuery}
             actionsOpen={Boolean(actionItem)}
-            onComplete={(settings) => {
-              onPreferencesChange(settings);
-              requestAnimationFrame(() => {
-                input.current?.focus();
-                input.current?.select();
-              });
-            }}
+            onComplete={onPreferencesChange}
             onError={setError}
           />
         )}
@@ -863,7 +888,7 @@ export function App({
                     {canPreview(selected) && <button onClick={() => setPreview(selected)} disabled={awaitingResults}><kbd>{selection ? "Space" : "⇧ Space"}</kbd> Preview</button>}
                   </div>
                   <div className="footer-actions">
-                    <button className="open-button" disabled={!selected || awaitingResults || !openLabel} onClick={() => void execute("open")}>
+                    <button className="open-button" disabled={!selected || awaitingResults || !openLabel} onClick={openSelection}>
                       {openLabel ?? "Unavailable"} <kbd><CornerDownLeft size={12} /></kbd>
                     </button>
                     <span className="footer-divider" aria-hidden="true" />

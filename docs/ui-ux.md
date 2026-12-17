@@ -58,7 +58,9 @@ Use Geist Sans (self-hosted via the `geist` package) with a light weight scale a
 
 Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Confirmation opens on Cancel. In Quicklinks settings, focus a saved link's controls to edit, duplicate or delete that link.
 
-The search input exposes its expansion state, listbox, and active option to assistive technology. Keep the keyboard focus treatment distinct from a selected row. Return focus to the search input after dismissing Actions. Keep index status and errors available to assistive technology.
+The search input exposes its expansion state, listbox, and active option to assistive technology. Keep the keyboard focus treatment distinct from a selected row. Selecting a result returns keyboard focus to the search field. Closing Actions, a filter, a prompt or a preview restores focus to the underlying view. Leaving a plugin returns to the highlighted launcher result and selects the previous query so typing replaces it. Keep index status and errors available to assistive technology.
+
+If Enter arrives before search results, Beam waits for the current response and runs the highlighted result once. An explicit choice must still match the same item. Changing the query, scope, selection or view, hiding Beam, or receiving no match cancels the pending action. Plugin lists that acknowledge search events also wait for their updated rows.
 
 Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics and keyboard navigation. The [coss UI Command examples](https://coss.com/ui/docs/components/command) informed the compact layout and shortcut treatment.
 

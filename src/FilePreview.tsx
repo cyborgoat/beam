@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CornerDownLeft, ArrowLeft } from "lucide-react";
+import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { commands, type Preview, type SearchItem } from "./bindings";
 import { errorMessage } from "./preferences-client";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -59,23 +60,28 @@ export function FilePreview({ file, back, open }: { file: SearchItem; back: () =
   const panel = useRef<HTMLElement>(null);
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState("");
+  useLayoutEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+  }, [file.path]);
   useEffect(() => {
     let active = true;
-    panel.current?.focus();
     void commands.previewFile(file.path).then(p => { if (active) setPreview(p); })
       .catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, [file.path]);
-  return <section className="beam-tool" tabIndex={-1} ref={panel}
-    onKeyDown={e => {
-      if (e.key === "Escape" || e.key === " " || e.key === "Backspace") {
-        e.preventDefault();
-        if (!e.repeat) back();
-      } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
-        e.preventDefault();
-        if (!e.repeat) open();
-      }
-    }}>
+  function handleKey(e: LauncherKey) {
+    if (ignoreKey(e)) return;
+    const button = e.target instanceof Element && e.target.closest("button");
+    if (e.key === "Escape" || (e.key === " " && !button) || e.key === "Backspace") {
+      e.preventDefault();
+      if (!e.repeat) back();
+    } else if (e.key === "Enter" && !button) {
+      e.preventDefault();
+      if (!e.repeat) open();
+    }
+  }
+  useFocusRecovery(true, () => panel.current, handleKey);
+  return <section className="beam-tool" tabIndex={-1} ref={panel} onKeyDown={handleKey}>
     <header className="beam-tool-head">
       <button className="icon-button" aria-label="Close preview" onClick={back}><ArrowLeft size={16} /></button>
       <strong title={file.path}>{file.name}</strong>

@@ -1,7 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
 import { Check, ChevronDown, ChevronLeft, ChevronUp, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
-import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PendingOpen } from "../launcherActivation";
+import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
@@ -65,7 +67,8 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const [filterActiveIndex, setFilterActiveIndex] = useState(0);
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
   const [confirmation, setConfirmation] = useState<(ViewAction & { generation: number }) | null>(null);
-  const [searchEdit, setSearchEdit] = useState<{ eventId: number; value: string }>();
+  const [pendingOpen] = useState(() => new PendingOpen<number>());
+  const [searchEdit, setSearchEdit] = useState<{ eventId: number; value: string; choice?: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const firstFormInputRef = useRef<HTMLInputElement>(null);
@@ -105,6 +108,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }, [view?.kind]);
 
   function changeSearch(value: string) {
+    pendingOpen.cancel();
     const eventId = sessionRef.current?.dispatch({ type: "search_change", value });
     if (eventId !== undefined) setSearchEdit({ eventId, value });
   }
@@ -114,18 +118,21 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, []);
 
   const formLayout = view?.kind === "form" ? view.layout : undefined;
-  // Focus appropriate input whenever the view kind changes or Beam is summoned.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      focusTarget()?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [view?.kind, formLayout, summonTick, focusTarget]);
+  // The active layer owns focus. Do not refocus the editor on every worker render.
+  const overlay = pendingConfirmation ? "confirmation" : actionsOpen ? "actions" : filterOpen ? "filter" : null;
+  useLayoutEffect(() => {
+    if (overlay === "filter") filterInputRef.current?.focus();
+    else if (!overlay) focusTarget()?.focus({ preventScroll: true });
+  }, [view?.kind, formLayout, summonTick, focusTarget, overlay]);
+  useFocusRecovery(
+    overlay === "filter" || (!overlay && view?.kind !== "form"),
+    () => overlay === "filter" ? filterInputRef.current : focusTarget(),
+    overlay === "filter" ? handleFilterKeyDown : handleKeyDown,
+  );
 
   // Close filter popover on outside click.
   useEffect(() => {
     if (!filterOpen) return;
-    const frame = requestAnimationFrame(() => filterInputRef.current?.focus());
     function onPointerDown(event: MouseEvent) {
       const targetNode = event.target as Node | null;
       if (
@@ -135,12 +142,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         !filterTriggerRef.current?.contains(targetNode)
       ) {
         setFilterOpen(false);
-        searchInputRef.current?.focus();
       }
     }
     window.addEventListener("mousedown", onPointerDown);
     return () => {
-      cancelAnimationFrame(frame);
       window.removeEventListener("mousedown", onPointerDown);
     };
   }, [filterOpen]);
@@ -182,7 +187,11 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
   function selectItem(id: string) {
     const index = flatListItems.findIndex((item) => item.id === id);
-    if (index >= 0) setSelection({ id, index });
+    if (index < 0) return;
+    pendingOpen.cancel();
+    if (pendingSearch !== undefined && searchEdit) setSearchEdit({ ...searchEdit, choice: id });
+    setSelection({ id, index });
+    searchInputRef.current?.focus({ preventScroll: true });
   }
 
   const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
@@ -199,14 +208,15 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
+    pendingOpen.cancel();
     setActionsOpen(false);
     if (action.confirmation) {
       setConfirmation({ action, itemId, generation });
       return;
     }
     runAction({ action, itemId });
-    window.requestAnimationFrame(() => focusTarget()?.focus());
-  }, [focusTarget, generation, runAction, view]);
+    if (view.kind === "list") searchInputRef.current?.focus({ preventScroll: true });
+  }, [generation, pendingOpen, runAction, view]);
 
   const filterGroupsFiltered = useMemo(() => {
     if (!view || view.kind !== "list" || !view.filter) return [];
@@ -232,10 +242,31 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
   const activePrimaryAction = view ? primaryAction(view, selectedItem) : undefined;
   const availableActions = useMemo(() => view ? resolveActions(view, selectedItem) : [], [view, selectedItem]);
-  const closeActions = useCallback(() => {
-    setActionsOpen(false);
-    focusTarget()?.focus();
-  }, [focusTarget]);
+
+  function activatePrimary() {
+    if (view?.kind === "list" && pendingSearch !== undefined && searchEdit) {
+      pendingOpen.queue(searchEdit.eventId, searchEdit.choice ?? null);
+    } else if (activePrimaryAction) {
+      dispatchAction(activePrimaryAction.action, activePrimaryAction.itemId);
+    }
+  }
+
+  useLayoutEffect(() => {
+    pendingOpen.cancel();
+    const cancel = () => pendingOpen.cancel();
+    window.addEventListener("blur", cancel);
+    return () => window.removeEventListener("blur", cancel);
+  }, [pendingOpen, generation, summonTick]);
+
+  useLayoutEffect(() => {
+    if (overlay || view?.kind !== "list" || error || !searchEdit) {
+      pendingOpen.cancel();
+    } else if (pendingSearch === undefined && pendingOpen.take(searchEdit.eventId, selectedItem?.id)) {
+      activatePrimary();
+    }
+  }, [overlay, view, error, searchEdit, pendingSearch, pendingOpen]);
+
+  const closeActions = useCallback(() => setActionsOpen(false), []);
 
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
     const entries = availableActions.map(({ action, itemId }) =>
@@ -266,17 +297,15 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     if (!option.value.startsWith("toggle:")) {
       setFilterOpen(false);
       setFilterQuery("");
-      searchInputRef.current?.focus();
     }
   }
 
-  function handleFilterKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+  function handleFilterKeyDown(event: LauncherKey) {
+    if (ignoreKey(event)) return;
     if (event.key === "Escape" || isEmptyBackspace(event, filterQuery)) {
       event.preventDefault();
       event.stopPropagation();
       setFilterOpen(false);
-      searchInputRef.current?.focus();
       return;
     }
     if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
@@ -299,11 +328,12 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       event.preventDefault();
       event.stopPropagation();
       const chosen = flatFilterOptions[safeFilterIndex];
-      if (chosen) selectFilterOption(chosen);
+      if (chosen && !event.repeat) selectFilterOption(chosen);
     }
   }
 
   function navigateBack() {
+    pendingOpen.cancel();
     if (view?.kind === "form" && view.dirty) {
       dispatchAction({id:"discard", label:"Discard changes", style:"destructive", confirmation:{
         title:"Discard changes?", description:"Your unsaved edits will be lost.", confirmLabel:"Discard"
@@ -312,8 +342,8 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     else onPop();
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented || pendingConfirmation || event.nativeEvent.isComposing || event.keyCode === 229) return;
+  function handleKeyDown(event: LauncherKey) {
+    if (ignoreKey(event) || pendingConfirmation) return;
 
     if (event.target instanceof Element && event.target.closest(".icon-picker:has([aria-expanded=true]), .ui-select-content")) return;
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
@@ -332,9 +362,9 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       if (filterOpen || actionsOpen) {
         setFilterOpen(false);
         setActionsOpen(false);
-        focusTarget()?.focus();
       } else if (view?.kind === "list" && searchValue.length > 0) {
         changeSearch("");
+        searchInputRef.current?.focus();
       } else {
         navigateBack();
       }
@@ -370,14 +400,14 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       if (nav) {
         event.preventDefault();
         const index = (selectedIndex + nav + flatListItems.length) % flatListItems.length;
-        setSelection({ id: flatListItems[index].id, index });
+        selectItem(flatListItems[index].id);
         return;
       }
     }
 
-    if (!modified && !event.shiftKey && event.key === "Enter" && activePrimaryAction) {
+    if (!modified && !event.shiftKey && event.key === "Enter" && (activePrimaryAction || pendingSearch !== undefined)) {
       event.preventDefault();
-      if (!event.repeat) dispatchAction(activePrimaryAction.action, activePrimaryAction.itemId);
+      if (!event.repeat) activatePrimary();
     }
   }
 
@@ -411,6 +441,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
               placeholder={view.searchPlaceholder ?? "Filter…"}
               aria-label={view.searchPlaceholder ?? "Filter items"}
               value={searchValue}
+              onBlur={() => pendingOpen.cancel()}
               onChange={(event) => changeSearch(event.target.value)}
             />
             {searchValue.length > 0 && (
@@ -615,7 +646,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
               <button
                 type="button"
                 className="open-button"
-                onClick={() => dispatchAction(activePrimaryAction.action, activePrimaryAction.itemId)}
+                onClick={activatePrimary}
               >
                 <span>{activePrimaryAction.action.label}</span>
                 {documentForm && primaryKeys ? <kbd>{primaryKeys.join(" ")}</kbd> :

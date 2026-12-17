@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import type { ArrowUpRight } from "lucide-react";
 import { canRunActionShortcut, formatShortcutParts, isEmptyBackspace, matchesShortcut } from "./shortcuts";
 
@@ -39,8 +40,11 @@ export function ActionPanel({
 
   const safeIndex = filtered.length ? Math.min(index, filtered.length - 1) : 0;
 
+  useLayoutEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
-    const frame = requestAnimationFrame(() => inputRef.current?.focus());
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node | null;
       if (
@@ -54,13 +58,14 @@ export function ActionPanel({
     }
     window.addEventListener("mousedown", onPointerDown);
     return () => {
-      cancelAnimationFrame(frame);
       window.removeEventListener("mousedown", onPointerDown);
     };
   }, [onClose, triggerRef]);
 
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+  useFocusRecovery(true, () => inputRef.current, handleKeyDown);
+
+  function handleKeyDown(event: LauncherKey) {
+    if (ignoreKey(event)) return;
     if (event.key === "Escape" || isEmptyBackspace(event, filter) || matchesShortcut(event, actionsShortcut)) {
       event.preventDefault();
       event.stopPropagation();
