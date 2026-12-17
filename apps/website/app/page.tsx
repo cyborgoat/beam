@@ -105,7 +105,13 @@ export default function Home() {
       </main>
       <footer className="site-wrap">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border py-6 text-sm text-muted-foreground">
-          <p>Beam by <a className="font-medium text-foreground hover:underline" href="https://www.x21labs.com">x21labs</a></p>
+          <p>
+            Beam by <a className="font-medium text-foreground hover:underline" href="https://www.x21labs.com">x21labs</a>
+            {" · "}
+            <span className="inline-block">
+              Created by <a className="font-medium text-foreground hover:underline" href="https://github.com/cyborgoat">@cyborgoat</a>
+            </span>
+          </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <a href="#faq" className="hover:underline">FAQ</a>
             <a href={`${repository}/releases`} className="hover:underline">Releases</a>
