@@ -414,6 +414,12 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const documentForm = view?.kind === "form" && view.layout === "document";
   const badgeIcon = view?.badge?.icon ?? bundle?.icon ?? target.icon;
   const badgeLabel = view?.badge?.label ?? target.title;
+  // A row can take over Enter while the list's create shortcut stays available.
+  const listPrimary = view?.kind === "list" ? view.primaryAction : undefined;
+  const createHint = listPrimary?.keybinding === shortcuts.new
+    ? availableActions.find(({ action }) => action.id === listPrimary.id && action.keybinding === shortcuts.new)
+    : undefined;
+  const separateCreate = createHint && createHint.action.id !== activePrimaryAction?.action.id;
   const primaryKeys = activePrimaryAction && (view?.kind === "form" ? actionKeys(activePrimaryAction.action) : ["↵"]);
 
   return (
@@ -628,7 +634,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
           </div>
         )}
 
-        <footer className="footer ext-footer">
+        <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
           <div className="ext-footer-left">
             <span className="ext-command-pill" title={badgeLabel}>
               <PluginIcon icon={badgeIcon} />
@@ -651,7 +657,18 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
                 <span>{activePrimaryAction.action.label}</span>
                 {documentForm && primaryKeys ? <kbd>{primaryKeys.join(" ")}</kbd> :
                   primaryKeys?.map((key, index) => <kbd key={index}>{key}</kbd>)}
+                {createHint && !separateCreate && <kbd>{formatShortcut(shortcuts.new)}</kbd>}
               </button>
+            )}
+            {separateCreate && (
+              <>
+                <span className="footer-divider" aria-hidden="true" />
+                <button type="button" className="open-button" title={createHint.action.label}
+                  onClick={() => dispatchAction(createHint.action, createHint.itemId)}>
+                  <span>{createHint.action.label}</span>
+                  <kbd>{formatShortcut(shortcuts.new)}</kbd>
+                </button>
+              </>
             )}
             {activePrimaryAction && <span className="footer-divider" aria-hidden="true" />}
             <button

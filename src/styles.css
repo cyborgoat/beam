@@ -2934,6 +2934,13 @@ button.ext-leading:hover { background: var(--raised); }
   text-overflow: ellipsis;
 }
 
+.ext-footer[data-create-hint] .footer-actions {
+  gap: 3px;
+  min-width: max-content;
+}
+.ext-footer[data-create-hint] .footer-actions button { padding-inline: 4px; gap: 5px; }
+.ext-footer[data-create-hint] .open-button > span { max-width: min(128px, 14vw); }
+
 .ext-footer .actions-trigger,
 .ext-footer .footer-divider,
 .ext-footer kbd { flex: none; }

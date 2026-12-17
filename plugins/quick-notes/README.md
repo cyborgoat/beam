@@ -6,7 +6,7 @@ Connect a **Notes folder** in Settings → Plugins → Quick Notes → Settings,
 
 Type `notes meeting` to browse matching notes, or search directly in Beam. Search matches filenames, groups, Markdown text, and tags. Try `Work #release` to combine a group name with a tag search. Choose a launcher result to open the matching path.
 
-The list puts pinned notes first. Each row shows the group, the first tag, and a count of additional tags. Select a note to read its Markdown and see every tag. Use **All Notes** to filter by pinned notes, ungrouped notes, a group, or a tag. **Preview Note** opens a full-width reading view.
+The list puts pinned notes first. Press Enter to edit the selected note, or use **New Note** in the footer (⌘N on macOS, Ctrl+N on Windows). Each row shows the group, the first tag, and a count of additional tags. Select a note to read its Markdown and see every tag. Use **All Notes** to filter by pinned notes, ungrouped notes, a group, or a tag. **Preview Note** opens a full-width reading view.
 
 ## Write and organize
 
