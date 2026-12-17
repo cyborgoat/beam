@@ -25,6 +25,14 @@ macOS builds are signed ad hoc and are not notarized. Windows installers are uns
 
 The Finder window for the `.dmg` uses a custom light background and icon layout from [`src-tauri/dmg/`](../src-tauri/dmg/) via `bundle.macOS.dmg` in [tauri.conf.json](../src-tauri/tauri.conf.json). The committed asset is a Retina multi-resolution TIFF so labels stay sharp; the light canvas keeps Finder’s “Beam” / “Applications” names readable. The background includes a short Gatekeeper tip that matches the FAQ (unsigned / not notarized). Release builds set `TAURI_BUNDLER_DMG_IGNORE_CI=true` on macOS so Tauri still applies that layout in GitHub Actions.
 
+## Plugin SDK
+
+After a successful desktop release, [Publish Beam plugin SDK](../.github/workflows/publish-sdk.yml) checks out the released commit, runs the SDK tests and builds the npm package. It compares the compiled JavaScript, type declarations, manifest helpers and exports with the latest published SDK. Unchanged builds skip publishing. A changed SDK uses the new Beam version, while the manifest API version remains independent.
+
+The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts the GitHub Actions workflow `x21labs/beam` / `publish-sdk.yml` for direct publishing through OIDC. Keep that trust configuration in sync if the workflow moves. No npm token is needed in GitHub. Retry a failed release by rerunning its workflow. A manual run on `main` performs the same checks without publishing.
+
+To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
+
 ## Plugin distribution
 
 Calculator and Quicklinks ship with the desktop app. Bump the manifest version in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.

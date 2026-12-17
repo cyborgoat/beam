@@ -1,4 +1,4 @@
-import icons from "./icons.json";
+import icons from "./icons.json" with { type: "json" };
 export const builtinIcons: readonly string[] = icons;
 export function iconPicker(id: string, label: string, value: string) {
   return {

@@ -1,5 +1,5 @@
-import { notesApi } from "./library";
-import type { RpcParams, RpcResult } from "./protocol";
+import { notesApi } from "./library.js";
+import type { RpcParams, RpcResult } from "./protocol.js";
 import type {
   HostToWorkerMessage,
   PluginEvent,
@@ -8,7 +8,7 @@ import type {
   RpcMethod,
   StoredFile,
   WorkerToHostMessage,
-} from "./schema";
+} from "./schema.js";
 
 export interface StorageApi {
   get(key: string): Promise<string | null>;

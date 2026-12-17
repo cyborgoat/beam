@@ -24,6 +24,7 @@ if (!stageBundled) {
 if (process.argv.includes("--prepare-desktop")) process.exit(0);
 
 const pluginsDir = pluginSources(root);
+const sdkEntry = path.join(root, "packages", "plugin-sdk", "src", "index.ts");
 const entries = fs.readdirSync(pluginsDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
   .map((entry) => entry.name)
@@ -57,13 +58,14 @@ for (const name of entries) {
       moduleParsed({ id }) {
         if (hostDirectories.some((directory) => id.startsWith(directory)) ||
             (id.startsWith(pluginsRoot) && !id.startsWith(pluginSource))) {
-          this.error(`Plugin "${manifest.id}" imports ${id}. Use the public @beam/plugin-sdk or an independent dependency.`);
+          this.error(`Plugin "${manifest.id}" imports ${id}. Use the public @x21labs/beam-plugin-sdk or an independent dependency.`);
         }
       },
     }],
     resolve: {
       alias: {
-        "@beam/plugin-sdk": path.join(root, "packages", "plugin-sdk", "src", "index.ts"),
+        "@x21labs/beam-plugin-sdk": sdkEntry,
+        "@beam/plugin-sdk": sdkEntry, // Support packages authored before the npm release.
       },
     },
     build: {

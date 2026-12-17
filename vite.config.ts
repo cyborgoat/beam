@@ -4,7 +4,7 @@ import { defineConfig, normalizePath } from "vite";
 import react from "@vitejs/plugin-react";
 import { pluginSources } from "./scripts/plugin-sources.mjs";
 
-const pluginsRoot = normalizePath(pluginSources(__dirname)) + "/";
+const pluginsRoot = process.env.BEAM_PLUGINS_DIR && normalizePath(pluginSources(__dirname)) + "/";
 
 export default defineConfig({
   plugins: [
@@ -42,7 +42,7 @@ export default defineConfig({
     {
       name: "beam-host-boundary",
       moduleParsed({ id }) {
-        if (id.startsWith(pluginsRoot)) {
+        if (pluginsRoot && id.startsWith(pluginsRoot)) {
           this.error(`Beam imports plugin source ${id}. Load plugins through their manifests and bundles.`);
         }
       },

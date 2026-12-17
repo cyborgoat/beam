@@ -1,0 +1,61 @@
+name: Publish Beam plugin SDK
+
+on:
+  workflow_run:
+    workflows: ['Build and release Beam']
+    types: [completed]
+  workflow_dispatch: # Validate packaging and the registry comparison without publishing.
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: beam-sdk-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'x21labs/beam' &&
+      ((github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @x21labs/beam-plugin-sdk test
+      - run: pnpm --filter @x21labs/beam-plugin-sdk build
+      - name: Check the published SDK
+        id: check
+        working-directory: packages/plugin-sdk/dist
+        run: |
+          npm view @x21labs/beam-plugin-sdk@latest --json --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/latest.json"
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from "node:fs";
+          import sdk from "./package.json" with { type: "json" };
+          const latest = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/latest.json"));
+          if (latest.beamSdkHash === sdk.beamSdkHash) {
+            console.log("SDK unchanged since " + latest.version);
+          } else if (sdk.version.localeCompare(latest.version, "en", { numeric: true }) <= 0) {
+            throw new Error("Changed SDK requires a newer Beam release than " + latest.version);
+          } else {
+            appendFileSync(process.env.GITHUB_OUTPUT, "publish=true\n");
+          }
+          JS
+      - name: Publish the SDK for this Beam release
+        if: github.event_name == 'workflow_run' && steps.check.outputs.publish == 'true'
+        working-directory: packages/plugin-sdk/dist
+        run: npm publish --access public --registry=https://registry.npmjs.org/

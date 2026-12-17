@@ -12,7 +12,7 @@ Keep the example screenshots visually synced with the hero demo video (unified c
 
 ## Local development
 
-The website needs the [plugin checkout](plugin-developer-guide.md#local-development) at `../x21labs/beam-plugins` relative to Beam. Set `BEAM_PLUGINS_DIR` to the directory containing the package folders to override the default.
+For website development, set `BEAM_PLUGINS_DIR` to the directory containing the catalog package folders, for example `export BEAM_PLUGINS_DIR=/path/to/beam-plugins/plugins`. Relative paths resolve from the Beam repository root. CI sets this variable automatically. [Building and installing a plugin](plugin-developer-guide.md#local-development) requires only the plugin checkout and an installed copy of Beam.
 
 For plugin installation, run `pnpm tauri dev` alongside `pnpm --filter @x21labs/beam-site dev`. Select a package in the [local plugin catalog](http://localhost:3000/plugins) and choose **Install in Beam**. The website stages the local catalog and ZIPs at startup. Run `node apps/website/scripts/stage-plugin-assets.mjs --dev` after editing plugin code. To browse the local catalog in development, set the registry URL to `http://localhost:3000/plugins/catalog.json`. Clearing the field restores the public x21labs catalog. The generated `apps/website/public/plugins/` directory is reserved for these files.
 

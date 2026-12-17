@@ -1,15 +1,17 @@
 {
-  "name": "@beam/plugin-sdk",
-  "version": "1.0.0",
+  "name": "@x21labs/beam-plugin-sdk",
   "private": true,
   "type": "module",
-  "exports": {
-    ".": {
-      "types": "./src/index.ts",
-      "import": "./src/index.ts"
-    }
+  "description": "Build Beam launcher plugins with typed worker APIs, declarative views and manifest validation.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/x21labs/beam.git",
+    "directory": "packages/plugin-sdk"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test protocol.test.mjs"
   }
 }

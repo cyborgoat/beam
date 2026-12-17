@@ -1,4 +1,4 @@
-import type { ListFilter } from "./schema";
+import type { ListFilter } from "./schema.js";
 
 export interface NoteItem {
   id: string;

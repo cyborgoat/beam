@@ -1,6 +1,10 @@
 import path from "node:path";
 
-// Resolve relative overrides from Beam even when pnpm runs a website script.
+// The catalog checkout is an explicit input to website and staging builds.
 export function pluginSources(beamRoot) {
-  return path.resolve(beamRoot, process.env.BEAM_PLUGINS_DIR || "../x21labs/beam-plugins/plugins");
+  const source = process.env.BEAM_PLUGINS_DIR;
+  if (!source) {
+    throw new Error("Set BEAM_PLUGINS_DIR to the plugins/ directory of a beam-plugins checkout. To build installable bundles, run pnpm build in beam-plugins.");
+  }
+  return path.resolve(beamRoot, source);
 }

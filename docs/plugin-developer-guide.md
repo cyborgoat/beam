@@ -1,6 +1,8 @@
 # Plugin Developer Guide
 
-Beam plugins are hot-swappable TypeScript packages that run in a Web Worker and render through Beam’s native launcher UI. Use the public `@beam/plugin-sdk` and declare permissions in the package manifest.
+[Build a first command](#write-your-first-command) or [install an existing plugin from source](#local-development).
+
+Beam plugins are hot-swappable TypeScript packages that run in a Web Worker and render through Beam’s native launcher UI. Use the public `@x21labs/beam-plugin-sdk` and declare permissions in the package manifest.
 
 ## Folder layout
 
@@ -67,11 +69,103 @@ Declare only what you need. The host rejects undeclared calls.
 | `open_url` | Open `http://` or `https://` URLs |
 
 
+## Write your first command
+
+Start in a [beam-plugins checkout](#local-development). This example displays a name from the launcher query and lets you switch the greeting to uppercase. It runs offline and requests no permissions.
+
+Create `plugins/greeting/src/`. Put the following files in `plugins/greeting/`.
+
+### `package.json`
+
+```json
+{
+  "name": "@beam/plugin-greeting",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node ../../scripts/build.mjs ."
+  }
+}
+```
+
+### `tsconfig.json`
+
+```json
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"]
+}
+```
+
+### `manifest.json`
+
+Beam indexes this file before starting the worker. Keep the plugin ID stable across upgrades and choose a command alias that is free on your system.
+
+```json
+{
+  "apiVersion": 1,
+  "id": "greeting",
+  "name": "Greeting",
+  "version": "0.1.0",
+  "description": "Greet someone by name.",
+  "entry": "dist/index.js",
+  "permissions": [],
+  "commands": [{ "id": "show", "name": "Show Greeting", "alias": "greet" }]
+}
+```
+
+### `src/index.ts`
+
+The key `show` must match the manifest command ID. Beam passes the text after the alias to `init`. Keep `render` synchronous and perform side effects in `init` or `onEvent`.
+
+```ts
+import { defineCommand, definePlugin } from "@x21labs/beam-plugin-sdk";
+
+const toggle = { id: "toggle", label: "Toggle Uppercase" };
+
+definePlugin({
+  commands: {
+    show: defineCommand<{ message: string; upper: boolean }>({
+      init(ctx) {
+        const name = ctx.argument?.trim() || "world";
+        return { message: `Hello, ${name}!`, upper: false };
+      },
+      render({ message, upper }) {
+        return {
+          kind: "detail",
+          title: "Greeting",
+          metadata: [{ label: "Message", value: upper ? message.toUpperCase() : message }],
+          primaryAction: toggle,
+          actions: [toggle],
+        };
+      },
+      async onEvent(event, state, ctx) {
+        if (event.type === "pop") return ctx.popToRoot();
+        if (event.type === "action" && event.actionId === toggle.id) {
+          return { ...state, upper: !state.upper };
+        }
+      },
+    }),
+  },
+});
+```
+
+### Build and try it
+
+1. Run `pnpm install` from the plugin repository root to register the new workspace package. Then run `pnpm build greeting`.
+2. In the installed Beam app, open **Settings → Plugins → Install from File…** and choose `plugins/greeting/greeting.beam-plugin`.
+3. Type `greet Ada` and open the command. Check that **Hello, Ada!** appears. Press Enter to toggle case and Esc to return. Try `greet` alone to check the fallback.
+4. Edit the source, rebuild, and reinstall the archive. For a catalog release, bump the manifest version, document usage in the plugin folder, and commit the updated lockfile with the sources. Leave generated bundles out of Git.
+
+If you prefer a project outside this workspace, copy a [standalone example](https://github.com/x21labs/beam-plugins/tree/main/examples) and keep its build scripts and lockfile. The examples install the SDK directly from npm.
+
 ## Authoring with the SDK
 
 Start with [Tally](https://github.com/x21labs/beam-plugins/blob/main/examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage.
 
-Downloadable plugins depend on the public SDK and their own dependencies. The plugin build rejects imports from desktop host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
+Downloadable plugins depend on the public SDK and their own dependencies. Keep imports within the package, the SDK, and independent dependencies. The catalog builder rejects imports from Beam host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Beam rejects an installation that conflicts with an existing alias, including a Quicklink.
 
@@ -89,7 +183,7 @@ A tap on a list row selects it. Double-click runs its optional `openAction` and 
 
 ### Platform shortcuts
 
-Import `shortcuts` from `@beam/plugin-sdk` and set the action's `keybinding` to a shared default. Beam uses the same binding to draw the keycaps and run the action in the plugin and its Actions panel.
+Import `shortcuts` from `@x21labs/beam-plugin-sdk` and set the action's `keybinding` to a shared default. Beam uses the same binding to draw the keycaps and run the action in the plugin and its Actions panel.
 
 | SDK default | macOS | Windows |
 | --- | --- | --- |
@@ -109,20 +203,21 @@ Use the context APIs for persistence and feedback. A missing storage key returns
 
 ## Local development
 
-Downloadable packages and SDK examples live in [beam-plugins](https://github.com/x21labs/beam-plugins). For the default checkout layout, run these commands from the Beam repository root. Skip the clone if the checkout already exists.
+Clone [beam-plugins](https://github.com/x21labs/beam-plugins) anywhere. It installs a pinned [SDK from npm](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) and includes a packager. Use Node.js 24 or later and pnpm 12.28.0. The installed Beam app can load the resulting files directly.
 
 ```bash
-git clone https://github.com/x21labs/beam-plugins.git ../x21labs/beam-plugins
-pnpm build:plugins
-pnpm tauri dev
+git clone https://github.com/x21labs/beam-plugins.git
+cd beam-plugins
+pnpm install --frozen-lockfile
+pnpm build
 ```
 
-The worker and website builds read `../x21labs/beam-plugins/plugins`. Set `BEAM_PLUGINS_DIR` to an absolute path or a path relative to the Beam repository root to build a different directory of packages. Desktop development and releases work without this checkout.
+Run `pnpm build <folder>` from the plugin repository root to build a single package. In Beam, open **Settings → Plugins → Install from File…** and select `plugins/<folder>/<id>.beam-plugin`. Reinstall the file after editing and rebuilding, even if the version is unchanged. Only [website development](website.md#local-development) and catalog staging need `BEAM_PLUGINS_DIR`.
 
 For live iteration without rebuilding Beam, follow these steps.
 
-1. Copy the built package from `../x21labs/beam-plugins/plugins/<id>/` to `<app_data_dir>/plugins/<id>/`, or choose a packaged build in **Plugins → Install from File…**.
-2. Edit `manifest.json` or replace `dist/index.js`
+1. Install the built package once, then find its directory under `<app_data_dir>/plugins/<id>/`.
+2. Edit the installed `manifest.json` or replace `dist/index.js` with the rebuilt worker.
 3. Beam reloads the open session when code or permissions change. Settings-only changes reach the active worker through `preferences_change`. The worker keeps its state when the bundle and settings match.
 
 For the default Beam app identifier, the user plugins folder is `~/Library/Application Support/com.x21labs.beam/plugins` on macOS and `%APPDATA%\com.x21labs.beam\plugins` on Windows. Use the corresponding app identifier if you run a separate development build.
@@ -183,7 +278,7 @@ Plugins with the `notes:folder` permission show a **Notes folder** section in Se
 
 Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts. Older hosts give the updated SDK an empty list. Keep a readable plain-text body as a fallback.
 
-- Use `iconPicker("badge", "Badge icon", state.icon)` from `@beam/plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"` and falls back to a dropdown on older hosts. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option. The capability is `icons`.
+- Use `iconPicker("badge", "Badge icon", state.icon)` from `@x21labs/beam-plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"` and falls back to a dropdown on older hosts. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option. The capability is `icons`.
 - Set `DetailView.bodyFormat` to `"markdown"`, `"code"` or the default `"text"`. Check for `markdown` and `code` respectively. Split rich bodies into sections up to 256 KiB each. Code accepts `language` and `lineNumbers`. Unknown languages and blocks longer than 32,768 JS string units use plain code. Users can copy a block directly.
 - Markdown supports tables, lists and fenced code. Raw HTML is skipped and images display alt text. Only absolute HTTP(S) links with the plugin's `open_url` permission are interactive.
 - With `detailStatus`, pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.

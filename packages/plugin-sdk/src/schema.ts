@@ -352,8 +352,8 @@ export type HostToWorkerMessage =
   | { type: "rpc_result"; id: number; ok: true; value: unknown }
   | { type: "rpc_result"; id: number; ok: false; error: string };
 
-import type { RpcMethod } from "./protocol";
-export type { RpcMethod } from "./protocol";
+import type { RpcMethod } from "./protocol.js";
+export type { RpcMethod } from "./protocol.js";
 
 export type WorkerToHostMessage =
   | { type: "ready"; protocolVersion?: 1; capabilities?: string[]; acknowledgesEvents?: true }

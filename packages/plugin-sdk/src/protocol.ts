@@ -1,4 +1,4 @@
-import type { PluginPermission, StoredFile, WorkerToHostMessage } from "./schema";
+import type { PluginPermission, StoredFile, WorkerToHostMessage } from "./schema.js";
 
 type Fields = Record<string, "string" | "boolean" | "optionalBoolean">;
 function method<Result>() {
