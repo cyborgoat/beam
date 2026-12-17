@@ -1,16 +1,15 @@
-import type { CommandRow, MatchTier, PluginSearchResult, SearchItem } from "./bindings";
+import type { CommandRow, PluginSearchResult, SearchItem } from "./bindings";
 
 export type Row = SearchItem | CommandRow | PluginSearchResult;
 
 export const groupNames: Record<string, string> = {
   favorites: "Favorites",
-  commands: "Beam Commands",
+  commands: "Commands",
   applications: "Applications",
   folders: "Folders",
   files: "Files",
-  priority: "Beam Commands",
+  priority: "Commands",
   best: "Best Match",
-  names: "Name Matches",
 };
 
 export function opensOnClick(row: Row) {
@@ -27,7 +26,7 @@ export function groupId(row: Row, bestMatch?: Row) {
 
 // Keep absent plugins in the stored sequence so reinstalling restores their position.
 export function orderedGroups(saved: string[], plugins: string[]) {
-  const builtins = ["commands", "applications", "folders", "files"];
+  const builtins = ["applications", "commands", "folders", "files"];
   const order = [...new Set(saved.filter(id => builtins.includes(id) || id.startsWith("plugin:")).concat(builtins))];
   const added = [...new Set(plugins.map(id => "plugin:" + id))].filter(id => !order.includes(id)).sort();
   const last = order.reduce((index, id, i) => id.startsWith("plugin:") ? i : index, order.indexOf("commands"));
@@ -35,40 +34,13 @@ export function orderedGroups(saved: string[], plugins: string[]) {
   return order;
 }
 
-const matchRank: Record<MatchTier, number> = {
-  path: 0, fuzzy: 0, typo: 1, substring: 2, prefix: 3, qualified_exact: 4, exact: 5,
-};
-
-function rank(row: Row, term: string) {
-  if (!term) return 0;
-  if ("match_tier" in row) return matchRank[row.match_tier];
-  // Commands can match a description or keyword instead of the title.
-  const name = row.name.toLowerCase();
-  if (name === term) return matchRank.exact;
-  if (name.startsWith(term)) return matchRank.prefix;
-  return name.includes(term) ? matchRank.substring : 0;
+// Rust classifies and orders candidates, including learning and path proximity.
+// Keep that order within each group. A loose hit never displaces a clear one.
+function strong(row: Row) {
+  return row.match_tier !== "path" && row.match_tier !== "fuzzy" && row.match_tier !== "substring";
 }
 
-function pluginCommand(row: Row) {
-  return "kind" in row && row.kind === "command" && (row.source === "user" || row.source === "bundled");
-}
-
-// Only Best Match gets the launcher preference. Other results retain their normal tiers.
-function bestMatchRank(row: Row, score: number, preferPluginPrefix: boolean) {
-  if (pluginCommand(row)) {
-    if (score === matchRank.exact) return matchRank.exact + 4;
-    if (score < matchRank.prefix) return 0;
-    if (preferPluginPrefix) return matchRank.exact + 2;
-  }
-  if ("category" in row && row.category === "app") {
-    if (score === matchRank.exact) return matchRank.exact + 3;
-    if (score === matchRank.prefix) return matchRank.exact + 1;
-  }
-  return score;
-}
-
-export function orderResults(items: Row[], saved: string[], query: string) {
-  const term = query.trim().toLowerCase();
+export function orderResults(items: Row[], saved: string[]) {
   const groups = new Map<string, Row[]>();
   const plugins = new Set<string>();
   let webItem: CommandRow | undefined;
@@ -83,33 +55,21 @@ export function orderResults(items: Row[], saved: string[], query: string) {
     if (bucket) bucket.push(item);
     else groups.set(id, [item]);
   }
-  groups.get("commands")?.sort((a, b) => rank(b, term) - rank(a, term));
-  const order = orderedGroups(saved, [...plugins]);
-  const regular = order.flatMap(id => groups.get(id) ?? []);
 
-  const preferPluginPrefix = [...term].length >= 3;
+  const localItems = groups.get("priority") ?? [];
+  const weak: Row[] = [];
   let bestMatch: Row | undefined;
-  let bestRank = 0;
-  const nameMatches = new Set<Row>();
-  for (const item of regular) {
-    const tier = rank(item, term);
-    if (tier >= matchRank.prefix) nameMatches.add(item);
-    const score = bestMatchRank(item, tier, preferPluginPrefix);
-    if (!score || score < bestRank) continue;
-    if (score > bestRank ||
-        (bestMatch && groupId(item) === "applications" && groupId(bestMatch) !== "applications")) {
-      bestMatch = item;
-      bestRank = score;
+  for (const id of orderedGroups(saved, [...plugins])) {
+    for (const row of groups.get(id) ?? []) {
+      if (strong(row)) {
+        bestMatch ??= row;
+        localItems.push(row);
+      } else {
+        weak.push(row);
+      }
     }
   }
-  const localItems = groups.get("priority") ?? [];
-  if (bestMatch) {
-    localItems.push(bestMatch);
-    nameMatches.delete(bestMatch);
-  }
-  // Stable sorting preserves the saved groups and learned ordering within each tier.
-  const promoted = [...nameMatches].sort((a, b) => rank(b, term) - rank(a, term));
-  localItems.push(...promoted, ...regular.filter(item => item !== bestMatch && !nameMatches.has(item)));
-  const displayGroup = (row: Row) => nameMatches.has(row) ? "names" : groupId(row, bestMatch);
+  localItems.push(...weak);
+  const displayGroup = (row: Row) => groupId(row, bestMatch);
   return { localItems, bestMatch, displayGroup, webItem };
 }

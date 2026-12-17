@@ -31,7 +31,7 @@ Beam opens the search bar when it launches. Hide it with Esc, the global shortcu
 
 ## Usage
 
-Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. File and folder results show the path below the name. Hover to see the full path, click once to open the file or folder, or right-click for Actions. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
+Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. File and folder results show the parent path below the name. Hover to see the full path, click once to open the file or folder, or right-click for Actions. Beam indexes installed apps along with your `Desktop`, `Documents`, and `Downloads` folders out of the box on macOS and Windows. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add or remove folders, toggle file types, or add custom extensions.
 
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -46,11 +46,11 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Go back from a plugin search, Quicklink prompt or Actions with an empty field | ⌫ | Backspace |
 | Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
-Type `settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, update check, project links and license.
+Type `beam settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, update check, project links and license.
 
-**Best Match** puts one strong name match above your saved groups, after any aliases and instant answers. Other names starting with your query follow immediately, even when you type only the first few letters. An exact installed plugin command wins first, followed by an exact app name. After three characters, Beam prefers an installed command starting with your query over an app prefix. Shorter queries favor apps. Beam also recognizes one typo in a full app name when you type at least four characters.
+**Best Match** highlights the first strong result. By default, Beam shows strong matches for apps, commands, plugin content, folders and files in that order. Try `vsc` for Visual Studio Code, `msg` for Messages or `chrome` for Google Chrome. A loose fuzzy match or a keyword alone comes after clear matches. Each command shows its source beside the result type.
 
-When several files share a name, Beam learns which one you open most often and which one you choose for a particular search. Try `beam config` or `config beam` to narrow `config.json` matches by folder. Manage learning and clear local history in **Settings → General → Search Ranking**.
+**All** shows up to 20 apps, 20 ordinary commands, 10 folders and 10 files. Switch to **Files** for a longer list. Add parent folders in either order, such as `holiday memories images` or `images holiday memories`, to find `Holiday Memories/Images` even if it was missing from the shorter search. Manage learning and clear local history in **Settings → General → Search Ranking**.
 
 If the global launcher shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open or reveal a result, copy its path or name, or jump to **Search Scope…**.
 

@@ -109,15 +109,15 @@ Open the installed plugin in Settings, select the **Settings** tab and scroll to
 
 ### Can I put files above commands?
 
-Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, followed by **Best Match** and other names starting with your query. Search Web stays pinned at the bottom.
+Open Settings → General → Search Result Order and drag Files above Commands. Each content plugin has its own position. Your order applies among strong matches first and then among weaker matches. Explicit aliases and instant answers stay at the top and Search Web stays at the bottom.
 
-### Why did a plugin or app appear above my first group?
+### How does Beam choose Best Match?
 
-Beam uses **Best Match** for an exact installed plugin command title first, then an exact app name. When several names start with your query, installed commands get priority after three characters. Shorter prefixes favor apps. Command keywords and plugin content receive no such boost. Switch to **Files** to focus on indexed files and folders. App names also accept one missing, extra or mistyped character, or two adjacent letters in reverse order, for queries of at least four characters.
+Beam highlights the first strong match from your preferred groups. With the default order, `settings` finds System Settings first on macOS, followed by the Settings command from Beam and then matching folders. Use `beam settings` to go straight to Beam’s preferences. App and command titles also support words, initials, abbreviations and a typo in queries of four or more characters. Loose matches appear later.
 
 ### How do I find the right file when several have the same name?
 
-Start typing the filename. For example, `assess` puts `assessment.md` and `assessment notes.md` ahead of `self-assessment.md`. To narrow the results, include a folder name, for example `beam config` or `config beam`. When you open a result in Beam, it learns which path you prefer. Choosing a different file for `conf` can teach Beam a separate preference for that shorter search. Older choices gradually carry less weight.
+In **All**, Beam shows up to 10 folders and 10 files. Try `holiday memories images` or `images holiday memories` to find an Images folder inside Holiday Memories. The search considers the whole eligible index each time, including items left out of the earlier list. Switch to **Files** for up to 50 indexed results. Opening an item teaches Beam your preference among similar matches when learning is enabled.
 
 ### Can I turn off search history?
 

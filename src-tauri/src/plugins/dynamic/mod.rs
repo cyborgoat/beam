@@ -19,7 +19,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
 use super::{
-    matches_terms, CommandOptions, CommandRow, CommandSetting, Config, Control, Effect, Field,
+    CommandOptions, CommandRow, CommandSetting, Config, Control, Effect, Field,
     Invocation, Plugin, PluginSettings, Registry,
 };
 use crate::{core::search::SearchScope, db::PluginFileRecord, index::Index};

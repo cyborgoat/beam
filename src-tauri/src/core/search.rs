@@ -1,5 +1,6 @@
 use std::{
     cmp::{Ordering as SortOrder, Reverse},
+    collections::BinaryHeap,
     path::Path,
     sync::{
         atomic::{AtomicU32, Ordering},
@@ -7,10 +8,13 @@ use std::{
     },
 };
 
-use super::ranking::{now_ms, Ranking};
+use super::{
+    ranking::{now_ms, Ranking},
+    title::Title,
+};
 use nucleo_matcher::{
     pattern::{AtomKind, CaseMatching, Normalization, Pattern},
-    Config, Matcher, Utf32String,
+    Config, Matcher, Utf32Str,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -189,10 +193,9 @@ impl SearchFilters {
                     FileCategory::App | FileCategory::Folder => unreachable!(),
                 };
                 preset
-                    || item
-                        .extension
-                        .as_deref()
-                        .is_some_and(|ext| self.custom_extensions.iter().any(|custom| custom == ext))
+                    || item.extension.as_deref().is_some_and(|ext| {
+                        self.custom_extensions.iter().any(|custom| custom == ext)
+                    })
             }
         }
     }
@@ -206,8 +209,8 @@ fn classify_file(kind: ItemKind, extension: Option<&str>) -> FileCategory {
     }
     match extension {
         Some(
-            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "pages" | "numbers"
-            | "key" | "odt" | "ods" | "odp" | "rtf" | "epub" | "csv",
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "pages" | "numbers" | "key"
+            | "odt" | "ods" | "odp" | "rtf" | "epub" | "csv",
         ) => FileCategory::Document,
         Some(
             "txt" | "md" | "markdown" | "json" | "yaml" | "yml" | "toml" | "xml" | "html" | "htm"
@@ -225,8 +228,7 @@ fn classify_file(kind: ItemKind, extension: Option<&str>) -> FileCategory {
             | "caf" | "amr",
         ) => FileCategory::Audio,
         Some(
-            "mp4" | "mov" | "mkv" | "avi" | "webm" | "wmv" | "m4v" | "mpeg" | "mpg" | "3gp"
-            | "flv",
+            "mp4" | "mov" | "mkv" | "avi" | "webm" | "wmv" | "m4v" | "mpeg" | "mpg" | "3gp" | "flv",
         ) => FileCategory::Video,
         Some(
             "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "bz2" | "xz" | "dmg" | "pkg" | "iso"
@@ -241,9 +243,9 @@ pub struct IndexedItem {
     pub category: FileCategory,
     pub extension: Option<String>,
     pub modified: std::sync::OnceLock<Option<std::time::SystemTime>>,
-    sort_name: String,
-    name: Utf32String,
-    path: Utf32String,
+    title: Title,
+    name_letters: u32,
+    path_letters: u32,
 }
 
 pub fn prepare(records: Vec<ItemRecord>) -> Vec<Arc<IndexedItem>> {
@@ -261,9 +263,13 @@ pub fn prepare(records: Vec<ItemRecord>) -> Vec<Arc<IndexedItem>> {
             let category = classify_file(record.kind, extension.as_deref());
             Arc::new(IndexedItem {
                 modified: Default::default(),
-                sort_name: record.name.to_lowercase(),
-                name: Utf32String::from(record.name.as_str()),
-                path: Utf32String::from(record.path.as_str()),
+                name_letters: letters(&record.name),
+                path_letters: letters(&record.path),
+                title: if record.kind == ItemKind::App {
+                    Title::new(&record.name)
+                } else {
+                    Title::plain(&record.name)
+                },
                 category,
                 extension,
                 record,
@@ -283,76 +289,92 @@ pub fn sort_items(items: &mut [Arc<IndexedItem>]) {
 pub enum MatchTier {
     Path,
     Fuzzy,
-    Typo,
     Substring,
+    Typo,
+    Abbreviation,
+    WordPrefix,
     Prefix,
+    Word,
     QualifiedExact,
     Exact,
-}
-
-// At the first differing character only one edit is left, so the rest must match.
-fn one_edit_apart(query: &str, name: &str) -> bool {
-    let mut query = query.chars();
-    let mut name = name.chars();
-    loop {
-        let query_tail = query.as_str();
-        let name_tail = name.as_str();
-        match (query.next(), name.next()) {
-            (Some(a), Some(b)) if a == b => continue,
-            (Some(a), Some(b)) => {
-                return query.as_str() == name.as_str()
-                    || query.as_str() == name_tail
-                    || query_tail == name.as_str()
-                    || (query.next() == Some(b)
-                        && name.next() == Some(a)
-                        && query.as_str() == name.as_str());
-            }
-            (None, None) => return false,
-            _ => return query.as_str().is_empty() && name.as_str().is_empty(),
-        }
-    }
 }
 
 impl IndexedItem {
     fn file_stem(&self) -> Option<&str> {
         self.extension.as_ref()?;
-        self.sort_name.rsplit_once('.').map(|(stem, _)| stem)
+        self.title.lower.rsplit_once('.').map(|(stem, _)| stem)
     }
 
-    // Require literal evidence in both the basename and its parent path.
-    // Only allocate a lowercase parent for plausible multi-word candidates.
-    fn folder_match(&self, words: &[&str]) -> Option<(MatchTier, u8, u32)> {
-        if words.len() < 2 || !words.iter().any(|word| self.sort_name.contains(word)) {
+    // Require literal evidence in the basename and the parent path. The
+    // scratch buffer is reused across a worker's candidates.
+    fn folder_match(&self, words: &[&str], parent: &mut String) -> Option<(MatchTier, u32, u32)> {
+        let name = &self.title.lower;
+        if words.len() < 2
+            || self.record.kind == ItemKind::App
+            || !words.iter().any(|word| name.contains(word))
+        {
             return None;
         }
-        let mut folders = words.iter().filter(|word| !self.sort_name.contains(**word));
-        let first = folders.next()?;
-        let (parent, _) = self.record.path.rsplit_once(['/', '\\'])?;
-        let parent = parent.to_lowercase();
-        let mut strength = 2;
-        for word in std::iter::once(first).chain(folders) {
-            if !parent.contains(word) {
-                return None;
+        let (path, _) = self.record.path.rsplit_once(['/', '\\'])?;
+        parent.clear();
+        if path.is_ascii() {
+            parent.push_str(path);
+            parent.make_ascii_lowercase();
+        } else {
+            parent.extend(path.chars().flat_map(char::to_lowercase));
+        }
+        // Try both ends before the general token fallback. A shared word
+        // can belong to both names, e.g. "holiday images images".
+        let mut best = 0;
+        for leaf in std::iter::once(name.as_str()).chain(self.file_stem()) {
+            let n = leaf.split_whitespace().count();
+            if n == 0 || n >= words.len() {
+                continue;
             }
-            if !parent.split(['/', '\\']).any(|part| part == *word) {
-                strength = 1;
+            for (title, phrase) in [
+                (&words[..n], &words[n..]),
+                (&words[words.len() - n..], &words[..words.len() - n]),
+            ] {
+                if !leaf.split_whitespace().eq(title.iter().copied())
+                    || !phrase.iter().all(|word| parent.contains(word))
+                {
+                    continue;
+                }
+                best = best.max(1);
+                for (distance, part) in parent.rsplit(['/', '\\']).enumerate() {
+                    if part.split_whitespace().eq(phrase.iter().copied()) {
+                        best = best.max(3 + 255u32.saturating_sub(distance as u32));
+                        break;
+                    }
+                    if phrase.iter().all(|word| part.contains(word)) {
+                        best = best.max(2);
+                    }
+                }
             }
         }
-        let tier = if words.contains(&self.sort_name.as_str())
-            || self.file_stem().is_some_and(|stem| words.contains(&stem))
-        {
-            MatchTier::QualifiedExact
-        } else if words.iter().any(|word| self.sort_name.starts_with(word)) {
+        if best > 0 {
+            return Some((MatchTier::QualifiedExact, best, 0));
+        }
+        let mut missing = words
+            .iter()
+            .filter(|word| !name.contains(**word))
+            .peekable();
+        missing.peek()?;
+        if !missing.all(|word| parent.contains(word)) {
+            return None;
+        }
+        let tier = if words.iter().any(|word| name.starts_with(word)) {
             MatchTier::Prefix
         } else {
             MatchTier::Substring
         };
-        Some((tier, strength, 0))
+        Some((tier, 1, 0))
     }
 
     fn compare(&self, other: &Self) -> SortOrder {
-        self.sort_name
-            .cmp(&other.sort_name)
+        self.title
+            .lower
+            .cmp(&other.title.lower)
             .then_with(|| self.record.path.cmp(&other.record.path))
     }
 }
@@ -364,6 +386,51 @@ pub fn in_scope(item: &ItemRecord, roots: &[String]) -> bool {
             .any(|root| Path::new(&item.path).starts_with(root))
 }
 
+// A missing ASCII letter can rule out a fuzzy subsequence. Non-ASCII text
+// bypasses the shortcut because Nucleo also normalizes accents.
+fn letters(text: &str) -> u32 {
+    if !text.is_ascii() {
+        return u32::MAX;
+    }
+    text.bytes()
+        .filter(u8::is_ascii_alphabetic)
+        .fold(0, |bits, b| bits | (1 << (b & 31)))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Candidate {
+    strong_app: bool,
+    tier: MatchTier,
+    parent: u32,
+    stem: bool,
+    score: u64,
+    recent: i64,
+    app: bool,
+    index: Reverse<usize>,
+}
+
+// Keep only the best K entries in each bucket, with the worst at the root.
+// Merging workers never needs to collect or sort the full set of matches.
+#[derive(Default)]
+struct Top {
+    heaps: [BinaryHeap<Reverse<Candidate>>; 3],
+}
+
+impl Top {
+    fn push(&mut self, bucket: usize, limit: usize, item: Candidate) {
+        let heap = &mut self.heaps[bucket];
+        if heap.len() < limit {
+            heap.push(Reverse(item));
+        } else if item > heap.peek().unwrap().0 {
+            *heap.peek_mut().unwrap() = Reverse(item);
+        }
+    }
+}
+
+pub const ALL_FILES: usize = 10;
+const ALL_FOLDERS: usize = 10;
+const ALL_APPS: usize = 20;
+
 pub fn search<'a>(
     entries: &[Arc<IndexedItem>],
     roots: &[String],
@@ -374,122 +441,166 @@ pub fn search<'a>(
     query_id: u32,
     latest: &AtomicU32,
 ) -> SearchResponse {
+    let cancelled = || latest.load(Ordering::Relaxed) != query_id;
+    if cancelled() {
+        return SearchResponse {
+            query_id,
+            items: vec![],
+        };
+    }
     let parsed = query.into();
     let signals = ranking.for_query(parsed.original, now_ms());
     let query = parsed.text.as_ref();
-    let normalized_query = query.to_lowercase();
-    let path_query = normalized_query
+    let term = query.to_lowercase();
+    let mask = if term.is_ascii() { letters(&term) } else { 0 };
+    let path_query = term
         .rsplit_once(['/', '\\'])
-        .map(|(_, leaf)| (leaf, normalized_query.replace('\\', "/")));
-    let allow_app_typo = normalized_query.chars().nth(3).is_some();
-    let words: Vec<_> = normalized_query.split_whitespace().collect();
+        .map(|(_, leaf)| (leaf, term.replace('\\', "/")));
+    let words: Vec<_> = term.split_whitespace().collect();
     let pattern = Pattern::new(
         query,
         CaseMatching::Ignore,
         Normalization::Smart,
         AtomKind::Fuzzy,
     );
-    let mut ranked: Vec<_> = entries
-        .par_chunks(1024)
+    // Keep spare file candidates until file-backed providers replace duplicates.
+    let limits = [ALL_APPS, ALL_FOLDERS, RESULT_LIMIT];
+    let chunk_size = if entries.len() < 50_000 { 1024 } else { 4096 };
+    let top = entries
+        .par_chunks(chunk_size)
         .enumerate()
         .map_init(
-            || Matcher::new(Config::DEFAULT),
-            |matcher, (chunk_index, chunk)| {
-                let mut matches: Vec<_> = chunk
-                    .iter()
-                    .enumerate()
-                    .take_while(|_| latest.load(Ordering::Relaxed) == query_id)
-                    .filter_map(|(offset, item)| {
-                        let kind = item.record.kind;
-                        let included = match scope {
-                            SearchScope::All => true,
-                            SearchScope::Apps => kind == ItemKind::App,
-                            SearchScope::Files => kind != ItemKind::App,
-                            SearchScope::Images => item.category == FileCategory::Image,
-                            SearchScope::Audio => item.category == FileCategory::Audio,
-                            SearchScope::Videos => item.category == FileCategory::Video,
-                        };
-                        if !included || !filters.matches(item) || !in_scope(&item.record, roots) {
-                            return None;
-                        }
-                        let name = &item.sort_name;
-                        let (relevance, folder, text) = if query.is_empty() {
-                            (MatchTier::Path, 0, 0)
-                        } else if name == &normalized_query
-                            || path_query.as_ref().is_some_and(|(leaf, path)| {
-                                name == leaf
-                                    && item.record.path.to_lowercase().replace('\\', "/") == *path
-                            })
-                        {
-                            (MatchTier::Exact, 0, 0)
-                        } else if name.starts_with(&normalized_query) {
-                            let score = pattern.score(item.name.slice(..), matcher).unwrap_or(0);
-                            (MatchTier::Prefix, 0, score)
-                        } else if let Some(hint) = item.folder_match(&words) {
-                            hint
+            || (Matcher::new(Config::DEFAULT), Vec::new(), String::new()),
+            |(matcher, buf, parent), (chunk_index, chunk)| {
+                let mut top = Top::default();
+                for (offset, item) in chunk.iter().enumerate() {
+                    if cancelled() {
+                        break;
+                    }
+                    let kind = item.record.kind;
+                    let app = kind == ItemKind::App;
+                    if !app && (item.path_letters | item.name_letters) & mask != mask {
+                        continue;
+                    }
+                    let included = match scope {
+                        SearchScope::All => true,
+                        SearchScope::Apps => app,
+                        SearchScope::Files => !app,
+                        SearchScope::Images => item.category == FileCategory::Image,
+                        SearchScope::Audio => item.category == FileCategory::Audio,
+                        SearchScope::Videos => item.category == FileCategory::Video,
+                    };
+                    if !included || !filters.matches(item) {
+                        continue;
+                    }
+                    let name = &item.title.lower;
+                    let (tier, folder, text) = if query.is_empty() {
+                        (MatchTier::Path, 0, 0)
+                    } else if name == &term
+                        || path_query.as_ref().is_some_and(|(leaf, path)| {
+                            name == leaf
+                                && item
+                                    .record
+                                    .path
+                                    .chars()
+                                    .flat_map(char::to_lowercase)
+                                    .map(|c| if c == '\\' { '/' } else { c })
+                                    .eq(path.chars())
+                        })
+                    {
+                        (MatchTier::Exact, 0, 0)
+                    } else if !app && name.starts_with(&term) {
+                        (
+                            MatchTier::Prefix,
+                            0,
+                            pattern
+                                .score(Utf32Str::new(&item.record.name, buf), matcher)
+                                .unwrap_or(0),
+                        )
+                    } else if let Some(hint) = item.folder_match(&words, parent) {
+                        hint
+                    } else {
+                        let title = if app {
+                            item.title.classify(&term)
                         } else {
-                            match pattern.score(item.name.slice(..), matcher) {
-                                Some(score) if name.contains(&normalized_query) => {
-                                    (MatchTier::Substring, 0, score)
-                                }
-                                _ if kind == ItemKind::App
-                                    && allow_app_typo
-                                    && one_edit_apart(&normalized_query, name) =>
-                                {
-                                    (MatchTier::Typo, 0, 0)
-                                }
-                                Some(score) => (MatchTier::Fuzzy, 0, score),
-                                None => (
-                                    MatchTier::Path,
-                                    0,
-                                    pattern.score(item.path.slice(..), matcher)?,
-                                ),
-                            }
+                            None
                         };
-                        if !parsed.matches(item) {
-                            return None;
+                        let score = if item.name_letters & mask == mask {
+                            pattern.score(Utf32Str::new(&item.record.name, buf), matcher)
+                        } else {
+                            None
+                        };
+                        if let Some(tier) = title {
+                            (tier, 0, score.unwrap_or(0))
+                        } else if let Some(score) = score {
+                            (
+                                if name.contains(&term) {
+                                    MatchTier::Substring
+                                } else {
+                                    MatchTier::Fuzzy
+                                },
+                                0,
+                                score,
+                            )
+                        } else if let Some(score) =
+                            pattern.score(Utf32Str::new(&item.record.path, buf), matcher)
+                        {
+                            (MatchTier::Path, 0, score)
+                        } else {
+                            continue;
                         }
-                        let (score, recent) =
-                            signals.score(&item.record.path, text, query.is_empty());
-                        let index = chunk_index * 1024 + offset;
-                        Some((
-                            // Preserve literal app prefixes even when whole folder names fill a chunk.
-                            kind == ItemKind::App
-                                && !query.is_empty()
-                                && name.starts_with(&normalized_query),
-                            relevance,
-                            kind == ItemKind::App && relevance >= MatchTier::Typo,
-                            folder,
-                            // An exact stem beats other file prefixes regardless of usage.
-                            relevance == MatchTier::Prefix
-                                && item.file_stem() == Some(normalized_query.as_str()),
+                    };
+                    if !in_scope(&item.record, roots) || !parsed.matches(item) {
+                        continue;
+                    }
+                    let (score, recent) = signals.score(&item.record.path, text, query.is_empty());
+                    let bucket = if scope != SearchScope::All {
+                        2
+                    } else if app {
+                        0
+                    } else if kind == ItemKind::Folder {
+                        1
+                    } else {
+                        2
+                    };
+                    top.push(
+                        bucket,
+                        limits[bucket],
+                        Candidate {
+                            strong_app: app && tier >= MatchTier::Typo,
+                            tier,
+                            parent: folder,
+                            stem: tier == MatchTier::Prefix
+                                && item.file_stem() == Some(term.as_str()),
                             score,
                             recent,
-                            kind == ItemKind::App,
-                            Reverse(index),
-                        ))
-                    })
-                    .collect();
-                if matches.len() > RESULT_LIMIT {
-                    matches.select_nth_unstable_by(RESULT_LIMIT, |left, right| right.cmp(left));
-                    matches.truncate(RESULT_LIMIT);
+                            app,
+                            index: Reverse(chunk_index * chunk_size + offset),
+                        },
+                    );
                 }
-                matches
+                top
             },
         )
-        .flatten_iter()
-        .collect();
-    ranked.sort_unstable_by(|left, right| right.cmp(left));
+        .reduce(Top::default, |mut left, right| {
+            for (bucket, heap) in right.heaps.into_iter().enumerate() {
+                for Reverse(candidate) in heap {
+                    left.push(bucket, limits[bucket], candidate);
+                }
+            }
+            left
+        });
+    let mut ranked: Vec<_> = top.heaps.into_iter().flatten().collect();
+    ranked.sort_unstable();
     let items = ranked
         .into_iter()
-        .take(RESULT_LIMIT)
-        .map(|(_, match_tier, .., Reverse(index))| {
-            let entry = &entries[index];
+        .map(|Reverse(candidate)| {
+            let entry = &entries[candidate.index.0];
             SearchItem {
                 name: entry.record.name.clone(),
                 path: entry.record.path.clone(),
                 category: entry.category,
-                match_tier,
+                match_tier: candidate.tier,
             }
         })
         .collect();
@@ -499,6 +610,7 @@ pub fn search<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::title::one_edit_apart;
 
     #[test]
     fn app_name_matches_include_single_edits_for_longer_queries() {
@@ -577,11 +689,49 @@ mod tests {
             .items
         };
         let all = results(SearchScope::All);
-        assert_eq!(all.len(), RESULT_LIMIT);
+        assert_eq!(all.len(), ALL_FOLDERS + 1);
         assert_eq!(all[0].name, "Calendar");
         assert_eq!(all[0].match_tier, MatchTier::Prefix);
         assert_eq!(all[1].match_tier, MatchTier::Exact);
         assert_eq!(results(SearchScope::Files)[0].name, "cal");
+    }
+
+    #[test]
+    fn app_title_words_survive_duplicate_folders_before_both_cutoffs() {
+        let mut records: Vec<_> = (0..1100)
+            .map(|i| ItemRecord {
+                name: "studio".into(),
+                path: format!("/Projects/{i}/studio"),
+                kind: ItemKind::Folder,
+            })
+            .collect();
+        for name in ["Audio Studio", "StudioX", "Multistudio", "Audio-Studio Pro"] {
+            records.push(ItemRecord {
+                name: name.into(),
+                path: format!("/Applications/{name}.app"),
+                kind: ItemKind::App,
+            });
+        }
+        let entries = prepare(records);
+        let results = |scope| {
+            search(
+                &entries,
+                &["/Projects".into()],
+                &Ranking::default(),
+                &SearchFilters::default(),
+                "STUDIO",
+                scope,
+                1,
+                &AtomicU32::new(1),
+            )
+            .items
+        };
+        let all = results(SearchScope::All);
+        assert_eq!(all.len(), ALL_FOLDERS + 4);
+        assert!(all[..2].iter().all(|item| item.name.starts_with("Audio")));
+        assert_eq!(all[2].name, "StudioX");
+        assert_eq!(all.last().unwrap().name, "Multistudio");
+        assert_eq!(results(SearchScope::Files).len(), RESULT_LIMIT);
     }
 
     #[test]
@@ -597,7 +747,13 @@ mod tests {
         let usage = ranking.history.entry(vec![]).or_default();
         for i in 0..1100 {
             let path = format!("/Projects/{i}/chat.md");
-            usage.insert(path.clone(), Usage { weight: 100.0, last_open: now_ms() });
+            usage.insert(
+                path.clone(),
+                Usage {
+                    weight: 100.0,
+                    last_open: now_ms(),
+                },
+            );
             records.push(ItemRecord {
                 name: "chat.md".into(),
                 path,
@@ -614,7 +770,7 @@ mod tests {
             1,
             &AtomicU32::new(1),
         );
-        assert_eq!(result.items.len(), RESULT_LIMIT);
+        assert_eq!(result.items.len(), RESULT_LIMIT + 1);
         assert_eq!(result.items[0].name, "ChatGPT");
     }
 
@@ -664,6 +820,7 @@ mod tests {
                 1,
                 &AtomicU32::new(1),
             );
+            assert!(!result.items.is_empty(), "{query}");
             assert_eq!(result.items[0].name, "assessment.md", "{query}");
             assert_eq!(result.items[0].match_tier, tier, "{query}");
         }
@@ -711,6 +868,88 @@ mod tests {
         assert_eq!(results("beam config")[0].path, target);
         assert_eq!(results("config BEAM")[0].path, target);
         assert_eq!(results("Beam config.json")[0].path, target);
+    }
+
+    #[test]
+    fn parent_phrases_beat_scattered_matches_before_truncation_in_either_order() {
+        let mut records = Vec::new();
+        for i in 0..10_000 {
+            let parent = match i {
+                9999 => "Holiday Memories",
+                9998 => "Holiday Memories/Archive",
+                9997 => "Old Holiday Memories",
+                _ => "Holiday/Archive/Memories",
+            };
+            records.push(ItemRecord {
+                name: "Images".into(),
+                path: format!("/Projects/{i}/{parent}/Images"),
+                kind: ItemKind::Folder,
+            });
+        }
+        let entries = prepare(records);
+        let results = |query: &str, scope| {
+            search(
+                &entries,
+                &["/Projects".into()],
+                &Ranking::default(),
+                &SearchFilters::default(),
+                query,
+                scope,
+                1,
+                &AtomicU32::new(1),
+            )
+            .items
+        };
+        let first = results("images", SearchScope::All);
+        assert_eq!(first.len(), ALL_FOLDERS);
+        assert!(first.iter().all(|x| !x.path.contains("/9999/")));
+        assert_eq!(results("images", SearchScope::Files).len(), RESULT_LIMIT);
+        for q in [
+            "images holiday memories",
+            "holiday memories images",
+            "type:folder holiday memories images",
+        ] {
+            let items = results(q, SearchScope::All);
+            assert!(items[0].path.contains("/9999/"), "{q}");
+            assert!(items[1].path.contains("/9998/"));
+            assert!(items[2].path.contains("/9997/"));
+        }
+        assert!(results("images unavailable", SearchScope::All).is_empty());
+    }
+
+    #[test]
+    fn category_limits_are_independent_and_cancelled_searches_return_nothing() {
+        let entries = prepare(
+            [ItemKind::App, ItemKind::Folder, ItemKind::File]
+                .into_iter()
+                .flat_map(|kind| {
+                    (0..100).map(move |i| ItemRecord {
+                        name: "Sample.txt".into(),
+                        path: format!("/Projects/{}/{i}/Sample.txt", kind.as_str()),
+                        kind,
+                    })
+                })
+                .collect(),
+        );
+        let results = |id| {
+            search(
+                &entries,
+                &["/Projects".into()],
+                &Ranking::default(),
+                &SearchFilters::default(),
+                "sample",
+                SearchScope::All,
+                id,
+                &AtomicU32::new(2),
+            )
+            .items
+        };
+        assert!(results(1).is_empty());
+        let items = results(2);
+        let count = |kind| items.iter().filter(|item| item.category == kind).count();
+        assert_eq!(count(FileCategory::App), ALL_APPS);
+        assert_eq!(count(FileCategory::Folder), ALL_FOLDERS);
+        assert_eq!(count(FileCategory::Text), RESULT_LIMIT);
     }
 
     #[test]

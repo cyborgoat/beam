@@ -53,7 +53,7 @@ export function SearchOrder({ saved, modules, disabled, onSave }: {
       <button type="button" className="toolbar-button" disabled={disabled || !saved.length || !!drag}
         onClick={() => void save([])}><RotateCcw size={13}/>Reset to Default</button>
     </div>
-    <p className="order-hint" id="order-help">Drag groups or use ↑ and ↓ to reorder. Aliases and instant answers come first. Best Match favors apps whose names start with your query. Other name matches follow.</p>
+    <p className="order-hint" id="order-help">Drag groups or use ↑ and ↓ to reorder. Aliases and instant answers come first. This order applies to strong matches first, then weaker matches.</p>
     <ol className="preference-card order-list">
       {drag && <li aria-hidden="true" className="order-slot" style={{top: to * drag.height, height: drag.height}}/>}
       {visible.map((id, index) => {

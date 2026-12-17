@@ -28,6 +28,36 @@ pub struct LauncherResponse {
 }
 
 impl LauncherResponse {
+    pub fn cancelled(query_id: u32) -> Self {
+        Self {
+            indexed: SearchResponse { query_id, items: vec![] },
+            commands: vec![],
+            plugin_results: vec![],
+        }
+    }
+
+    // Cap visible rows only after providers have claimed their indexed files.
+    // Invocation validation and pinned commands still see all eligible commands.
+    pub fn limit_all(&mut self) {
+        use crate::core::search::{FileCategory, ALL_FILES};
+        let mut files = 0;
+        self.indexed.items.retain(|item| {
+            if matches!(item.category, FileCategory::App | FileCategory::Folder) {
+                return true;
+            }
+            files += 1;
+            files <= ALL_FILES
+        });
+        let mut commands = 0;
+        self.commands.retain(|row| {
+            if row.exact || row.kind != RowKind::Command {
+                return true;
+            }
+            commands += 1;
+            commands <= 20
+        });
+    }
+
     pub fn retain_explicit_commands(&mut self) {
         self.commands
             .retain(|row| row.kind == RowKind::Web || row.exact);
@@ -64,6 +94,7 @@ struct CommandRow {
     group: String,
     icon: String,
     exact: bool,
+    match_tier: MatchTier,
     kind: RowKind,
     name: String,
     subtitle: String,
@@ -154,6 +185,7 @@ trait Plugin: Send + Sync {
             group: self.name().into(),
             icon: self.icon().into(),
             exact: false,
+            match_tier: MatchTier::Path,
             kind: RowKind::Command,
             name: name.into(),
             subtitle: subtitle.into(),
@@ -167,8 +199,11 @@ trait Plugin: Send + Sync {
 }
 
 fn matches_terms(query: &str, terms: &str) -> bool {
-    let terms = terms.to_lowercase();
-    query.to_lowercase().split_whitespace().all(|word| {
+    matches_lowercase_terms(&query.to_lowercase(), &terms.to_lowercase())
+}
+
+fn matches_lowercase_terms(query: &str, terms: &str) -> bool {
+    query.split_whitespace().all(|word| {
         let mut chars = terms.chars();
         terms.contains(word)
             || (word.chars().count() >= 3 && word.chars().all(|c| chars.any(|other| other == c)))
@@ -439,6 +474,38 @@ fn apply_change(
     *config = next;
 
     Ok(settings)
+}
+
+#[test]
+fn launcher_limits_preserve_priority_rows_and_renamed_favorites() {
+    use crate::core::search::{FileCategory, SearchItem};
+    let db = Database::open(std::path::Path::new(":memory:")).unwrap();
+    let registry = Registry::new(&db).unwrap();
+    let pinned = registry.favorites(vec![
+        ("beam.core/settings".into(), "Beam Settings".into()),
+        ("beam.core/about".into(), "About Beam".into()),
+    ], vec![]);
+    let names: Vec<_> = pinned.commands.iter().map(|r| (r.name.as_str(), r.group.as_str())).collect();
+    assert_eq!(names, [("Settings", "Beam"), ("About", "Beam")]);
+    let mut result = registry.search("beam settings", SearchScope::All, SearchResponse {
+        query_id: 1,
+        items: (0..30).map(|i| SearchItem {
+            path: format!("/fixture/{i}"), name: "Settings".into(),
+            category: FileCategory::Text, match_tier: MatchTier::Exact,
+        }).collect(),
+    });
+    assert_eq!(result.commands[0].match_tier, MatchTier::Exact);
+    for i in 0..30 {
+        result.commands.push(Core.row(&i.to_string(), "Fixture", "", "Run"));
+    }
+    let mut alias = Core.row("test", "Shortcut", "", "Run");
+    alias.exact = true;
+    result.commands.push(alias);
+    result.limit_all();
+    assert_eq!(result.commands.len(), 22);
+    assert!(result.commands.iter().any(|r| r.exact));
+    assert!(result.commands.iter().any(|r| r.kind == RowKind::Web));
+    assert_eq!(result.indexed.items.len(), 10);
 }
 
 #[test]

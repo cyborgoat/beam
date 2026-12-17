@@ -134,6 +134,7 @@ export type CommandRow = {
 	group: string,
 	icon: string,
 	exact: boolean,
+	match_tier: MatchTier,
 	kind: RowKind,
 	name: string,
 	subtitle: string,
@@ -244,7 +245,7 @@ export type LauncherShortcuts_Serialize = {
 	open_in_terminal: string | null,
 };
 
-export type MatchTier = "path" | "fuzzy" | "typo" | "substring" | "prefix" | "qualified_exact" | "exact";
+export type MatchTier = "path" | "fuzzy" | "substring" | "typo" | "abbreviation" | "word_prefix" | "prefix" | "word" | "qualified_exact" | "exact";
 
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 

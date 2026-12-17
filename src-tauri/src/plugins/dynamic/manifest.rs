@@ -26,6 +26,10 @@ pub struct PluginFieldSpec {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginCommandSpec {
+    #[serde(skip)]
+    title: crate::core::title::Title,
+    #[serde(skip)]
+    search_text: String,
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -284,7 +288,7 @@ impl Plugin for DynamicPlugin {
         if scope != SearchScope::All {
             return;
         }
-        let mut found = Vec::new();
+        let normalized = query.to_lowercase();
         for cmd in &self.manifest.commands {
             let full_id = self.command_full_id(&cmd.id);
             let options = config
@@ -297,17 +301,10 @@ impl Plugin for DynamicPlugin {
                 continue;
             }
             let alias = options.named_argument(query, &cmd.name);
-            let matches_text = if alias.is_some() {
-                true
-            } else {
-                let mut haystack = format!("{} {} {}", self.manifest.name, cmd.name, cmd.subtitle);
-                for kw in &cmd.keywords {
-                    haystack.push(' ');
-                    haystack.push_str(kw);
-                }
-                matches_terms(query, &haystack)
-            };
-            if !matches_text {
+            let tier = cmd.title.classify(&normalized);
+            if alias.is_none() && tier.is_none()
+                && !super::super::matches_lowercase_terms(&normalized, &cmd.search_text)
+            {
                 continue;
             }
             let label = if cmd.label.trim().is_empty() {
@@ -319,13 +316,9 @@ impl Plugin for DynamicPlugin {
             row.source = self.source;
             row.exact = alias.is_some();
             row.version = self.fingerprint;
-            if row.exact {
-                found.insert(0, row);
-            } else {
-                found.push(row);
-            }
+            row.match_tier = tier.unwrap_or(crate::core::search::MatchTier::Path);
+            rows.push(row);
         }
-        rows.extend(found);
     }
 
     fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String> {
@@ -467,7 +460,9 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     }
 
     let mut seen_cmds = HashSet::new();
-    for cmd in &manifest.commands {
+    for cmd in &mut manifest.commands {
+        cmd.title = crate::core::title::Title::new(&cmd.name);
+        cmd.search_text = format!("{} {} {} {}", manifest.name, cmd.name, cmd.subtitle, cmd.keywords.join(" ")).to_lowercase();
         CommandOptions::validate_alias(&cmd.alias)?;
         if !valid_slug(&cmd.id) {
             return Err(format!("Invalid command id “{}”.", cmd.id));

@@ -5,6 +5,7 @@ pub(super) struct Config {
     pub(super) revision: u32,
     pub(super) disabled: Vec<String>,
     pub(super) links: Vec<Quicklink>,
+    pub(super) link_search: Vec<quicklinks::LinkSearch>,
     pub(super) plugins: Vec<DynamicPlugin>,
     pub(super) plugin_errors: Vec<PluginLoadError>,
 }
@@ -42,7 +43,7 @@ impl Config {
         let disabled = disabled
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let links = links
+        let links: Vec<Quicklink> = links
             .query_map([], |row| {
                 Ok(Quicklink {
                     id: row.get(0)?,
@@ -61,6 +62,7 @@ impl Config {
             .collect::<rusqlite::Result<_>>()?;
         Ok(Self {
             disabled,
+            link_search: links.iter().map(quicklinks::LinkSearch::new).collect(),
             links,
             options,
             revision: 0,
@@ -203,6 +205,7 @@ impl Registry {
                     let command = plugin.manifest.commands.iter().find(|c| c.id == command_id)?;
                     Some(command.name.clone())
                 })
+                .or_else(|| settings_search::title(&id).map(str::to_owned))
                 .unwrap_or(saved_name);
             let results = self.search(
                 &name,
@@ -248,7 +251,7 @@ impl Registry {
                 }
             }
         }
-        commands.sort_by_key(|row| !row.exact);
+        commands.sort_by_key(|row| (!row.exact, std::cmp::Reverse(row.match_tier)));
         LauncherResponse { indexed, commands, plugin_results: Vec::new() }
     }
     pub(super) fn resolve(&self, request: &Invocation) -> Result<Effect, String> {

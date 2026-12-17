@@ -11,6 +11,21 @@ pub struct Quicklink {
     pub icon: String,
     pub prompt: String,
 }
+pub(super) struct LinkSearch {
+    title: crate::core::title::Title,
+    domain: Option<String>,
+}
+
+impl LinkSearch {
+    pub(super) fn new(link: &Quicklink) -> Self {
+        Self {
+            title: crate::core::title::Title::new(&link.name),
+            domain: tauri::Url::parse(&link.url).ok()
+                .and_then(|url| url.host_str().map(str::to_lowercase)),
+        }
+    }
+}
+
 const FIELD: &str = "{query}";
 fn validate(url: &str) -> Result<(), String> {
     let parsed = tauri::Url::parse(url).map_err(|_| "Enter a full HTTP or HTTPS URL.")?;
@@ -148,29 +163,32 @@ impl Plugin for Quicklinks {
             return;
         }
         let enabled = |key: &str| config.options.get(self.id(), key) == "true";
-        let matches = |term: &str| {
-            if enabled("fuzzy") {
-                matches_terms(query, term)
-            } else {
-                term.to_lowercase().contains(&query.to_lowercase())
-            }
+        let term = query.to_lowercase();
+        let fuzzy = enabled("fuzzy");
+        let names = enabled("names");
+        let domains = enabled("domains");
+        let matches = |text: &str| {
+            if fuzzy { matches_lowercase_terms(&term, text) } else { text.contains(&term) }
         };
-        let mut matches_found = Vec::new();
-        for link in config.links.iter().filter(|l| l.options.enabled) {
+        for (link, search) in config.links.iter().zip(&config.link_search) {
+            if !link.options.enabled {
+                continue;
+            }
             let alias = link.options.named_argument(query, &link.name);
             let template = link.url.contains(FIELD);
             let inline = template && enabled("inline") && alias.is_some_and(|arg| !arg.is_empty());
             if alias.is_some_and(|arg| !arg.is_empty()) && !inline {
                 continue;
             }
-            if alias.is_none()
-                && (matches_found.len() >= 50
-                    || !((enabled("names") && matches(&link.name))
-                        || (enabled("domains")
-                            && tauri::Url::parse(&link.url)
-                                .ok()
-                                .and_then(|url| url.host_str().map(matches))
-                                .unwrap_or(false))))
+            let tier = if names {
+                search.title.classify(&term)
+                    .filter(|tier| fuzzy || !matches!(tier, MatchTier::Typo | MatchTier::Abbreviation))
+            } else {
+                None
+            };
+            if alias.is_none() && tier.is_none()
+                && !(names && matches(&search.title.lower))
+                && !(domains && search.domain.as_deref().is_some_and(matches))
             {
                 continue;
             }
@@ -191,13 +209,9 @@ impl Plugin for Quicklinks {
             };
             row.exact = alias.is_some();
             row.version = link.version;
-            if row.exact {
-                matches_found.insert(0, row)
-            } else {
-                matches_found.push(row)
-            }
+            row.match_tier = tier.unwrap_or(MatchTier::Path);
+            rows.push(row);
         }
-        rows.extend(matches_found.into_iter().take(50));
     }
     fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String> {
         let link = config

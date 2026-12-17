@@ -587,6 +587,7 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("shortcut_copy_path", "TEXT"),
         ("shortcut_open_in_terminal", "TEXT"),
         ("search_group_order", "TEXT NOT NULL DEFAULT '[]'"),
+        ("search_order_version", "INTEGER NOT NULL DEFAULT 0"),
         ("preferred_terminal", "TEXT NOT NULL DEFAULT 'automatic'"),
     ];
     for (name, definition) in columns {
@@ -596,6 +597,22 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
                 [],
             )?;
         }
+    }
+    // A saved copy of the former default should follow the new default once.
+    // Keep custom arrangements (including absent plugin positions) intact.
+    if let Some(raw) = connection.query_row(
+        "SELECT search_group_order FROM preferences WHERE id = 1 AND search_order_version = 0",
+        [], |row| row.get::<_, String>(0),
+    ).optional()? {
+        let order = serde_json::from_str::<Vec<String>>(&raw).unwrap_or_default();
+        let old_default = matches!(order.as_slice(), [commands, plugins @ .., apps, folders, files]
+            if commands == "commands" && apps == "applications" && folders == "folders"
+            && files == "files" && plugins.iter().all(|id| id.starts_with("plugin:"))
+            && plugins.is_sorted());
+        connection.execute(
+            "UPDATE preferences SET search_group_order = ?1, search_order_version = 1 WHERE id = 1",
+            [if old_default { "[]" } else { &raw }],
+        )?;
     }
     // Existing installs that already seeded defaults should skip the first-run tour.
     if !had_tutorial {
@@ -631,6 +648,24 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    #[test]
+    fn default_order_migrates_once_and_custom_groups_survive() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        for (groups, reset) in [
+            (["commands", "plugin:fixture", "applications", "folders", "files"], true),
+            (["files", "commands", "applications", "plugin:fixture", "folders"], false),
+        ] {
+            let order = groups.map(String::from);
+            db.save_search_group_order(&order).unwrap();
+            db.0.execute("UPDATE preferences SET search_order_version = 0", []).unwrap();
+            migrate_preferences(&db.0).unwrap();
+            assert_eq!(db.search_group_order().unwrap().is_empty(), reset);
+            db.save_search_group_order(&order).unwrap();
+            migrate_preferences(&db.0).unwrap();
+            assert_eq!(db.search_group_order().unwrap(), order);
+        }
+    }
 
     #[test]
     fn migrates_existing_preferences_and_persists_search_filters() {

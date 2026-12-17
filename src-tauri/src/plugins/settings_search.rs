@@ -11,7 +11,7 @@ struct Destination {
 const PAGES: &[Destination] = &[
     Destination {
         key: "settings",
-        name: "Beam Settings",
+        name: "Settings",
         subtitle: "General, shortcuts, startup and help",
         keywords: "general hotkeys shortcuts startup login tutorial help terminal autostart result order ranking reorder history privacy learn from opened items remember search preferences",
         section: PreferencesSection::Hotkeys,
@@ -39,12 +39,17 @@ const PAGES: &[Destination] = &[
     },
     Destination {
         key: "about",
-        name: "About Beam",
+        name: "About",
         subtitle: "Version, updates and license",
         keywords: "about version updates license",
         section: PreferencesSection::About,
     },
 ];
+
+pub(super) fn title(id: &str) -> Option<&'static str> {
+    let key = id.strip_prefix("beam.core/")?;
+    PAGES.iter().find(|page| page.key == key).map(|page| page.name)
+}
 
 pub(super) fn section(id: &str) -> Option<PreferencesSection> {
     let key = id.strip_prefix("beam.core/")?;
@@ -59,6 +64,15 @@ pub(super) fn section(id: &str) -> Option<PreferencesSection> {
 
 pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
     let query = query.trim().to_lowercase();
+    let title_query = query.strip_prefix("beam ").or_else(|| query.strip_suffix(" beam")).unwrap_or(&query);
+    let mut add_page = |page: &Destination, keyword_match: bool| {
+        let tier = crate::core::title::Title::new(page.name).classify(title_query);
+        if keyword_match || tier.is_some_and(|tier| tier >= MatchTier::Typo) {
+            let mut row = Core.row(page.key, page.name, page.subtitle, "Open");
+            row.match_tier = tier.unwrap_or(MatchTier::Path);
+            rows.push(row);
+        }
+    };
     let mut terms = Vec::new();
     let mut configure = false;
     for word in query.split_whitespace() {
@@ -78,24 +92,21 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
                 .any(|keyword| matches_terms(word, keyword))
         });
     if general {
-        let page = &PAGES[0];
-        rows.push(Core.row(page.key, page.name, page.subtitle, "Open"));
+        add_page(&PAGES[0], true);
+        for page in &PAGES[1..] {
+            add_page(page, false);
+        }
         return;
     }
     if terms.is_empty() {
         return;
     }
     let specific = configure || terms.len() > 1 || terms[0].chars().count() >= 3;
-    if specific {
-        for page in PAGES {
-            if terms.iter().all(|term| {
-                page.keywords
-                    .split_whitespace()
-                    .any(|keyword| keyword.starts_with(term))
-            }) {
-                rows.push(Core.row(page.key, page.name, page.subtitle, "Open"));
-            }
-        }
+    for page in PAGES {
+        let keyword_match = specific && terms.iter().all(|term| {
+            page.keywords.split_whitespace().any(|keyword| keyword.starts_with(term))
+        });
+        add_page(page, keyword_match);
     }
     // Explicit configuration queries work even for disabled plugins. Bare command names
     // stay available to apps and plugin commands in normal searches.
@@ -111,7 +122,7 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
             .iter()
             .all(|term| matches_terms(term, plugin.name()) || matches_terms(term, plugin.id()))
         {
-            rows.push(Core.row(
+            let mut row = Core.row(
                 &format!("configure/{}", plugin.id()),
                 &format!("{} Settings", plugin.name()),
                 if config.enabled(plugin) {
@@ -120,7 +131,10 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
                     "Plugin disabled · Open settings"
                 },
                 "Open",
-            ));
+            );
+            row.match_tier = crate::core::title::Title::new(&row.name)
+                .classify(title_query).unwrap_or(MatchTier::Path);
+            rows.push(row);
         }
     }
 }

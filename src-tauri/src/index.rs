@@ -156,6 +156,10 @@ impl Index {
         Ok(())
     }
 
+    pub fn is_current_search(&self, id: u32) -> bool {
+        self.latest_query.load(Ordering::Relaxed) == id
+    }
+
     pub fn search(&self, query: Query<'_>, scope: SearchScope, id: u32) -> SearchResponse {
         self.latest_query.fetch_max(id, Ordering::Relaxed);
         let entries = Arc::clone(&self.entries.read().unwrap());

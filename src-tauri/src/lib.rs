@@ -174,12 +174,19 @@ async fn search_query(
     tauri::async_runtime::spawn_blocking(move || {
         let parsed = core::filters::Query::from(query.as_str());
         let filtered = parsed.filtered();
-        let indexed = app.state::<Index>().search(parsed, scope, query_id);
+        let index = app.state::<Index>();
+        let indexed = index.search(parsed, scope, query_id);
+        if !index.is_current_search(query_id) {
+            return plugins::LauncherResponse::cancelled(query_id);
+        }
         let mut result = app.state::<plugins::Registry>().search(query.trim(), scope, indexed);
         if filtered {
             result.retain_explicit_commands();
-        } else {
+        } else if index.is_current_search(query_id) {
             plugins::dynamic::append_note_results(&app, query.trim(), scope, &mut result);
+        }
+        if scope == SearchScope::All {
+            result.limit_all();
         }
         result
     })
