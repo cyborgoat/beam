@@ -1,7 +1,7 @@
 {
   "apiVersion": 1,
   "id": "unit-converter",
-  "name": "Unit Converter",
+  "name": "Units",
   "version": "0.0.1",
   "description": "Convert length, mass, temperature, area, volume, speed, time and data units offline.",
   "icon": "calculator",
@@ -53,16 +53,17 @@
   "commands": [
     {
       "id": "open",
-      "name": "Unit Converter",
+      "name": "Units",
       "alias": "convert",
       "label": "Open",
-      "subtitle": "Convert length, mass, temperature, area, volume, speed, time and data units offline.",
+      "subtitle": "Convert length, weight, temperature and more.",
       "keywords": [
         "convert",
         "unit",
         "measurement",
         "temperature",
-        "distance"
+        "distance",
+        "unit converter"
       ]
     }
   ],

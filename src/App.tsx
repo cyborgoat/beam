@@ -804,7 +804,8 @@ export function App({
                     const previous = index > 0 ? displayGroup(localItems[index - 1]) : undefined;
                     const singleClick = opensOnClick(item);
                     const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
-                    const source = "kind" in item && item.kind === "command" ? item.group : undefined;
+                    const source = "kind" in item && item.kind === "command" && item.group !== item.name
+                      ? item.group : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
                       : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : "Command";
                     return (
@@ -828,13 +829,13 @@ export function App({
                           }}>
                           <ResultIcon item={item} revision={iconRevision} />
                           <span className={path ? "item-text item-with-path" : "item-text"}>
-                            <strong>{item.name}</strong>
+                            <strong title={path ?? item.name}>{item.name}</strong>
+                            {source && <span className="item-source" title={source}>{source}</span>}
                             {path && <span><bdi dir="ltr">{displayParent(path)}</bdi></span>}
                             {"subtitle" in item && item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
                           </span>
                           <span className="item-kind">
                             {favoriteOrder.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label="Pinned" />}
-                            {source && <span className="item-source" title={source}>{source}</span>}
                             {kindLabel}
                           </span>
                         </li>
@@ -872,8 +873,8 @@ export function App({
                       >
                         <ResultIcon item={webItem} revision={iconRevision} />
                         <span className="item-text">
-                          <strong>{webItem.name}</strong>
-                          <span>{webItem.subtitle}</span>
+                          <strong title={webItem.name}>{webItem.name}</strong>
+                          <span title={webItem.subtitle}>{webItem.subtitle}</span>
                         </span>
                         <span className="web-result-shortcut" aria-hidden="true">{webShortcut}</span>
                       </li>

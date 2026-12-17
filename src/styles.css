@@ -400,6 +400,7 @@ kbd {
 .item-text {
   display: flex;
   min-width: 0;
+  overflow: hidden;
   align-items: baseline;
   gap: 8px;
 }
@@ -411,14 +412,15 @@ kbd {
 }
 
 .item-text strong {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 100%;
   color: var(--text);
   font-size: 13.5px;
   font-weight: 470;
 }
 
 .item-text span {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   color: var(--muted);
   font-size: 12px;
@@ -439,16 +441,10 @@ kbd {
   opacity: 1;
 }
 
-.item-source {
-  display: inline-block;
+.item-text .item-source {
+  flex: 0 1 auto;
   max-width: 135px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-  border-right: 1px solid var(--divider);
-  padding-right: 9px;
-  margin-right: 9px;
+  opacity: 1;
 }
 
 .item-kind {

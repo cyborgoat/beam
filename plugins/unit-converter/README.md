@@ -1,4 +1,4 @@
-# Unit Converter
+# Units
 
 Enter an amount and search **From** and **To** by unit name or symbol. **Swap units** reverses the direction and keeps the amount. Choose **All compatible units** to compare results. Switching to a different category automatically selects this option.
 

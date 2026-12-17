@@ -1,9 +1,9 @@
 {
   "apiVersion": 1,
   "id": "color-picker",
-  "name": "Color Picker & Converter",
+  "name": "Color Picker",
   "version": "0.0.1",
-  "description": "Pick a color and copy it as HEX, RGB or HSL.",
+  "description": "Pick, convert and copy colors in HEX, RGB and HSL.",
   "icon": "sun",
   "entry": "dist/index.js",
   "showcase": "showcase.json",
@@ -45,17 +45,18 @@
   "commands": [
     {
       "id": "open",
-      "name": "Color Picker & Converter",
+      "name": "Color Picker",
       "alias": "color",
       "label": "Open",
-      "subtitle": "Pick a color and copy it as HEX, RGB or HSL.",
+      "subtitle": "Pick a color and convert between HEX, RGB and HSL.",
       "keywords": [
         "color",
         "colour",
         "picker",
         "hex",
         "rgb",
-        "hsl"
+        "hsl",
+        "color picker & converter"
       ]
     }
   ],

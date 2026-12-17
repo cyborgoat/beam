@@ -27,7 +27,7 @@ const open = defineCommand<State>({
     if (!rows) fields.push({ kind: "select", id: "output", label: "Copy as", value: output, options, style: "segmented" });
     const actions = options.map(({ value }) => ({ id: value, label: "Copy " + value, icon: "copy" }));
     return {
-      kind: "form", title: "Color Picker & Converter", fields,
+      kind: "form", title: "Color Picker", fields,
       outputs: rows && values ? actions.map(action => ({
         label: action.id, value: values[action.id], action, highlighted: action.id === output,
       })) : undefined,

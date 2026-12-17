@@ -141,7 +141,7 @@ export function ListBody({
                     />
 
                     <span className="item-text ext-row-main">
-                      <strong>{item.title}</strong>
+                      <strong title={item.title}>{item.title}</strong>
                       {item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
                     </span>
 

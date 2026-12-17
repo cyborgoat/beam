@@ -41,7 +41,7 @@ const open = defineCommand<State>({
     const copy = { id: "copy", label: "Copy Result" };
     const numberOnly = { id: "number", label: "Copy Number Only" };
     return {
-      kind: "list", title: "Unit Converter", badge: { label: "Unit Converter", icon: "calculator" },
+      kind: "list", title: "Units", badge: { label: "Units", icon: "calculator" },
       searchValue: state.input, searchPlaceholder: rich ? "Enter an amount or conversion…" : "180 cm to ft, 72 °F to °C, 1 GB…",
       controls: rich ? controls(state) : undefined,
       sections: conversion ? [{

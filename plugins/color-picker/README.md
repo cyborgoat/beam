@@ -1,4 +1,4 @@
-# Color Picker & Converter
+# Color Picker
 
 Open the plugin or type `color #0F766E`. Paste a color, drag a channel slider or edit a number from 0 to 255. The swatch and HEX, RGB and HSL rows update together. While typing an incomplete color, the swatch keeps the last valid color and copying is blocked.
 
