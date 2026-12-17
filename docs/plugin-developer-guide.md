@@ -69,9 +69,9 @@ Declare only what you need. The host rejects undeclared calls.
 
 ## Authoring with the SDK
 
-Start with [Tally](../examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage.
+Start with [Tally](https://github.com/x21labs/beam-plugins/blob/main/examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage.
 
-Plugins in this repository depend on the public SDK and their own dependencies. The plugin build rejects imports from desktop host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
+Downloadable plugins depend on the public SDK and their own dependencies. The plugin build rejects imports from desktop host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Beam rejects an installation that conflicts with an existing alias, including a Quicklink.
 
@@ -109,16 +109,19 @@ Use the context APIs for persistence and feedback. A missing storage key returns
 
 ## Local development
 
-From the Beam repo root:
+Downloadable packages and SDK examples live in [beam-plugins](https://github.com/x21labs/beam-plugins). For the default checkout layout, run these commands from the Beam repository root. Skip the clone if the checkout already exists.
 
 ```bash
-pnpm build:plugins   # builds plugins/* (does not stage into the app bundle by default)
+git clone https://github.com/x21labs/beam-plugins.git ../x21labs/beam-plugins
+pnpm build:plugins
 pnpm tauri dev
 ```
 
-For live iteration without rebuilding Beam:
+The worker and website builds read `../x21labs/beam-plugins/plugins`. Set `BEAM_PLUGINS_DIR` to an absolute path or a path relative to the Beam repository root to build a different directory of packages. Desktop development and releases work without this checkout.
 
-1. Copy `plugins/<id>/` (after `pnpm build:plugins`) to `<app_data_dir>/plugins/<id>/`, or choose a packaged build in **Plugins → Install from File…**.
+For live iteration without rebuilding Beam, follow these steps.
+
+1. Copy the built package from `../x21labs/beam-plugins/plugins/<id>/` to `<app_data_dir>/plugins/<id>/`, or choose a packaged build in **Plugins → Install from File…**.
 2. Edit `manifest.json` or replace `dist/index.js`
 3. Beam reloads the open session when code or permissions change. Settings-only changes reach the active worker through `preferences_change`. The worker keeps its state when the bundle and settings match.
 
@@ -142,7 +145,7 @@ Choose **Plugins → Install from File…** to install a `.beam-plugin` file or 
 
 ## Publishing previews and configuring a registry
 
-The website discovers each `plugins/<folder>/manifest.json`. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Set `"showcase": "showcase.json"` in the manifest to include the showcase and its listed images in the archive. The host supports up to eight examples and eight static WebP previews, up to 1 MiB and 3072 × 3072 pixels each. Keep the JSON file within 64 KiB. Use filenames containing only letters, numbers, hyphens and underscores before the `.webp` extension. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. A failed image is skipped without hiding the remaining previews. Commands and default aliases come from the manifest.
+The website discovers each `plugins/<folder>/manifest.json` in the plugin checkout. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Set `"showcase": "showcase.json"` in the manifest to include the showcase and its listed images in the archive. The host supports up to eight examples and eight static WebP previews, up to 1 MiB and 3072 × 3072 pixels each. Keep the JSON file within 64 KiB. Use filenames containing only letters, numbers, hyphens and underscores before the `.webp` extension. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. A failed image is skipped without hiding the remaining previews. Commands and default aliases come from the manifest.
 
 In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
 
@@ -164,7 +167,7 @@ Add a top-level `searchExample` to a v1 manifest to show a compact command hint 
 }
 ```
 
-Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](../examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result inline when its text is not already in the command. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
+Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result inline when its text is not already in the command. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
 
 ## Resizable plugin views
 
@@ -178,7 +181,7 @@ Plugins with the `notes:folder` permission show a **Notes folder** section in Se
 
 ## Rich views and icons
 
-Build [Reader](../examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts. Older hosts give the updated SDK an empty list. Keep a readable plain-text body as a fallback.
+Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts. Older hosts give the updated SDK an empty list. Keep a readable plain-text body as a fallback.
 
 - Use `iconPicker("badge", "Badge icon", state.icon)` from `@beam/plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"` and falls back to a dropdown on older hosts. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option. The capability is `icons`.
 - Set `DetailView.bodyFormat` to `"markdown"`, `"code"` or the default `"text"`. Check for `markdown` and `code` respectively. Split rich bodies into sections up to 256 KiB each. Code accepts `language` and `lineNumbers`. Unknown languages and blocks longer than 32,768 JS string units use plain code. Users can copy a block directly.

@@ -47,7 +47,18 @@ jobs:
             exit 1
           fi
       - run: pnpm install --frozen-lockfile
+      - name: Check out downloadable plugins
+        id: plugins
+        uses: actions/checkout@v6
+        with:
+          repository: x21labs/beam-plugins
+          ref: main
+          path: beam-plugins
+          persist-credentials: false
       - run: pnpm --filter @x21labs/beam-site build
+        env:
+          BEAM_PLUGINS_DIR: beam-plugins/plugins
+          BEAM_PLUGINS_SHA: ${{ steps.plugins.outputs.commit }}
       - name: Stage latest release installers for CDN
         env:
           GH_TOKEN: ${{ github.token }}

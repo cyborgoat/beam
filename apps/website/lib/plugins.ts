@@ -18,7 +18,7 @@ export interface SitePlugin {
 }
 
 export function listSitePlugins(): SitePlugin[] {
-  return discoverPlugins(path.join(process.cwd(), "../../plugins")).map(({ entry }) => ({
+  return discoverPlugins(path.resolve(process.cwd(), "../..")).map(({ entry }) => ({
     ...entry,
     installUrl: "beam://plugin/install?id=" + entry.id,
   }));

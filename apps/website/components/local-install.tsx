@@ -10,7 +10,7 @@ export function LocalInstall({ id }: { id: string }) {
     setPending(true);
     setMessage("");
     try {
-      const result = await fetch("http://127.0.0.1:1420/__beam/install?id=" + encodeURIComponent(id), {
+      const result = await fetch("http://127.0.0.1:2326/__beam/install?id=" + encodeURIComponent(id), {
         method: "POST",
         signal: AbortSignal.timeout(5000),
       });

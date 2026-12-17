@@ -1,11 +1,11 @@
 import { packageFiles, validateManifest } from "./plugin-manifest.mjs";
+import { pluginSources } from "./plugin-sources.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, normalizePath } from "vite";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const pluginsDir = path.join(root, "plugins");
 const stagedRoot = path.join(root, "src-tauri", "resources", "plugins");
 const hostDirectories = ["src", "src-tauri"].map((directory) => normalizePath(path.join(root, directory)) + "/");
 const stageBundled = process.argv.includes("--stage-bundled");
@@ -23,13 +23,11 @@ if (!stageBundled) {
 // Desktop builds only clear previously staged bundles. Catalog packaging builds the workers.
 if (process.argv.includes("--prepare-desktop")) process.exit(0);
 
-const entries = fs.existsSync(pluginsDir)
-  ? fs
-      .readdirSync(pluginsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-      .map((entry) => entry.name)
-      .sort()
-  : [];
+const pluginsDir = pluginSources(root);
+const entries = fs.readdirSync(pluginsDir, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+  .map((entry) => entry.name)
+  .sort();
 
 const ids = new Set();
 for (const name of entries) {
@@ -51,6 +49,7 @@ for (const name of entries) {
   const pluginsRoot = normalizePath(pluginsDir) + "/";
 
   await build({
+    root: pluginDir,
     configFile: false,
     logLevel: "silent",
     plugins: [{

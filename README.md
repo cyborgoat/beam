@@ -95,8 +95,8 @@ Run these commands from the repository root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm build:plugins` | Build plugins under `plugins/` (CDN/source; not staged into the app by default) |
-| `pnpm build` | Build plugins, type-check, and build the frontend |
+| `pnpm build:plugins` | Build downloadable workers from the [separate plugin checkout](docs/plugin-developer-guide.md#local-development) |
+| `pnpm build` | Type-check and build the desktop frontend without a plugin checkout |
 | `node --test tests/*.test.mjs` | Check launcher result ordering and platform shortcuts with Node.js 24 or later |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |
 | `pnpm tauri build` | Build installers for the host platform |
@@ -107,7 +107,7 @@ For changes, open a pull request and run the frontend build and Rust tests local
 ## Project documentation
 
 - [Architecture](docs/architecture.md) covers Tauri, search, indexing, and persistence.
-- [Plugin developer guide](docs/plugin-developer-guide.md) covers hot-swappable plugins, the SDK, and the standalone [Tally](examples/tally/README.md) and [Reader](examples/reader/README.md) examples.
+- [Plugin developer guide](docs/plugin-developer-guide.md) covers hot-swappable plugins, the SDK, and [standalone examples](https://github.com/x21labs/beam-plugins/tree/main/examples).
 - [UI and UX](docs/ui-ux.md) records the visual and keyboard conventions.
 - [FAQ](docs/faq.md) covers unsigned installers, Gatekeeper / SmartScreen, and first-run install steps.
 - [Releases](docs/releases.md) explains how pushing a version tag starts the installer builds and publishes them to GitHub.

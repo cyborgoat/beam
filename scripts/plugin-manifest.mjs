@@ -2,7 +2,7 @@ const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.t
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
 const permissions = new Set(["storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
 
-// Both publishing paths consume the same in-repository package layout.
+// Both publishing paths consume the same package layout.
 export function validateManifest(manifest, folder) {
   const check = (condition, field) => {
     if (!condition) throw new Error("Invalid " + field + " in " + folder + "/manifest.json");

@@ -27,9 +27,9 @@ The Finder window for the `.dmg` uses a custom light background and icon layout 
 
 ## Plugin distribution
 
-Calculator and Quicklinks ship with the desktop app. Publish downloadable plugins through the [website workflow](website.md#plugin-pages). Bump the manifest version for each package update and verify the exported catalog and versioned `.beam-plugin` archive before publishing.
+Calculator and Quicklinks ship with the desktop app. Bump the manifest version in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
 
-For an intentional same-version replacement, the catalog and website append the deployment commit as `?rev=` to bypass cached downloads. Existing installations only offer Update for newer versions. Use Install from File to replace an installed copy at the same version.
+For an intentional same-version replacement, the catalog and website include both the Beam and plugin commit IDs in `?rev=` to bypass cached downloads. Existing installations only offer Update for newer versions. Use Install from File to replace an installed copy at the same version.
 
 ### Packaging downloadable plugins
 

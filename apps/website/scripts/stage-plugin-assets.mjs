@@ -62,7 +62,7 @@ async function main() {
 
   await mkdir(pluginsOut, { recursive: true });
   const plugins = [];
-  for (const { source, entry, files } of discoverPlugins(path.join(repoRoot, "plugins"))) {
+  for (const { source, entry, files } of discoverPlugins(repoRoot)) {
     const download = new URL(entry.downloadUrl);
     if (dev) entry.downloadUrl = download.pathname + download.search;
     const destination = path.join(pluginsOut, entry.id);

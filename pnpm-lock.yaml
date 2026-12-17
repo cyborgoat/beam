@@ -283,16 +283,6 @@ importers:
 
   packages/plugin-sdk: {}
 
-  plugins/color-picker: {}
-
-  plugins/quick-notes: {}
-
-  plugins/snippets: {}
-
-  plugins/todo: {}
-
-  plugins/unit-converter: {}
-
 packages:
 
   '@alloc/quick-lru@5.3.0':

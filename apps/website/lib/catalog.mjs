@@ -1,8 +1,10 @@
 import { packageFiles, validateManifest } from "../../../scripts/plugin-manifest.mjs";
+import { pluginSources } from "../../../scripts/plugin-sources.mjs";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
-export function discoverPlugins(root) {
+export function discoverPlugins(beamRoot) {
+  const root = pluginSources(beamRoot);
   const results = [];
   const ids = new Set();
   for (const folder of readdirSync(root).sort()) {
@@ -29,7 +31,8 @@ export function discoverPlugins(root) {
     const base = "https://beam.x21labs.com" + detailPath + "/" + version;
     // A same-version rebuild must bypass previously cached immutable downloads.
     const download = new URL(base + "/" + id + ".beam-plugin");
-    if (process.env.GITHUB_SHA) download.searchParams.set("rev", process.env.GITHUB_SHA);
+    const revision = [process.env.GITHUB_SHA, process.env.BEAM_PLUGINS_SHA].filter(Boolean).join("-");
+    if (revision) download.searchParams.set("rev", revision);
     const previews = (showcase.previews ?? []).map(({ label, alt, file }) => {
       if (!/^[\w-]+\.webp$/.test(file) || !existsSync(path.join(source, "previews", file))) {
         throw new Error("Invalid preview in " + folder);
@@ -55,5 +58,6 @@ export function discoverPlugins(root) {
       },
     });
   }
+  if (!results.length) throw new Error("No plugin manifests found in " + root);
   return results;
 }

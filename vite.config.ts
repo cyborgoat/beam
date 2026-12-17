@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { defineConfig, normalizePath } from "vite";
 import react from "@vitejs/plugin-react";
+import { pluginSources } from "./scripts/plugin-sources.mjs";
 
-const pluginsRoot = normalizePath(path.resolve(__dirname, "plugins")) + "/";
+const pluginsRoot = normalizePath(pluginSources(__dirname)) + "/";
 
 export default defineConfig({
   plugins: [
@@ -55,7 +56,7 @@ export default defineConfig({
   clearScreen: false,
   server: {
     host: "127.0.0.1",
-    port: 1420,
+    port: 2326,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
   },

@@ -12,6 +12,8 @@ Keep the example screenshots visually synced with the hero demo video (unified c
 
 ## Local development
 
+The website needs the [plugin checkout](plugin-developer-guide.md#local-development) at `../x21labs/beam-plugins` relative to Beam. Set `BEAM_PLUGINS_DIR` to the directory containing the package folders to override the default.
+
 For plugin installation, run `pnpm tauri dev` alongside `pnpm --filter @x21labs/beam-site dev`. Select a package in the [local plugin catalog](http://localhost:3000/plugins) and choose **Install in Beam**. The website stages the local catalog and ZIPs at startup. Run `node apps/website/scripts/stage-plugin-assets.mjs --dev` after editing plugin code. To browse the local catalog in development, set the registry URL to `http://localhost:3000/plugins/catalog.json`. Clearing the field restores the public x21labs catalog. The generated `apps/website/public/plugins/` directory is reserved for these files.
 
 Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev` from the repository root. `pnpm --filter @x21labs/beam-site build` exports the site to `apps/website/out`.
@@ -34,6 +36,10 @@ git push upstream site-v0.2.0
 The website workflow builds and deploys the tagged commit. Desktop installer releases continue to use `v` tags. To roll back the site, promote an earlier production deployment from Cloudflare Pages, then ship the correction with a new website tag.
 
 ## Plugin pages
+
+Pushes to `main` that change `plugins/**` in [x21labs/beam-plugins](https://github.com/x21labs/beam-plugins) trigger [Publish Beam plugins](https://github.com/x21labs/beam-plugins/actions/workflows/publish-plugins.yml). This requests a run of [Deploy Beam website](https://github.com/x21labs/beam/actions/workflows/website.yml) on Beam’s `main` branch. The website build checks out the latest plugin `main` when it starts, so queued deployments include intervening changes. The existing production concurrency group serializes deployments.
+
+Store `BEAM_WEBSITE_DISPATCH_TOKEN` in the plugin repository as an Actions secret. Use a fine-grained token owned by `x21labs` limited to `x21labs/beam` with **Actions → Read and write**. Cloudflare credentials stay in the Beam deployment workflow. If the request fails, check the secret and retry **Publish Beam plugins** on `main`. If the website build fails, inspect the Beam workflow logs. Validation, packaging, and installer staging must succeed before Cloudflare receives the export.
 
 Plugin detail pages share their screenshot gallery with desktop Settings. The website build copies the preview images referenced by each plugin’s showcase into the exported site under `/plugin-previews/`.
 
