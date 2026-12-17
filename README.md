@@ -83,7 +83,7 @@ Try the examples from Calculator’s Overview in Beam, or edit a calculation in 
 
 ## Downloadable plugins
 
-Create your own plugin with `pnpm create beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
+Create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
 
 Beam offers **Update** only when the registry has a newer semantic version. Changing the registry alone never triggers an update. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
 

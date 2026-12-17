@@ -3,13 +3,13 @@
 Build TypeScript plugins for the [Beam launcher](https://beam.x21labs.com). Start a new project with Node.js 24 or later and pnpm 12.28.0.
 
 ```sh
-pnpm create beam-plugin my-plugin
+pnpm create @x21labs/beam-plugin my-plugin
 cd my-plugin
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-In Beam, choose **Settings → Plugins → Install from File…** and select `my-plugin.beam-plugin`. Open the launcher and type `my-plugin Ada`.
+The shorter `pnpm create beam-plugin my-plugin` command also works. In Beam, choose **Settings → Plugins → Install from File…** and select `my-plugin.beam-plugin`. Open the launcher and type `my-plugin Ada`.
 
 The starter includes the SDK. To add it to an existing TypeScript project, run the following command.
 

@@ -7,13 +7,15 @@ A Beam plugin is a TypeScript program running in a Web Worker. Your code describ
 Install [Beam](https://beam.x21labs.com), Node.js 24 or later, and pnpm 12.28.0. Run the following commands from the directory where you keep your projects. The generator installs no global tools and requires no Beam source checkout.
 
 ```sh
-pnpm create beam-plugin my-plugin
+pnpm create @x21labs/beam-plugin my-plugin
 cd my-plugin
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-The first command creates a new folder. The build checks your TypeScript, validates the manifest, bundles the [SDK](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) with the worker, and writes **`my-plugin.beam-plugin`** in that folder.
+The first command runs [@x21labs/create-beam-plugin](https://www.npmjs.com/package/@x21labs/create-beam-plugin) and creates a new folder. The short command `pnpm create beam-plugin my-plugin` runs the same generator through a compatibility wrapper.
+
+The build checks your TypeScript, validates the manifest, bundles the [SDK](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) with the worker, and writes **`my-plugin.beam-plugin`** in that folder.
 
 1. Open the installed Beam app. Choose **Settings → Plugins → Install from File…** and select `my-plugin.beam-plugin`. The starter requests no permissions.
 2. Open the launcher, type `my-plugin Ada`, and choose **My Plugin Greeting**. You should see **Hello, Ada!** next to **Message**.
