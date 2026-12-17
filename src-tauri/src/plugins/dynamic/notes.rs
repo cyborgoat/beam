@@ -1,7 +1,9 @@
+mod frontmatter;
 use super::super::{CommandAction, LauncherResponse, Outcome, PluginSearchResult};
 use super::*;
 use crate::core::search::MatchTier;
 use crate::error_message as err;
+use frontmatter::Document;
 use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -34,6 +36,8 @@ struct Entry {
     modified: SystemTime,
     len: u64,
     search: String,
+    tags: Vec<String>,
+    metadata_error: Option<String>,
     problem: Option<String>,
 }
 fn digest(bytes: &[u8]) -> String {
@@ -97,7 +101,7 @@ fn write(root: &Path, path: &Path, body: &str, expected: Option<&str>) -> Result
     }
     Ok(())
 }
-fn destination(root: &Path, folder: &str, title: &str) -> Result<PathBuf, String> {
+fn valid_name(title: &str) -> Result<&str, String> {
     let title = title.trim();
     if title.is_empty()
         || title.contains(['/', '\\', ':', '\0', '*', '?', '"', '<', '>', '|'])
@@ -107,6 +111,11 @@ fn destination(root: &Path, folder: &str, title: &str) -> Result<PathBuf, String
     {
         return Err("Choose a valid note name.".into());
     }
+    Ok(title)
+}
+
+fn destination(root: &Path, folder: &str, title: &str) -> Result<PathBuf, String> {
+    let title = valid_name(title)?;
     let dir = root.join(folder);
     check(root, &dir)?;
     Ok(dir.join(if markdown(Path::new(title)) {
@@ -115,7 +124,59 @@ fn destination(root: &Path, folder: &str, title: &str) -> Result<PathBuf, String
         format!("{title}.md")
     }))
 }
+fn preserve_format(body: &str, content: &str) -> String {
+    let mut text = body.replace("\r\n", "\n");
+    if content.contains("\r\n") {
+        text = text.replace('\n', "\r\n")
+    }
+    if content.starts_with('\u{feff}') {
+        text.insert(0, '\u{feff}')
+    }
+    text
+}
+
+fn move_document(
+    root: &Path,
+    path: &Path,
+    to: &Path,
+    revision: &str,
+    text: &str,
+) -> Result<(), String> {
+    if to == path {
+        return write(root, path, text, Some(revision));
+    }
+    // Commit the destination without replacing any existing note. Only remove
+    // the original after a second revision check, undoing our write on error.
+    write(root, to, text, None)?;
+    let commit = || {
+        if read(root, to).map_err(|_| CONFLICT)? != text
+            || digest(read(root, path).map_err(|_| CONFLICT)?.as_bytes()) != revision
+        {
+            return Err(CONFLICT.to_string());
+        }
+        fs::set_permissions(to, fs::metadata(path).map_err(err)?.permissions()).map_err(err)?;
+        fs::remove_file(path).map_err(err)
+    };
+    if let Err(error) = commit() {
+        if read(root, to).is_ok_and(|current| current == text) && fs::remove_file(to).is_ok() {
+            return Err(error);
+        }
+        return Err(format!("{error} Check both locations before retrying."));
+    }
+    Ok(())
+}
+
 impl Notebook {
+    fn validate_folder(&self, notebook: &str, folder: &str) -> Result<(), String> {
+        if notebook != digest(self.root.as_os_str().as_encoded_bytes()) {
+            return Err("Your notes folder changed. Reconnect the original folder to save.".into());
+        }
+        if !self.dirs.iter().any(|dir| dir == folder) {
+            return Err("Choose an existing folder.".into());
+        }
+        check(&self.root, &self.root.join(folder))
+    }
+
     fn new(root: PathBuf) -> Self {
         Self {
             root,
@@ -182,15 +243,20 @@ impl Notebook {
                 .remove(&id)
                 .filter(|old| old.modified == modified && old.len == len)
                 .unwrap_or_else(|| {
-                    let (search, problem) = match read(&self.root, path) {
-                        Ok(text) => (text.to_lowercase(), None),
-                        Err(e) => (String::new(), Some(e)),
+                    let (search, tags, metadata_error, problem) = match read(&self.root, path) {
+                        Ok(text) => match Document::parse(&text) {
+                            Ok(doc) => (doc.body.to_lowercase(), doc.tags, None, None),
+                            Err(error) => (text.to_lowercase(), vec![], Some(error), None),
+                        },
+                        Err(e) => (String::new(), vec![], None, Some(e)),
                     };
                     Entry {
                         relative: relative.to_owned(),
                         modified,
                         len,
                         search,
+                        tags,
+                        metadata_error,
                         problem,
                     }
                 });
@@ -212,32 +278,69 @@ impl Notebook {
                 self.scan()?
             }
             let files = self.matches(&query);
-            let items:Vec<_>=files.into_iter().map(|(id,e)|json!({"id":id,"path":e.relative,"problem":e.problem,"modified":e.modified.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()*1000.})).collect();
+            let items: Vec<_> = files
+                .into_iter()
+                .map(|(id, entry)| {
+                    let modified = entry
+                        .modified
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default();
+                    json!({
+                        "id": id, "path": entry.relative, "tags": entry.tags,
+                        "problem": entry.problem, "metadataError": entry.metadata_error,
+                        "modified": modified.as_secs_f64() * 1000.0
+                    })
+                })
+                .collect();
+            let mut tags = std::collections::BTreeMap::new();
+            for tag in self.files.values().flat_map(|e| &e.tags) {
+                tags.entry(tag.to_lowercase()).or_insert(tag);
+            }
             return Ok(
-                json!({"notebook":notebook,"items":items,"folders":self.dirs,"warning":self.warning,"watching":self.watcher.is_some()}),
+                json!({"notebook":notebook,"items":items,"folders":self.dirs,
+                "tags":tags.into_values().collect::<Vec<_>>(),"warning":self.warning,"watching":self.watcher.is_some()}),
             );
+        }
+        if let NoteRequest::CreateFolder {
+            notebook,
+            parent,
+            name,
+        } = req
+        {
+            self.validate_folder(&notebook, &parent)?;
+            let relative = Path::new(&parent).join(valid_name(&name)?);
+            fs::create_dir(self.root.join(&relative)).map_err(err)?;
+            return Ok(json!(relative));
         }
         if let NoteRequest::Create {
             folder,
             title,
             body,
-            notebook: expected,
-        } = req
+            notebook,
+            ..
+        }
+        | NoteRequest::CreateDocument {
+            folder,
+            title,
+            body,
+            notebook,
+            ..
+        } = &req
         {
-            if notebook != expected {
-                return Err(
-                    "Your notes folder changed. Reconnect the original folder to save.".into(),
-                );
+            self.validate_folder(notebook, folder)?;
+            let path = destination(&self.root, folder, title)?;
+            if let NoteRequest::CreateDocument { tags, header, .. } = &req {
+                let text = Document::parse(header)?.render(tags, body)?;
+                write(&self.root, &path, &text, None)?;
+            } else {
+                write(&self.root, &path, body, None)?;
             }
-            if !self.dirs.contains(&folder) {
-                return Err("Choose an existing folder.".into());
-            }
-            let path = destination(&self.root, &folder, &title)?;
-            write(&self.root, &path, &body, None)?;
             return Ok(json!(digest(path.as_os_str().as_encoded_bytes())));
         }
         let id = match &req {
             NoteRequest::Read { id }
+            | NoteRequest::ReadDocument { id }
+            | NoteRequest::UpdateDocument { id, .. }
             | NoteRequest::Save { id, .. }
             | NoteRequest::Rename { id, .. }
             | NoteRequest::Trash { id, .. }
@@ -259,7 +362,10 @@ impl Notebook {
             return Ok(json!(null));
         }
         let content = read(&self.root, &path).map_err(|e| {
-            if matches!(req, NoteRequest::Read { .. }) {
+            if matches!(
+                req,
+                NoteRequest::Read { .. } | NoteRequest::ReadDocument { .. }
+            ) {
                 e
             } else {
                 CONFLICT.into()
@@ -270,15 +376,35 @@ impl Notebook {
             NoteRequest::Read { .. } => {
                 return Ok(json!({"body":content.trim_start_matches('\u{feff}'),"revision":rev}))
             }
+            NoteRequest::ReadDocument { .. } => {
+                let doc = Document::parse(&content)?;
+                return Ok(
+                    json!({"body":doc.body,"header":doc.header,"tags":doc.tags,"revision":rev}),
+                );
+            }
+            NoteRequest::UpdateDocument {
+                revision,
+                notebook,
+                folder,
+                title,
+                tags,
+                body,
+                ..
+            } if revision == rev => {
+                self.validate_folder(&notebook, &folder)?;
+                let to = destination(&self.root, &folder, &title)?;
+                let rendered = Document::parse(&content)?.render(&tags, &body)?;
+                let text = preserve_format(&rendered, &content);
+                move_document(&self.root, &path, &to, &rev, &text)?;
+                return Ok(json!(digest(to.as_os_str().as_encoded_bytes())));
+            }
             NoteRequest::Save { revision, body, .. } if revision == rev => {
-                let mut text = body.replace("\r\n", "\n");
-                if content.contains("\r\n") {
-                    text = text.replace('\n', "\r\n")
-                }
-                if content.starts_with('\u{feff}') {
-                    text.insert(0, '\u{feff}')
-                }
-                write(&self.root, &path, &text, Some(&rev))?;
+                write(
+                    &self.root,
+                    &path,
+                    &preserve_format(&body, &content),
+                    Some(&rev),
+                )?;
             }
             NoteRequest::Rename {
                 revision, title, ..
@@ -305,6 +431,31 @@ impl Notebook {
 #[derive(Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NoteRequest {
+    ReadDocument {
+        id: String,
+    },
+    CreateFolder {
+        notebook: String,
+        parent: String,
+        name: String,
+    },
+    CreateDocument {
+        notebook: String,
+        folder: String,
+        title: String,
+        body: String,
+        tags: Vec<String>,
+        header: String,
+    },
+    UpdateDocument {
+        notebook: String,
+        id: String,
+        revision: String,
+        folder: String,
+        title: String,
+        body: String,
+        tags: Vec<String>,
+    },
     Search {
         query: String,
         refresh: bool,
@@ -389,9 +540,18 @@ impl Notebook {
             .iter()
             .filter(|(_, e)| {
                 let path = e.relative.to_lowercase();
-                query
-                    .split_whitespace()
-                    .all(|term| path.contains(term) || e.search.contains(term))
+                path == query
+                    || query.split_whitespace().all(|term| {
+                        if let Some(tag) = term.strip_prefix('#').filter(|v| !v.is_empty()) {
+                            return e
+                                .tags
+                                .iter()
+                                .any(|value| value.to_lowercase().contains(tag));
+                        }
+                        path.contains(term)
+                            || e.search.contains(term)
+                            || e.tags.iter().any(|tag| tag.to_lowercase().contains(term))
+                    })
             })
             .collect();
         files.sort_by_key(|(_, e)| std::cmp::Reverse(e.modified));
@@ -445,7 +605,19 @@ impl Notebook {
                     name: title.into_owned(),
                     match_tier,
                     icon: plugin.icon().into(),
-                    subtitle: entry.relative.clone(),
+                    subtitle: if provider.show_metadata {
+                        let folder = path
+                            .parent()
+                            .and_then(Path::to_str)
+                            .filter(|v| !v.is_empty())
+                            .unwrap_or("Ungrouped");
+                        std::iter::once(folder.to_owned())
+                            .chain(entry.tags.iter().map(|tag| format!("#{tag}")))
+                            .collect::<Vec<_>>()
+                            .join(" · ")
+                    } else {
+                        entry.relative.clone()
+                    },
                     version: plugin.fingerprint,
                     actions: vec![CommandAction {
                         id: "run".into(),
@@ -505,7 +677,10 @@ pub(crate) fn append_note_results(
     }
     // Keep folder-qualified and full-path matches when a provider takes over the row.
     result.indexed.items.retain(|item| {
-        if let Some((_, row)) = notes.iter_mut().find(|(path, _)| Path::new(&item.path) == path) {
+        if let Some((_, row)) = notes
+            .iter_mut()
+            .find(|(path, _)| Path::new(&item.path) == path)
+        {
             row.match_tier = row.match_tier.max(item.match_tier);
             return false;
         }
@@ -517,12 +692,20 @@ pub(crate) fn append_note_results(
 }
 
 pub(crate) fn open_note_result(app: &AppHandle, request: &Invocation) -> Result<Outcome, String> {
-    let (_, row) = note_results(app, request.query.trim(), request.scope)
+    let (path, row) = note_results(app, request.query.trim(), request.scope)
         .into_iter()
         .find(|(_, row)| {
             row.id == request.id && row.version == request.version && request.action == "run"
         })
         .ok_or("Note changed or unavailable. Search again.")?;
+    let argument = with_notebook(app, &row.plugin, row.version, |book| {
+        path.strip_prefix(&book.root)
+            .ok()
+            .and_then(Path::to_str)
+            .map(str::to_owned)
+            .ok_or_else(|| CONFLICT.into())
+    })?
+    .ok_or(CONFLICT)?;
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
     let provider = config
@@ -536,7 +719,7 @@ pub(crate) fn open_note_result(app: &AppHandle, request: &Invocation) -> Result<
         command_id: provider.command_id.clone(),
         title: row.name,
         icon: row.icon,
-        argument: Some(row.subtitle),
+        argument: Some(argument),
     })
 }
 #[tauri::command]
@@ -552,7 +735,10 @@ pub async fn plugin_notes(
         let result = with_notebook(&app, &plugin_id, session, |book| {
             if !matches!(
                 request,
-                NoteRequest::Search { .. } | NoteRequest::Read { .. } | NoteRequest::Open { .. }
+                NoteRequest::Search { .. }
+                    | NoteRequest::Read { .. }
+                    | NoteRequest::ReadDocument { .. }
+                    | NoteRequest::Open { .. }
             ) {
                 book.stale.store(true, Ordering::Release);
             }
@@ -608,7 +794,7 @@ pub async fn notes_folder(
                 .file()
                 .set_parent(&window)
                 .set_title(format!(
-                    "Allow {name} to read and edit Markdown in this folder and subfolders"
+                    "Allow {name} to manage Markdown files and create subfolders here"
                 ))
                 .blocking_pick_folder()
         })
@@ -673,14 +859,18 @@ mod tests {
         let manifest_path = plugin_dir.join("manifest.json");
         let mut manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
-        manifest["searchProvider"] = serde_json::json!({"source":"markdown","commandId":"list","itemLabel":"Page","actionLabel":"Read"});
+        manifest["searchProvider"] = serde_json::json!({"source":"markdown","showMetadata":true,"commandId":"list","itemLabel":"Page","actionLabel":"Read"});
         fs::write(&manifest_path, manifest.to_string()).unwrap();
         assert!(load_plugin_dir(&plugin_dir, PluginSource::User).is_err());
         manifest["permissions"] = serde_json::json!(["notes:folder"]);
         fs::write(&manifest_path, manifest.to_string()).unwrap();
         let plugin = load_plugin_dir(&plugin_dir, PluginSource::User).unwrap();
         fs::create_dir(root.join("projects")).unwrap();
-        fs::write(root.join("projects/Plan.md"), "Milestone").unwrap();
+        fs::write(
+            root.join("projects/Plan.md"),
+            "---\ntags: [launch, Q4]\n---\nMilestone",
+        )
+        .unwrap();
         fs::write(root.join("Other.markdown"), "plan").unwrap();
         let mut book = Notebook::new(root.clone());
         book.scan().unwrap();
@@ -697,6 +887,14 @@ mod tests {
             MatchTier::Exact
         );
         assert_eq!(rows[0].1.group, "Example");
+        assert_eq!(rows[0].1.subtitle, "projects · #launch · #Q4");
+        assert_eq!(rows[1].1.subtitle, "Ungrouped");
+        assert_eq!(
+            book.launcher_rows(&plugin, "projects #LAUNCH milestone")
+                .len(),
+            1
+        );
+        assert!(book.launcher_rows(&plugin, "#milestone").is_empty());
         assert_eq!(rows[0].1.item_label, "Page");
         assert!(rows[0].1.id.starts_with("content/fixture/"));
         assert_eq!(rows[0].1.version, plugin.fingerprint);
@@ -707,7 +905,93 @@ mod tests {
         fs::write(root.join("projects/Plan.md"), "Updated budget").unwrap();
         book.scan().unwrap();
         assert!(book.launcher_rows(&plugin, "milestone").is_empty());
+        assert!(book.launcher_rows(&plugin, "#launch").is_empty());
         assert_eq!(book.launcher_rows(&plugin, "budget").len(), 1);
+    }
+
+    #[test]
+    fn organize_documents_without_overwriting_files_or_losing_metadata() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let mut book = Notebook::new(root.clone());
+        let notebook = digest(root.as_os_str().as_encoded_bytes());
+        let create = |parent: &str, name: &str| NoteRequest::CreateFolder {
+            notebook: notebook.clone(),
+            parent: parent.into(),
+            name: name.into(),
+        };
+        book.scan().unwrap();
+        for (parent, name) in [("", "../escape"), ("", "."), ("..", "child"), ("", "x/y")] {
+            assert!(book.handle(create(parent, name), None).is_err());
+        }
+        book.handle(create("", "Work"), None).unwrap();
+        book.scan().unwrap();
+        let group = book.handle(create("Work", "Team"), None).unwrap();
+        let folder = group.as_str().unwrap();
+        let original = root.join("Plan.MARKDOWN");
+        let content =
+            "\u{feff}---\r\n# Keep me\r\npriority: 2\r\ntags:\r\n  - old\r\n---\r\nBody\r\n";
+        fs::write(&original, content).unwrap();
+        book.scan().unwrap();
+        let id = book.matches("old")[0].0.clone();
+        let doc = book
+            .handle(NoteRequest::ReadDocument { id: id.clone() }, None)
+            .unwrap();
+        assert_eq!(doc["body"], "Body\r\n");
+        assert_eq!(doc["tags"][0], "old");
+        let duplicate = || NoteRequest::CreateDocument {
+            notebook: notebook.clone(),
+            folder: folder.into(),
+            title: "Plan.MARKDOWN".into(),
+            tags: vec!["other".into()],
+            header: String::new(),
+            body: "Other".into(),
+        };
+        book.handle(duplicate(), None).unwrap();
+        let update = |title: &str| NoteRequest::UpdateDocument {
+            notebook: notebook.clone(),
+            folder: folder.into(),
+            title: title.into(),
+            tags: vec![" Team ".into(), "team".into(), "#release".into()],
+            id: id.clone(),
+            revision: doc["revision"].as_str().unwrap().into(),
+            body: "Next\n".into(),
+        };
+        assert!(book.handle(update("Plan.MARKDOWN"), None).is_err());
+        assert_eq!(fs::read_to_string(&original).unwrap(), content);
+        fs::write(&original, "External").unwrap();
+        assert!(book.handle(update("New.MARKDOWN"), None).is_err());
+        fs::write(&original, content).unwrap();
+        let moved = book.handle(update("New.MARKDOWN"), None).unwrap();
+        assert!(!original.exists());
+        assert_ne!(id, moved);
+        assert_eq!(fs::read_to_string(root.join(folder).join("New.MARKDOWN")).unwrap(),
+            "\u{feff}---\r\n# Keep me\r\npriority: 2\r\ntags: [\"Team\",\"release\"]\r\n---\r\nNext\r\n");
+        book.scan().unwrap();
+        assert_eq!(
+            book.matches("work #team next")[0].0,
+            moved.as_str().unwrap()
+        );
+        assert_eq!(book.matches("#other").len(), 1);
+    }
+
+    #[test]
+    fn front_matter_is_optional_and_invalid_yaml_is_never_rewritten() {
+        let plain = Document::parse("Body").unwrap();
+        assert_eq!(plain.render(&[], plain.body).unwrap(), "Body");
+        let tagged = plain
+            .render(&["a: b".into(), "true".into()], plain.body)
+            .unwrap();
+        let doc = Document::parse(&tagged).unwrap();
+        assert_eq!(doc.tags, ["a: b", "true"]);
+        assert_eq!(doc.render(&[], doc.body).unwrap(), "Body");
+        assert!(Document::parse("---\ntags: [oops\n---\nBody").is_err());
+        assert!(Document::parse("---\ntags: {key: value}\n---\nBody").is_err());
+        let nested = Document::parse("---\nother:\n  tags: [keep]\ntags: [old]\n---\nx").unwrap();
+        assert_eq!(
+            nested.render(&[], "x").unwrap(),
+            "---\nother:\n  tags: [keep]\n---\nx"
+        );
     }
 
     #[test]

@@ -3048,6 +3048,9 @@ button.ext-leading:hover { background: var(--raised); }
 .ext-detail-meta:empty { display: none; }
 .ext-detail-body, .rich-body { user-select: text; }
 .rich-body { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; color: var(--text); }
+.rich-body .contains-task-list { padding-left: 0; }
+.rich-body .task-list-item { list-style: none; }
+.rich-body .task-list-item input { margin: 0 6px 0 0; vertical-align: -1px; }
 .rich-body > :first-child { margin-top: 0; }
 .rich-body h1 { font-size: 21px; }
 .rich-body h2 { font-size: 17px; }
@@ -3367,3 +3370,52 @@ button.ext-leading:hover { background: var(--raised); }
 }
 .ext-color-field input { width: 100%; accent-color: var(--accent); }
 .ext-color-field output { text-align: right; font-variant-numeric: tabular-nums; }
+
+.ext-tags, .ext-tag-values, .ext-tag-suggestions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.ext-tags { align-items: baseline; font-size: 12px; }
+.ext-tags label { color: var(--muted); margin-right: 5px; }
+.ext-tag-values { flex: 1; flex-wrap: wrap; }
+.ext-tag-values .ext-chip { max-width: min(180px, 100%); height: 23px; }
+.ext-tag-values .ext-chip:hover, .ext-tag-values .ext-chip[data-active=true] {
+  color: var(--accent);
+  background: var(--selected);
+}
+.ext-tag-values input {
+  flex: 1;
+  width: 100%;
+  min-width: 90px;
+  padding: 3px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  outline: none;
+  caret-color: var(--accent);
+}
+.ext-tag-suggestions { flex-basis: 100%; flex-wrap: wrap; }
+.ext-view[data-document] .ext-tags {
+  border-bottom: 1px solid var(--divider);
+  padding-bottom: 12px;
+}
+.ext-detail-meta[data-style=inline] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--divider);
+}
+.ext-detail-meta[data-style=inline] .ext-detail-meta-item {
+  flex-direction: row;
+  align-items: baseline;
+  background: transparent;
+  padding: 0;
+  min-width: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.ext-detail-meta[data-style=inline] strong { font-weight: 500; overflow-wrap: anywhere; }
+.ext-split .ext-accessories .ext-chip:last-child:not(:first-child) { flex: none; }

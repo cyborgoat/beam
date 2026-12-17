@@ -174,7 +174,7 @@ export class PluginSession {
       this.mounted = true;
       this.post({
         type: "mount",
-        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "document", "composer", "preferredHeight", "suggestions", "colorField"],
+        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField"],
         commandId: this.commandId,
         argument: this.argument,
         preferences: this.bundle?.preferences ?? {},
@@ -239,7 +239,7 @@ export class PluginSession {
         case "notes.request": {
           const request = JSON.parse(String(args.request));
           const response = commands.pluginNotes(this.pluginId, revision, request);
-          result = await (["search", "read", "open"].includes(request.kind) ? response : this.trackWrite(response));
+          result = await (["search", "read", "read_document", "open"].includes(request.kind) ? response : this.trackWrite(response));
           break;
         }
         case "storage.get":

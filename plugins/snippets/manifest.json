@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "snippets",
   "name": "Snippets",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "description": "Find and copy reusable text, templates and code.",
   "icon": "code",
   "entry": "dist/index.js",

@@ -34,7 +34,7 @@ function sourceLabel(module: ModuleInfo): string {
 function permissionLabel(permission: string): string {
   switch (permission) {
     case "notes:folder":
-      return "Read, edit and trash Markdown files in a folder you choose, including subfolders";
+      return "Create subfolders and read, edit, move and trash Markdown files in a folder you choose";
     case "storage":
       return "Save data locally";
     case "files:pick":
@@ -679,7 +679,7 @@ function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
       </div>
     </div>
     <p className="plugin-section-hint">{searchable
-      ? "Beam searches Markdown titles and content in this folder and its subfolders."
+      ? "Beam searches Markdown filenames, folders, tags and content here and in subfolders."
       : "This plugin can read and edit Markdown in this folder and its subfolders."}
       {path && " Disconnecting leaves your files in place."}</p>
     {error && <p role="alert">{error}</p>}

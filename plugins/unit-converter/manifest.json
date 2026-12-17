@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "unit-converter",
   "name": "Unit Converter",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "description": "Convert length, mass, temperature, area, volume, speed, time and data units offline.",
   "icon": "calculator",
   "entry": "dist/index.js",

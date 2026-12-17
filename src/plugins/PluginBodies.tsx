@@ -1,3 +1,4 @@
+import { parseTags } from "@beam/plugin-sdk";
 import { formatBytes } from "../formatBytes";
 import type { ActionItem, DetailView, FormField, FormView, ListItem, ListView } from "@beam/plugin-sdk";
 import { Check, ExternalLink, FolderOpen, Link2, Paperclip, Plus, X } from "lucide-react";
@@ -235,6 +236,9 @@ export function FormBody({
           </label>)}
         </fieldset>;
       }
+      case "tags":
+        return <TagField key={field.id} field={field} value={value} error={fieldError}
+          onChange={next => onFieldChange(field.id, next)} />;
       case "text": {
         const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? (!title || field === title));
         if (useRefForFocus) boundAutoFocus = true;
@@ -295,7 +299,7 @@ export function FormBody({
               <span>{option?.label ?? v}</span>
             </span>;
           };
-          return <div className="ext-document-destination" key={field.id}>
+          return <div className="ext-document-destination" key={field.id} data-field-focus={field.autoFocus || undefined}>
             {field.options.length === 1 ? optionLabel(value) :
               <Select label={field.label} value={value} options={Array.from(options.keys())}
                 onChange={v => onFieldChange(field.id, v)} renderOption={optionLabel}/>}
@@ -567,7 +571,7 @@ export function DetailBody({
 }) {
   return (
     <div className="ext-scroll ext-detail">
-      <div className="ext-detail-meta">
+      <div className="ext-detail-meta" data-style={view.metadataStyle}>
         {view.metadata.map((item) => (
           <div key={item.label} className="ext-detail-meta-item">
             <span className="ext-detail-meta-label">{item.label}</span>
@@ -644,6 +648,68 @@ export function DetailBody({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function TagField({ field, value, onChange, error }: {
+  field: Extract<FormField, { kind: "tags" }>;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
+  const split = value.lastIndexOf(",") + 1;
+  const tags = parseTags(value.slice(0, split));
+  const draft = value.slice(split);
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(-1);
+  const suggestions = (field.suggestions ?? []).filter(item =>
+    item.toLowerCase().includes(draft.trim().replace(/^#/, "").toLowerCase()) &&
+    !tags.some(tag => tag.toLowerCase() === item.toLowerCase())).slice(0, 5);
+  function update(next: string[], input = "") {
+    setActive(-1);
+    onChange((next.length ? next.join(",") + "," : "") + input);
+  }
+  function commit(input: string) {
+    update(parseTags([...tags, input].join(",")));
+  }
+  const id = "ext-field-" + field.id;
+  return (
+    <div className="ext-tags">
+      <label htmlFor={id}>{field.label}</label>
+      <div className="ext-tag-values">
+        {tags.map((tag, index) =>
+          <button type="button" className="ext-chip ext-chip-blue" key={tag} aria-label={"Remove " + tag}
+            title={tag} onMouseDown={e => e.preventDefault()} onClick={() => update(tags.filter((_, i) => i !== index), draft)}>
+            <span>{tag}</span><X size={11} />
+          </button>)}
+        <input id={id} value={draft} data-field-focus={field.autoFocus || undefined}
+          autoComplete="off" placeholder={field.placeholder ?? "Add tag…"}
+          onFocus={() => setFocused(true)}
+          onBlur={() => { setFocused(false); if (draft) commit(draft); }}
+          onChange={e => update(tags, e.target.value)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+            if (e.key === "Enter" || e.key === ",") {
+              e.preventDefault();
+              commit(suggestions[active] ?? draft);
+            } else if (e.key === "Backspace" && !draft && tags.length) {
+              e.preventDefault();
+              update(tags.slice(0, -1));
+            } else if (suggestions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              e.preventDefault();
+              setActive((active + (e.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
+            }
+          }} />
+        {focused && suggestions.length > 0 && <div className="ext-tag-suggestions">
+          {suggestions.map((suggestion, i) =>
+            <button type="button" className="ext-chip" key={suggestion} data-active={i === active}
+              title={suggestion} onMouseDown={e => e.preventDefault()} onClick={() => commit(suggestion)}>
+              <Plus size={11}/><span>{suggestion}</span>
+            </button>)}
+        </div>}
+        {error && <span className="ext-field-error">{error}</span>}
+      </div>
     </div>
   );
 }

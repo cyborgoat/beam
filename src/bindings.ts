@@ -278,7 +278,7 @@ export type ModuleInfo_Serialize = {
 	permissions: string[],
 };
 
-export type NoteRequest = { kind: "search"; query: string; refresh: boolean } | { kind: "read"; id: string } | { kind: "create"; notebook: string; folder: string; title: string; body: string } | { kind: "save"; id: string; revision: string; body: string } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
+export type NoteRequest = { kind: "read_document"; id: string } | { kind: "create_folder"; notebook: string; parent: string; name: string } | { kind: "create_document"; notebook: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "update_document"; notebook: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "read"; id: string } | { kind: "create"; notebook: string; folder: string; title: string; body: string } | { kind: "save"; id: string; revision: string; body: string } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
 
 export type Outcome = Outcome_Serialize | Outcome_Deserialize;
 

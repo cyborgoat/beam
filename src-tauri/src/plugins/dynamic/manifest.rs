@@ -50,6 +50,8 @@ pub struct SearchExampleSpec {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchProvider {
+    #[serde(default)]
+    pub show_metadata: bool,
     pub source: String,
     pub command_id: String,
     pub item_label: String,

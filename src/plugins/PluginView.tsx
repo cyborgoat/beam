@@ -58,7 +58,7 @@ export function PluginView(props: Props) {
 
 function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop }: Props) {
   const [toast, setToast] = useState("");
-  const [selection, setSelection] = useState<{ id: string; index: number } | null>(null);
+  const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterQuery, setFilterQuery] = useState("");
@@ -98,7 +98,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }, [generation]);
 
   useEffect(() => {
-    if (view?.kind !== "list") setSearchEdit(undefined);
+    if (view?.kind !== "list") {
+      setSearchEdit(undefined);
+      setSelection(current => current && { ...current, returning: true });
+    }
   }, [view?.kind]);
 
   function changeSearch(value: string) {
@@ -107,15 +110,17 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }
 
   const focusTarget = useCallback(() =>
-    searchInputRef.current ?? firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, []);
+    searchInputRef.current ?? contentRef.current?.querySelector<HTMLElement>("[data-field-focus] button, input[data-field-focus]") ??
+      firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, []);
 
+  const formLayout = view?.kind === "form" ? view.layout : undefined;
   // Focus appropriate input whenever the view kind changes or Beam is summoned.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       focusTarget()?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [view?.kind, summonTick, focusTarget]);
+  }, [view?.kind, formLayout, summonTick, focusTarget]);
 
   // Close filter popover on outside click.
   useEffect(() => {
@@ -145,7 +150,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     return view.sections.flatMap((section) => section.items);
   }, [view]);
 
-  const foundIndex = flatListItems.findIndex((item) => item.id === selection?.id);
+  // On return a split view may already be previewing a newly created or moved item.
+  const selectionId = view?.kind === "list" && (!selection || selection.returning)
+    ? view.preview?.itemId ?? selection?.id : selection?.id;
+  const foundIndex = flatListItems.findIndex((item) => item.id === selectionId);
   const selectedIndex = foundIndex >= 0 ? foundIndex : Math.min(selection?.index ?? 0, flatListItems.length - 1);
   const selectedItem = flatListItems[selectedIndex];
   const previewId = view?.kind === "list" && view.split ? selectedItem?.id : undefined;
@@ -167,7 +175,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
   useEffect(() => {
     if (!selectedItem) return;
-    setSelection((current) => current?.id === selectedItem.id && current.index === selectedIndex
+    setSelection((current) => current?.id === selectedItem.id && current.index === selectedIndex && !current.returning
       ? current : { id: selectedItem.id, index: selectedIndex });
     document.getElementById(`beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex, selectedItem, height]);

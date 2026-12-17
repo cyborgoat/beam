@@ -2,8 +2,8 @@
   "apiVersion": 1,
   "id": "quick-notes",
   "name": "Quick Notes",
-  "version": "1.0.0",
-  "description": "Search and edit local Markdown files in a folder you choose.",
+  "version": "0.0.1",
+  "description": "Write and search local Markdown notes by group, tag, or content.",
   "icon": "book",
   "entry": "dist/index.js",
   "permissions": [
@@ -13,6 +13,7 @@
   ],
   "searchProvider": {
     "source": "markdown",
+    "showMetadata": true,
     "commandId": "list",
     "itemLabel": "Note",
     "actionLabel": "Open Note"
@@ -26,19 +27,21 @@
     {
       "id": "list",
       "name": "Quick Notes",
-      "subtitle": "Search and edit local Markdown files in a folder you choose.",
+      "subtitle": "Write and search local Markdown notes by group, tag, or content.",
       "label": "Open Command",
       "alias": "notes",
       "keywords": [
         "note",
         "search",
-        "quick notes"
+        "quick notes",
+        "tags",
+        "groups"
       ]
     },
     {
       "id": "new",
       "name": "New Note",
-      "subtitle": "Create a note with a title",
+      "subtitle": "Write a Markdown note with a group and tags",
       "label": "Open Command",
       "alias": "note",
       "keywords": [

@@ -196,6 +196,10 @@ Check `ctx.capabilities` for `split`, `editor` and `notes` on older hosts.
 - Declare `notes:folder`. Call `ctx.notes.search(query, true)` to scan or refresh. A null response means no grant. Offer a button that calls `ctx.notes.choose()`, then search again. Reuse the index with `search(query)` while typing. Refresh on `notes_change` and offer a manual refresh if `watching` is false.
 - Use `read(id)` to obtain a body and revision. Pass that revision to `save(id, revision, body)`, `rename(id, revision, title)` or `trash(id, revision)`. Retain drafts on error and confirm destructive actions. Use `create(results.notebook, folder, title, body)` with a folder from the latest results. Use `open(id)` for an external editor or `open(id, true)` to reveal the file.
 
+With the `noteMetadata` capability, search items include `tags` and an optional `metadataError`. The results also include all available tags for suggestions. Search terms beginning with `#` match tags. Use `readDocument(id)` for a Markdown body, original YAML header, tags and revision. Use `createDocument(input, header?)` or `updateDocument(id, revision, input)` with `{ notebook, folder, title, body, tags }`. Both return the resulting file ID. Retain the extension in the title when updating. Pass the header when copying a document to keep unrelated YAML. Use `createFolder(notebook, parent, name)` to create a single child under an existing relative folder and refresh before using its returned path. The empty parent string denotes the root.
+
+With the `tags` capability, use a form field such as `{ kind: "tags", id: "labels", label: "Labels", value: "one,two,", suggestions: ["three"] }`. Each comma completes a chip. Use `parseTags(value)` to include any pending input on save. Fall back to a text field on older hosts. Document destinations and tag inputs support `autoFocus`. Detail views can set `metadataStyle: "inline"` for compact, wrapping metadata.
+
 ### Launcher result groups
 
 To surface matching files in launcher search, declare `notes:folder` and opt in with a manifest entry such as the following.
@@ -206,7 +210,7 @@ To surface matching files in launcher search, declare `notes:folder` and opt in 
 }
 ```
 
-The command must exist in the manifest. Beam passes the relative path as its argument when the user opens a result. Without this declaration the folder permission alone does not publish content.
+Set the optional Boolean `searchProvider.showMetadata` to display the parent folder and tags in the launcher subtitle. The command must exist in the manifest. Beam passes the relative path as its argument when the user opens a result. Without this declaration the folder permission alone does not publish content.
 
 The host marks providers with `searchable_content` and supplies `PluginSearchResult` rows separately from commands. Beam uses the plugin name for the heading, the stable `plugin:<id>` key for ordering and the declared item label for the row. Users can move each group in General settings.
 

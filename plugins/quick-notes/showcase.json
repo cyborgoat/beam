@@ -1,9 +1,9 @@
 {
-  "about": "Choose a folder to include Markdown files in every subfolder. Search by path or content, preview Markdown and press Enter to edit. Save with ⌘S or Ctrl+S. Search Beam directly by note title or content.",
+  "about": "Organize local Markdown notes with one folder group and as many tags as you need. Search from Beam, preview a note beside the list, and press Enter to edit its title, tags, group and body.",
   "examples": [
     {
-      "input": "notes meeting",
-      "description": "Press Enter to search Quick Notes for “meeting”."
+      "input": "notes Work #release",
+      "description": "Search for release notes in Work."
     },
     {
       "input": "note Project ideas",
@@ -14,17 +14,17 @@
     {
       "label": "Browse notes",
       "file": "list.webp",
-      "alt": "Recently modified notes beside a Markdown preview of a launch checklist"
+      "alt": "Pinned and recent notes with group names and tag chips beside a Markdown preview"
     },
     {
       "label": "New note",
       "file": "new.webp",
-      "alt": "A new note titled Launch plan with Markdown checkboxes and the Work folder selected"
+      "alt": "A new note in Work with release and team tags and a Markdown checklist"
     },
     {
       "label": "Markdown preview",
       "file": "preview.webp",
-      "alt": "Rendered headings and task list with a Keep Editing action"
+      "alt": "A full-width Markdown preview with the group and both tags above the checklist"
     }
   ]
 }

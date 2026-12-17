@@ -45,7 +45,7 @@ export interface SearchExampleSpec {
 
 export interface PluginManifest {
   /** Opt in to launcher results from a user-granted Markdown folder. */
-  searchProvider?: { source: "markdown"; commandId: string; itemLabel: string; actionLabel: string };
+  searchProvider?: { source: "markdown"; showMetadata?: boolean; commandId: string; itemLabel: string; actionLabel: string };
   searchExample?: SearchExampleSpec;
   apiVersion: 1;
   id: string;
@@ -192,6 +192,16 @@ export interface UrlAttachment {
 }
 
 export type FormField =
+  | {
+      /** Comma-separated tags. A final comma marks the last committed chip. */
+      kind: "tags";
+      id: string;
+      label: string;
+      value: string;
+      placeholder?: string;
+      autoFocus?: boolean;
+      suggestions?: string[];
+    }
   | { kind: "color"; id: string; label: string; value: string }
   | {
       kind: "text";
@@ -219,6 +229,7 @@ export type FormField =
       label: string;
       value: string;
       options: FormSelectOption[];
+      autoFocus?: boolean;
       style?: "dropdown" | "segmented" | "icons";
     }
   | {
@@ -293,6 +304,7 @@ export interface DetailView extends ViewLayout {
   lineNumbers?: boolean;
   status?: { kind: "loading" | "empty" | "error"; message: string };
   metadata: DetailMetadataItem[];
+  metadataStyle?: "inline";
   attachments?: DetailAttachment[];
   primaryAction?: ActionItem;
   actions?: ActionItem[];

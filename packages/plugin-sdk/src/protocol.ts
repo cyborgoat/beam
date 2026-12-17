@@ -78,6 +78,7 @@ function field(v: unknown): boolean {
   switch (v.kind) {
     case "color":
       return text(v.value) && /^#[a-f0-9]{6}$/i.test(v.value);
+    case "tags":
     case "text":
       return text(v.value) && strings(v, "placeholder") &&
         optional(v.autoFocus, b => typeof b === "boolean") &&
@@ -87,6 +88,7 @@ function field(v: unknown): boolean {
     case "select":
       return (
         text(v.value) &&
+        optional(v.autoFocus, b => typeof b === "boolean") &&
         optional(v.style, (s) => s === "icons" || s === "dropdown" || s === "segmented") &&
         array(v.options, (item) => object(item) && option(item) && strings(item, "icon", "color"))
       );
@@ -176,6 +178,7 @@ function view(v: unknown): boolean {
             text(s.message) &&
             (s.kind === "loading" || s.kind === "empty" || s.kind === "error"),
         ) &&
+        optional(v.metadataStyle, style => style === "inline") &&
         array(v.metadata, option) &&
         optional(v.attachments, (a) =>
           array(
