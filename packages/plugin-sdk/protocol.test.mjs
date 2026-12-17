@@ -45,3 +45,17 @@ test("select fields require valid icon options", () => {
   assert.ok(form("link"));
   assert.equal(form({}), false);
 });
+test("list controls and actionable outputs are optional v1 extensions", () => {
+  const list = { kind: "list", sections: [], trackSelection: true };
+  const filter = { id: "language", label: "Language", value: "en", groups: [{ options: [{ value: "en", label: "English" }] }] };
+  const action = { id: "apply", label: "Apply" };
+  assert.ok(render({ ...list, controls: [{ kind: "filter", filter }, { kind: "action", action, disabled: false }] }));
+  assert.equal(render({ ...list, controls: [{ kind: "filter", filter: { ...filter, groups: [null] } }] }), false);
+  assert.equal(render({ ...list, controls: [{ kind: "action", action, disabled: "yes" }] }), false);
+  assert.equal(render({ ...list, trackSelection: 1 }), false);
+  const form = { kind: "form", title: "Example", fields: [], submitActionId: "save", submitLabel: "Save" };
+  const row = { label: "Result", value: "Ready", action, highlighted: true };
+  assert.ok(render({ ...form, outputs: [row] }));
+  assert.equal(render({ ...form, outputs: [{ ...row, action: {} }] }), false);
+  assert.equal(render({ ...form, outputs: [{ ...row, value: 12 }] }), false);
+});

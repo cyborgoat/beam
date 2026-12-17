@@ -38,7 +38,7 @@ const create: ActionItem = {
   keybinding: shortcuts.new,
 };
 const copy = { id: "copy", label: "Copy Snippet", keybinding: shortcuts.copy };
-const blank = (title = ""): Snippet => ({
+const blank = (title = "", format = "Text"): Snippet => ({
   version: 1,
   id: "snippet-" + crypto.randomUUID(),
   title,
@@ -46,7 +46,7 @@ const blank = (title = ""): Snippet => ({
   category: "",
   tags: "",
   language: "",
-  format: "Text",
+  format,
   pinned: false,
 });
 function edit(s: State, draft: Snippet) {
@@ -90,7 +90,11 @@ async function copySnippet(item: Snippet, s: State, ctx: CommandContext) {
     text = text.replace(token, (_, name) => builtins.get(name) ?? values[name]);
   }
   await ctx.copyText(text);
-  await ctx.closeLauncher();
+  if (ctx.preferences.hide_after_copy !== "false") await ctx.closeLauncher();
+  else {
+    s.prompt = undefined;
+    await ctx.showToast("Copied");
+  }
 }
 async function save(s: State, item: Snippet, ctx: CommandContext) {
   await ctx.storage.setJson(item.id, item);
@@ -125,7 +129,7 @@ const command = defineCommand<State>({
       }
       await ctx.storage.set("started-v1", "1");
     }
-    if (ctx.commandId === "new") edit(s, blank(ctx.argument ?? ""));
+    if (ctx.commandId === "new") edit(s, blank(ctx.argument ?? "", ctx.preferences.default_format));
     return s;
   },
   render(s, ctx) {
@@ -210,8 +214,8 @@ const command = defineCommand<State>({
       searchPlaceholder: "Search snippets, tags or content…",
       searchValue: s.query,
       filter,
-      split: true,
-      preview: selected ? { itemId: selected.id, detail: detail(selected) } : undefined,
+      split: ctx.preferences.side_preview !== "false",
+      preview: ctx.preferences.side_preview !== "false" && selected ? { itemId: selected.id, detail: detail(selected) } : undefined,
       actions: [create],
       primaryAction: create,
       emptyState: {
@@ -279,7 +283,7 @@ const command = defineCommand<State>({
       s.filter = "all";
       if (ctx.commandId === "new") await ctx.popToRoot();
     } else if (e.type === "action") {
-      if (e.actionId === create.id) return edit(s, blank(s.query));
+      if (e.actionId === create.id) return edit(s, blank(s.query, ctx.preferences.default_format));
       const x = s.full ?? s.items.find((x) => x.id === e.itemId);
       if (!x) return;
       switch (e.actionId) {

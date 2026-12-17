@@ -174,7 +174,7 @@ export class PluginSession {
       this.mounted = true;
       this.post({
         type: "mount",
-        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField"],
+        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection"],
         commandId: this.commandId,
         argument: this.argument,
         preferences: this.bundle?.preferences ?? {},

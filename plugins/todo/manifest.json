@@ -6,8 +6,34 @@
   "description": "Manage tasks with priority, due dates, lists, and notes.",
   "icon": "check-square",
   "entry": "dist/index.js",
+  "showcase": "showcase.json",
   "permissions": ["storage", "clipboard"],
   "preferences": [
+    {
+      "group": "Defaults",
+      "key": "default_due",
+      "label": "Default due date",
+      "type": "select",
+      "default": "No date",
+      "options": [
+        "No date",
+        "Today",
+        "Tomorrow",
+        "In a week"
+      ]
+    },
+    {
+      "group": "Display",
+      "key": "sort_order",
+      "label": "Order within date groups",
+      "type": "select",
+      "default": "Due date",
+      "options": [
+        "Due date",
+        "Title",
+        "Newest first"
+      ]
+    },
     {
       "group": "Defaults",
       "key": "default_priority",

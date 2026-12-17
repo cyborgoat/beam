@@ -120,6 +120,8 @@ export function renderListView(state: TodoState, ctx: RenderContext): ListView {
   for (const bucket of BUCKET_ORDER) {
     const items = grouped.get(bucket);
     if (!items || items.length === 0) continue;
+    if (ctx.preferences.sort_order === "Title") items.sort((a, b) => a.title.localeCompare(b.title));
+    if (ctx.preferences.sort_order === "Newest first") items.sort((a, b) => b.createdAt - a.createdAt);
     const heading = bucketHeading(bucket);
     sections.push({
       id: bucket,

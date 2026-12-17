@@ -28,7 +28,7 @@ function parse(value: string): RGB | undefined {
   }) as RGB;
 }
 
-export function formats(input: string) {
+export function formats(input: string, lowercase = false) {
   const rgb = parse(input);
   if (!rgb) return;
   const [r,g,b] = rgb.map(channel => channel / 255);
@@ -37,8 +37,9 @@ export function formats(input: string) {
   const saturation = delta ? delta / (1 - Math.abs(2 * light - 1)) : 0;
   const sector = !delta ? 0 : max === r ? (g-b)/delta : max === g ? (b-r)/delta + 2 : (r-g)/delta + 4;
   const round = (v: number) => Number(v.toFixed(2));
+  const hex = "#" + rgb.map(v => v.toString(16).padStart(2, "0")).join("");
   return {
-    HEX: "#" + rgb.map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase(),
+    HEX: lowercase ? hex : hex.toUpperCase(),
     RGB: "rgb(" + rgb.join(", ") + ")",
     HSL: "hsl(" + round((sector * 60 + 360) % 360) + ", " + round(saturation * 100) + "%, " + round(light * 100) + "%)",
   };

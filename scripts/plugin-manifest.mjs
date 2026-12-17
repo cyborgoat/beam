@@ -11,6 +11,7 @@ export function validateManifest(manifest, folder) {
   check(slug(manifest.id) && !["core", "calculator", "quicklinks"].includes(manifest.id), "id");
   check(label(manifest.name, 64), "name");
   check(label(manifest.version, 32) && /^[\w-][\w.+-]*$/.test(manifest.version), "version");
+  check(manifest.showcase === undefined || manifest.showcase === "showcase.json", "showcase");
   check(manifest.entry === "dist/index.js", "entry");
   const { commands, preferences = [], permissions: requested = [] } = manifest;
   check(Array.isArray(requested) && requested.every((p) => permissions.has(p)), "permissions");
@@ -76,4 +77,19 @@ export function validateManifest(manifest, folder) {
     }
   }
   return manifest;
+}
+
+// Keep local staging and both archive writers on the same package allowlist.
+export function packageFiles(manifest, showcase) {
+  const files = ["manifest.json", manifest.entry];
+  if (manifest.showcase) {
+    files.push(manifest.showcase);
+    for (const { file, label, alt } of showcase.previews ?? []) {
+      if (!/^[\w-]+\.webp$/.test(file) || !label?.trim() || !alt?.trim()) {
+        throw new Error("Invalid preview in " + manifest.id);
+      }
+      files.push("previews/" + file);
+    }
+  }
+  return files;
 }

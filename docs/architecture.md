@@ -60,6 +60,8 @@ Dynamic plugins live under `resources/plugins` (optional bundled) and `<app_data
 
 The [lifecycle module](../src-tauri/src/plugins/dynamic/lifecycle.rs) stages packages, checks catalog identity, version and permissions, then swaps directories under the database lock. SQLite records provenance in `plugin_installs`. A `plugin_operations` journal tracks backups through activation and purge. Alias conflicts abort activation. Startup restores incomplete swaps and cleans up committed backups before discovery.
 
+The desktop loads a declared showcase on demand through `plugin_showcase` using the installed plugin ID. Rust checks file containment, byte limits and static WebP dimensions before returning image data to Settings. Opening an overview never starts a worker. The same gallery renders catalog URLs for packages without local images.
+
 The [SDK protocol](../packages/plugin-sdk/src/protocol.ts) defines RPC arguments, results, permission requirements and runtime checks for worker messages and nested views. Rust checks the plugin ID, enabled state, bundle revision and permission for storage, file and URL calls. The bundle revision detects stale requests and is not a credential.
 
 During development the local website sends the plugin ID to the Vite server on port 1420. Only POST requests from localhost or 127.0.0.1 on port 3000 can trigger this path. The launcher forwards the request to the debug host, which uses the fixed local catalog for this install and asks for native confirmation. This leaves the saved registry selection intact.

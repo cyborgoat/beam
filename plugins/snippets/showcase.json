@@ -1,5 +1,5 @@
 {
-  "about": "Search titles, categories, tags and content in Snippets. Press Enter to copy and hide Beam, then paste with ⌘V or Ctrl+V. Choose Template to expand {date}, {time}, {datetime} or prompt for a value such as {name}.",
+  "about": "Search titles, categories, tags and content in Snippets. Press Enter to copy, then paste with ⌘V or Ctrl+V. You can keep Beam open after copying in Settings. Choose Template to expand {date}, {time}, {datetime} or prompt for a value such as {name}.",
   "examples": [
     {
       "input": "sn signature",

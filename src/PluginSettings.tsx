@@ -12,6 +12,7 @@ import { Check, FolderOpen, FolderInput, Unplug, LoaderCircle, ChevronLeft, Elli
 import {
   commands,
   type CatalogPlugin_Serialize,
+  type PluginShowcase_Serialize,
   type InstallProgress,
   type PluginChange,
   type PluginSettings,
@@ -509,14 +510,24 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const [template, setTemplate] = useState<Quicklink>();
   const visible = fields.filter(field => !native?.hidden?.(field, fields));
   const groups = Array.from(new Set(visible.map(field => field.group)));
+  const [local, setLocal] = useState<PluginShowcase_Serialize | null>();
+  useEffect(() => {
+    if (!module || module.source === "builtin" || showSettings) return;
+    let active = true;
+    commands.pluginShowcase(id).then(data => {
+      if (active) setLocal(data);
+    }).catch(() => { if (active) setLocal(null); });
+    return () => { active = false; };
+  }, [id, module?.source, version, showSettings]);
+  const showcase = module && local ? local : entry;
   const items = module?.commands.map(command => ({
     name: command.name, alias: command.options.alias,
-    subtitle: entry?.commands.find(item => item.name === command.name)?.subtitle,
+    subtitle: showcase?.commands.find(item => item.name === command.name)?.subtitle,
   })) ?? entry?.commands ?? [];
 
-  const catalogExamples = entry?.examples.map(example => {
+  const catalogExamples = showcase?.examples.map(example => {
     const [token, ...args] = example.input.split(" ");
-    const original = entry.commands.find(cmd => cmd.alias && cmd.alias.toLowerCase() === token.toLowerCase());
+    const original = showcase.commands.find(cmd => cmd.alias && cmd.alias.toLowerCase() === token.toLowerCase());
     const current = original && module?.commands.find(cmd => cmd.name === original.name);
     if (!current) return example;
     const alias = current.options.alias;
@@ -556,7 +567,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       <button aria-pressed={showSettings} onClick={() => setSettings(true)}>Settings</button>
     </div>}
     {!showSettings ? <>
-      <PluginGallery previews={native?.previews ?? entry?.previews ?? []} classes={{
+      <PluginGallery previews={native?.previews ?? (showcase?.previews.length ? showcase.previews : entry?.previews ?? [])} classes={{
         gallery: "showcase-gallery", frame: "showcase-frame", options: "showcase-options",
       }}/>
       {native && module && <native.Overview state={state} module={module} add={link => {
@@ -566,7 +577,22 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {!native && (module && !module.enabled
         ? <p className="plugin-about">Enable {name} in Settings to try it in Beam.</p>
         : <CommandHints examples={examples} installed={!!module} />)}
-      {entry?.about && <p className="plugin-about">{entry.about}</p>}
+      {!native && module && visible.length > 0 && <section className="plugin-section">
+        <div className="scope-section-header">
+          <h2 className="preferences-section-label">Customization</h2>
+          <button className="text-button" onClick={event => {
+            event.currentTarget.closest(".preferences-content")?.scrollTo(0, 0);
+            setSettings(true);
+          }}>Edit Settings →</button>
+        </div>
+        <div className="preference-card">{visible.map(({ key, label, value, control }) =>
+          <div className="plugin-row" key={key}>
+            <span>{label}</span>
+            <span className="plugin-setting-value">{control.kind === "toggle" ? (value === "true" ? "On" : "Off") : value}</span>
+          </div>
+        )}</div>
+      </section>}
+      {showcase?.about && <p className="plugin-about">{showcase.about}</p>}
       {items.length > 1 && <section className="plugin-section">
         <h2 className="preferences-section-label">Commands</h2>
         <div className="preference-card">{items.map(item => <div key={item.name} className="plugin-row command-info">

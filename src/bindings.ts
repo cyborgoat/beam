@@ -56,6 +56,7 @@ export const commands = {
 	pluginRegistry: (options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_registry", undefined, options),
 	setPluginRegistry: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_registry", { url }, options),
 	fetchPluginCatalog: (options?: InvokeOptions) => __TAURI_INVOKE<PluginCatalog_Serialize>("fetch_plugin_catalog", undefined, options),
+	pluginShowcase: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginShowcase_Serialize | null>("plugin_showcase", { pluginId }, options),
 	uninstallPlugin: (pluginId: string, purgeData: boolean, hideBundled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("uninstall_plugin", { pluginId, purgeData, hideBundled }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	resizeLauncher: (height: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height }, options),
@@ -375,6 +376,22 @@ export type PluginSettings_Serialize = {
 	links: Quicklink[],
 	plugin_errors: PluginLoadError[],
 	plugins_dir: string,
+};
+
+export type PluginShowcase = PluginShowcase_Serialize | PluginShowcase_Deserialize;
+
+export type PluginShowcase_Deserialize = {
+	about: string,
+	examples: UsageExample_Deserialize[],
+	previews: PluginPreview[],
+	commands: CatalogCommand_Deserialize[],
+};
+
+export type PluginShowcase_Serialize = {
+	about: string,
+	examples: UsageExample_Serialize[],
+	previews: PluginPreview[],
+	commands: CatalogCommand_Serialize[],
 };
 
 export type PluginSource = "builtin" | "bundled" | "user";

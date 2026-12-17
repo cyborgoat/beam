@@ -142,7 +142,7 @@ Choose **Plugins → Install from File…** to install a `.beam-plugin` file or 
 
 ## Publishing previews and configuring a registry
 
-The website discovers each `plugins/<folder>/manifest.json`. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. A failed image is skipped without hiding the remaining previews. Commands and default aliases come from the manifest.
+The website discovers each `plugins/<folder>/manifest.json`. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Set `"showcase": "showcase.json"` in the manifest to include the showcase and its listed images in the archive. The host supports up to eight examples and eight static WebP previews, up to 1 MiB and 3072 × 3072 pixels each. Keep the JSON file within 64 KiB. Use filenames containing only letters, numbers, hyphens and underscores before the `.webp` extension. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. A failed image is skipped without hiding the remaining previews. Commands and default aliases come from the manifest.
 
 In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
 
@@ -216,6 +216,12 @@ The host marks providers with `searchable_content` and supplies `PluginSearchRes
 
 Future SDK providers should publish bounded local records for the host to search and validate before opening. Plugin workers do not run for each launcher query. There is currently no public record publishing API. Declaring a command or storage permission alone does not expose saved content.
 
+### List controls and form outputs
+
+- With `listControls`, supply `ListView.controls` in display order. Use `{ kind: "filter", filter }` for a searchable `ListFilter` or `{ kind: "action", action, disabled? }` for a button. Give filters unique IDs and set their values to the selected option. Selections dispatch `filter_change` and buttons dispatch `action`. A list item can expose a `trailingAction` next to its text. Keep a query or Actions fallback for older hosts.
+- With `trackSelection`, set `trackSelection: true` on a list to receive `selection_change` without displaying a split preview.
+- With `formOutputs`, supply `FormView.outputs` as rows with `label`, `value`, optional `highlighted` and optional `action`. Each action renders its icon or label and dispatches the usual action event. On older hosts show the values in a form notice and expose actions through the menu.
+
 ### Color fields
 
-When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch and keyboard-accessible RGB sliders. Changes arrive through `form_change` as six-digit hex colors. Use a text field on older hosts.
+When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch, channel-colored sliders and editable RGB numbers. Changes arrive through `form_change` as six-digit hex colors. Use a text field on older hosts.

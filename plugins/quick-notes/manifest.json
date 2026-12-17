@@ -6,6 +6,38 @@
   "description": "Write and search local Markdown notes by group, tag, or content.",
   "icon": "book",
   "entry": "dist/index.js",
+  "showcase": "showcase.json",
+  "preferences": [
+    {
+      "group": "Display",
+      "key": "sort_order",
+      "label": "Sort notes by",
+      "type": "select",
+      "default": "Recently modified",
+      "options": [
+        "Recently modified",
+        "Title"
+      ]
+    },
+    {
+      "group": "Display",
+      "key": "side_preview",
+      "label": "Show side preview",
+      "type": "toggle",
+      "default": "true"
+    },
+    {
+      "group": "Behavior",
+      "key": "primary_action",
+      "label": "Primary Enter action",
+      "type": "select",
+      "default": "Edit Note",
+      "options": [
+        "Edit Note",
+        "Preview Note"
+      ]
+    }
+  ],
   "permissions": [
     "storage",
     "clipboard",

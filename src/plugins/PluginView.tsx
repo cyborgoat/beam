@@ -62,7 +62,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [filterId, setFilterId] = useState<string>();
   const [filterQuery, setFilterQuery] = useState("");
   const [filterActiveIndex, setFilterActiveIndex] = useState(0);
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
@@ -88,13 +88,17 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const { sessionRef, view, bundle, error, setError, generation, acknowledgedEvent } =
     usePluginSession(target, revision, onPop, showToast);
   const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, view?.preferredHeight);
+  const list = view?.kind === "list" ? view : undefined;
+  const filters = list?.controls?.flatMap(c => c.kind === "filter" ? [c.filter] : []);
+  const activeFilter = list?.filter?.id === filterId ? list?.filter : filters?.find(f => f.id === filterId);
+  const filterOpen = !!activeFilter;
   const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
   const pendingSearch = searchEdit && searchEdit.eventId > acknowledgedEvent ? searchEdit.value : undefined;
   const searchValue = view?.kind === "list" ? pendingSearch ?? view.searchValue ?? "" : "";
 
   useEffect(() => {
     setActionsOpen(false);
-    setFilterOpen(false);
+    setFilterId(undefined);
     setConfirmation(null);
     setUrlDrafts({});
     setSearchEdit(undefined);
@@ -108,8 +112,12 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }, [view?.kind]);
 
   function changeSearch(value: string) {
+    trackListChange(sessionRef.current?.dispatch({ type: "search_change", value }), value);
+  }
+
+  // A selector or an inline action can change the results just like a query edit.
+  function trackListChange(eventId: number | undefined, value = searchValue) {
     pendingOpen.cancel();
-    const eventId = sessionRef.current?.dispatch({ type: "search_change", value });
     if (eventId !== undefined) setSearchEdit({ eventId, value });
   }
 
@@ -123,7 +131,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   useLayoutEffect(() => {
     if (overlay === "filter") filterInputRef.current?.focus();
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
-  }, [view?.kind, formLayout, summonTick, focusTarget, overlay]);
+  }, [view?.kind, formLayout, summonTick, focusTarget, overlay, filterId]);
   useFocusRecovery(
     overlay === "filter" || (!overlay && view?.kind !== "form"),
     () => overlay === "filter" ? filterInputRef.current : focusTarget(),
@@ -141,7 +149,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         !filterPopoverRef.current.contains(targetNode) &&
         !filterTriggerRef.current?.contains(targetNode)
       ) {
-        setFilterOpen(false);
+        setFilterId(undefined);
       }
     }
     window.addEventListener("mousedown", onPointerDown);
@@ -162,11 +170,12 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const selectedIndex = foundIndex >= 0 ? foundIndex : Math.min(selection?.index ?? 0, flatListItems.length - 1);
   const selectedItem = flatListItems[selectedIndex];
   const previewId = view?.kind === "list" && view.split ? selectedItem?.id : undefined;
+  const trackedId = list?.trackSelection ? selectedItem?.id : previewId;
   useEffect(() => {
-    if (!previewId) return;
-    const timer = setTimeout(() => sessionRef.current?.dispatch({type:"selection_change",itemId:previewId}), 60);
+    if (!trackedId) return;
+    const timer = setTimeout(() => sessionRef.current?.dispatch({ type: "selection_change", itemId: trackedId }), 60);
     return () => clearTimeout(timer);
-  }, [previewId, generation]);
+  }, [trackedId, generation]);
 
   useEffect(() => {
     if (!bundle?.permissions.includes("notes:folder")) return;
@@ -203,8 +212,11 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       sessionRef.current?.dispatch({ type: "form_submit", actionId: action.id, confirmed });
       return;
     }
-    sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId, payload: action.payload, confirmed });
-  }, [sessionRef, view]);
+    const eventId = sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId, payload: action.payload, confirmed });
+    if (view?.kind === "list" && view.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
+      trackListChange(eventId);
+    }
+  }, [sessionRef, view, searchValue]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -219,9 +231,9 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }, [generation, pendingOpen, runAction, view]);
 
   const filterGroupsFiltered = useMemo(() => {
-    if (!view || view.kind !== "list" || !view.filter) return [];
+    if (!activeFilter) return [];
     const q = filterQuery.trim().toLowerCase();
-    return view.filter.groups
+    return activeFilter.groups
       .map((group) => ({
         ...group,
         options: q
@@ -229,7 +241,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
           : group.options,
       }))
       .filter((group) => group.options.length > 0);
-  }, [view, filterQuery]);
+  }, [activeFilter, filterQuery]);
 
   const flatFilterOptions: FilterOption[] = useMemo(
     () => filterGroupsFiltered.flatMap((group) => group.options),
@@ -239,6 +251,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const safeFilterIndex = flatFilterOptions.length
     ? Math.min(filterActiveIndex, flatFilterOptions.length - 1)
     : 0;
+
+  useLayoutEffect(() => {
+    filterPopoverRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+  }, [safeFilterIndex, filterId, filterQuery]);
 
   const activePrimaryAction = view ? primaryAction(view, selectedItem) : undefined;
   const availableActions = useMemo(() => view ? resolveActions(view, selectedItem) : [], [view, selectedItem]);
@@ -287,15 +303,24 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     return entries;
   }, [availableActions, dispatchAction, setError, target.pluginId]);
 
+  function toggleFilter(id: string, button: HTMLButtonElement) {
+    filterTriggerRef.current = button;
+    setActionsOpen(false);
+    setFilterId(filterId === id ? undefined : id);
+    setFilterQuery("");
+    setFilterActiveIndex(0);
+  }
+
   function selectFilterOption(option: FilterOption) {
-    if (!view || view.kind !== "list" || !view.filter) return;
-    sessionRef.current?.dispatch({
+    if (!activeFilter) return;
+    const eventId = sessionRef.current?.dispatch({
       type: "filter_change",
-      filterId: view.filter.id,
+      filterId: activeFilter.id,
       value: option.value,
     });
+    if (activeFilter !== list?.filter) trackListChange(eventId);
     if (!option.value.startsWith("toggle:")) {
-      setFilterOpen(false);
+      setFilterId(undefined);
       setFilterQuery("");
     }
   }
@@ -305,7 +330,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     if (event.key === "Escape" || isEmptyBackspace(event, filterQuery)) {
       event.preventDefault();
       event.stopPropagation();
-      setFilterOpen(false);
+      setFilterId(undefined);
       return;
     }
     if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
@@ -349,7 +374,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
       event.preventDefault();
       if (event.repeat) return;
-      setFilterOpen(false);
+      setFilterId(undefined);
       setActionsOpen((open) => !open);
       return;
     }
@@ -360,7 +385,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       event.preventDefault();
       if (event.repeat) return;
       if (filterOpen || actionsOpen) {
-        setFilterOpen(false);
+        setFilterId(undefined);
         setActionsOpen(false);
       } else if (view?.kind === "list" && searchValue.length > 0) {
         changeSearch("");
@@ -466,24 +491,18 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
             {selectedItem && <span className="sr-only" role="status">{selectedItem.title}</span>}
             {view.filter && (
               <button
-                ref={filterTriggerRef}
                 type="button"
-                className={"ext-filter-trigger" + (filterOpen ? " is-open" : "")}
+                className={"ext-filter-trigger" + (activeFilter === view.filter ? " is-open" : "")}
                 aria-haspopup="menu"
-                aria-expanded={filterOpen}
-                onClick={() => {
-                  setActionsOpen(false);
-                  setFilterOpen((open) => !open);
-                  setFilterQuery("");
-                  setFilterActiveIndex(0);
-                }}
+                aria-expanded={activeFilter === view.filter}
+                onClick={event => toggleFilter(view.filter!.id, event.currentTarget)}
               >
                 {(() => {
                   const Icon = view.filter.icon ? resolveIconGlyph(view.filter.icon) : ListFilter;
                   return <Icon size={14} aria-hidden="true" />;
                 })()}
                 <span>{view.filter.label}</span>
-                {filterOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                {activeFilter === view.filter ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               </button>
             )}
           </>
@@ -504,22 +523,44 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       </div>
 
       <section className={"launcher-body ext-body" + (actionsOpen ? " has-actions" : "")}>
-        {view?.kind === "list" && filterOpen && view.filter && (
+        {list?.controls?.length ? <div className="ext-list-controls">
+          {list.controls.map(control => {
+            if (control.kind === "action") {
+              const { action, disabled } = control;
+              const Icon = action.icon && resolveIconGlyph(action.icon);
+              return <button key={action.id} type="button" className="ext-control-action"
+                aria-label={action.label} title={action.label} disabled={disabled}
+                onClick={() => dispatchAction(action)}>
+                {Icon ? <Icon size={17} /> : action.label}
+              </button>;
+            }
+            const { filter } = control;
+            const selected = filter.groups.flatMap(group => group.options).find(o => o.value === filter.value);
+            return <button key={filter.id} type="button" className="ext-control-filter"
+              aria-expanded={activeFilter === filter} aria-haspopup="menu"
+              onClick={event => toggleFilter(filter.id, event.currentTarget)}>
+              <small>{filter.label}</small>
+              <strong>{selected?.label ?? filter.value}</strong><ChevronDown size={14} />
+            </button>;
+          })}
+        </div> : null}
+        {activeFilter && (
           <div
             ref={filterPopoverRef}
             className="ext-filter-popover"
             role="dialog"
-            aria-label="Filter options"
+            aria-label={activeFilter.label} data-control={activeFilter !== list?.filter || undefined}
+            data-first={activeFilter === filters?.[0] || undefined}
             onKeyDown={handleFilterKeyDown}
           >
-            {view.filter.searchable !== false && (
+            {activeFilter.searchable !== false && (
               <div className="ext-filter-search">
                 <input
                   ref={filterInputRef}
                   type="text"
                   value={filterQuery}
-                  placeholder={view.filter.placeholder ?? "Search…"}
-                  aria-label="Filter options"
+                  placeholder={activeFilter.placeholder ?? "Search…"}
+                  aria-label={"Search " + activeFilter.label}
                   onChange={(event) => {
                     setFilterQuery(event.target.value);
                     setFilterActiveIndex(0);
@@ -680,7 +721,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
               aria-expanded={actionsOpen}
               aria-keyshortcuts={launcherShortcuts.actions}
               onClick={() => {
-                setFilterOpen(false);
+                setFilterId(undefined);
                 setActionsOpen((open) => !open);
               }}
             >

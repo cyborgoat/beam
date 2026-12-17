@@ -2,6 +2,7 @@ import { shortcuts, type FormView, type RenderContext } from "@beam/plugin-sdk";
 import {
   addDaysIso,
   availableLists,
+  createDraft,
   listColor,
   PRIORITY_COLOR,
   todayIso,
@@ -10,16 +11,7 @@ import {
 } from "../model";
 
 export function renderFormView(state: TodoState, ctx: RenderContext): FormView {
-  const draft: TodoDraft = state.draft ?? {
-    editingId: null,
-    title: "",
-    notes: "",
-    priority: "none",
-    dueDate: "",
-    list: ctx.preferences.default_list?.trim() || "Inbox",
-    errors: {},
-  };
-
+  const draft: TodoDraft = state.draft ?? createDraft(ctx.preferences);
   const lists = availableLists(state.todos, ctx.preferences.default_list ?? "Inbox");
   const isEditing = draft.editingId !== null;
   const submitLabel = isEditing ? "Save Changes" : "Add Todo";

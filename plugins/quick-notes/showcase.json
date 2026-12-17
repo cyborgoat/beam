@@ -1,5 +1,5 @@
 {
-  "about": "Organize local Markdown notes with one folder group and as many tags as you need. Search from Beam, preview a note beside the list, and press Enter to edit its title, tags, group and body.",
+  "about": "Organize local Markdown notes with one folder group and as many tags as you need. Search from Beam, preview a note beside the list, and choose whether Enter edits or previews the selected note.",
   "examples": [
     {
       "input": "notes Work #release",
@@ -14,7 +14,7 @@
     {
       "label": "Browse notes",
       "file": "list.webp",
-      "alt": "Pinned and recent notes with group names and tag chips beside a Markdown preview"
+      "alt": "A pinned release plan and recent notes with group names and tag chips beside a Markdown preview"
     },
     {
       "label": "New note",

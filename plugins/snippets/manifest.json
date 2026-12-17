@@ -6,6 +6,35 @@
   "description": "Find and copy reusable text, templates and code.",
   "icon": "code",
   "entry": "dist/index.js",
+  "showcase": "showcase.json",
+  "preferences": [
+    {
+      "group": "Defaults",
+      "key": "default_format",
+      "label": "New snippet format",
+      "type": "select",
+      "default": "Text",
+      "options": [
+        "Text",
+        "Code",
+        "Template"
+      ]
+    },
+    {
+      "group": "Display",
+      "key": "side_preview",
+      "label": "Show side preview",
+      "type": "toggle",
+      "default": "true"
+    },
+    {
+      "group": "Behavior",
+      "key": "hide_after_copy",
+      "label": "Hide Beam after copying",
+      "type": "toggle",
+      "default": "true"
+    }
+  ],
   "permissions": [
     "storage",
     "clipboard"

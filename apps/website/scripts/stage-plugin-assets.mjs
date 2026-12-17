@@ -15,17 +15,17 @@ const outDir = path.join(websiteRoot, dev ? "public" : "out");
 const pluginsOut = path.join(outDir, "plugins");
 
 
-async function zipPlugin(sourceDir, destination) {
+async function zipPlugin(sourceDir, destination, files) {
   await rm(destination, { force: true });
   const cwd = sourceDir;
   const archiveName = path.basename(destination);
   const parent = path.dirname(destination);
   await mkdir(parent, { recursive: true });
 
-  // Prefer system zip for deterministic folder layout (manifest.json + dist/).
+  // Prefer system zip for deterministic folder layout.
   const result = spawnSync(
     "zip",
-    ["-r", "-q", destination, "manifest.json", "dist"],
+    ["-q", destination, ...files],
     { cwd, encoding: "utf8" },
   );
   if (result.status !== 0) {
@@ -40,8 +40,7 @@ async function zipPlugin(sourceDir, destination) {
       );
     }
     const zip = new JSZip();
-    zip.file("manifest.json", await readFile(path.join(sourceDir, "manifest.json")));
-    zip.file("dist/index.js", await readFile(path.join(sourceDir, "dist", "index.js")));
+    for (const file of files) zip.file(file, await readFile(path.join(sourceDir, file)));
     const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
     await writeFile(destination, buffer);
   }
@@ -63,13 +62,13 @@ async function main() {
 
   await mkdir(pluginsOut, { recursive: true });
   const plugins = [];
-  for (const { source, entry } of discoverPlugins(path.join(repoRoot, "plugins"))) {
+  for (const { source, entry, files } of discoverPlugins(path.join(repoRoot, "plugins"))) {
     const download = new URL(entry.downloadUrl);
     if (dev) entry.downloadUrl = download.pathname + download.search;
     const destination = path.join(pluginsOut, entry.id);
     const versionDir = path.join(destination, entry.version);
     const archive = path.join(versionDir, path.basename(download.pathname));
-    await zipPlugin(source, archive);
+    await zipPlugin(source, archive, files);
     // Older clients may still have the previous catalog cached.
     await copyFile(archive, path.join(versionDir, "plugin.zip"));
     await writeFile(path.join(destination, "latest.json"), JSON.stringify(entry, null, 2));

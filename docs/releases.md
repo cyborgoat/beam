@@ -33,4 +33,4 @@ For an intentional same-version replacement, the catalog and website append the 
 
 ### Packaging downloadable plugins
 
-The website build compiles the plugins and stages the catalog automatically. The website discovers packages from their manifests. Desktop builds run independently of catalog builds. For local testing, package each plugin's manifest.json and dist/index.js at the archive root with the .beam-plugin extension.
+The website build compiles the plugins and stages the catalog automatically. The website discovers packages from their manifests. Desktop builds run independently of catalog builds. For local testing, package each plugin's manifest.json and dist/index.js at the archive root with the .beam-plugin extension. For packages declaring a showcase, also include `showcase.json` and its referenced `previews/*.webp` images. The website staging script includes these automatically.

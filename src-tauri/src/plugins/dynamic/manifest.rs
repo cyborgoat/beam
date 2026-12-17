@@ -61,6 +61,7 @@ pub struct SearchProvider {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    pub showcase: Option<String>,
     pub search_provider: Option<SearchProvider>,
     pub search_example: Option<SearchExampleSpec>,
     pub api_version: u32,
@@ -175,6 +176,7 @@ fn resolve_bundled_dir(app: &AppHandle) -> PathBuf {
 #[derive(Clone, Debug)]
 pub struct DynamicPlugin {
     pub manifest: PluginManifest,
+    pub root_dir: PathBuf,
     pub entry_path: PathBuf,
     pub source: PluginSource,
     pub overriding_bundled: bool,
@@ -559,6 +561,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     let fingerprint = (hasher.finish() as u32).max(1);
 
     Ok(DynamicPlugin {
+        root_dir,
         manifest,
         entry_path,
         source,

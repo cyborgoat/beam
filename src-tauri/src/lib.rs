@@ -1041,6 +1041,7 @@ pub fn run() {
             plugins::dynamic::plugin_registry,
             plugins::dynamic::set_plugin_registry,
             plugins::dynamic::fetch_plugin_catalog,
+            plugins::dynamic::plugin_showcase,
             plugins::dynamic::uninstall_plugin,
             hide_window,
             resize_launcher,

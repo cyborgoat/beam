@@ -9,6 +9,18 @@ import { lazy, Suspense, Fragment, useState, type RefObject } from "react";
 
 const RichBody = lazy(() => import("./RichBody"));
 
+function InlineAction({ action, run }: { action: ActionItem; run: (action: ActionItem) => void }) {
+  const Icon = action.icon && resolveIconGlyph(action.icon);
+  return <button type="button" className={Icon ? "icon-button" : "text-button"}
+    title={action.label} aria-label={action.label} onDoubleClick={event => event.stopPropagation()}
+    onClick={event => {
+      event.stopPropagation();
+      if (event.detail <= 1) run(action);
+    }}>
+    {Icon ? <Icon size={15} /> : action.label}
+  </button>;
+}
+
 function ListIndicator({
   item,
   selected,
@@ -154,6 +166,8 @@ export function ListBody({
                         })}
                       </span>
                     )}
+                    {item.trailingAction && <InlineAction action={item.trailingAction}
+                      run={action => onAction(action, item.id)} />}
                   </li>
                 );
               })}
@@ -175,6 +189,36 @@ export function ListBody({
       )}
     </div>
   );
+}
+
+function ColorField({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+}) {
+  const channels = [1, 3, 5].map(i => Number.parseInt(value.slice(i, i + 2), 16));
+  const [empty, setEmpty] = useState<number>();
+  function change(index: number, number: number) {
+    const next = [...channels];
+    next[index] = Math.max(0, Math.min(255, Math.round(number)));
+    setEmpty(undefined);
+    onChange("#" + next.map(channel => channel.toString(16).padStart(2, "0")).join(""));
+  }
+  return <fieldset className="ext-color-field">
+    <legend>{label}</legend>
+    <div className="ext-color-swatch" style={{ backgroundColor: value }}>
+      <span>{value}</span>
+    </div>
+    {["Red", "Green", "Blue"].map((name, i) => <div key={name} className="ext-channel" data-channel={i}>
+      <span>{name}</span>
+      <input type="range" min={0} max={255} value={channels[i]} aria-label={name}
+        onChange={event => change(i, event.target.valueAsNumber)} />
+      <input type="number" min={0} max={255} step={1} aria-label={name + " value"}
+        value={empty === i ? "" : channels[i]}
+        onBlur={() => setEmpty(undefined)}
+        onChange={event => event.target.value === "" ? setEmpty(i) : change(i, event.target.valueAsNumber)} />
+    </div>)}
+  </fieldset>;
 }
 
 export function FormBody({
@@ -219,23 +263,9 @@ export function FormBody({
     const fieldError = view.errors?.[field.id];
     const value = fieldValue(field);
     switch (field.kind) {
-      case "color": {
-        const channels = [1, 3, 5].map(i => Number.parseInt(value.slice(i, i + 2), 16));
-        return <fieldset key={field.id} className="ext-color-field">
-          <legend>{field.label}</legend>
-          <div className="ext-color-swatch" style={{ backgroundColor: value }} />
-          {["Red", "Green", "Blue"].map((label, i) => <label key={label}>
-            {label}
-            <input type="range" min={0} max={255} value={channels[i]} aria-label={label}
-              onChange={event => {
-                const next = [...channels];
-                next[i] = Number(event.target.value);
-                onFieldChange(field.id, "#" + next.map(channel => channel.toString(16).padStart(2, "0")).join(""));
-              }} />
-            <output>{channels[i]}</output>
-          </label>)}
-        </fieldset>;
-      }
+      case "color":
+        return <ColorField key={field.id} label={field.label} value={value}
+          onChange={next => onFieldChange(field.id, next)} />;
       case "tags":
         return <TagField key={field.id} field={field} value={value} error={fieldError}
           onChange={next => onFieldChange(field.id, next)} />;
@@ -552,6 +582,14 @@ export function FormBody({
           {view.fields.filter(field => field !== title && field !== body).map(renderField)}
         </div>
       </> : view.fields.map(field => field === destination ? null : renderField(field))}
+      {!!view.outputs?.length && <div className="ext-outputs">
+        {view.outputs.map(({label, value, action, highlighted}) =>
+          <div key={label} data-highlighted={highlighted || undefined}>
+            <span>{label}</span><code>{value}</code>
+            {action && <InlineAction action={action} run={onAction} />}
+          </div>
+        )}
+      </div>}
       {documentForm && <div className="ext-document-status">
         {destination && renderField(destination)}
         {body && <span>{body.label} · {words} {words === 1 ? "word" : "words"}</span>}

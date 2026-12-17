@@ -46,6 +46,7 @@ export interface SearchExampleSpec {
 export interface PluginManifest {
   /** Opt in to launcher results from a user-granted Markdown folder. */
   searchProvider?: { source: "markdown"; showMetadata?: boolean; commandId: string; itemLabel: string; actionLabel: string };
+  showcase?: "showcase.json";
   searchExample?: SearchExampleSpec;
   apiVersion: 1;
   id: string;
@@ -142,6 +143,7 @@ export interface ListItem {
   leading?: ListLeading;
   accessories?: ListAccessory[];
   openAction?: ActionItem;
+  trailingAction?: ActionItem;
   primaryAction?: ActionItem;
   actions?: ActionItem[];
 }
@@ -153,7 +155,13 @@ export interface ListSection {
   items: ListItem[];
 }
 
+export type ListControl =
+  | { kind: "filter"; filter: ListFilter }
+  | { kind: "action"; action: ActionItem; disabled?: boolean };
+
 export interface ListView extends ViewLayout {
+  /** Receive selection_change even without a side preview. */
+  trackSelection?: boolean;
   split?: boolean;
   preview?: { itemId: string; detail: DetailView };
   kind: "list";
@@ -163,6 +171,8 @@ export interface ListView extends ViewLayout {
   searchValue?: string;
   header?: ListHeader;
   filter?: ListFilter;
+  /** Searchable filters and inline actions above the results (listControls). */
+  controls?: ListControl[];
   sections: ListSection[];
   emptyState?: {
     title: string;
@@ -273,6 +283,8 @@ export interface FormView extends ViewLayout {
   submitLabel: string;
   submitActionId: string;
   fields: FormField[];
+  /** Read-only values with an optional action on each row (formOutputs). */
+  outputs?: { label: string; value: string; action?: ActionItem; highlighted?: boolean }[];
   errors?: Record<string, string>;
   actions?: ActionItem[];
 }

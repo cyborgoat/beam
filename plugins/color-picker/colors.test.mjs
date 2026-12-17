@@ -12,3 +12,9 @@ test("converts opaque colors and rejects invalid channels", () => {
     assert.equal(formats(formats(hex).HSL).HEX, hex);
   }
 });
+
+test("HEX capitalization preserves the other output formats", () => {
+  const values = formats("rgb(255, 0, 171)");
+  assert.deepEqual(formats("#FF00AB", true), { ...values, HEX: "#ff00ab" });
+  assert.equal(formats("#fe00"), undefined);
+});

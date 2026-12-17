@@ -1,5 +1,7 @@
 # Todo
 
+In **Settings**, set the default list, priority and due date for new tasks. Choose how to order tasks within each date group by due date, title or newest first. Existing deadlines stay unchanged.
+
 The panel fits its content and scrolls when it reaches its height limit. Drag the grip in the center of the footer to choose a height. Double-click it to restore automatic sizing.
 
 Search `todo` to open My Todos. Type `td Buy milk` to add a task.

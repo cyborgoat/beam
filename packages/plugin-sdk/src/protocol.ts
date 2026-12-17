@@ -59,6 +59,12 @@ function actions(v: RecordValue) {
     optional(v.actions, (items) => array(items, validAction))
   );
 }
+function validFilter(f: unknown): boolean {
+  return object(f) && option(f) && text(f.id) && strings(f, "icon", "placeholder") &&
+    optional(f.searchable, s => typeof s === "boolean") &&
+    array(f.groups, g => object(g) && strings(g, "title") && array(g.options, option));
+}
+
 function validItem(v: unknown): boolean {
   return (
     object(v) &&
@@ -66,6 +72,7 @@ function validItem(v: unknown): boolean {
     text(v.title) &&
     strings(v, "subtitle", "meta") &&
     actions(v) &&
+    optional(v.trailingAction, validAction) &&
     optional(v.leading, (l) => object(l) && strings(l, "actionId", "icon", "label")) &&
     optional(v.accessories, (items) =>
       array(items, (a) => object(a) && strings(a, "text", "icon", "tooltip")),
@@ -128,6 +135,7 @@ function view(v: unknown): boolean {
   switch (v.kind) {
     case "list":
       return (
+        optional(v.trackSelection, b => typeof b === "boolean") &&
         optional(v.split, b => typeof b === "boolean") &&
         optional(v.preview, p => object(p) && text(p.itemId) && object(p.detail) && p.detail.kind === "detail" && view(p.detail)) &&
         strings(v, "searchValue", "searchPlaceholder") &&
@@ -139,14 +147,11 @@ function view(v: unknown): boolean {
           v.emptyState,
           (e) => object(e) && text(e.title) && strings(e, "description") && optional(e.action, validAction),
         ) &&
-        optional(
-          v.filter,
-          (f) =>
-            object(f) &&
-            option(f) &&
-            text(f.id) &&
-            array(f.groups, (g) => object(g) && strings(g, "title") && array(g.options, option)),
-        ) &&
+        optional(v.filter, validFilter) &&
+        optional(v.controls, controls => array(controls, c => object(c) && (
+          (c.kind === "filter" && validFilter(c.filter)) ||
+          (c.kind === "action" && validAction(c.action) && optional(c.disabled, d => typeof d === "boolean"))
+        ))) &&
         array(
           v.sections,
           (s) =>
@@ -160,6 +165,8 @@ function view(v: unknown): boolean {
         optional(v.editor, b => typeof b === "boolean") &&
         optional(v.layout, validLayout) &&
         strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
+        optional(v.outputs, rows => array(rows, r => object(r) && option(r) &&
+          optional(r.action, validAction) && optional(r.highlighted, h => typeof h === "boolean"))) &&
         text(v.submitLabel) &&
         text(v.submitActionId) &&
         array(v.fields, field) &&

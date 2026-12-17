@@ -6,6 +6,39 @@
   "description": "Pick a color and copy it as HEX, RGB or HSL.",
   "icon": "sun",
   "entry": "dist/index.js",
+  "showcase": "showcase.json",
+  "preferences": [
+    {
+      "group": "Defaults",
+      "key": "default_format",
+      "label": "Default copy format",
+      "type": "select",
+      "default": "HEX",
+      "options": [
+        "HEX",
+        "RGB",
+        "HSL"
+      ]
+    },
+    {
+      "group": "Defaults",
+      "key": "hex_case",
+      "label": "HEX capitalization",
+      "type": "select",
+      "default": "Uppercase",
+      "options": [
+        "Uppercase",
+        "Lowercase"
+      ]
+    },
+    {
+      "group": "Defaults",
+      "key": "start_color",
+      "label": "Starting color",
+      "type": "text",
+      "default": "#0F766E"
+    }
+  ],
   "permissions": [
     "clipboard"
   ],
@@ -29,7 +62,7 @@
   "searchExample": {
     "commandId": "open",
     "argument": "#0F766E",
-    "description": "Open Color Picker & Converter with this value.",
+    "description": "Adjust the RGB channels or copy this color in another format.",
     "preview": {
       "kind": "value",
       "text": "rgb(15, 118, 110)"

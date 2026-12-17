@@ -48,6 +48,8 @@ mod lifecycle;
 pub use lifecycle::*;
 mod catalog;
 pub use catalog::*;
+mod showcase;
+pub use showcase::*;
 mod package;
 use package::*;
 #[derive(Serialize, Type)]
@@ -254,6 +256,50 @@ mod tests {
         let (plugins, _) = discover_plugins(&paths);
         assert_eq!(plugins[0].manifest.name, "Bundled Record");
         assert_eq!(plugins[0].source, PluginSource::Bundled);
+    }
+
+    #[test]
+    fn installed_preferences_persist_and_reset_without_changing_content() {
+        use crate::plugins::{apply_change, PluginChange};
+        let dir = tempdir().unwrap();
+        let paths = PluginPaths {
+            bundled_dir: dir.path().join("bundled"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        write_sample_plugin(
+            &paths.user_dir.join("fixture"),
+            "fixture",
+            "Sample",
+            "dist/index.js",
+        );
+        let mut db = Database::open(&dir.path().join("test.sqlite")).unwrap();
+        db.plugin_kv_set("fixture", "items", "saved").unwrap();
+        let registry = Registry::with_paths(&db, paths.clone()).unwrap();
+        apply_change(
+            &registry,
+            &mut db,
+            PluginChange::Set {
+                id: "fixture".into(),
+                key: "default_list".into(),
+                value: "Personal".into(),
+            },
+        )
+        .unwrap();
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        let value = || {
+            let config = registry.config.read().unwrap();
+            config.options.get("fixture", "default_list").to_owned()
+        };
+        assert_eq!(value(), "Personal");
+        apply_change(
+            &registry,
+            &mut db,
+            PluginChange::Reset { id: "fixture".into() },
+        )
+        .unwrap();
+        assert_eq!(value(), "Inbox");
+        assert_eq!(db.plugin_kv_get("fixture", "items").unwrap().as_deref(), Some("saved"));
     }
 
     #[test]

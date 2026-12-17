@@ -6,6 +6,47 @@
   "description": "Convert length, mass, temperature, area, volume, speed, time and data units offline.",
   "icon": "calculator",
   "entry": "dist/index.js",
+  "showcase": "showcase.json",
+  "preferences": [
+    {
+      "group": "Defaults",
+      "key": "default_pair",
+      "label": "Starting units",
+      "type": "select",
+      "default": "cm → ft",
+      "options": [
+        "cm → ft",
+        "ft → cm",
+        "km → mi",
+        "mi → km",
+        "kg → lb",
+        "lb → kg",
+        "°F → °C",
+        "°C → °F",
+        "m² → ft²",
+        "L → gal",
+        "mph → km/h",
+        "min → h",
+        "GB → MiB"
+      ]
+    },
+    {
+      "group": "Defaults",
+      "key": "precision",
+      "label": "Significant digits",
+      "type": "number",
+      "default": "10",
+      "min": 1,
+      "max": 15
+    },
+    {
+      "group": "Behavior",
+      "key": "include_unit",
+      "label": "Include unit when copying",
+      "type": "toggle",
+      "default": "true"
+    }
+  ],
   "permissions": [
     "clipboard"
   ],
@@ -28,7 +69,7 @@
   "searchExample": {
     "commandId": "open",
     "argument": "180 cm to ft",
-    "description": "Open Unit Converter with this value.",
+    "description": "Convert centimeters to feet, then swap the units.",
     "preview": {
       "kind": "value",
       "text": "5.905511811 ft"

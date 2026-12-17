@@ -1,4 +1,4 @@
-import { validateManifest } from "./plugin-manifest.mjs";
+import { packageFiles, validateManifest } from "./plugin-manifest.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,9 +85,12 @@ for (const name of entries) {
   if (stageBundled) {
     const stageDir = path.join(stagedRoot, manifest.id);
     fs.rmSync(stageDir, { recursive: true, force: true });
-    fs.mkdirSync(path.join(stageDir, "dist"), { recursive: true });
-    fs.copyFileSync(manifestPath, path.join(stageDir, "manifest.json"));
-    fs.copyFileSync(path.join(distDir, "index.js"), path.join(stageDir, "dist", "index.js"));
+    const showcase = manifest.showcase && JSON.parse(fs.readFileSync(path.join(pluginDir, manifest.showcase), "utf8"));
+    for (const file of packageFiles(manifest, showcase)) {
+      const destination = path.join(stageDir, file);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.copyFileSync(path.join(pluginDir, file), destination);
+    }
     console.log(`[plugins] Built and staged "${manifest.id}" (${manifest.version})`);
   } else {
     console.log(`[plugins] Built "${manifest.id}" (${manifest.version})`);

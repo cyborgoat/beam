@@ -81,7 +81,7 @@ Check the [release notes](https://github.com/x21labs/beam/releases) for your ver
 
 ### Where does the development registry come from?
 
-Run `pnpm --filter @x21labs/beam-site dev` alongside `pnpm tauri dev`. For local testing, set the registry URL to `http://localhost:3000/plugins/catalog.json` in Settings → Plugins → Registry. Clear it to restore the x21labs catalog in any build. A local build does not publish that catalog.
+Run `pnpm --filter @x21labs/beam-site dev` alongside `pnpm tauri dev`. For local testing, set the registry URL to `http://localhost:3000/plugins/catalog.json` in Settings → Plugins → Registry. Clear it to restore the x21labs catalog in any build. A local build does not publish that catalog. Installed packages that include a showcase can display screenshots and examples offline. Older packages may need the registry to load screenshots.
 
 ### Why is there no Update button for a plugin?
 

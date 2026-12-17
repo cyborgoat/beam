@@ -214,7 +214,9 @@ export function createDraft(
     title: initialTitle,
     notes: "",
     priority: normalizePriority(preferences.default_priority),
-    dueDate: "",
+    dueDate: preferences.default_due === "Today" ? todayIso()
+      : preferences.default_due === "Tomorrow" ? addDaysIso(1)
+      : preferences.default_due === "In a week" ? addDaysIso(7) : "",
     list: preferences.default_list?.trim() || "Inbox",
     errors: {},
   };

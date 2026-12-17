@@ -1,4 +1,4 @@
-import { validateManifest } from "../../../scripts/plugin-manifest.mjs";
+import { packageFiles, validateManifest } from "../../../scripts/plugin-manifest.mjs";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -9,6 +9,7 @@ export function discoverPlugins(root) {
     const source = path.join(root, folder);
     const manifest = path.join(source, "manifest.json");
     if (folder.startsWith(".") || !existsSync(manifest)) continue;
+    const spec = validateManifest(JSON.parse(readFileSync(manifest, "utf8")), folder);
     const {
       id,
       name,
@@ -17,13 +18,13 @@ export function discoverPlugins(root) {
       icon = "puzzle",
       permissions = [],
       commands,
-    } = validateManifest(JSON.parse(readFileSync(manifest, "utf8")), folder);
+    } = spec;
     if (ids.has(id)) {
       throw new Error("Duplicate plugin in " + folder);
     }
     ids.add(id);
     const file = path.join(source, "showcase.json");
-    const showcase = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+    const showcase = spec.showcase || existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
     const detailPath = "/plugins/" + id;
     const base = "https://beam.x21labs.com" + detailPath + "/" + version;
     // A same-version rebuild must bypass previously cached immutable downloads.
@@ -37,6 +38,7 @@ export function discoverPlugins(root) {
     });
     results.push({
       source,
+      files: packageFiles(spec, showcase),
       entry: {
         id,
         name,

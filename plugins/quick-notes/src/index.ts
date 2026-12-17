@@ -209,12 +209,13 @@ async function save(s: State, ctx: CommandContext) {
 function hasTag(tags: string[] | string, value: string) {
   return (typeof tags === "string" ? parseTags(tags) : tags).some(tag => tag.toLowerCase() === value.toLowerCase());
 }
-function actions(s: State, item: NoteItem): ActionItem[] {
+function actions(s: State, item: NoteItem, previewFirst: boolean): ActionItem[] {
   const pinned = s.pins.has(item.id);
   const pinAction = { id: "pin", label: pinned ? "Unpin" : "Pin", icon: "star", group: 1 };
   if (item.problem || item.metadataError) return [open, reveal, pinAction];
+  const view = { id: "view", label: "Preview Note", icon: "eye" };
   return [
-    edit, { id: "view", label: "Preview Note", icon: "eye" },
+    ...(previewFirst ? [view, edit] : [edit, view]),
     ...(s.structured ? [
       { id: "title", label: "Rename", keybinding: shortcuts.rename },
       { id: "folder", label: "Move to Group", icon: "folder", group: 1 },
@@ -324,12 +325,16 @@ const command = defineCommand<State>({
       if (filter.value.startsWith("tag:")) return hasTag(item.tags ?? [], filter.value.slice(4));
       return filter.value === "all" || filter.value === "group:" + folder(item.path);
     });
+    const alphabetical = ctx.preferences.sort_order === "Title";
+    if (alphabetical) matches.sort((a, b) => stem(a.path).localeCompare(stem(b.path)));
+    const sidePreview = ctx.preferences.side_preview !== "false" || !ctx.capabilities.includes("trackSelection");
     const warning = data.warning ? "Some folders could not be read"
       : !data.watching ? "Use Refresh Notes to check for external changes" : undefined;
     const filtered = s.query || filter.value !== "all";
     return {
       kind: "list", title: "Quick Notes", searchValue: s.query,
-      searchPlaceholder: "Search notes, groups, or #tags…", filter, split: true, preview: s.preview,
+      searchPlaceholder: "Search notes, groups, or #tags…", filter,
+      split: sidePreview, trackSelection: !sidePreview, preview: sidePreview ? s.preview : undefined,
       header: warning ? { title: warning } : undefined,
       actions: [create, ...(s.structured ? [newGroup] : []), refresh], primaryAction: create,
       emptyState: {
@@ -338,7 +343,7 @@ const command = defineCommand<State>({
         action: create,
       },
       sections: [true, false].map(pinned => ({
-        id: String(pinned), title: pinned ? "Pinned" : "Recently modified",
+        id: String(pinned), title: pinned ? "Pinned" : alphabetical ? "Notes" : "Recently modified",
         items: matches.filter(item => s.pins.has(item.id) === pinned).map(item => {
           const tags = item.tags ?? [];
           return {
@@ -349,7 +354,7 @@ const command = defineCommand<State>({
               { text: "#" + tags[0], color: "blue" as const, tooltip: tags.join(", ") },
               ...(tags.length > 1 ? [{ text: "+" + (tags.length - 1), tooltip: tags.slice(1).join(", ") }] : []),
             ] : undefined,
-            actions: actions(s, item),
+            actions: actions(s, item, ctx.preferences.primary_action === "Preview Note"),
           };
         }),
       })).filter(section => section.items.length),
