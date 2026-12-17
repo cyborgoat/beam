@@ -1,8 +1,63 @@
-# Plugin Developer Guide
+# Beam plugin developer guide
 
-[Build a first command](#write-your-first-command) or [install an existing plugin from source](#local-development).
+A Beam plugin is a TypeScript program running in a Web Worker. Your code describes the screen and handles actions. Beam draws the interface and manages access to storage, files, and the clipboard.
 
-Beam plugins are hot-swappable TypeScript packages that run in a Web Worker and render through Beam’s native launcher UI. Use the public `@x21labs/beam-plugin-sdk` and declare permissions in the package manifest.
+## Write your first command
+
+Install [Beam](https://beam.x21labs.com), Node.js 24 or later, and pnpm 12.28.0. Run the following commands from the directory where you keep your projects. The generator installs no global tools and requires no Beam source checkout.
+
+```sh
+pnpm create beam-plugin my-plugin
+cd my-plugin
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+The first command creates a new folder. The build checks your TypeScript, validates the manifest, bundles the [SDK](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) with the worker, and writes **`my-plugin.beam-plugin`** in that folder.
+
+1. Open the installed Beam app. Choose **Settings → Plugins → Install from File…** and select `my-plugin.beam-plugin`. The starter requests no permissions.
+2. Open the launcher, type `my-plugin Ada`, and choose **My Plugin Greeting**. You should see **Hello, Ada!** next to **Message**.
+3. Press Enter to switch to **HELLO, ADA!** and again to restore the original. Press Esc to return. Try `my-plugin` alone to see **Hello, world!**.
+
+### Make your first edit
+
+In `src/index.ts`, change the greeting in `init` from `Hello` to `Welcome`. Run `pnpm build` again, reinstall the generated file, and try `my-plugin Ada`. You can reinstall the same version during development.
+
+| File | What to change |
+| --- | --- |
+| `manifest.json` | Name, plugin ID, version, commands, aliases and permissions visible to Beam |
+| `src/index.ts` | Command state, views and actions |
+| `package.json` and `pnpm-lock.yaml` | Build commands and pinned dependencies |
+| `vite.config.ts` and `package-plugin.mjs` | How the worker is compiled and packaged |
+| `dist/index.js` and `*.beam-plugin` | Generated output. Edit the sources and rebuild to replace these files. |
+
+### How the command runs
+
+Beam searches the manifest before starting any worker. Opening a result starts the command whose key in `definePlugin({ commands })` matches the manifest command ID. In the starter that key is `show`. The query alias, `my-plugin`, is a separate value that the user can customize.
+
+| Step | What the starter does |
+| --- | --- |
+| `init(ctx)` | Reads `ctx.argument` and returns the initial state with the greeting and `upper: false`. This is also where you can await stored data. |
+| `render(state, ctx)` | Returns a detail view with a message and a primary action. Keep rendering synchronous and free of writes. |
+| `onEvent(event, state, ctx)` | Checks the action ID and returns a new state with `upper` flipped. Beam renders the result. A `pop` event returns to the launcher through `ctx.popToRoot()`. |
+
+For your next command, add an entry to `manifest.json` and a matching `defineCommand` under `commands` in `src/index.ts`. Start with a distinct ID and an empty permission list. See the [visual examples with source code](https://github.com/x21labs/beam-plugins#choose-a-view) for lists, forms and details.
+
+### Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The generator rejects the name | Use a new folder name beginning with a lowercase letter. The generator preserves existing files. |
+| Build fails | Run `pnpm typecheck` from the generated folder. For manifest errors, check the field named in the error against the [manifest rules](#manifestjson). |
+| Installation fails | Select the generated archive. Check **Settings → Plugins → Plugin Load Issues** and resolve conflicting aliases or missing files. |
+| The command opens but fails | Match the manifest command ID to the handler key. Check the displayed error and reload the plugin. |
+| An action seems unresponsive | Check `event.type` and `event.actionId`. Inside an async action handler, temporarily use `await ctx.showToast(event.actionId)` to see which action fired. Remove the diagnostic before sharing. |
+| An API call is denied | Declare the [required permission](#permissions), rebuild, and reinstall to review the new access request. |
+| You still see old behavior | Check the path printed by the build. Beam runs the installed copy, so editing the project alone does not update it. |
+
+### Share your plugin
+
+Send the generated `.beam-plugin` file to someone who uses Beam. They can install it through **Install from File…** without installing Node.js. Keep the plugin ID stable and bump the manifest version for updates. To request a listing in the public directory, follow [Submit a plugin](https://github.com/x21labs/beam-plugins#submit-a-plugin).
 
 ## Folder layout
 
@@ -10,6 +65,7 @@ Beam plugins are hot-swappable TypeScript packages that run in a Web Worker and 
 my-plugin/
   manifest.json
   package.json
+  tsconfig.json
   src/
     index.ts
   dist/
@@ -48,11 +104,9 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 }
 ```
 
-Rules:
-
 - `apiVersion` must be `1`
-- `id` is a slug: `[a-z0-9-]`, max 40 characters; reserved IDs (`core`, `calculator`, `quicklinks`) are rejected
-- `entry` must resolve to a file inside the plugin root (path traversal is rejected)
+- Plugin and command IDs must match `^[a-z][a-z0-9_-]{0,39}$`. The plugin IDs `core`, `calculator` and `quicklinks` are reserved.
+- Set `entry` to `dist/index.js` when using the starter or catalog build.
 - Preferences use the same control kinds as built-in plugins (`text`, `toggle`, `select`, …)
 
 ## Permissions
@@ -68,98 +122,6 @@ Declare only what you need. The host rejects undeclared calls.
 | `clipboard` | Copy text to the clipboard |
 | `open_url` | Open `http://` or `https://` URLs |
 
-
-## Write your first command
-
-Start in a [beam-plugins checkout](#local-development). This example displays a name from the launcher query and lets you switch the greeting to uppercase. It runs offline and requests no permissions.
-
-Create `plugins/greeting/src/`. Put the following files in `plugins/greeting/`.
-
-### `package.json`
-
-```json
-{
-  "name": "@beam/plugin-greeting",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "typecheck": "tsc --noEmit",
-    "build": "node ../../scripts/build.mjs ."
-  }
-}
-```
-
-### `tsconfig.json`
-
-```json
-{
-  "extends": "../../tsconfig.base.json",
-  "include": ["src"]
-}
-```
-
-### `manifest.json`
-
-Beam indexes this file before starting the worker. Keep the plugin ID stable across upgrades and choose a command alias that is free on your system.
-
-```json
-{
-  "apiVersion": 1,
-  "id": "greeting",
-  "name": "Greeting",
-  "version": "0.1.0",
-  "description": "Greet someone by name.",
-  "entry": "dist/index.js",
-  "permissions": [],
-  "commands": [{ "id": "show", "name": "Show Greeting", "alias": "greet" }]
-}
-```
-
-### `src/index.ts`
-
-The key `show` must match the manifest command ID. Beam passes the text after the alias to `init`. Keep `render` synchronous and perform side effects in `init` or `onEvent`.
-
-```ts
-import { defineCommand, definePlugin } from "@x21labs/beam-plugin-sdk";
-
-const toggle = { id: "toggle", label: "Toggle Uppercase" };
-
-definePlugin({
-  commands: {
-    show: defineCommand<{ message: string; upper: boolean }>({
-      init(ctx) {
-        const name = ctx.argument?.trim() || "world";
-        return { message: `Hello, ${name}!`, upper: false };
-      },
-      render({ message, upper }) {
-        return {
-          kind: "detail",
-          title: "Greeting",
-          metadata: [{ label: "Message", value: upper ? message.toUpperCase() : message }],
-          primaryAction: toggle,
-          actions: [toggle],
-        };
-      },
-      async onEvent(event, state, ctx) {
-        if (event.type === "pop") return ctx.popToRoot();
-        if (event.type === "action" && event.actionId === toggle.id) {
-          return { ...state, upper: !state.upper };
-        }
-      },
-    }),
-  },
-});
-```
-
-### Build and try it
-
-1. Run `pnpm install` from the plugin repository root to register the new workspace package. Then run `pnpm build greeting`.
-2. In the installed Beam app, open **Settings → Plugins → Install from File…** and choose `plugins/greeting/greeting.beam-plugin`.
-3. Type `greet Ada` and open the command. Check that **Hello, Ada!** appears. Press Enter to toggle case and Esc to return. Try `greet` alone to check the fallback.
-4. Edit the source, rebuild, and reinstall the archive. For a catalog release, bump the manifest version, document usage in the plugin folder, and commit the updated lockfile with the sources. Leave generated bundles out of Git.
-
-If you prefer a project outside this workspace, copy a [standalone example](https://github.com/x21labs/beam-plugins/tree/main/examples) and keep its build scripts and lockfile. The examples install the SDK directly from npm.
 
 ## Authoring with the SDK
 
@@ -203,7 +165,7 @@ Use the context APIs for persistence and feedback. A missing storage key returns
 
 ## Local development
 
-Clone [beam-plugins](https://github.com/x21labs/beam-plugins) anywhere. It installs a pinned [SDK from npm](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) and includes a packager. Use Node.js 24 or later and pnpm 12.28.0. The installed Beam app can load the resulting files directly.
+To work on an existing catalog plugin, clone [beam-plugins](https://github.com/x21labs/beam-plugins) anywhere. It installs a pinned [SDK from npm](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) and includes a packager. Use Node.js 24 or later and pnpm 12.28.0. The installed Beam app can load the resulting files directly.
 
 ```bash
 git clone https://github.com/x21labs/beam-plugins.git
@@ -214,7 +176,7 @@ pnpm build
 
 Run `pnpm build <folder>` from the plugin repository root to build a single package. In Beam, open **Settings → Plugins → Install from File…** and select `plugins/<folder>/<id>.beam-plugin`. Reinstall the file after editing and rebuilding, even if the version is unchanged. Only [website development](website.md#local-development) and catalog staging need `BEAM_PLUGINS_DIR`.
 
-For live iteration without rebuilding Beam, follow these steps.
+For faster local iteration with a plugin you already installed, follow these steps.
 
 1. Install the built package once, then find its directory under `<app_data_dir>/plugins/<id>/`.
 2. Edit the installed `manifest.json` or replace `dist/index.js` with the rebuilt worker.
