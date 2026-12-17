@@ -60,6 +60,7 @@ enum RowKind {
 struct CommandRow {
     id: String,
     plugin: String,
+    source: PluginSource,
     group: String,
     icon: String,
     exact: bool,
@@ -149,6 +150,7 @@ trait Plugin: Send + Sync {
         CommandRow {
             id: format!("beam.{}/{key}", self.id()),
             plugin: self.id().into(),
+            source: PluginSource::Builtin,
             group: self.name().into(),
             icon: self.icon().into(),
             exact: false,
@@ -605,7 +607,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert!(named_rows
         .commands
         .iter()
-        .any(|row| row.id == "beam.fixture/list" && !row.exact));
+        .any(|row| row.id == "beam.fixture/list" && !row.exact && row.source == PluginSource::Bundled));
 
     let res = registry.search(
         "rec Example entry",
@@ -698,6 +700,17 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert_eq!(fixture_info.name, "Record Pro");
     assert_eq!(fixture_info.source, PluginSource::User);
     assert!(fixture_info.overriding_bundled);
+
+    let favorites = registry.favorites(
+        vec![
+            ("beam.fixture/list".into(), "My Records".into()),
+            ("beam.fixture/add".into(), "Rec Entry".into()),
+        ],
+        vec![],
+    );
+    assert_eq!(favorites.commands.len(), 1);
+    assert_eq!(favorites.commands[0].name, "My Tasks");
+    assert_eq!(favorites.commands[0].source, PluginSource::User);
 }
 
 #[test]

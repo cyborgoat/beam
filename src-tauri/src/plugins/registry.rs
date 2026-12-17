@@ -191,7 +191,19 @@ impl Registry {
         items: Vec<crate::core::search::SearchItem>,
     ) -> LauncherResponse {
         let mut commands = Vec::new();
-        for (id, name) in pins {
+        for (id, saved_name) in pins {
+            // Plugin updates can rename a command while preserving its stable ID.
+            // Search by the current title so normal availability checks still apply.
+            let name = id
+                .strip_prefix("beam.")
+                .and_then(|key| key.split_once('/'))
+                .and_then(|(plugin_id, command_id)| {
+                    let config = self.config.read().unwrap();
+                    let plugin = config.plugins.iter().find(|p| p.id() == plugin_id)?;
+                    let command = plugin.manifest.commands.iter().find(|c| c.id == command_id)?;
+                    Some(command.name.clone())
+                })
+                .unwrap_or(saved_name);
             let results = self.search(
                 &name,
                 SearchScope::All,

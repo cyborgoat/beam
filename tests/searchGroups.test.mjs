@@ -97,3 +97,35 @@ test("weak matches leave the configured order intact without a Best Match", () =
   assert.equal(result.bestMatch, undefined);
   assert.deepEqual(result.localItems, [path, weak, content, fuzzy]);
 });
+
+test("installed command names lead after explicit actions, including ties with exact apps", () => {
+  const alias = { ...command("Shortcut"), exact: true };
+  const instant = { kind: "instant", name: "Answer" };
+  const installed = { ...command("Atlas"), source: "user" };
+  const application = { ...app, name: "Atlas", match_tier: "exact" };
+  const result = orderResults([application, alias, instant, installed], ["applications"], " ATLAS ");
+  assert.equal(result.bestMatch, installed);
+  assert.deepEqual(result.localItems, [alias, instant, installed, application]);
+  assert.deepEqual(result.localItems.map(result.displayGroup), ["priority", "priority", "best", "names"]);
+});
+
+test("three characters favor an installed command prefix while full app names still win", () => {
+  const installed = { ...command("Atlas Tools"), source: "bundled" };
+  const application = { ...app, name: "Atlas" };
+  const path = { ...file, name: "atlas.md" };
+  const rows = [application, path, installed];
+  assert.equal(orderResults(rows, [], "at").bestMatch, application);
+  assert.equal(orderResults(rows, ["files", "applications"], "atl").bestMatch, installed);
+  assert.equal(orderResults([path, installed], ["files"], "atl").bestMatch, installed);
+  const exact = { ...application, match_tier: "exact" };
+  assert.equal(orderResults([installed, exact], [], "atlas").bestMatch, exact);
+});
+
+test("installed keyword and substring matches stay in their groups", () => {
+  const keyword = { ...command("New Entry"), source: "user" };
+  const substring = { ...command("New Project"), source: "user" };
+  const path = { ...file, match_tier: "path" };
+  const result = orderResults([keyword, substring, path], ["files"], "proj");
+  assert.equal(result.bestMatch, undefined);
+  assert.deepEqual(result.localItems, [path, substring, keyword]);
+});

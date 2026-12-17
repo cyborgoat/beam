@@ -316,6 +316,7 @@ impl Plugin for DynamicPlugin {
                 cmd.label.trim()
             };
             let mut row = self.row(&cmd.id, &cmd.name, &cmd.subtitle, label);
+            row.source = self.source;
             row.exact = alias.is_some();
             row.version = self.fingerprint;
             if row.exact {

@@ -111,9 +111,9 @@ Open the installed plugin in Settings, select the **Settings** tab and scroll to
 
 Open Settings → General → Search Result Order and drag Files above Beam Commands. Each content plugin has its own position. Explicit aliases and instant answers still appear first, followed by **Best Match** and other names starting with your query. Search Web stays pinned at the bottom.
 
-### Why did an app appear above my first group?
+### Why did a plugin or app appear above my first group?
 
-When an app name starts with your query, Beam gives the highest-ranked matching app **Best Match**. For example, `chat` selects ChatGPT ahead of folders named `chat` and files named `chat.md`. Switch to **Files** to leave apps out. App names also accept one missing, extra or mistyped character, or two adjacent letters in reverse order, for queries of at least four characters.
+Beam uses **Best Match** for an exact installed plugin command title first, then an exact app name. When several names start with your query, installed commands get priority after three characters. Shorter prefixes favor apps. Command keywords and plugin content receive no such boost. Switch to **Files** to focus on indexed files and folders. App names also accept one missing, extra or mistyped character, or two adjacent letters in reverse order, for queries of at least four characters.
 
 ### How do I find the right file when several have the same name?
 

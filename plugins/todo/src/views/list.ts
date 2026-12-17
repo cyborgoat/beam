@@ -221,8 +221,8 @@ export function renderListView(state: TodoState, ctx: RenderContext): ListView {
 
   return {
     kind: "list",
-    title: "My Todos",
-    badge: { icon: "check-square", label: "My Todos" },
+    title: "Todos",
+    badge: { icon: "check-square", label: "Todos" },
     searchPlaceholder: "Filter by title…",
     searchValue: state.search,
     header: !sections.length || state.search.trim()

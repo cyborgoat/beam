@@ -49,6 +49,24 @@ function rank(row: Row, term: string) {
   return name.includes(term) ? matchRank.substring : 0;
 }
 
+function pluginCommand(row: Row) {
+  return "kind" in row && row.kind === "command" && (row.source === "user" || row.source === "bundled");
+}
+
+// Only Best Match gets the launcher preference. Other results retain their normal tiers.
+function bestMatchRank(row: Row, score: number, preferPluginPrefix: boolean) {
+  if (pluginCommand(row)) {
+    if (score === matchRank.exact) return matchRank.exact + 4;
+    if (score < matchRank.prefix) return 0;
+    if (preferPluginPrefix) return matchRank.exact + 2;
+  }
+  if ("category" in row && row.category === "app") {
+    if (score === matchRank.exact) return matchRank.exact + 3;
+    if (score === matchRank.prefix) return matchRank.exact + 1;
+  }
+  return score;
+}
+
 export function orderResults(items: Row[], saved: string[], query: string) {
   const term = query.trim().toLowerCase();
   const groups = new Map<string, Row[]>();
@@ -69,16 +87,14 @@ export function orderResults(items: Row[], saved: string[], query: string) {
   const order = orderedGroups(saved, [...plugins]);
   const regular = order.flatMap(id => groups.get(id) ?? []);
 
-  // The index already orders apps by full name, then prefix and learned preference.
-  // Only the winner gets this preference. Other rows keep their normal match tiers.
-  let bestMatch = term
-    ? groups.get("applications")?.find(item => item.name.toLowerCase().startsWith(term))
-    : undefined;
-  let bestRank = bestMatch ? matchRank.exact : 0;
+  const preferPluginPrefix = [...term].length >= 3;
+  let bestMatch: Row | undefined;
+  let bestRank = 0;
   const nameMatches = new Set<Row>();
   for (const item of regular) {
-    const score = rank(item, term);
-    if (score >= matchRank.prefix) nameMatches.add(item);
+    const tier = rank(item, term);
+    if (tier >= matchRank.prefix) nameMatches.add(item);
+    const score = bestMatchRank(item, tier, preferPluginPrefix);
     if (!score || score < bestRank) continue;
     if (score > bestRank ||
         (bestMatch && groupId(item) === "applications" && groupId(bestMatch) !== "applications")) {

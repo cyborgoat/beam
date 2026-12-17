@@ -130,6 +130,7 @@ export type CommandOptions = {
 export type CommandRow = {
 	id: string,
 	plugin: string,
+	source: PluginSource,
 	group: string,
 	icon: string,
 	exact: boolean,
