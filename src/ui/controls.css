@@ -14,7 +14,7 @@
 }
 
 .ui-button[data-variant="ghost"] { background: transparent; }
-.ui-button[data-variant="destructive"] { background: var(--error-panel); color: var(--error-text); }
+.ui-button[data-variant="destructive"] { background: var(--text); color: var(--window); font-weight: 600; }
 .ui-button:not(:disabled):hover,
 .ui-select-trigger:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 

@@ -2,24 +2,21 @@
 
 Beam’s identity centers on a dotless five-ray scattered light beam: full-color on a dark squircle for the [app icon](../src-tauri/icons/icon.png), a pure-alpha template glyph for the macOS menu bar ([trayTemplate@2x.png](../src-tauri/icons/trayTemplate@2x.png)), and a quiet, background-free muted mask inside the launcher search bar.
 
-Beam defaults to System theme (follows the OS appearance). Dark uses calm neutral charcoal-gray surfaces with soft blue accents reserved for focus, selection indicators, and primary actions. Light uses clean neutral off-white surfaces with subtle gray contrast. The launcher search bar, results dropdown, and Actions popover share a unified translucent frosted-glass surface with hairline inset borders.
+Beam defaults to System and follows the OS appearance. Dark uses white on black. Light uses black on white. Both use neutral grays to distinguish surfaces, selected rows and secondary text. Primary actions and the active search scope invert the foreground and background. Index status pairs a label with a checkmark, spinner or alert icon.
 
 ## Design tokens
 
-The [stylesheet](../src/styles.css) is the source for theme values. The [native window](../src-tauri/tauri.conf.json) is transparent. The search bar, dropdown, and Actions menu provide their own translucent glass surfaces, hairline borders, and shadows.
+The [stylesheet](../src/styles.css) defines the palette. The [native launcher window](../src-tauri/tauri.conf.json) is transparent. The launcher and Actions menu blur and desaturate the background. The opacity slider defaults to 95%. App and plugin artwork, file previews, syntax highlighting and plugin-provided colors retain their original colors.
 
-| Dark theme role | Color |
-| --- | --- |
-| Window canvas | `#16171A` |
-| Sidebar | `#191A1E` |
-| Panel | `#1E2024` |
-| Translucent launcher surface | `rgb(28 30 34 / 84%)` |
-| Raised surface | `#27292F` |
-| Primary text | `#F2F3F5` |
-| Secondary text | `#989CA6` |
-| Accent | `#8CB4F8` |
-| Keyboard focus | `#A8C7FA` |
-| Selected row | `#2D313A` |
+| Role | Dark | Light |
+| --- | --- | --- |
+| Window and launcher base | `#000000` | `#FFFFFF` |
+| Sidebar | `#0B0B0B` | `#FAFAFA` |
+| Panel | `#141414` | `#F6F6F6` |
+| Raised surface | `#242424` | `#EBEBEB` |
+| Primary text, accent and focus | `#FFFFFF` | `#000000` |
+| Secondary text | `#ABABAB` | `#595959` |
+| Selected row | `#303030` | `#DEDEDE` |
 
 Use Geist Sans (self-hosted via the `geist` package) with a light weight scale and Lucide icons. Use 6 px radii for keycaps, 9 px for controls and icon tiles, 10 px for rows, and 14 px for panels and the search field. The 696 px-wide window fits the visible content up to 472 px tall. Let long result and folder lists scroll within their panels. Truncate long paths visually and keep the full path available in the tooltip.
 

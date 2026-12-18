@@ -20,7 +20,7 @@ export function PluginIcon({ icon, custom, pluginId }: { icon: string; custom?: 
   }
   const Glyph = resolveIconGlyph(icon);
   return (
-    <span className="plugin-icon" data-icon={icon} aria-hidden="true">
+    <span className="plugin-icon" aria-hidden="true">
       <Glyph />
     </span>
   );

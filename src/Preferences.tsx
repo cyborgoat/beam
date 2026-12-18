@@ -8,7 +8,7 @@ import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
-  Check, Info, FolderOpen, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
+  Check, CircleAlert, Info, FolderOpen, LoaderCircle, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -120,8 +120,8 @@ const filterOptions: { key: FilterKey; label: string; hint: string; fileExtensio
 ];
 
 const themes: { value: Appearance; label: string; description: string }[] = [
-  { value: "dark", label: "Dark", description: "Beam’s neutral charcoal theme." },
-  { value: "light", label: "Light", description: "Clean light surfaces with subtle contrast." },
+  { value: "dark", label: "Dark", description: "White on black." },
+  { value: "light", label: "Light", description: "Black on white." },
   { value: "system", label: "System", description: "Follow your operating system." },
 ];
 
@@ -1116,6 +1116,7 @@ function IndexingPreferences({ query, clearSearch }: { query: string; clearSearc
   }
 
   const statusTone = (error || index.error) ? "error" : index.indexing ? "indexing" : "ready";
+  const StatusIcon = statusTone === "error" ? CircleAlert : statusTone === "indexing" ? LoaderCircle : Check;
   const statusLabel = statusTone === "error" ? "Attention needed"
     : statusTone === "indexing" ? "Indexing…"
     : "Index ready";
@@ -1167,8 +1168,8 @@ function IndexingPreferences({ query, clearSearch }: { query: string; clearSearc
       {showOverview && (
         <div className="preference-card index-overview">
           <div className="index-overview-top">
-            <span className={"status-pill status-" + statusTone} role="status">
-              <span className="status-dot" aria-hidden="true" />
+            <span className="status-pill" role="status">
+              <StatusIcon size={13} className={statusTone === "indexing" ? "spin" : undefined} aria-hidden />
               {statusLabel}
             </span>
             <div className="index-overview-actions">
