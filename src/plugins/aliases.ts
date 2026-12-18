@@ -1,0 +1,61 @@
+import type { AliasGroup, CatalogCommand_Serialize, ModuleInfo, PluginSettings, UsageExample_Serialize } from "../bindings";
+
+const formatIssue = "Start with a letter. Use up to 32 letters (A–Z), digits, _ or -.";
+const validToken = (token: string) => /^[a-z][a-z0-9_-]{0,31}$/i.test(token);
+
+export function aliasIssue(settings: PluginSettings | undefined, value: string, current?: string | number) {
+  const token = value.trim();
+  if (!token) return "";
+  if (!validToken(token)) return formatIssue;
+  const key = token.toLowerCase();
+  const used = settings?.links.some(link => link.id !== current && link.options.alias.toLowerCase() === key)
+    || settings?.modules.some(item => item.alias_group
+      ? item.id !== current && item.alias_group.alias.toLowerCase() === key
+      : item.commands.some(cmd => cmd.id !== current && cmd.options.alias.toLowerCase() === key));
+  return used ? `“${token}” is already assigned. Choose another alias or leave it blank.` : "";
+}
+
+export function parseSubcommands(value: string, group: AliasGroup, id: string) {
+  const aliases = value.trim() ? value.split(",").map(part => part.trim()) : [];
+  const used = new Set(Object.entries(group.subcommands)
+    .flatMap(([key, tokens]) => key === id ? [] : tokens.map(token => token.toLowerCase())));
+  for (const token of aliases) {
+    if (!token) return { aliases, issue: "Enter a subcommand after each comma." };
+    if (!validToken(token)) return { aliases, issue: formatIssue };
+    const key = token.toLowerCase();
+    if (used.has(key)) return { aliases, issue: `“${token}” is already used in this group.` };
+    used.add(key);
+  }
+  return { aliases, issue: "" };
+}
+
+export function localCommands(module: ModuleInfo) {
+  const group = module.alias_group;
+  return module.commands.map(command => {
+    const id = command.id.split("/")[1];
+    const tokens = group && Object.hasOwn(group.subcommands, id) ? group.subcommands[id] : [];
+    return { id, name: command.name, alias: group ? "" : command.options.alias,
+      shortcuts: group?.alias ? tokens.map(token => group.alias + " " + token) : [] };
+  });
+}
+
+// Match the longest original shortcut before replacing it with the user's current one.
+export function localExample(example: UsageExample_Serialize, original: CatalogCommand_Serialize[], current: ReturnType<typeof localCommands>) {
+  const match = original.flatMap(command => [command.alias, ...command.shortcuts]
+    .filter(Boolean).map(shortcut => ({ command, shortcut })))
+    .sort((a, b) => b.shortcut.length - a.shortcut.length)
+    .find(({ shortcut }) => example.input.slice(0, shortcut.length).toLowerCase() === shortcut.toLowerCase()
+      && /^($|\s)/.test(example.input.slice(shortcut.length)));
+  if (!match) return example;
+  const { command, shortcut } = match;
+  const item = current.find(cmd => command.id ? cmd.id === command.id : cmd.name === command.name);
+  if (!item) return example;
+  const synonym = command.shortcuts.indexOf(shortcut);
+  const replacement = synonym < 0 ? item.alias || item.shortcuts[0]
+    : item.shortcuts[synonym] || item.shortcuts[0] || item.alias;
+  const suffix = example.input.slice(shortcut.length);
+  if (!replacement || replacement.length + suffix.length > 256) {
+    return { input: item.name, description: "Press Enter to open " + item.name + "." };
+  }
+  return { ...example, input: replacement + suffix };
+}

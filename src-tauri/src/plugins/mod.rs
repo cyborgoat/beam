@@ -51,7 +51,7 @@ impl LauncherResponse {
         });
         let mut commands = 0;
         self.commands.retain(|row| {
-            if row.exact || row.kind != RowKind::Command {
+            if row.exact || row.alias_hint.is_some() || row.kind != RowKind::Command {
                 return true;
             }
             commands += 1;
@@ -61,7 +61,7 @@ impl LauncherResponse {
 
     pub fn retain_explicit_commands(&mut self) {
         self.commands
-            .retain(|row| row.kind == RowKind::Web || row.exact);
+            .retain(|row| row.kind == RowKind::Web || row.exact || row.alias_hint.is_some());
     }
 }
 
@@ -95,6 +95,7 @@ struct CommandRow {
     group: String,
     icon: String,
     exact: bool,
+    alias_hint: Option<String>,
     match_tier: MatchTier,
     kind: RowKind,
     name: String,
@@ -186,6 +187,7 @@ trait Plugin: Send + Sync {
             group: self.name().into(),
             icon: self.icon().into(),
             exact: false,
+            alias_hint: None,
             match_tier: MatchTier::Path,
             kind: RowKind::Command,
             name: name.into(),
@@ -283,6 +285,7 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
 struct ModuleInfo {
     searchable_content: bool,
     search_example: Option<dynamic::UsageExample>,
+    alias_group: Option<dynamic::AliasGroup>,
     icon: String,
     description: String,
     fields: Vec<Field>,
@@ -316,6 +319,15 @@ pub enum PluginChange {
     Command {
         id: String,
         options: CommandOptions,
+    },
+    GroupAlias {
+        id: String,
+        alias: String,
+    },
+    Subcommands {
+        id: String,
+        command: String,
+        aliases: Vec<String>,
     },
     Reset {
         id: String,
@@ -356,6 +368,8 @@ pub async fn update_plugins(
             .to_owned(),
         PluginChange::Toggle { id, .. }
         | PluginChange::Set { id, .. }
+        | PluginChange::GroupAlias { id, .. }
+        | PluginChange::Subcommands { id, .. }
         | PluginChange::Reset { id } => id.clone(),
         _ => "quicklinks".to_owned(),
     };
@@ -389,7 +403,7 @@ fn apply_change(
                 .modules
                 .iter()
                 .map(|m| m.as_ref())
-                .chain(plugins_snapshot.iter().map(|p| p as &dyn Plugin))
+                .chain(plugins_snapshot.iter().filter(|p| p.manifest.alias_group.is_none()).map(|p| p as &dyn Plugin))
                 .flat_map(|m| m.commands())
                 .any(|cmd| cmd.id == id);
             if !exists {
@@ -397,10 +411,43 @@ fn apply_change(
             }
             options.save(&transaction, &id)?;
         }
+        PluginChange::GroupAlias { id, alias } => {
+            if !plugins_snapshot.iter().any(|p| p.id() == id && p.manifest.alias_group.is_some()) {
+                return Err("Unknown alias group.".into());
+            }
+            let alias = alias.trim().to_ascii_lowercase();
+            CommandOptions::validate_alias(&alias)?;
+            transaction.execute(
+                "INSERT OR REPLACE INTO command_subaliases(plugin, command, aliases) VALUES(?1,'',?2)",
+                rusqlite::params![id, alias],
+            ).map_err(crate::error_message)?;
+        }
+        PluginChange::Subcommands { id, command, aliases } => {
+            let declared = plugins_snapshot.iter()
+                .find(|plugin| plugin.id() == id)
+                .and_then(|plugin| plugin.manifest.alias_group.as_ref())
+                .is_some_and(|group| group.subcommands.contains_key(&command));
+            if !declared {
+                return Err("Unknown grouped command.".into());
+            }
+            for token in &aliases {
+                if token.is_empty() {
+                    return Err("Enter a subcommand after each comma.".into());
+                }
+                CommandOptions::validate_alias(token)?;
+            }
+            transaction.execute(
+                "INSERT OR REPLACE INTO command_subaliases(plugin, command, aliases) VALUES(?1,?2,?3)",
+                rusqlite::params![id, command, aliases.join(" ").to_ascii_lowercase()],
+            ).map_err(crate::error_message)?;
+        }
         PluginChange::Reset { id } => {
             if find_optional(&id).is_none() {
                 return Err("Unknown plugin".into());
             }
+            transaction
+                .execute("DELETE FROM command_subaliases WHERE plugin=?1", [&id])
+                .map_err(crate::error_message)?;
             transaction
                 .execute("DELETE FROM plugin_preferences WHERE module=?1", [&id])
                 .map_err(crate::error_message)?;

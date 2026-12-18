@@ -1,5 +1,6 @@
 import { SearchOrder } from "./SearchOrder";
 import beamIcon from "../src-tauri/icons/128x128@2x.png";
+import { localCommands } from "./plugins/aliases";
 import { PluginBrowser, usePlugins } from "./PluginSettings";
 import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
@@ -220,7 +221,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const visibleModules = useMemo(() => plugins.settings?.modules.filter((module) =>
     matchesSearch(navQuery, "plugins", module.name, module.description,
       ...module.fields.flatMap((field) => [field.label, field.group]),
-      ...module.commands.flatMap((command) => [command.name, command.options.alias]),
+      module.alias_group?.alias ?? "",
+      ...localCommands(module).flatMap(command => [command.name, command.alias, ...command.shortcuts]),
       ...(module.id === "quicklinks" ? (plugins.settings?.links ?? []).flatMap((link) => [link.name, link.options.alias]) : []))
   ) ?? [], [plugins.settings, navQuery]);
   const activeModule = visibleModules.find((module) => module.id === moduleId);

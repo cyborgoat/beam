@@ -103,6 +103,8 @@ Try the [interactive starter](https://beam.x21labs.com/guides/build-a-plugin), t
 
 For plugins that use online services, open **Settings → Plugins**, select the installed plugin and allow each domain you trust. **Disconnect** removes that connection. See the [view and connection guide](docs/plugin-developer-guide.md#workspace-views-and-controls) for SDK capabilities.
 
+Open an installed plugin’s **Commands** tab to edit aliases. Plugins that support subcommands show a main alias and editable synonyms. Type the main alias in Beam to see the available commands. Pick a result or type a subcommand followed by any arguments.
+
 Use **Check for Updates** in **Settings → Plugins** to refresh the list. Choose **Update** for one plugin or **Update All** for every installed plugin with a newer semantic version. Changing the registry alone never triggers an update. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
 
 Browse [available plugins](https://beam.x21labs.com/plugins) in the catalog or choose **Plugins → Install from File…** to install a local `.beam-plugin` package. Each package documents its commands and shortcuts.

@@ -23,4 +23,6 @@ Beam and SDK 0.1.0 add Chat, Transform, Grid, Calendar and Table views, shared c
 
 Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) to explore List, Form and Detail in one installable plugin. The [examples index](https://github.com/x21labs/beam-plugins/tree/main/examples) covers persistence, confirmations, rich text and error handling. See [beam-plugins](https://github.com/x21labs/beam-plugins) for screenshots and catalog submission instructions.
 
+Use [grouped aliases](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#grouped-aliases) to give a plugin a search prefix. Set `aliasGroup.alias`, map `aliasGroup.subcommands` to command IDs and omit individual command aliases. The prefix lists commands. A complete subcommand passes the remaining text to its handler.
+
 The package version identifies the Beam release that shipped the SDK. The plugin manifest's `apiVersion` identifies the worker protocol. See the [plugin developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md) for permissions, views and packaging.

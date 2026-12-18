@@ -173,19 +173,26 @@ impl Options {
 impl PluginSettings {
     pub fn validate_aliases(&self) -> Result<(), String> {
         let mut used = HashMap::new();
-        let commands = self
-            .modules
-            .iter()
-            .flat_map(|m| m.commands.iter().map(|c| (&c.name, &c.options)));
-        for (name, options) in commands.chain(self.links.iter().map(|l| (&l.name, &l.options))) {
-            if !options.alias.is_empty() {
-                if let Some(other) = used.insert(options.alias.to_ascii_lowercase(), name) {
-                    return Err(format!(
-                        "Alias “{}” conflicts between “{}” and “{}”.",
-                        options.alias, other, name
-                    ));
+        let mut register = |name: &str, alias: &str| -> Result<(), String> {
+            if !alias.is_empty() {
+                if let Some(other) = used.insert(alias.to_ascii_lowercase(), name.to_owned()) {
+                    return Err(format!("Alias “{alias}” conflicts between “{other}” and “{name}”."));
                 }
             }
+            Ok(())
+        };
+        for module in &self.modules {
+            if let Some(group) = &module.alias_group {
+                group.validate_tokens()?;
+                register(&module.name, &group.alias)?;
+            } else {
+                for cmd in &module.commands {
+                    register(&cmd.name, &cmd.options.alias)?;
+                }
+            }
+        }
+        for link in &self.links {
+            register(&link.name, &link.options.alias)?;
         }
         Ok(())
     }

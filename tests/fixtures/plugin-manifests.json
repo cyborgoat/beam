@@ -9,6 +9,25 @@
   },
   "cases": [
     { "valid": true, "patch": {} },
+    { "valid": true, "patch": {
+      "commands": [{ "id": "add", "name": "Create" }, { "id": "find", "name": "Find" }],
+      "aliasGroup": { "alias": "rec", "subcommands": { "add": ["new"], "find": ["find", "ls"] } }
+    } },
+    { "valid": false, "patch": { "aliasGroup": null } },
+    { "valid": false, "patch": { "aliasGroup": { "subcommands": { "demo": ["open"] } } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "", "subcommands": { "demo": ["open"] } } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "a!", "subcommands": { "demo": ["open"] } } } },
+    { "valid": false, "patch": {
+      "commands": [{ "id": "demo", "name": "Demo", "alias": "go" }],
+      "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["open"] } }
+    } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "missing": ["find"] } } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["new item"] } } } },
+    { "valid": false, "patch": {
+      "commands": [{ "id": "demo", "name": "Demo" }, { "id": "other", "name": "Other" }],
+      "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["create"], "other": ["CREATE"] } }
+    } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["!"] } } } },
     { "valid": true, "patch": { "permissions": ["calendar:read", "network"], "networkDomains": ["api.example.org"] } },
     { "valid": true, "patch": { "permissions": ["network"], "networkDomains": ["api.example.org"], "oauth": {
       "domain": "api.example.org", "authorizeUrl": "https://api.example.org/authorize", "tokenUrl": "https://api.example.org/token",

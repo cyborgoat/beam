@@ -448,6 +448,10 @@ kbd {
 }
 
 .item-kind {
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 11.5px;
   opacity: .82;
@@ -2159,6 +2163,20 @@ kbd {
 
 .plugin-page .ui-input[type="number"] { text-align: right; }
 
+.alias-row { row-gap: 3px; }
+.alias-row label { overflow-wrap: anywhere; }
+.alias-row .ui-input[aria-invalid="true"] { border-color: var(--error-text); }
+.plugin-page .alias-row .alias-error {
+  grid-column: 1 / -1;
+  color: var(--error-text);
+  margin: 0 0 3px;
+  text-align: right;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.command-shortcuts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.command-shortcuts kbd { max-width: 100%; overflow-wrap: anywhere; }
+
 .link-filter { margin-bottom: 8px; }
 .plugin-section-hint {
   margin: 6px var(--plugin-inset) 0;
@@ -3002,7 +3020,7 @@ button.ext-leading:hover { background: var(--raised); }
 .showcase-options button, .plugin-page kbd { border-radius: 6px; padding: 5px 9px; font-size: 12px; }
 .plugin-about { font-size: 13px; line-height: 1.55; margin: 10px var(--plugin-inset); }
 .plugin-page kbd { background: var(--raised); border: 1px solid var(--divider); }
-.command-info { grid-template-columns: 1fr auto; padding-block: 9px; }
+.command-info { grid-template-columns: minmax(0, 1fr) minmax(0, auto); padding-block: 9px; }
 
 .plugin-icon[data-icon="link"] { background: linear-gradient(145deg,#27bdaa,#087776); }
 .native-demo {

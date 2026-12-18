@@ -65,6 +65,8 @@ pub struct SearchProvider {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    #[serde(default, deserialize_with = "aliases::deserialize_group")]
+    pub alias_group: Option<AliasGroup>,
     pub showcase: Option<String>,
     pub search_provider: Option<SearchProvider>,
     pub search_example: Option<SearchExampleSpec>,
@@ -205,7 +207,7 @@ impl DynamicPlugin {
             .map_err(|err| format!("Could not read plugin bundle: {err}"))
     }
 
-    fn command_full_id(&self, command_id: &str) -> String {
+    pub(super) fn command_full_id(&self, command_id: &str) -> String {
         format!("beam.{}/{}", self.manifest.id, command_id)
     }
 }
@@ -242,12 +244,13 @@ impl Plugin for DynamicPlugin {
             .commands
             .iter()
             .find(|cmd| cmd.id == spec.command_id)?;
-        let options = config
-            .options
-            .commands
-            .get(&self.command_full_id(&cmd.id))?;
+        let alias = self.preferred_alias(config, cmd)?;
         let mut description = spec.description.clone();
-        let input = if options.alias.is_empty() {
+        // A grouped shortcut can take more of the launcher's 256 UTF-16 units.
+        let use_name = alias.is_empty() || spec.argument.as_ref().is_some_and(|arg| {
+            alias.len() + 1 + arg.trim().encode_utf16().count() > 256
+        });
+        let input = if use_name {
             if spec.argument.is_some() {
                 description = format!(
                     "Select {} and press Enter to open it without an argument.",
@@ -256,11 +259,11 @@ impl Plugin for DynamicPlugin {
             }
             cmd.name.clone()
         } else if let Some(argument) = &spec.argument {
-            format!("{} {}", options.alias, argument.trim())
+            format!("{} {}", alias, argument.trim())
         } else {
-            options.alias.clone()
+            alias.clone()
         };
-        let preview = if options.alias.is_empty() && spec.argument.is_some() {
+        let preview = if use_name && spec.argument.is_some() {
             None
         } else {
             spec.preview.clone()
@@ -292,6 +295,7 @@ impl Plugin for DynamicPlugin {
             return;
         }
         let normalized = query.to_lowercase();
+        let group = self.group_match(config, query);
         for cmd in &self.manifest.commands {
             let full_id = self.command_full_id(&cmd.id);
             let options = config
@@ -303,9 +307,18 @@ impl Plugin for DynamicPlugin {
             if !options.enabled {
                 continue;
             }
-            let alias = options.named_argument(query, &cmd.name);
-            let tier = cmd.title.classify(&normalized);
-            if alias.is_none() && tier.is_none()
+            let exact = group.as_ref().map_or_else(
+                || options.named_argument(query, &cmd.name).is_some(),
+                |matched| matched.target == Some(cmd.id.as_str()),
+            );
+            let hint = group.as_ref().and_then(|matched| matched.hint(&cmd.id));
+            // Within a group, only suggest matching subcommands. Favorites reopen by title.
+            if group.is_some() && hint.is_none() && !query.eq_ignore_ascii_case(&cmd.name) {
+                continue;
+            }
+            // The prefix names the plugin, so keep its declared command order.
+            let tier = if hint.is_some() { None } else { cmd.title.classify(&normalized) };
+            if !exact && hint.is_none() && tier.is_none()
                 && !super::super::matches_lowercase_terms(&normalized, &cmd.search_text)
             {
                 continue;
@@ -317,7 +330,8 @@ impl Plugin for DynamicPlugin {
             };
             let mut row = self.row(&cmd.id, &cmd.name, &cmd.subtitle, label);
             row.source = self.source;
-            row.exact = alias.is_some();
+            row.exact = exact;
+            row.alias_hint = hint;
             row.version = self.fingerprint;
             row.match_tier = tier.unwrap_or(crate::core::search::MatchTier::Path);
             rows.push(row);
@@ -337,14 +351,13 @@ impl Plugin for DynamicPlugin {
             .iter()
             .find(|c| c.id == cmd_key)
             .ok_or("Plugin command unavailable")?;
-        let full_id = self.command_full_id(&cmd.id);
-        let inline = config
-            .options
-            .commands
-            .get(&full_id)
-            .and_then(|opts| opts.named_argument(&request.query, &cmd.name))
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned);
+        let inline = match self.group_match(config, &request.query) {
+            Some(matched) => (matched.target == Some(cmd.id.as_str())).then_some(matched.argument),
+            None => config.options.commands.get(&self.command_full_id(&cmd.id))
+                .and_then(|opts| opts.named_argument(&request.query, &cmd.name)),
+        }
+        .filter(|arg| !arg.is_empty())
+        .map(str::to_owned);
         let argument = inline.or_else(|| request.argument.clone());
         Ok(Effect::OpenView {
             plugin_id: self.manifest.id.clone(),
@@ -463,11 +476,15 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         return Err("Plugin must declare between 1 and 32 commands.".into());
     }
 
+    let mut seen_aliases = HashSet::new();
     let mut seen_cmds = HashSet::new();
     for cmd in &mut manifest.commands {
         cmd.title = crate::core::title::Title::new(&cmd.name);
         cmd.search_text = format!("{} {} {} {}", manifest.name, cmd.name, cmd.subtitle, cmd.keywords.join(" ")).to_lowercase();
         CommandOptions::validate_alias(&cmd.alias)?;
+        if !cmd.alias.is_empty() && !seen_aliases.insert(cmd.alias.to_ascii_lowercase()) {
+            return Err(format!("Duplicate alias “{}”.", cmd.alias));
+        }
         if !valid_slug(&cmd.id) {
             return Err(format!("Invalid command id “{}”.", cmd.id));
         }
@@ -482,6 +499,9 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         }
     }
 
+    if let Some(group) = &manifest.alias_group {
+        group.validate_manifest(&manifest.commands)?;
+    }
     if let Some(provider) = &manifest.search_provider {
         if provider.source != "markdown" || !manifest.permissions.contains(&PluginPermission::NotesFolder) {
             return Err("A Markdown search provider requires notes:folder.".into());

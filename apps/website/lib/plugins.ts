@@ -10,7 +10,7 @@ export interface SitePlugin {
   about: string;
   examples: { input: string; description: string }[];
   previews: { label: string; alt: string; url: string }[];
-  commands: { name: string; subtitle: string; alias: string }[];
+  commands: { name: string; subtitle: string; alias: string; shortcuts?: string[] }[];
   version: string;
   downloadUrl: string;
   installUrl: string;

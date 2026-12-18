@@ -34,6 +34,7 @@ export interface PluginCommandSpec {
   subtitle?: string;
   label?: string;
   keywords?: string[];
+  /** Single-command shortcut for plugins without an aliasGroup. */
   alias?: string;
 }
 
@@ -45,7 +46,15 @@ export interface SearchExampleSpec {
   description: string;
 }
 
+/** A plugin search prefix followed by one subcommand. Omit command aliases when using a group. */
+export interface AliasGroup {
+  alias: string;
+  /** Command IDs mapped to single-token synonyms, unique within the group. */
+  subcommands: Record<string, string[]>;
+}
+
 export interface PluginManifest {
+  aliasGroup?: AliasGroup;
   /** Opt in to launcher results from a user-granted Markdown folder. */
   searchProvider?: { source: "markdown"; showMetadata?: boolean; commandId: string; itemLabel: string; actionLabel: string };
   showcase?: "showcase.json";

@@ -2,6 +2,7 @@ use super::*;
 #[derive(Default)]
 pub(super) struct Config {
     pub(super) options: Options,
+    pub(super) alias_groups: std::collections::HashMap<String, dynamic::AliasGroup>,
     pub(super) revision: u32,
     pub(super) disabled: Vec<String>,
     pub(super) links: Vec<Quicklink>,
@@ -35,7 +36,14 @@ impl Config {
             .map(|m| m.as_ref())
             .chain(plugins.iter().map(|p| p as &dyn Plugin))
             .collect();
-        let options = Options::load(db, all_plugins)?;
+        let mut options = Options::load(db, all_plugins)?;
+        let alias_groups = dynamic::AliasGroup::load(db, &plugins)?;
+        // Ignore saved single-command shortcuts after a plugin switches to a group.
+        for plugin in plugins.iter().filter(|plugin| alias_groups.contains_key(plugin.id())) {
+            for cmd in plugin.commands() {
+                options.commands.insert(cmd.id, cmd.options);
+            }
+        }
         let mut disabled = db.prepare("SELECT id FROM disabled_plugins")?;
         let mut links = db.prepare(
             "SELECT q.id,name,url,version,COALESCE(d.icon,'link'),COALESCE(d.prompt,'') FROM quicklinks q LEFT JOIN quicklink_details d USING(id) ORDER BY name COLLATE NOCASE,id",
@@ -65,6 +73,7 @@ impl Config {
             link_search: links.iter().map(quicklinks::LinkSearch::new).collect(),
             links,
             options,
+            alias_groups,
             revision: 0,
             plugins,
             plugin_errors,
@@ -135,8 +144,8 @@ impl Registry {
                     .settings(&config)
                     .modules
                     .iter()
-                    .flat_map(|m| &m.commands)
-                    .any(|c| c.options.alias.eq_ignore_ascii_case("wiki"))
+                    .any(|m| m.alias_group.as_ref().is_some_and(|group| group.alias.eq_ignore_ascii_case("wiki"))
+                        || m.commands.iter().any(|c| c.options.alias.eq_ignore_ascii_case("wiki")))
             {
                 return Ok(());
             }
@@ -251,7 +260,7 @@ impl Registry {
                 }
             }
         }
-        commands.sort_by_key(|row| (!row.exact, std::cmp::Reverse(row.match_tier)));
+        commands.sort_by_key(|row| (!row.exact, row.alias_hint.is_none(), std::cmp::Reverse(row.match_tier)));
         LauncherResponse { indexed, commands, plugin_results: Vec::new() }
     }
     pub(super) fn resolve(&self, request: &Invocation) -> Result<Effect, String> {
@@ -293,6 +302,7 @@ impl Registry {
             plugin_revision: plugin.map_or(0, |p| p.fingerprint),
             searchable_content: config.plugins.iter().any(|p| p.id() == module.id() && p.manifest.search_provider.is_some()),
             search_example: module.search_example(config),
+            alias_group: config.alias_groups.get(module.id()).cloned(),
             id: module.id().into(),
             name: module.name().into(),
             enabled: config.enabled(module),

@@ -81,7 +81,10 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
               {plugin.commands.map(command => <div className="flex items-center justify-between gap-3 border-b border-border py-4" key={command.name}>
                 <div><h3 className="font-medium">{command.name}</h3>
                   <p className="text-sm text-muted-foreground">{command.subtitle}</p></div>
-                {command.alias && <kbd className="rounded border border-border px-2 text-sm">{command.alias}</kbd>}
+                <div className="flex flex-wrap justify-end gap-1">
+                  {[command.alias, ...(command.shortcuts ?? [])].filter(Boolean).map(shortcut =>
+                    <kbd key={shortcut} className="rounded border border-border px-2 text-sm break-all">{shortcut}</kbd>)}
+                </div>
               </div>)}
             </section>}
           </article>

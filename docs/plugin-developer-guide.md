@@ -111,6 +111,36 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 - Set `entry` to `dist/index.js` when using the starter or catalog build.
 - Preferences use the same control kinds as built-in plugins (`text`, `toggle`, `select`, …)
 
+### Grouped aliases
+
+Declare `aliasGroup` alongside `commands` to give the plugin a search prefix. Use local command IDs as keys in `subcommands`. Omit individual command aliases when using a group.
+
+```json
+{
+  "commands": [
+    { "id": "list", "name": "List records" },
+    { "id": "add", "name": "Add record" }
+  ],
+  "aliasGroup": {
+    "alias": "rec",
+    "subcommands": {
+      "list": ["list", "show"],
+      "add": ["new"]
+    }
+  }
+}
+```
+
+Typing `rec` lists the available commands. Typing `rec l` narrows the list. The prefix has no default action. A user can select a suggestion or type a full subcommand.
+
+- `rec show Open Items` and `rec list Open Items` open `list` with the argument `Open Items`.
+- `rec new list items` opens `add` with the title `list items`. Beam consumes only one subcommand.
+- `rec Buy milk` has no matching subcommand and never sends `Buy milk` to a handler.
+
+Declare at least one subcommand and a nonempty array of synonyms for each participating command. Each token must match `^[A-Za-z][A-Za-z0-9_-]{0,31}$`. Matching ignores case. The prefix must be unique across Beam. Synonyms must be unique within the group. Users can edit both on the plugin’s **Commands** tab.
+
+Beam routes the command before starting the worker. Keep handling ordinary command launches with no argument so users can open commands by name, including on hosts that ignore `aliasGroup`. The worker API stays at v1.
+
 ## Permissions
 
 Declare only what you need. The host rejects undeclared calls.
@@ -242,7 +272,7 @@ Add a top-level `searchExample` to a v1 manifest to show a compact command hint 
 }
 ```
 
-Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result inline when its text is not already in the command. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
+Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Grouped plugins use the prefix and first subcommand for the selected command. If the full query exceeds 256 UTF-16 code units, Beam falls back to the command name. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result inline when its text is not already in the command. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
 
 ## Resizable plugin views
 

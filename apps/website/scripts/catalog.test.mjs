@@ -16,6 +16,15 @@ function archive(patch = {}, extra = {}) {
   });
 }
 
+test("catalog groups shortcuts by their destination command", async () => {
+  const { entry } = await inspectArchive(archive({
+    commands: [{ id: "add", name: "Add" }, { id: "view", name: "Records" }],
+    aliasGroup: { alias: "rec", subcommands: { add: ["new"], view: ["all", "browse"] } },
+  }), "fixture");
+  assert.ok(entry.commands.every(command => !command.alias));
+  assert.deepEqual(entry.commands.map(command => command.shortcuts), [["rec new"], ["rec all", "rec browse"]]);
+});
+
 test("published versions are semantic and immutable", async () => {
   const { entry } = await inspectArchive(archive(), "fixture");
   assert.match(entry.sha256, /^[0-9a-f]{64}$/);

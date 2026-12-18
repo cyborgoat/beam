@@ -69,6 +69,10 @@ impl Database {
              CREATE TABLE IF NOT EXISTS plugin_preferences (
                 module TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(module,key)
              );
+             CREATE TABLE IF NOT EXISTS command_subaliases (
+                plugin TEXT NOT NULL, command TEXT NOT NULL, aliases TEXT NOT NULL,
+                PRIMARY KEY(plugin, command)
+             );
              CREATE TABLE IF NOT EXISTS command_preferences (
                 id TEXT PRIMARY KEY, alias TEXT NOT NULL, enabled INTEGER NOT NULL
              );
@@ -494,6 +498,7 @@ impl Database {
             "DELETE FROM command_preferences WHERE instr(id, ?1) = 1",
             [format!("beam.{plugin_id}/")],
         )?;
+        transaction.execute("DELETE FROM command_subaliases WHERE plugin = ?1", [plugin_id])?;
         transaction.execute("DELETE FROM disabled_plugins WHERE id = ?1", [plugin_id])?;
         Ok(())
     }

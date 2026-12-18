@@ -129,9 +129,17 @@ No. Aliases are optional. The GitHub search template suggests `gh` when availabl
 
 Beam saves a local 128 × 128 PNG copy in its database. Choose a static PNG, JPEG or WebP up to 512 KB and 2048 × 2048 pixels. You can move the original after saving. To restore a built-in icon, edit the link, click **Remove**, choose a glyph and save.
 
+### How do I change plugin shortcuts?
+
+Open **Settings → Plugins**, choose an installed plugin and select the **Commands** tab. If the plugin supports subcommands, edit the main alias and separate synonyms with commas. Clearing the main alias turns off the group and keeps your subcommands for later.
+
+Type the main alias to see the plugin’s commands. Start a subcommand to narrow the results or select one from the list. Only text after a complete subcommand becomes an argument.
+
+Start each alias or subcommand with a letter from A to Z. Use up to 32 letters, digits, underscores or hyphens. Beam ignores case. Press Enter to save a valid change or Escape to discard the edit.
+
 ### How do I reset a plugin?
 
-Open the installed plugin in Settings, select the **Settings** tab and scroll to **Management**. Choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences and command aliases. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.
+Open the installed plugin in Settings, select the **Settings** tab and scroll to **Management**. Choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences, command aliases and subcommands. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.
 
 ### Can I put files above commands?
 

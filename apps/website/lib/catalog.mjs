@@ -46,6 +46,7 @@ export async function inspectArchive(bytes, folder) {
     previews.push({ label, alt, url: "/plugin-previews/" + id + "/" + file });
   }
   const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const group = spec.aliasGroup;
   const detailPath = "/plugins/" + id;
   const download = new URL(detailPath + "/" + version + "/" + id + ".beam-plugin", "https://beam.x21labs.com");
   download.searchParams.set("rev", sha256);
@@ -57,7 +58,11 @@ export async function inspectArchive(bytes, folder) {
       about: showcase.about ?? "",
       examples: showcase.examples ?? [],
       previews,
-      commands: commands.map(({ name, subtitle = "", alias = "" }) => ({ name, subtitle, alias })),
+      commands: commands.map(({ id, name, subtitle = "", alias = "" }) => ({
+        id, name, subtitle, alias,
+        shortcuts: group && Object.hasOwn(group.subcommands, id)
+          ? group.subcommands[id].map(token => group.alias + " " + token) : [],
+      })),
     },
   };
 }

@@ -75,11 +75,14 @@ pub async fn plugin_showcase(app: AppHandle, plugin_id: String) -> Option<Plugin
         if plugin.manifest.showcase.as_deref() != Some("showcase.json") {
             return None;
         }
+        let group = plugin.manifest.alias_group.as_ref();
         let commands = plugin
             .manifest
             .commands
             .iter()
             .map(|cmd| CatalogCommand {
+                id: cmd.id.clone(),
+                shortcuts: group.map(|g| g.shortcuts(&cmd.id)).unwrap_or_default(),
                 name: cmd.name.clone(),
                 alias: cmd.alias.clone(),
                 subtitle: cmd.subtitle.clone(),

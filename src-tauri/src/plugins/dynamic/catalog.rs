@@ -42,6 +42,10 @@ fn catalog_only_updates_to_strictly_newer_versions() {
 pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog.json";
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub struct CatalogCommand {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub shortcuts: Vec<String>,
     pub name: String,
     #[serde(default)]
     pub subtitle: String,

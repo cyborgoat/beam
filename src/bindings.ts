@@ -5,8 +5,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<LauncherResponse>("search_query", { query, scope, queryId }, options),
-	favorites: (options?: InvokeOptions) => __TAURI_INVOKE<Favorites>("favorites", undefined, options),
+	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<LauncherResponse_Serialize>("search_query", { query, scope, queryId }, options),
+	favorites: (options?: InvokeOptions) => __TAURI_INVOKE<Favorites_Serialize>("favorites", undefined, options),
 	setFavorite: (id: string, commandName: string | null, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { id, commandName, pinned }, options),
 	previewFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<Preview>("preview_file", { path }, options),
 	indexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("index_status", undefined, options),
@@ -71,6 +71,11 @@ export const commands = {
 /* Types */
 export type AboutLink = "organization" | "author";
 
+export type AliasGroup = {
+	alias: string,
+	subcommands: { [key in string]: string[] },
+};
+
 export type Appearance = "dark" | "light" | "system";
 
 export type CatalogAction = "Install" | "Update";
@@ -78,12 +83,16 @@ export type CatalogAction = "Install" | "Update";
 export type CatalogCommand = CatalogCommand_Serialize | CatalogCommand_Deserialize;
 
 export type CatalogCommand_Deserialize = {
+	id?: string,
+	shortcuts?: string[],
 	name: string,
 	subtitle?: string,
 	alias?: string,
 };
 
 export type CatalogCommand_Serialize = {
+	id: string,
+	shortcuts: string[],
 	name: string,
 	subtitle: string,
 	alias: string,
@@ -132,13 +141,32 @@ export type CommandOptions = {
 	enabled: boolean,
 };
 
-export type CommandRow = {
+export type CommandRow = CommandRow_Serialize | CommandRow_Deserialize;
+
+export type CommandRow_Deserialize = {
 	id: string,
 	plugin: string,
 	source: PluginSource,
 	group: string,
 	icon: string,
 	exact: boolean,
+	alias_hint?: string | null,
+	match_tier: MatchTier,
+	kind: RowKind,
+	name: string,
+	subtitle: string,
+	version: number,
+	actions: CommandAction[],
+};
+
+export type CommandRow_Serialize = {
+	id: string,
+	plugin: string,
+	source: PluginSource,
+	group: string,
+	icon: string,
+	exact: boolean,
+	alias_hint: string | null,
 	match_tier: MatchTier,
 	kind: RowKind,
 	name: string,
@@ -157,9 +185,16 @@ export type Control = { kind: "toggle" } | { kind: "select"; options: string[] }
 
 export type ExamplePreview = { kind: "value"; text: string } | { kind: "task"; text: string } | { kind: "excerpt"; text: string };
 
-export type Favorites = {
+export type Favorites = Favorites_Serialize | Favorites_Deserialize;
+
+export type Favorites_Deserialize = {
 	ids: string[],
-	results: LauncherResponse,
+	results: LauncherResponse_Deserialize,
+};
+
+export type Favorites_Serialize = {
+	ids: string[],
+	results: LauncherResponse_Serialize,
 };
 
 export type Field = {
@@ -244,9 +279,17 @@ export type ItemAction = "open" | "reveal" | "open_in_terminal";
 
 export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path" | "open_in_terminal";
 
-export type LauncherResponse = {
+export type LauncherResponse = LauncherResponse_Serialize | LauncherResponse_Deserialize;
+
+export type LauncherResponse_Deserialize = {
 	indexed: SearchResponse,
-	commands: CommandRow[],
+	commands: CommandRow_Deserialize[],
+	plugin_results: PluginSearchResult[],
+};
+
+export type LauncherResponse_Serialize = {
+	indexed: SearchResponse,
+	commands: CommandRow_Serialize[],
 	plugin_results: PluginSearchResult[],
 };
 
@@ -275,6 +318,7 @@ export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 export type ModuleInfo_Deserialize = {
 	searchable_content: boolean,
 	search_example?: UsageExample_Deserialize | null,
+	alias_group?: AliasGroup | null,
 	icon: string,
 	description: string,
 	fields: Field[],
@@ -294,6 +338,7 @@ export type ModuleInfo_Deserialize = {
 export type ModuleInfo_Serialize = {
 	searchable_content: boolean,
 	search_example: UsageExample_Serialize | null,
+	alias_group: AliasGroup | null,
 	icon: string,
 	description: string,
 	fields: Field[],
@@ -367,7 +412,7 @@ export type PluginCatalog_Serialize = {
 	plugins: CatalogPlugin_Serialize[],
 };
 
-export type PluginChange = { kind: "set"; id: string; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
+export type PluginChange = { kind: "set"; id: string; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
 
 export type PluginLoadError = {
 	folder: string,

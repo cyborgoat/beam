@@ -19,7 +19,7 @@ export function opensOnClick(row: Row) {
 export function groupId(row: Row, bestMatch?: Row) {
   if (row === bestMatch) return "best";
   if ("item_label" in row) return "plugin:" + row.plugin;
-  if ("kind" in row) return row.exact || row.kind === "instant" ? "priority" : "commands";
+  if ("kind" in row) return row.exact || row.alias_hint || row.kind === "instant" ? "priority" : "commands";
   if (row.category === "app") return "applications";
   return row.category === "folder" ? "folders" : "files";
 }

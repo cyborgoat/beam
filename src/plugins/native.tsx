@@ -1,4 +1,5 @@
 import type { Preview } from "../../packages/plugin-gallery";
+import { aliasIssue } from "./aliases";
 import { CommandHints } from "../CommandHints";
 import { IconPicker } from "../IconPicker";
 import { iconPicker, shortcuts } from "@beam/plugin-sdk";
@@ -226,17 +227,6 @@ function Quicklinks({ state, add, module }: OverviewProps) {
   );
 }
 
-function aliasUsed(state: State, alias: string, id = 0) {
-  const key = alias.trim().toLowerCase();
-  return (
-    !!key &&
-    (state.settings?.links.some((link) => link.id !== id && link.options.alias.toLowerCase() === key) ||
-      state.settings?.modules.some((item) =>
-        item.commands.some((cmd) => cmd.options.alias.toLowerCase() === key),
-      ))
-  );
-}
-
 function Templates({ state, add, exampleUrl }: { state: State; add: Add; exampleUrl?: string }) {
   const links = state.settings?.links ?? [];
   return (
@@ -246,7 +236,7 @@ function Templates({ state, add, exampleUrl }: { state: State; add: Add; example
         {templates.map((site) => {
           if (site.url === exampleUrl) return null;
           const saved = links.find((link) => link.url === site.url);
-          const used = aliasUsed(state, site.alias);
+          const used = !!aliasIssue(state.settings, site.alias);
           return (
             <div className="quicklink-row" key={site.url}>
               <PluginIcon icon={site.icon} />
@@ -311,11 +301,7 @@ function Links({ state, initial, clear, module }: SettingsProps) {
 
   const alias = draft?.options.alias.trim().toLowerCase() ?? "";
   const search = draft?.url.includes("{query}");
-  const issue = aliasUsed(state, alias, draft?.id)
-    ? `“${alias}” is already assigned. Pick another alias or leave it blank.`
-    : alias && !/^[a-z][a-z0-9_-]{0,31}$/.test(alias)
-      ? "Start with a letter. Use letters, numbers, _ or -."
-      : "";
+  const issue = aliasIssue(state.settings, draft?.options.alias ?? "", draft?.id);
   function edit(link?: Quicklink) {
     setUploadError("");
     setTerm("beam");
@@ -376,7 +362,7 @@ function Links({ state, initial, clear, module }: SettingsProps) {
           className="preference-card link-editor"
           onSubmit={(event) => {
             event.preventDefault();
-            void commit({ kind: "save", link: draft });
+            if (!issue) void commit({ kind: "save", link: draft });
           }}
         >
           <label>
@@ -395,14 +381,21 @@ function Links({ state, initial, clear, module }: SettingsProps) {
             <Input
               placeholder="Optional, e.g. docs"
               aria-invalid={!!issue}
-              maxLength={32}
+              aria-describedby={issue ? "link-alias-error" : undefined}
               value={draft.options.alias}
+              onKeyDown={event => {
+                if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const saved = links.find(link => link.id === draft.id)?.options.alias ?? "";
+                setDraft({ ...draft, options: { ...draft.options, alias: saved } });
+              }}
               onChange={(event) =>
                 setDraft({ ...draft, options: { ...draft.options, alias: event.target.value } })
               }
             />
           </label>
-          {issue && <small role="alert">{issue}</small>}
+          {issue && <small id="link-alias-error" role="alert">{issue}</small>}
           <div className="link-editor-icon">
             <span>Icon</span>
             <IconPicker

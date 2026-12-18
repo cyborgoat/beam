@@ -1,3 +1,4 @@
+const aliasToken = value => typeof value === "string" && /^[a-z][a-z0-9_-]{0,31}$/i.test(value);
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
 const permissions = new Set(["network", "calendar:read", "storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
@@ -47,12 +48,26 @@ export function validateManifest(manifest, folder) {
     ids.add(id);
     if (alias === "") continue;
     check(
-      typeof alias === "string" &&
-        /^[a-z][a-z0-9_-]{0,31}$/i.test(alias) &&
-        !aliases.has(alias.toLowerCase()),
+      aliasToken(alias) && !aliases.has(alias.toLowerCase()),
       "alias",
     );
     aliases.add(alias.toLowerCase());
+  }
+  if (manifest.aliasGroup !== undefined) {
+    const group = manifest.aliasGroup;
+    check(group && Object.keys(group).every(key => ["alias", "subcommands"].includes(key)), "aliasGroup");
+    check(aliasToken(group.alias), "aliasGroup.alias");
+    check(!aliases.size, "command alias alongside aliasGroup");
+    const mapping = group.subcommands;
+    check(mapping && typeof mapping === "object" && !Array.isArray(mapping) && Object.keys(mapping).length, "aliasGroup.subcommands");
+    const used = new Set();
+    for (const [id, tokens] of Object.entries(mapping)) {
+      check(ids.has(id) && Array.isArray(tokens) && tokens.length, "aliasGroup.subcommands." + id);
+      for (const token of tokens) {
+        check(aliasToken(token) && !used.has(token.toLowerCase()), "aliasGroup.subcommands." + id);
+        used.add(token.toLowerCase());
+      }
+    }
   }
   if (manifest.searchProvider !== undefined) {
     const provider = manifest.searchProvider;

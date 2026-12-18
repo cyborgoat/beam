@@ -313,6 +313,7 @@ async fn activate(
                     SELECT 1 FROM plugin_kv WHERE plugin_id=?1
                     UNION ALL SELECT 1 FROM plugin_files WHERE plugin_id=?1
                     UNION ALL SELECT 1 FROM plugin_preferences WHERE module=?1
+                    UNION ALL SELECT 1 FROM command_subaliases WHERE plugin=?1
                     UNION ALL SELECT 1 FROM command_preferences WHERE instr(id, 'beam.' || ?1 || '/')=1
                 )",[id],|row|row.get::<_,bool>(0)).map_err(crate::error_message)?,
         };

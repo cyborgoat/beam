@@ -3,6 +3,8 @@ import { Menu } from "@base-ui/react/menu";
 import { Tabs } from "@base-ui/react/tabs";
 import { CommandHints } from "./CommandHints";
 import { availableUpdates, isPluginUpdate, updateSummary } from "./plugins/updates";
+import { localCommands, localExample } from "./plugins/aliases";
+import { CommandAliases } from "./plugins/CommandAliases";
 import { presentations } from "./plugins/native";
 import { Channel } from "@tauri-apps/api/core";
 import { displayPath } from "./displayPath";
@@ -591,12 +593,12 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const { update, error, busy } = state;
   const plugin = module ?? entry ?? fallback;
   const { id, name, icon, description, version, permissions } = plugin;
-  const [settings, setSettings] = useState(configure && !!module);
+  const [tab, setTab] = useState<"overview" | "commands" | "settings">(configure && module ? "settings" : "overview");
   const [notice, setNotice] = useState("");
   const [action, setAction] = useState<ManagementAction>();
   const [resetVersion, setResetVersion] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
-  const showSettings = settings && !!module;
+  const showOverview = !module || tab === "overview" || (tab === "commands" && !module.commands.length);
   const canInstall = entry && (!module || isPluginUpdate(module, entry));
   const fields = module?.fields ?? [];
   const native = module?.source === "builtin" ? presentations[id] : undefined;
@@ -605,33 +607,27 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const groups = Array.from(new Set(visible.map(field => field.group)));
   const [local, setLocal] = useState<PluginShowcase_Serialize | null>();
   useEffect(() => {
-    if (!module || module.source === "builtin" || showSettings) return;
+    if (!module || module.source === "builtin" || !showOverview) return;
     let active = true;
     commands.pluginShowcase(id).then(data => {
       if (active) setLocal(data);
     }).catch(() => { if (active) setLocal(null); });
     return () => { active = false; };
-  }, [id, module?.source, version, showSettings]);
+  }, [id, module?.source, version, showOverview]);
   const showcase = module && local ? local : entry;
-  const items = module?.commands.map(command => ({
-    name: command.name, alias: command.options.alias,
-    subtitle: showcase?.commands.find(item => item.name === command.name)?.subtitle,
+  const current = module && localCommands(module);
+  const items = current?.map(command => ({
+    ...command,
+    subtitle: showcase?.commands.find(item => item.id ? item.id === command.id : item.name === command.name)?.subtitle,
   })) ?? entry?.commands ?? [];
 
-  const catalogExamples = showcase?.examples.map(example => {
-    const [token, ...args] = example.input.split(" ");
-    const original = showcase.commands.find(cmd => cmd.alias && cmd.alias.toLowerCase() === token.toLowerCase());
-    const current = original && module?.commands.find(cmd => cmd.name === original.name);
-    if (!current) return example;
-    const alias = current.options.alias;
-    if (!alias) return {input: current.name, description: "Press Enter to open " + current.name + "."};
-    return {...example, input: [alias, ...args].join(" ")};
-  }) ?? [];
+  const catalogExamples = showcase?.examples.map(example =>
+    current ? localExample(example, showcase.commands, current) : example) ?? [];
   const featured = module?.search_example;
   const examples = featured
     ? [featured, ...catalogExamples.filter(item => item.input !== featured.input)]
     : catalogExamples.length ? catalogExamples : items.length
-      ? [{input: items[0].alias || items[0].name, description: "Press Enter to open " + items[0].name + "."}]
+      ? [{input: items[0].alias || items[0].shortcuts[0] || items[0].name, description: "Press Enter to open " + items[0].name + "."}]
       : [];
 
   return <div className="plugin-page">
@@ -656,16 +652,17 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     {notice && <p role="status">{notice}</p>}
     {error && !action && <Alert>{error}</Alert>}
     {module && <div className="showcase-tabs">
-      <button aria-pressed={!showSettings} onClick={() => setSettings(false)}>Overview</button>
-      <button aria-pressed={showSettings} onClick={() => setSettings(true)}>Settings</button>
+      <button aria-pressed={showOverview} onClick={() => setTab("overview")}>Overview</button>
+      {module.commands.length > 0 && <button aria-pressed={tab === "commands"} onClick={() => setTab("commands")}>Commands</button>}
+      <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>Settings</button>
     </div>}
-    {!showSettings ? <>
+    {showOverview ? <>
       <PluginGallery previews={native?.previews ?? (showcase?.previews.length ? showcase.previews : entry?.previews ?? [])} classes={{
         gallery: "showcase-gallery", frame: "showcase-frame", options: "showcase-options",
       }}/>
       {native && module && <native.Overview state={state} module={module} add={link => {
         setTemplate(link);
-        setSettings(true);
+        setTab("settings");
       }} />}
       {!native && (module && !module.enabled
         ? <p className="plugin-about">Enable {name} in Settings to try it in Beam.</p>
@@ -675,7 +672,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
           <h2 className="preferences-section-label">Customization</h2>
           <button className="text-button" onClick={event => {
             event.currentTarget.closest(".preferences-content")?.scrollTo(0, 0);
-            setSettings(true);
+            setTab("settings");
           }}>Edit Settings →</button>
         </div>
         <div className="preference-card">{visible.map(({ key, label, value, control }) =>
@@ -686,17 +683,25 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         )}</div>
       </section>}
       {showcase?.about && <p className="plugin-about">{showcase.about}</p>}
-      {items.length > 1 && <section className="plugin-section">
-        <h2 className="preferences-section-label">Commands</h2>
+      {(items.length > 1 || items[0]?.shortcuts.length > 0) && <section className="plugin-section">
+        <div className="scope-section-header">
+          <h2 className="preferences-section-label">Commands</h2>
+          {module && <button className="text-button" onClick={event => {
+            event.currentTarget.closest(".preferences-content")?.scrollTo(0, 0);
+            setTab("commands");
+          }}>Edit Commands →</button>}
+        </div>
         <div className="preference-card">{items.map(item => <div key={item.name} className="plugin-row command-info">
-          <span>{item.name}<small>{item.subtitle}</small></span>{item.alias && <kbd>{item.alias}</kbd>}
+          <span>{item.name}<small>{item.subtitle}</small></span>
+          <div className="command-shortcuts">{[item.alias, ...item.shortcuts].filter(Boolean)
+            .map(shortcut => <kbd key={shortcut}>{shortcut}</kbd>)}</div>
         </div>)}</div>
       </section>}
       {permissions.length > 0 && <section className="plugin-section">
         <h2 className="preferences-section-label">Permissions</h2>
         <p className="plugin-about">{permissions.map(permissionLabel).join(" · ")}</p>
       </section>}
-    </> : <>
+    </> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
       <div className="preference-card"><div className="plugin-row"><span>Enable {name}</span>
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
@@ -716,22 +721,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
           </div>
         </section>
       ))}
-      {module.commands.length > 0 && (
-        <section className="plugin-section">
-          <h2 className="preferences-section-label">Commands</h2>
-          <div className="preference-card">
-            {module.commands.map(({ id, name, options }) => (
-              <div key={id} className="plugin-row">
-                <span>{name}</span>
-                <Editable label={name + " alias"} value={options.alias} placeholder="Add alias" disabled={busy}
-                  save={(alias) => void state.setCommandAlias(id, alias)} />
-              </div>
-            ))}
-          </div>
-          <p className="plugin-section-hint">Set an alias to add a launcher shortcut.</p>
-        </section>
-      )}
-
       <section className="plugin-section">
         <h2 className="preferences-section-label">Management</h2>
         <div className="preference-card plugin-management">
@@ -755,7 +744,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         if (action === "reset") {
           setTemplate(undefined);
           setResetVersion(version => version + 1);
-        } else setSettings(false);
+        } else setTab("overview");
         setNotice(message);
       }} />}
   </div>;

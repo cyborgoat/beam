@@ -807,7 +807,7 @@ export function App({
                     const source = "kind" in item && item.kind === "command" && item.group !== item.name
                       ? item.group : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
-                      : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : "Command";
+                      : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : item.alias_hint || "Command";
                     return (
                       <Fragment key={rowId(item)}>
                         {id !== previous && !(id === "commands" && previous === "priority") && (
@@ -834,7 +834,7 @@ export function App({
                             {path && <span><bdi dir="ltr">{displayParent(path)}</bdi></span>}
                             {"subtitle" in item && item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
                           </span>
-                          <span className="item-kind">
+                          <span className="item-kind" title={kindLabel}>
                             {favoriteOrder.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label="Pinned" />}
                             {kindLabel}
                           </span>

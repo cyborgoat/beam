@@ -34,6 +34,8 @@ const RESERVED_IDS: &[&str] = &["core", "calculator", "quicklinks"];
 
 static FILE_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 
+mod aliases;
+pub use aliases::AliasGroup;
 mod manifest;
 pub use manifest::*;
 mod permissions;
