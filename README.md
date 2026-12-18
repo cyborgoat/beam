@@ -62,7 +62,7 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Go back from a plugin search, Quicklink prompt or Actions with an empty field | ⌫ | Backspace |
 | Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
-Type `beam settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, update check, project links and license.
+Type `beam settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, a desktop update check and GitHub links for x21labs and cyborgoat.
 
 **Best Match** highlights the first strong result. By default, Beam shows strong matches for apps, commands, plugin content, folders and files in that order. Try `vsc` for Visual Studio Code, `msg` for Messages or `chrome` for Google Chrome. A loose fuzzy match or a keyword alone comes after clear matches. Each command shows its source beside the result type.
 
@@ -103,7 +103,7 @@ Try the [interactive starter](https://beam.x21labs.com/guides/build-a-plugin), t
 
 For plugins that use online services, open **Settings → Plugins**, select the installed plugin and allow each domain you trust. **Disconnect** removes that connection. See the [view and connection guide](docs/plugin-developer-guide.md#workspace-views-and-controls) for SDK capabilities.
 
-Beam offers **Update** only when the registry has a newer semantic version. Changing the registry alone never triggers an update. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
+Use **Check for Updates** in **Settings → Plugins** to refresh the list. Choose **Update** for one plugin or **Update All** for every installed plugin with a newer semantic version. Changing the registry alone never triggers an update. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
 
 Browse [available plugins](https://beam.x21labs.com/plugins) in the catalog or choose **Plugins → Install from File…** to install a local `.beam-plugin` package. Each package documents its commands and shortcuts.
 

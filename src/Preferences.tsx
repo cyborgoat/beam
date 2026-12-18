@@ -5,11 +5,12 @@ import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
-  ArrowUpRight, Check, FileText, Globe, Info, CodeXml, Folder, FolderOpen, FolderPlus, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
+  Check, Info, Folder, FolderOpen, FolderPlus, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   commands,
+  type AboutLink,
   type Appearance,
   type IndexStatus,
   type LauncherHotkey,
@@ -85,22 +86,16 @@ const sections = [
     label: "Plugins",
     icon: Puzzle,
     keywords: [
-      "browse plugins", "plugins", "catalog", "registry", "package", "install from file", "install plugin", "marketplace", "add plugin",
+      "browse plugins", "plugins", "catalog", "registry", "package", "install from file", "install plugin", "marketplace", "add plugin", "check for updates", "update all",
     ],
   },
   {
     value: "about" as const,
     label: "About",
     icon: Info,
-    keywords: ["about beam", "version", "updates", "license", "website", "github", "source code", "x21labs"],
+    keywords: ["about beam", "version", "check for updates", "github", "x21labs", "cyborgoat", "credits"],
   },
 ];
-
-const aboutLinks = [
-  { id: "website", label: "Beam website", icon: Globe },
-  { id: "repository", label: "Source code on GitHub", icon: CodeXml },
-  { id: "license", label: "MIT License", icon: FileText },
-] as const;
 
 type FilterKey = Exclude<keyof SearchFilters, "custom_extensions" | "search_all_files">;
 
@@ -286,6 +281,11 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function openCredit(link: AboutLink) {
+    setError("");
+    void commands.openAboutLink(link).catch(reason => setError(errorMessage(reason)));
   }
 
   async function checkForUpdates() {
@@ -948,32 +948,19 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
         )}
         {sectionVisible && section === "indexing" && <IndexingPreferences query={navQuery} />}
         {sectionVisible && section === "about" && (
-          <section className="about-beam">
-            <h1>About Beam</h1>
-            <div className="about-identity">
-              <img src={beamIcon} width={84} height={84} alt="" />
-              <h2>Beam</h2>
-              <p>Version {settings.version}</p>
-              <Button disabled={checkingForUpdates || recording} onClick={() => void checkForUpdates()}>
-                <RefreshCw size={13} className={checkingForUpdates ? "spin" : undefined} />
-                {checkingForUpdates ? "Checking…" : "Check for Updates…"}
-              </Button>
-              {updateError && <p className="preference-feedback" role="alert">{updateError}</p>}
-            </div>
-            <div className="preference-card">
-              {aboutLinks.map(({ id, label, icon: Icon }) => (
-                <button key={id} type="button" className="about-link" onClick={() => {
-                  setError("");
-                  void commands.openAboutLink(id).catch(reason => setError(errorMessage(reason)));
-                }}>
-                  <Icon size={16} aria-hidden="true" />
-                  {label}
-                  <ArrowUpRight size={14} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
+          <section className="about-beam" aria-label="About Beam">
+            <img src={beamIcon} width={96} height={96} alt="Beam" />
+            <p className="about-version">Version {settings.version}</p>
+            <Button disabled={checkingForUpdates || recording} onClick={() => void checkForUpdates()}>
+              <RefreshCw size={13} className={checkingForUpdates ? "spin" : undefined} />
+              {checkingForUpdates ? "Checking…" : "Check for Updates…"}
+            </Button>
+            {updateError && <p className="preference-feedback" role="alert">{updateError}</p>}
+            <p className="about-credit">
+              © {new Date().getFullYear()} <button type="button" role="link" onClick={() => openCredit("organization")}>x21labs</button>
+              {" by "}<button type="button" role="link" onClick={() => openCredit("author")}>cyborgoat</button>
+            </p>
             {error && <p className="preferences-error" role="alert">{error}</p>}
-            <p className="about-credit">© 2026 x21labs</p>
           </section>
         )}
       </div>

@@ -64,11 +64,17 @@ If Enter arrives before search results, Beam waits for the current response and 
 
 Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics and keyboard navigation. The [coss UI Command examples](https://coss.com/ui/docs/components/command) informed the compact layout and shortcut treatment.
 
+## About
+
+**About Beam** in the menu bar or tray and the launcher’s About command open **Settings → About**. The icon, installed version and desktop update check sit above the copyright line. The x21labs and cyborgoat links open their respective GitHub profiles in the system browser.
+
 ## Plugins
 
 The plugin shell owns Back, Actions, confirmation and focus restoration. Shared Base UI controls use Beam theme tokens. Chat keeps Actions beside the composer. A single selector sits in the header. Empty conversations show the plugin’s empty message or a keyboard hint. Enter sends and Shift+Enter adds a line. Streaming follows the newest message until the reader scrolls up. In a transform view, drag the divider or focus it and use the arrow keys. Command/Ctrl+Enter runs the transformation. Split transforms with paired selectors place them above their respective panes, with a central button only when supplied by the plugin. The input has a subtle tint, and both panes support right-to-left text. Grid search supports arrow navigation. Calendar dates use arrow keys and Enter. Table column headings toggle sort order and pagination limits the number of rows displayed.
 
 **Settings → Plugins** opens **Installed**. Built-ins appear first with a badge. Search each tab, click a row for its overview, switch a plugin on or off, or use **⋯** for Settings, Reset to Defaults and eligible uninstall or restore actions. Installed plugins remain available offline. The sidebar also lists all installed plugins with icons. Selecting one opens its Settings tab directly. Settings search filters this list. **Configure Plugin** opens plugin settings directly. **Plugin Load Issues** appears under Installed when needed.
+
+Use **Check for Updates** in the Plugins header to refresh the registry. **Update All (N)** covers every eligible installed plugin, including those hidden by search. Progress shows the current plugin and its position in the queue. The summary identifies any failures and offers **Retry Failed** for updates still available.
 
 Use **Registry** to discover plugins. During installs and updates, a spinner and progress bar below the list show the download, verification and installation stages. Beam shows bytes received and adds a percentage when the server reports the package size. Open **Registry settings** to set an HTTPS catalog URL or clear it to restore the default. **Install from File…** accepts a local `.beam-plugin` or legacy ZIP package.
 

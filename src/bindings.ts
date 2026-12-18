@@ -57,6 +57,7 @@ export const commands = {
 	pluginOpenUrl: (pluginId: string, session: number, url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_url", { pluginId, session, url }, options),
 	installPluginFromFile: (options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("install_plugin_from_file", undefined, options),
 	installPluginFromCatalog: (pluginId: string, onProgress: Channel<InstallProgress_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("install_plugin_from_catalog", { pluginId, onProgress }, options),
+	updatePluginsFromCatalog: (targets: PluginUpdateTarget[], onProgress: Channel<PluginUpdateProgress_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<PluginUpdateReport_Serialize>("update_plugins_from_catalog", { targets, onProgress }, options),
 	pluginRegistry: (options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_registry", undefined, options),
 	setPluginRegistry: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_registry", { url }, options),
 	fetchPluginCatalog: (options?: InvokeOptions) => __TAURI_INVOKE<PluginCatalog_Serialize>("fetch_plugin_catalog", undefined, options),
@@ -68,7 +69,7 @@ export const commands = {
 };
 
 /* Types */
-export type AboutLink = "website" | "repository" | "license";
+export type AboutLink = "organization" | "author";
 
 export type Appearance = "dark" | "light" | "system";
 
@@ -433,6 +434,39 @@ export type PluginShowcase_Serialize = {
 };
 
 export type PluginSource = "builtin" | "bundled" | "user";
+
+export type PluginUpdateProgress = PluginUpdateProgress_Serialize | PluginUpdateProgress_Deserialize;
+
+export type PluginUpdateProgress_Deserialize = {
+	index: number,
+	progress?: InstallProgress_Deserialize | null,
+};
+
+export type PluginUpdateProgress_Serialize = {
+	index: number,
+	progress: InstallProgress_Serialize | null,
+};
+
+export type PluginUpdateReport = PluginUpdateReport_Serialize | PluginUpdateReport_Deserialize;
+
+export type PluginUpdateReport_Deserialize = {
+	settings: PluginSettings_Deserialize,
+	updated: number,
+	skipped: number,
+	failures: { [key in string]: string },
+};
+
+export type PluginUpdateReport_Serialize = {
+	settings: PluginSettings_Serialize,
+	updated: number,
+	skipped: number,
+	failures: { [key in string]: string },
+};
+
+export type PluginUpdateTarget = {
+	id: string,
+	version: string,
+};
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 

@@ -727,18 +727,16 @@ mod tests {
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum AboutLink {
-    Website,
-    Repository,
-    License,
+    Organization,
+    Author,
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn open_about_link(app: AppHandle, link: AboutLink) -> Result<(), String> {
     let url = match link {
-        AboutLink::Website => "https://beam.x21labs.com",
-        AboutLink::Repository => "https://github.com/x21labs/beam",
-        AboutLink::License => "https://github.com/x21labs/beam/blob/main/LICENSE",
+        AboutLink::Organization => "https://github.com/x21labs",
+        AboutLink::Author => "https://github.com/cyborgoat",
     };
     crate::open_browser(app, url.into()).await
 }

@@ -40,9 +40,8 @@ pub async fn install_plugin_from_file(window: WebviewWindow) -> Result<PluginSet
     .map_err(crate::error_message)?;
     let (package, manifest) = prepare_package(&app, bytes).await?;
     let id = manifest.id.clone();
-    let settings = match activate(&app, package, manifest, "file", true).await {
-        Err(message) if message == "Installation cancelled." => return Ok(current()),
-        result => result?,
+    let Some(settings) = activate(&app, package, manifest, "file", InstallMode::Prompt).await? else {
+        return Ok(current());
     };
     let _ = crate::preferences::open_preferences(
         app.clone(),
@@ -271,13 +270,31 @@ pub(super) fn installation_source(
     .map_err(crate::error_message)
 }
 
-pub(super) async fn activate(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InstallMode {
+    Prompt,
+    Direct,
+    UpdateOnly,
+}
+
+impl InstallMode {
+    fn accepts(self, action: Option<CatalogAction>) -> bool {
+        match action {
+            Some(CatalogAction::Update) => true,
+            Some(CatalogAction::Install) => self != Self::UpdateOnly,
+            None => false,
+        }
+    }
+}
+
+// None means the user declined or a queued update is no longer eligible.
+async fn activate(
     app: &AppHandle,
     package: tempfile::TempDir,
     manifest: PluginManifest,
     source: &str,
-    prompt: bool,
-) -> Result<PluginSettings, String> {
+    mode: InstallMode,
+) -> Result<Option<PluginSettings>, String> {
     let registry = app.state::<Registry>();
     let index = app.state::<Index>();
     let id = &manifest.id;
@@ -285,8 +302,8 @@ pub(super) async fn activate(
         let db = index.db.lock().unwrap();
         let previous = installation_source(&db, id)?;
         let config = registry.config.read().unwrap();
-        if source != "file" && catalog_action(&config, id, &manifest.version).is_none() {
-            return Ok(registry.settings(&config));
+        if source != "file" && !mode.accepts(catalog_action(&config, id, &manifest.version)) {
+            return Ok((mode != InstallMode::UpdateOnly).then(|| registry.settings(&config)));
         }
         let switching = match &previous {
             // Local packages have no verifiable publisher identity.
@@ -301,8 +318,10 @@ pub(super) async fn activate(
         };
         (previous, switching, config.revision)
     };
-    if (prompt || switching) && !confirm_plugin_install(app, id, &manifest.name, switching, source == "file").await {
-        return Err("Installation cancelled.".into());
+    if (mode == InstallMode::Prompt || switching)
+        && !confirm_plugin_install(app, id, &manifest.name, switching, source == "file").await
+    {
+        return Ok(None);
     }
     let mut db = index.db.lock().unwrap();
     if revision != registry.config.read().unwrap().revision
@@ -321,29 +340,24 @@ pub(super) async fn activate(
     drop(db);
     refresh_grants(app, id);
     registry.notify(app, id, "installed");
-    Ok(settings)
+    Ok(Some(settings))
 }
 
 async fn install_package(
     app: AppHandle,
     registry: &tauri::Url,
     entry: &CatalogPlugin,
-    prompt: bool,
-    on_progress: Option<Channel<InstallProgress>>,
-) -> Result<PluginSettings, String> {
+    mode: InstallMode,
+    report: impl Fn(InstallProgress),
+) -> Result<Option<PluginSettings>, String> {
     {
         let host = app.state::<Registry>();
         let config = host.config.read().unwrap();
-        if catalog_action(&config, &entry.id, &entry.version).is_none() {
-            return Ok(host.settings(&config));
+        if !mode.accepts(catalog_action(&config, &entry.id, &entry.version)) {
+            return Ok((mode != InstallMode::UpdateOnly).then(|| host.settings(&config)));
         }
     }
     let parsed = registry_asset(registry, &entry.download_url)?;
-    let report = |event| {
-        if let Some(channel) = &on_progress {
-            let _ = channel.send(event);
-        }
-    };
     let bytes = download_bytes(registry, &parsed, &report).await?;
     report(InstallProgress::Verifying);
     let (package, manifest) = prepare_package(&app, bytes).await?;
@@ -359,7 +373,7 @@ async fn install_package(
         return Err("Package ID, version or permissions differ from the catalog.".into());
     }
     report(InstallProgress::Installing);
-    activate(&app, package, manifest, registry.as_str(), prompt).await
+    activate(&app, package, manifest, registry.as_str(), mode).await
 }
 
 #[tauri::command]
@@ -379,7 +393,90 @@ pub async fn install_plugin_from_catalog(
         .into_iter()
         .find(|plugin| plugin.id == plugin_id)
         .ok_or_else(|| format!("Plugin “{plugin_id}” was not found in the catalog."))?;
-    install_package(app, &registry, &entry, false, Some(on_progress)).await
+    install_package(app, &registry, &entry, InstallMode::Direct, |progress| {
+        let _ = on_progress.send(progress);
+    })
+    .await?
+    .ok_or_else(|| "Installation cancelled.".into())
+}
+
+#[derive(Deserialize, Type)]
+pub struct PluginUpdateTarget {
+    id: String,
+    version: String,
+}
+
+#[derive(Serialize, Type)]
+pub struct PluginUpdateProgress {
+    index: u32,
+    progress: Option<InstallProgress>,
+}
+
+#[derive(Serialize, Type)]
+pub struct PluginUpdateReport {
+    settings: PluginSettings,
+    updated: u32,
+    skipped: u32,
+    failures: HashMap<String, String>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_plugins_from_catalog(
+    app: AppHandle,
+    targets: Vec<PluginUpdateTarget>,
+    on_progress: Channel<PluginUpdateProgress>,
+) -> Result<PluginUpdateReport, String> {
+    // Take one fresh catalog snapshot. Never substitute a different version for a selected one.
+    let registry = registry_url(&plugin_registry(app.clone())?)?;
+    let entries: HashMap<_, _> = load_catalog(&registry)
+        .await?
+        .plugins
+        .into_iter()
+        .map(|entry| (entry.id.clone(), entry))
+        .collect();
+    let mut updated = 0;
+    let mut skipped = 0;
+    let mut failures = HashMap::new();
+    for (index, target) in targets.into_iter().enumerate() {
+        let Some(entry) = entries
+            .get(&target.id)
+            .filter(|e| e.version == target.version)
+        else {
+            skipped += 1;
+            continue;
+        };
+        let report = |progress| {
+            let _ = on_progress.send(PluginUpdateProgress {
+                index: index as u32,
+                progress,
+            });
+        };
+        report(None);
+        match install_package(
+            app.clone(),
+            &registry,
+            entry,
+            InstallMode::UpdateOnly,
+            |p| report(Some(p)),
+        )
+        .await
+        {
+            Ok(Some(_)) => updated += 1,
+            Ok(None) => skipped += 1,
+            Err(message) => {
+                failures.insert(target.id, message);
+            }
+        }
+    }
+    let host = app.state::<Registry>();
+    let settings = host.settings(&host.config.read().unwrap());
+    Ok(PluginUpdateReport {
+        settings,
+        updated,
+        skipped,
+        failures,
+    })
 }
 
 pub fn handle_plugin_deep_link(app: &AppHandle, url: &tauri::Url) {
@@ -455,9 +552,9 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
             return;
         };
 
-        match install_package(app_handle.clone(), &registry, &entry, true, None).await {
-            Err(message) if message == "Installation cancelled." => return,
-            Ok(_) => {
+        match install_package(app_handle.clone(), &registry, &entry, InstallMode::Prompt, |_| {}).await {
+            Ok(None) => return,
+            Ok(Some(_)) => {
                 let _ = crate::preferences::open_preferences(
                     app_handle,
                     crate::preferences::PreferencesSection::Plugin(entry.id),
@@ -517,6 +614,14 @@ mod tests {
     use super::super::tests::write_sample_plugin;
     use super::*;
     use crate::db::Database;
+
+    #[test]
+    fn update_only_never_installs_removed_or_current_plugins() {
+        assert!(InstallMode::UpdateOnly.accepts(Some(CatalogAction::Update)));
+        assert!(!InstallMode::UpdateOnly.accepts(Some(CatalogAction::Install)));
+        assert!(!InstallMode::UpdateOnly.accepts(None));
+        assert!(InstallMode::Direct.accepts(Some(CatalogAction::Install)));
+    }
 
     #[test]
     fn failed_update_and_interrupted_swap_restore_previous_install() {

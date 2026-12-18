@@ -103,6 +103,12 @@ Network access is tied to the installed plugin build. After an update or reinsta
 
 The [website dev server](website.md#local-development) mirrors the published catalog by default. Set `BEAM_PLUGINS_DIR` to preview unpublished archives. Run `pnpm --filter @x21labs/beam-site dev` alongside `pnpm tauri dev`. For local testing, set the registry URL to `http://localhost:3000/plugins/catalog.json` in Settings → Plugins → Registry. Clear it to restore the x21labs catalog in any build. A local build does not publish that catalog. Installed packages that include a showcase can display screenshots and examples offline. Older packages may need the registry to load screenshots.
 
+### How do I update my plugins?
+
+Open **Settings → Plugins** and choose **Check for Updates**. Use **Update** beside a plugin or **Update All** to include all available updates, even when the list is filtered. Beam checks each package separately. If you decline a source change, Beam skips that plugin and continues. Use **Retry Failed** to retry eligible failures.
+
+To check for a new version of Beam itself, use **Settings → About**.
+
 ### Why is there no Update button for a plugin?
 
 Beam shows **Update** only for a newer semantic version. Equal, older or incomparable versions have no update action, even if the source changed. To try a same-version development build, choose **Install from File…**. Only install packages you trust with the plugin’s existing data.

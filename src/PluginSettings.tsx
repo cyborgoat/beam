@@ -2,19 +2,21 @@ import { PluginGallery } from "../packages/plugin-gallery";
 import { Menu } from "@base-ui/react/menu";
 import { Tabs } from "@base-ui/react/tabs";
 import { CommandHints } from "./CommandHints";
+import { availableUpdates, isPluginUpdate, updateSummary } from "./plugins/updates";
 import { presentations } from "./plugins/native";
 import { Channel } from "@tauri-apps/api/core";
 import { displayPath } from "./displayPath";
 import { formatBytes } from "./formatBytes";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, FolderOpen, FolderInput, Unplug, LoaderCircle, ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Check, FolderOpen, FolderInput, Unplug, LoaderCircle, ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
   type CatalogPlugin_Serialize,
   type PluginShowcase_Serialize,
   type InstallProgress,
   type PluginChange,
+  type PluginUpdateProgress,
   type PluginSettings,
   type Field,
   type ModuleInfo,
@@ -58,11 +60,18 @@ function permissionLabel(permission: string): string {
 type Transfer = {
   name: string;
   update: boolean;
+  position?: string;
   progress: InstallProgress | { stage: "connecting" | "complete" };
 };
 
 export function usePlugins() {
   const [transfer, setTransfer] = useState<Transfer>();
+  const [summary, setSummary] = useState<ReturnType<typeof updateSummary>>();
+  useEffect(() => {
+    if (!summary || summary.failed.length) return;
+    const timeout = window.setTimeout(() => setSummary(undefined), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [summary]);
   useEffect(() => {
     if (transfer?.progress.stage !== "complete") return;
     const timeout = window.setTimeout(() => setTransfer(undefined), 2500);
@@ -112,6 +121,7 @@ export function usePlugins() {
 
   async function runPluginAction(action: () => Promise<PluginSettings>) {
     setBusy(true);
+    setSummary(undefined);
     try {
       return await enqueue(action);
     } finally {
@@ -133,6 +143,32 @@ export function usePlugins() {
     setTransfer(ok ? { ...info, progress: { stage: "complete" } } : undefined);
   }
 
+  async function updateAll(entries: Entry[]) {
+    if (!entries.length || busy) return;
+    const channel = new Channel<PluginUpdateProgress>();
+    const showProgress = ({ index, progress }: PluginUpdateProgress) => {
+      setTransfer({
+        name: entries[index].name,
+        update: true,
+        position: `${index + 1} of ${entries.length}`,
+        progress: progress ?? { stage: "connecting" },
+      });
+    };
+    channel.onmessage = showProgress;
+    showProgress({ index: 0, progress: null });
+    try {
+      await runPluginAction(async () => {
+        const targets = entries.map(({ id, version }) => ({ id, version }));
+        const result = await commands.updatePluginsFromCatalog(targets, channel);
+        setSummary(updateSummary(entries, result));
+        return result.settings;
+      });
+    } finally {
+      channel.onmessage = () => {};
+      setTransfer(undefined);
+    }
+  }
+
   function uninstallPlugin(pluginId: string, purgeData: boolean, hideBundled = true) {
     return runPluginAction(() => commands.uninstallPlugin(pluginId, purgeData, hideBundled));
   }
@@ -142,6 +178,9 @@ export function usePlugins() {
     error,
     busy,
     transfer,
+    summary,
+    clearSummary: () => setSummary(undefined),
+    updateAll,
     update,
     setError,
     setCommandAlias,
@@ -203,7 +242,7 @@ function DownloadStatus({ transfer }: { transfer?: Transfer }) {
     installing: `${update ? "Updating" : "Installing"} ${name}…`,
     complete: `${name} ${update ? "updated" : "installed"}`,
   };
-  const label = labels[progress.stage];
+  const label = transfer.position ? `${transfer.position} · ${labels[progress.stage]}` : labels[progress.stage];
   const download = progress.stage === "downloading" ? progress : undefined;
   const percent = download?.total ? Math.min(100, Math.floor(100 * download.received / download.total)) : undefined;
   const value = download || progress.stage === "connecting" ? percent : 100;
@@ -334,6 +373,8 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const batching = !!state.transfer?.position;
   const [selected, setSelected] = useState<Entry | ModuleInfo>();
   const request = useRef(0);
   const builtin = module?.source === "builtin";
@@ -354,6 +395,16 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   const localItems = modules.filter(matches).sort((a, b) =>
     Number(b.source === "builtin") - Number(a.source === "builtin") || a.name.localeCompare(b.name));
   const available = catalog?.filter(matches) ?? [];
+  const updates = availableUpdates(modules, error ? [] : catalog ?? []);
+  const failedIds = new Set(state.summary?.failed.map(item => item.id));
+  const retry = [...updates.values()].filter(item => failedIds.has(item.id));
+  const pending = state.busy || loading || !state.settings;
+
+  useEffect(() => {
+    if (!checked) return;
+    const timeout = window.setTimeout(() => setChecked(false), 3500);
+    return () => window.clearTimeout(timeout);
+  }, [checked]);
 
   function open(item: Entry | ModuleInfo, settings = false) {
     const container = list.current?.closest(".preferences-content");
@@ -368,8 +419,9 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
     if (!selected) list.current?.closest(".preferences-content")?.scrollTo(0, scroll.current);
   }, [selected]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (manual = false) => {
     const token = ++request.current;
+    setChecked(false);
     setLoading(true);
     setError("");
     try {
@@ -377,7 +429,10 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
       if (token !== request.current) return;
       setRegistry(url);
       const result = await commands.fetchPluginCatalog();
-      if (token === request.current) setCatalog(result.plugins);
+      if (token === request.current) {
+        setCatalog(result.plugins);
+        setChecked(manual);
+      }
     } catch (reason) {
       if (token === request.current) setError(errorMessage(reason));
     } finally {
@@ -386,20 +441,36 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   }, []);
 
   useEffect(() => {
-    if (!builtin && state.settings) void refresh();
+    if (!builtin && !batching && state.settings) void refresh();
     return () => { request.current++; };
-  }, [refresh, builtin, versions, !!state.settings]);
+  }, [refresh, builtin, batching, versions, !!state.settings]);
+
+  function checkForUpdates() {
+    setNotice("");
+    state.setError("");
+    state.clearSummary();
+    void refresh(true);
+  }
+
+  function updatePlugins(entries: Entry[]) {
+    setNotice("");
+    setChecked(false);
+    void state.updateAll(entries);
+  }
 
   async function saveRegistry() {
     if (draft === undefined) return;
     try {
+      setLoading(true);
       await commands.setPluginRegistry(draft);
       state.setError("");
+      state.clearSummary();
       setDraft(undefined);
       setCatalog(undefined);
       await refresh();
     } catch (reason) {
       setError(errorMessage(reason));
+      setLoading(false);
     }
   }
 
@@ -413,11 +484,19 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   }
   if (!browse) return <Button variant="ghost" onClick={onBrowse}>Plugins</Button>;
   return <div className="plugin-page" ref={list}>
-    <div className="preferences-header preferences-header-row">
+    <div className="preferences-header preferences-header-row plugin-header">
       <h1>Plugins</h1>
-      <Button disabled={state.busy} onClick={() => void state.installFromFile()}>
-        <PackagePlus size={14} /> Install from File…
-      </Button>
+      <div className="plugin-header-actions">
+        <Button variant="ghost" disabled={pending} onClick={checkForUpdates}>
+          <RefreshCw size={13} className={loading ? "spin" : undefined} />
+          {loading ? "Checking…" : "Check for Updates"}
+        </Button>
+        {updates.size > 0 && <Button className="plugin-update-all" disabled={pending}
+          onClick={() => updatePlugins([...updates.values()])}>Update All ({updates.size})</Button>}
+        <Button disabled={state.busy} onClick={() => void state.installFromFile()}>
+          <PackagePlus size={14} /> Install from File…
+        </Button>
+      </div>
     </div>
     <Tabs.Root value={tab} onValueChange={value => { setTab(String(value)); setNotice(""); }}>
       <div className="manager-toolbar">
@@ -429,25 +508,36 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
           <Input type="search" placeholder="Search plugins…" aria-label="Search plugins"
             value={query} onChange={event => setQueries({...queries, [tab]:event.target.value})}/>
         </label>
-        {!installed && <Button variant="ghost" aria-label="Registry settings" title="Registry settings"
+        {!installed && <Button variant="ghost" disabled={state.busy} aria-label="Registry settings" title="Registry settings"
           onClick={() => setDraft(draft === undefined ? registry ?? "" : undefined)}><Settings2 size={15}/></Button>}
       </div>
       {state.error && !dialog && <Alert>{state.error}</Alert>}
       {notice && <p role="status">{notice}</p>}
+      {error && <Alert>{error} <Button variant="ghost" disabled={pending} onClick={checkForUpdates}>Retry</Button></Alert>}
+      {checked && !state.busy && <p className="plugin-update-note" role="status">
+        {updates.size ? `${updates.size} update${updates.size === 1 ? "" : "s"} available` : "All plugins are up to date"}
+      </p>}
+      {state.summary && <div className="plugin-update-note">
+        <div role="status">{state.summary.label}</div>
+        {state.summary.failed.length > 0 && <>
+          {state.summary.failed.map(item => <div key={item.id}><strong>{item.name}</strong> — {item.message}</div>)}
+          {!!retry.length && <Button disabled={pending} onClick={() => updatePlugins(retry)}>Retry Failed</Button>}
+          <Button variant="ghost" onClick={state.clearSummary}>Dismiss</Button>
+        </>}
+      </div>}
       <Tabs.Panel value="installed">
         {!state.settings && !state.error && <p>Loading installed plugins…</p>}
         {state.settings && !localItems.length && <p>No matching installed plugins.</p>}
-        <div className="preference-card manager-list">{localItems.map(item => {
-          const entry = catalog?.find(entry => entry.id === item.id);
-          return <InstalledRow key={item.id} item={item} state={state}
-            update={!loading && !error && entry?.action === "Update" && entry.version !== item.version ? entry : undefined}
+        <div className="preference-card manager-list">{localItems.map(item =>
+          <InstalledRow key={item.id} item={item} state={state}
+            update={loading ? undefined : updates.get(item.id)}
             open={settings => open(item, settings)}
             ask={(action, button) => {
               state.setError("");
               trigger.current = button;
               setDialog({target:item, action});
-            }} />;
-        })}</div>
+            }} />
+        )}</div>
         {!!state.settings?.plugin_errors.length && <details className="plugin-load-issues">
           <summary><TriangleAlert size={13}/> Plugin Load Issues ({state.settings.plugin_errors.length})</summary>
           <ul>{state.settings.plugin_errors.map(({folder,message}) =>
@@ -458,21 +548,20 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
         {draft !== undefined && <div className="registry-controls">
         <form onSubmit={event => { event.preventDefault(); void saveRegistry(); }}>
         <label>Plugin registry URL
-          <Input type="url" autoFocus placeholder={defaultRegistry} value={draft}
+          <Input type="url" disabled={state.busy} autoFocus placeholder={defaultRegistry} value={draft}
             onChange={event => setDraft(event.target.value)} />
         </label>
         <span>Leave blank to use the x21labs registry. Only use sources you trust.</span>
         <div className="plugin-actions">
           <Button type="button" variant="ghost" onClick={() => setDraft(undefined)}>Cancel</Button>
-          <Button type="submit">Save</Button>
+          <Button type="submit" disabled={pending}>Save</Button>
         </div>
         </form></div>}
-        {error && <Alert>{error} <Button variant="ghost" disabled={loading} onClick={() => void refresh()}>Retry</Button></Alert>}
         {loading && !catalog && <p>Loading registry…</p>}
         {!loading && !error && !available.length && <p>{query ? "No matching plugins." : "No plugins in this registry."}</p>}
         <div className="preference-card manager-list">{available.map(entry => {
           const local = modules.find(item => item.id === entry.id);
-          const action = local ? entry.action === "Update" && entry.version !== local.version ? "Update" : null : "Install";
+          const action = local ? updates.has(entry.id) ? "Update" : null : "Install";
           return <div className="manager-row registry-row" key={entry.id}>
             <button className="manager-summary" onClick={() => open(entry)}>
               <PluginIcon icon={entry.icon}/>
@@ -508,7 +597,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const [resetVersion, setResetVersion] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
   const showSettings = settings && !!module;
-  const canInstall = entry && (!module || (entry.action === "Update" && entry.version !== module.version));
+  const canInstall = entry && (!module || isPluginUpdate(module, entry));
   const fields = module?.fields ?? [];
   const native = module?.source === "builtin" ? presentations[id] : undefined;
   const [template, setTemplate] = useState<Quicklink>();

@@ -53,7 +53,6 @@ const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(600);
 
 const INITIAL_SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(1500);
 const LAUNCHER_ANCHOR_LOGICAL_HEIGHT: f64 = 472.0;
-const COPYRIGHT: &str = "© 2026 x21labs";
 
 struct NativeState {
     picking_dialog: AtomicBool,
@@ -790,7 +789,9 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
             "preferences" => {
                 let _ = preferences::open_preferences(app.clone(), PreferencesSection::Hotkeys);
             }
-            "about" => show_about(app),
+            "about" => {
+                let _ = preferences::open_preferences(app.clone(), PreferencesSection::About);
+            }
             "quit" => app.exit(0),
             _ => {}
         });
@@ -890,59 +891,6 @@ pub(crate) fn apply_macos_app_icon(app: &AppHandle) {
             unsafe { application.setApplicationIconImage(Some(&icon)) };
         }
     });
-}
-
-#[cfg(target_os = "macos")]
-fn show_about(app: &AppHandle) {
-    use objc2::{rc::Retained, AllocAnyThread, MainThreadMarker};
-    use objc2_app_kit::{
-        NSAboutPanelOptionApplicationIcon, NSAboutPanelOptionApplicationName,
-        NSAboutPanelOptionApplicationVersion, NSApplication, NSImage,
-    };
-    use objc2_foundation::{NSData, NSDictionary, NSString};
-
-    let version = app.package_info().version.to_string();
-    let _ = app.run_on_main_thread(move || {
-        let Some(main_thread) = MainThreadMarker::new() else {
-            return;
-        };
-        let application = NSApplication::sharedApplication(main_thread);
-        let copyright_key = NSString::from_str("Copyright");
-        let mut keys = unsafe {
-            vec![
-                NSAboutPanelOptionApplicationName,
-                NSAboutPanelOptionApplicationVersion,
-                &copyright_key,
-            ]
-        };
-        let mut values = [
-            NSString::from_str("Beam"),
-            NSString::from_str(&version),
-            NSString::from_str(COPYRIGHT),
-        ]
-        .map(|value| Retained::into_super(Retained::into_super(value)))
-        .to_vec();
-        let data = NSData::with_bytes(include_bytes!("../icons/128x128.png"));
-        if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
-            keys.push(unsafe { NSAboutPanelOptionApplicationIcon });
-            values.push(Retained::into_super(Retained::into_super(icon)));
-        }
-
-        let options = NSDictionary::from_retained_objects(&keys, &values);
-        // AppKit expects strings for the name, version and copyright, and an NSImage for the icon.
-        unsafe { application.orderFrontStandardAboutPanelWithOptions(&options) };
-    });
-}
-
-#[cfg(not(target_os = "macos"))]
-fn show_about(app: &AppHandle) {
-    let version = &app.package_info().version;
-    app.dialog()
-        .message(format!(
-            "Beam {version}\n\nMIT License\nhttps://beam.x21labs.com\n\n{COPYRIGHT}"
-        ))
-        .title("About Beam")
-        .show(|_| {});
 }
 
 fn error_message(error: impl std::fmt::Display) -> String {
@@ -1049,6 +997,7 @@ pub fn run() {
             plugins::dynamic::plugin_open_url,
             plugins::dynamic::install_plugin_from_file,
             plugins::dynamic::install_plugin_from_catalog,
+            plugins::dynamic::update_plugins_from_catalog,
             plugins::dynamic::plugin_registry,
             plugins::dynamic::set_plugin_registry,
             plugins::dynamic::fetch_plugin_catalog,

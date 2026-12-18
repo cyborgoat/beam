@@ -864,29 +864,24 @@ kbd {
   max-width: 640px;
 }
 
-.about-identity {
+.about-beam {
+  min-height: 100%;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 28px 0 32px;
+  justify-content: center;
+  text-align: center;
+  color: var(--muted);
 }
-.about-identity h2 { margin: 8px 0 0; font-size: 23px; font-weight: 550; letter-spacing: -.03em; }
-.about-identity p, .about-credit { color: var(--muted); font-size: 12px; text-align: center; }
-.about-identity p { margin: 3px 0 16px; user-select: text; }
-.about-credit { margin-top: 20px; }
-.about-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px 14px;
-  font-size: 13px;
+.about-version { margin: 10px 0 18px; font-size: 13px; user-select: text; }
+.about-credit { margin: 40px 0 0; font-size: 12px; }
+.about-credit button { padding: 0; border-radius: 2px; color: var(--text); }
+.about-credit button:is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.about-link + .about-link { border-top: 1px solid var(--divider); }
-.about-link svg { color: var(--muted); }
-.about-link svg:last-child { margin-left: auto; }
-.about-link:hover { background: var(--selected); }
-.about-link:focus-visible { outline-offset: -2px; }
 
 .preferences-empty {
   display: flex;
@@ -3259,6 +3254,20 @@ button.ext-leading:hover { background: var(--raised); }
   display: flex;
   align-items: center;
 }
+.plugin-header, .plugin-header-actions { flex-wrap: wrap; }
+.plugin-header-actions { display: flex; gap: 6px; align-items: center; }
+.plugin-header-actions .ui-button { white-space: nowrap; }
+.plugin-header-actions .plugin-update-all { color: var(--on-accent); background: var(--accent); }
+.plugin-update-all:hover:not(:disabled) { background: var(--primary-hover); }
+.plugin-update-note {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.plugin-update-note strong { color: var(--text); }
+.plugin-update-note .ui-button { margin: 6px 6px 0 0; }
 .manager-toolbar { gap: 8px; margin: 16px 0 12px; }
 .manager-tabs {
   padding: 3px;
