@@ -113,6 +113,8 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 
 ### Grouped aliases
 
+Grouped aliases are available in the development build of Beam. The released Beam 0.1.0 launcher supports individual command aliases only. To try the new behavior, run `pnpm tauri dev` from the Beam checkout and install the plugin in that build.
+
 Declare `aliasGroup` alongside `commands` to give the plugin a search prefix. Use local command IDs as keys in `subcommands`. Omit individual command aliases when using a group.
 
 ```json
@@ -140,6 +142,18 @@ Typing `rec` lists the available commands. Typing `rec l` narrows the list. The 
 Declare at least one subcommand and a nonempty array of synonyms for each participating command. Each token must match `^[A-Za-z][A-Za-z0-9_-]{0,31}$`. Matching ignores case. The prefix must be unique across Beam. Synonyms must be unique within the group. Users can edit both on the plugin’s **Commands** tab.
 
 Beam routes the command before starting the worker. Keep handling ordinary command launches with no argument so users can open commands by name, including on hosts that ignore `aliasGroup`. The worker API stays at v1.
+
+### Migrate an existing plugin
+
+Keep an individual alias when the usual input is a single action with an argument. A group works well when users choose between actions. Moving to a group changes what people type, even if the prefix stays the same.
+
+1. Keep the plugin ID, command IDs and handler keys stable. Give each command an action name that makes sense in search results.
+2. Remove each command’s `alias`. Use a single `aliasGroup.alias` and map each command ID to its subcommands. Put the preferred spelling first. Beam uses it for the Overview example.
+3. Keep reading `ctx.argument` in the handler. Beam resolves the user’s current shortcuts, so the handler never needs to parse the prefix. For example, `rec Example entry` becomes `rec new Example entry` and `ctx.argument` remains `Example entry`.
+4. Keep `searchExample.commandId` and put only the sample argument in `searchExample.argument`. Write the full query in each `showcase.json` example. Update the plugin README with the new syntax and the command names users can search for on older hosts.
+5. [Rebuild and reinstall](#local-development). Try the prefix alone, a partial subcommand, each synonym and an unknown word. Rename the prefix in **Commands**, then check the launcher and Overview. Existing per-command alias overrides are inactive while a group is declared.
+
+To publish a changed archive, increase the plugin version in its manifest and package together. Grouped aliases use worker API v1.
 
 ## Permissions
 

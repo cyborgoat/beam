@@ -109,7 +109,7 @@ Use **Check for Updates** in **Settings → Plugins** to refresh the list. Choos
 
 Browse [available plugins](https://beam.x21labs.com/plugins) in the catalog or choose **Plugins → Install from File…** to install a local `.beam-plugin` package. Each package documents its commands and shortcuts.
 
-Aliases are unique across commands and ignore case. **Reset to Defaults** enables the selected plugin and restores its settings and command defaults, including aliases. Quicklinks restores Wikipedia with the alias `wiki`, enables all saved links and clears other link aliases. Saved links, icons, and prompts are retained. Plugin authors: see the [Plugin developer guide](docs/plugin-developer-guide.md).
+Main aliases, individual command aliases and Quicklink aliases share one set of names across Beam. Subcommands only need to be unique within their group. Matching ignores case. **Reset to Defaults** enables the selected plugin and restores its settings and command defaults, including aliases. Quicklinks restores Wikipedia with the alias `wiki`, enables all saved links and clears other link aliases. Saved links, icons, and prompts are retained. Plugin authors can follow the [grouped alias migration guide](docs/plugin-developer-guide.md#migrate-an-existing-plugin).
 
 ## Development
 

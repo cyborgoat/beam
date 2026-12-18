@@ -37,7 +37,9 @@ Beam 0.1.0 and SDK 0.1.0 introduce five additional views and optional connection
 
 ## Plugin distribution
 
-Calculator and Quicklinks ship with the desktop app. Bump the manifest version in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
+Calculator and Quicklinks ship with the desktop app. Bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
+
+When a plugin adopts [grouped aliases](plugin-developer-guide.md#grouped-aliases), verify its full shortcuts on a supporting Beam build. Check that the command names remain searchable on earlier builds and document the fallback in the plugin package. A plugin catalog deployment does not update the desktop host or publish the SDK.
 
 Public releases must increase the semantic version whenever archive contents change. The website compares the SHA-256 digest with the current published entry. An identical rebuild is allowed. For rollback, restore the last good sources and release them with a higher version. For local testing use **Install from File…** to replace the same version.
 

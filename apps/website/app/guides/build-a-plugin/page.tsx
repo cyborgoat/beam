@@ -69,6 +69,11 @@ pnpm build`}</code></pre>
             </div>
           </section>
           <section>
+            <h2>Give related commands a shared shortcut</h2>
+            <p>The starter’s alias opens one command. If your plugin grows to include several actions, you can give it a search prefix. For example, <code>rec</code> could list commands, <code>rec list</code> could show records and <code>rec new First draft</code> could pass “First draft” to the creation form.</p>
+            <p>Grouped aliases are available in the Beam development build. See the <a href={reference + "#grouped-aliases"}>manifest example</a> and <a href={reference + "#migrate-an-existing-plugin"}>migration steps</a>. People using Beam 0.1.0 can find each command by name.</p>
+          </section>
+          <section>
             <h2>Share the bundle</h2>
             <p>Send the <code>.beam-plugin</code> file to someone with Beam. They can install it without Node.js. For updates, keep the plugin ID and increase the manifest version. To list it in the directory, follow the <a href={catalog + "#submit-a-plugin"}>submission guide</a>.</p>
             <p>See the <a href={reference}>developer reference</a> for permissions, storage and SDK APIs. If you get stuck, start with <a href={reference + "#troubleshooting"}>troubleshooting</a>.</p>

@@ -137,6 +137,12 @@ Type the main alias to see the plugin’s commands. Start a subcommand to narrow
 
 Start each alias or subcommand with a letter from A to Z. Use up to 32 letters, digits, underscores or hyphens. Beam ignores case. Press Enter to save a valid change or Escape to discard the edit.
 
+### Why did a plugin shortcut change after an update?
+
+A plugin can switch from individual aliases to a shared prefix. Open its **Commands** tab to see the current shortcuts. If a command takes text, type its subcommand before the text. You can also search by the command’s full name.
+
+Beam 0.1.0 does not recognize grouped aliases. If your plugin lists grouped shortcuts and your version of Beam lacks the **Commands** tab, use command names until you update Beam to a build with grouped alias support.
+
 ### How do I reset a plugin?
 
 Open the installed plugin in Settings, select the **Settings** tab and scroll to **Management**. Choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences, command aliases and subcommands. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.
