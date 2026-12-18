@@ -13,32 +13,31 @@ const sections = [
   {
     icon: Settings2,
     title: "General",
-    summary: "Hotkeys, startup behavior, terminal handoff, and updates.",
+    summary: "Choose how Beam starts and ranks results.",
     items: [
-      "Click-to-record global shortcut and customizable launcher action hotkeys",
+      "Record a shortcut to open Beam or run an action",
       "Open at login quietly in the menu bar or system tray",
-      "Default terminal picker: Apple Terminal, Windows Terminal, Command Prompt, Alacritty, or Warp",
-      "Replay the interactive first-run tutorial or check GitHub Releases for updates",
+      "Choose your preferred terminal for opening folders",
+      "Reorder result groups, pause learning or clear search history",
     ],
   },
   {
     icon: Palette,
     title: "Appearance",
-    summary: "Match your desktop with calm, legible glass surfaces.",
+    summary: "Adjust the launcher’s theme and transparency.",
     items: [
-      "Dark, Light, and System themes with live search-bar previews",
-      "Launcher opacity slider for the translucent frosted-glass shell",
-      "Consistent Geist typography and native app or file-opener artwork",
+      "Use the light or dark theme, or follow your system setting",
+      "Preview changes as you adjust the opacity slider",
     ],
   },
   {
     icon: FolderTree,
     title: "Search Scope",
-    summary: "Full control over what Beam indexes and how fast it stays.",
+    summary: "Choose which folders and file types to search.",
     items: [
       "Live index overview showing watched folders, app count, and file count",
       "Toggle preset file categories or add custom extensions like .sketch and .blend",
-      "Enable Search all file types, add/remove folders, or reset to defaults",
+      "Add folders, search all file types or restore the default scope",
     ],
   },
 ];
@@ -50,7 +49,7 @@ export function SettingsOverview() {
         <h2 id="settings-title" className="section-title">Searchable Settings</h2>
         <p className="mt-2 max-w-[52ch] text-muted-foreground">
           Open <span className="font-medium text-foreground">Settings…</span> from the menu bar, system tray, or by typing{" "}
-          <span className="font-mono text-xs text-foreground">settings</span> right in Beam. Filter any option from the compact sidebar.
+          <span className="font-mono text-xs text-foreground">beam settings</span> in the launcher. Search the sidebar for the option you need.
         </p>
       </div>
       <div className="settings-grid">

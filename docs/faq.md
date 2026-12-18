@@ -1,6 +1,22 @@
-# FAQ
+# Beam FAQ
 
-Short answers for installing and opening Beam. Current release builds are **not code-signed or notarized** (macOS is ad-hoc signed only; Windows installers are unsigned), so the OS may warn before the first launch. That does not mean the download is automatically malicious — it means Apple or Microsoft has not verified the publisher.
+## About Beam
+
+### What is Beam?
+
+Beam is a free desktop launcher for macOS and Windows, published by x21labs under the [MIT license](../LICENSE). Open it with Option+Space on a Mac or Alt+Space on Windows. Type an app name, search for a file or enter a calculation. Press Enter to use the selected result.
+
+### Is Beam cross-platform?
+
+Yes. Beam ships for macOS on Apple silicon and Intel Macs and for Windows x64. There is no official Linux installer. On macOS, Beam uses the menu bar and reveals files in Finder. On Windows, it uses the system tray and File Explorer. See the [platform shortcut table](../README.md#usage).
+
+### Does Beam work offline?
+
+App launching, local file search, previews, favorites and Calculator work offline. Web searches open in your browser. The online plugin directory, plugin downloads and update checks require a connection. You can install a local `.beam-plugin` file from **Settings → Plugins → Install from File…**.
+
+### Does Beam search inside documents?
+
+Built-in file search matches names and paths. It indexes the Desktop, Documents and Downloads folders when available. Add other folders and file types in **Settings → Search Scope**. Use `ext:pdf in:downloads` to find PDFs in Downloads and press Shift+Space to preview a match. See the [file search guide](https://beam.x21labs.com/guides/file-search) for date and folder filters.
 
 ## Download and install
 
@@ -81,7 +97,7 @@ Check the [release notes](https://github.com/x21labs/beam/releases) for your ver
 
 ### Where does the development registry come from?
 
-Build the catalog archives and set `BEAM_PLUGINS_DIR` as described in [website development](website.md#local-development). Run `pnpm --filter @x21labs/beam-site dev` alongside `pnpm tauri dev`. For local testing, set the registry URL to `http://localhost:3000/plugins/catalog.json` in Settings → Plugins → Registry. Clear it to restore the x21labs catalog in any build. A local build does not publish that catalog. Installed packages that include a showcase can display screenshots and examples offline. Older packages may need the registry to load screenshots.
+The [website dev server](website.md#local-development) mirrors the published catalog by default. Set `BEAM_PLUGINS_DIR` to preview unpublished archives. Run `pnpm --filter @x21labs/beam-site dev` alongside `pnpm tauri dev`. For local testing, set the registry URL to `http://localhost:3000/plugins/catalog.json` in Settings → Plugins → Registry. Clear it to restore the x21labs catalog in any build. A local build does not publish that catalog. Installed packages that include a showcase can display screenshots and examples offline. Older packages may need the registry to load screenshots.
 
 ### Why is there no Update button for a plugin?
 

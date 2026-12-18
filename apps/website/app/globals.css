@@ -70,18 +70,28 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   padding-block: clamp(2.75rem, 7vw, 6.25rem);
 }
 
+.hero-intro { container-type: inline-size; }
+
+.hero-kicker {
+  margin-bottom: 1.15rem;
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
 .hero h1 {
-  max-width: 13ch;
   margin: 0;
-  font-size: clamp(2.55rem, 5.3vw, 4.625rem);
-  line-height: .99;
+  font-size: clamp(2rem, 12cqi, 4.5rem);
+  line-height: 1.05;
   letter-spacing: -.06em;
   font-weight: 640;
   text-wrap: balance;
 }
 
+.hero h1 span { color: #495567; }
+
 .hero-description {
-  max-width: 29ch;
+  max-width: 37ch;
   margin-block: 1.25rem 1.65rem;
   color: var(--muted-foreground);
   font-size: clamp(1rem, 1.6vw, 1.2rem);

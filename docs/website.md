@@ -4,19 +4,39 @@ The site at `beam.x21labs.com` is a Next.js App Router static export in `apps/we
 
 Platform detection updates the hero download button’s label, icon, and direct installer link; the navbar download button stays compact with just the detected OS icon and `Download`. The site displays the latest release version in both the hero and Download section, and all installer choices remain available.
 
+## Product pages and search visibility
+
+The [homepage](https://beam.x21labs.com/) explains Beam’s desktop search, supported platforms, default shortcuts, built-in commands and offline behavior. Lead with a recognizable moment, such as looking up a figure while writing. Keep the platform and product category visible next to the headline. Use precise, descriptive titles for search results and keep examples specific to released features. Check installer targets against the desktop workflow and query examples against the [filter parser](../src-tauri/src/core/filters.rs). The [file search guide](https://beam.x21labs.com/guides/file-search) covers practical searches and troubleshooting. Plugin details come from each published package.
+
+Use the [shared page metadata](../apps/website/lib/site.ts) for the title, description, canonical URL and link previews on each page. The homepage describes Beam as a software application in JSON-LD. Its feature list and FAQ answers come from the same data as the visible text.
+
+After adding a page, link to it from related content and include it in [sitemap.ts](../apps/website/app/sitemap.ts). Plugin pages enter and leave the sitemap automatically with the catalog. After a static build, check `out/robots.txt`, `out/sitemap.xml` and the canonical URL in each exported HTML file. The sitemap lists public pages only.
+
 ## Visual design
 
-Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with `Features`, `Plugins`, `Shortcuts`, and `FAQ` links on `>= 640px`), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), responsive searchable Settings overview (`SettingsOverview`), downloads, and first-run install FAQ (`FaqSection` covering macOS Gatekeeper and Windows SmartScreen) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
+Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with `Features`, `Plugins`, `Shortcuts`, and `FAQ` links on `>= 640px`), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), responsive searchable Settings overview (`SettingsOverview`), downloads, and product FAQ (`FaqSection` covering platforms, offline use, installation and settings) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
 
 Keep the example screenshots visually synced with the hero demo video (unified charcoal shell, `All`/`Apps`/`Files`/`Images` scopes, grouped results with pinned Search Web, searchable Actions panel with Open in Terminal, compact searchable Settings window, muted scattered-beam glyph, and Geist typography) and keep website icons synced with `src-tauri/icons/icon.png`. Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow (`Apps`, `Files`, `Actions`, `Settings`) and auto-scroll smoothly between tabs while pausing on hover, focus, or reduced motion.
 
 ## Local development
 
-In a trusted `beam-plugins` checkout run `pnpm install --frozen-lockfile` and `pnpm build`. In Beam, set `BEAM_PLUGINS_DIR` to the directory containing the catalog package folders, for example `export BEAM_PLUGINS_DIR=/path/to/beam-plugins/plugins`. Relative paths resolve from the Beam repository root. CI sets this variable automatically. [Building and installing a plugin](plugin-developer-guide.md#local-development) requires only the plugin checkout and an installed copy of Beam.
+Install dependencies from the Beam repository root with `pnpm install --frozen-lockfile`. Then run the website on [localhost:3000](http://localhost:3000).
 
-For plugin installation, run `pnpm tauri dev` alongside `pnpm --filter @x21labs/beam-site dev`. Select a package in the [local plugin catalog](http://localhost:3000/plugins) and choose **Install in Beam**. At startup, the website validates the archives and stages the local catalog, previews and downloads. Rebuild the changed plugin in its checkout and restart the website to pick up edits. To browse the local catalog in development, set the registry URL to `http://localhost:3000/plugins/catalog.json`. Clearing the field restores the public x21labs catalog. The generated `apps/website/public/plugins/` directory is reserved for these files.
+```sh
+cd apps/website
+pnpm dev
+```
 
-Run `pnpm install --frozen-lockfile`, then `pnpm --filter @x21labs/beam-site dev` from the repository root. `pnpm --filter @x21labs/beam-site build` exports the site to `apps/website/out`.
+You can also run `npm run dev` in that folder or `pnpm --filter @x21labs/beam-site dev` from the repository root. The dev server uses the published Beam catalog by default. It checks archive hashes and reuses matching downloads. If the catalog is unavailable, the server keeps the last staged catalog or starts with an empty directory on a first run. Restart when online to refresh it.
+
+### Preview unpublished plugins
+
+1. Run `pnpm install --frozen-lockfile` and `pnpm build` in a trusted [beam-plugins checkout](https://github.com/x21labs/beam-plugins).
+2. In `apps/website`, copy `.env.example` to `.env.local` if you don't already have one. Set `BEAM_PLUGINS_DIR` in `.env.local` to the checkout's `plugins/` directory. Use an absolute path or a path relative to the Beam repository root. Shell variables take precedence over the file.
+3. Run `pnpm dev` in `apps/website`. Restart the server after changing the directory or rebuilding plugins. Clear the variable to return to the published catalog.
+4. To test installation, run `pnpm tauri dev` in the Beam root alongside the site. In the debug app, open **Settings → Plugins → Registry** and set the URL to `http://localhost:3000/plugins/catalog.json`. Choose **Install in Beam** on a [local plugin page](http://localhost:3000/plugins). Clear the registry URL to restore the public catalog.
+
+Static builds require `BEAM_PLUGINS_DIR`. CI supplies it automatically. With the variable configured, run `pnpm --filter @x21labs/beam-site build` from the Beam root to export the site to `apps/website/out`. The generated `public/plugins/` and `public/plugin-previews/` folders are replaced after successful staging.
 
 ## Cloudflare setup
 
@@ -43,6 +63,6 @@ Store `BEAM_WEBSITE_DISPATCH_TOKEN` in the plugin repository as an Actions secre
 
 Plugin detail pages share their screenshot gallery with desktop Settings. The website build copies the preview images referenced by each plugin’s showcase into the exported site under `/plugin-previews/`.
 
-The homepage highlights downloadable plugins and the Plugins directory lists every package in the generated registry. Both pages tell visitors that more plugins are coming.
+The homepage distinguishes built-in features from optional downloads. The Plugins directory lists every package in the generated registry and links to the developer guide.
 
 The site derives every page from the same generated catalog. Production checks versions against the live catalog before deploying. A network failure or invalid archive stops publication. Compare the catalog’s `revision` to the plugin commit and each `sha256` with the downloaded file. The versioned archive and legacy `plugin.zip` are byte-identical.

@@ -7,7 +7,7 @@ import { getInstallerUrl, RELEASES_URL, useLatestRelease } from "@/lib/release";
 const platforms: { title: Platform; detail: string; suffix: string }[] = [
   { title: "macOS", detail: "Apple silicon", suffix: "macos-arm64.dmg" },
   { title: "macOS", detail: "Intel", suffix: "macos-x64.dmg" },
-  { title: "Windows", detail: "64-bit", suffix: "windows-x64.exe" },
+  { title: "Windows", detail: "x64", suffix: "windows-x64.exe" },
 ];
 
 export function Downloads() {
@@ -35,7 +35,7 @@ export function Downloads() {
         <span className="font-mono text-xs text-muted-foreground">Latest: {version}</span>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        First time installing? See the <a href="#faq" className="font-medium text-foreground underline-offset-4 hover:underline">quick setup steps</a> below.
+        First time installing? See the <a href="#faq" className="font-medium text-foreground underline-offset-4 hover:underline">installation FAQ</a> below.
       </p>
     </div>
   );

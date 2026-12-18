@@ -9,7 +9,7 @@ const examples = [
     id: "apps",
     label: "Apps",
     title: "Launch Calendar",
-    description: "Type an app name in the unified search bar and press Enter.",
+    description: "Type part of an app’s name, select it with the arrow keys and press Enter.",
     image: "/examples/calendar.webp",
     compactImage: "/examples/calendar-compact.webp",
     alt: "Beam launcher filtered to Apps, with Calendar selected under Applications",
@@ -17,8 +17,8 @@ const examples = [
   {
     id: "files",
     label: "Files",
-    title: "Find files by category",
-    description: "Results are grouped into Documents, Text & Code, Folders, and more—with preset and custom file-type filters.",
+    title: "Which copy of the brief?",
+    description: "Switch to Files and type “brief”. Check the parent folder under each match to find the right copy.",
     image: "/examples/brief.webp",
     compactImage: "/examples/brief-compact.webp",
     alt: "Beam launcher filtered to Files, with Project Brief.pdf selected under Documents and Briefs under Folders",
@@ -26,8 +26,8 @@ const examples = [
   {
     id: "actions",
     label: "Actions",
-    title: "Searchable Actions panel",
-    description: "Press ⌘ K (Ctrl K on Windows) to open, reveal, open in terminal (⇧ ⌘ T), search web, copy path or name, or type to filter actions.",
+    title: "Open the containing folder",
+    description: "Press Command+K on Mac or Ctrl+K on Windows. Type “reveal” to show the selected file in Finder or File Explorer.",
     image: "/examples/reveal.webp",
     compactImage: "/examples/reveal-compact.webp",
     alt: "Beam’s searchable Actions panel showing Open, Reveal in Finder, Open in Terminal highlighted, Search Web, Copy Path, Copy Name, and Search Scope",
@@ -35,8 +35,8 @@ const examples = [
   {
     id: "settings",
     label: "Settings",
-    title: "Searchable Settings",
-    description: "Record custom hotkeys, pick your default terminal, toggle Open at login, adjust opacity, and manage search scope from one compact window.",
+    title: "Make Beam feel familiar",
+    description: "Type “beam settings” in the launcher to change shortcuts, choose a terminal or start Beam at login.",
     image: "/examples/settings.webp",
     compactImage: "/examples/settings-compact.webp",
     alt: "Beam’s compact searchable Settings window showing General hotkeys, Open at login, and Default terminal selection",
@@ -121,7 +121,7 @@ export function Examples() {
       }}
     >
       <div className="example-header">
-        <h2 id="features-title" className="section-title">See Beam at work</h2>
+        <h2 id="features-title" className="section-title">Inside the launcher</h2>
         <Tabs.List aria-label="Beam examples" className="flex max-w-full border-b border-border">
           {examples.map(({ id, label }) => (
             <Tabs.Trigger

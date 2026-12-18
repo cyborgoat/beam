@@ -1,8 +1,7 @@
 import Image from "next/image";
 import { Github } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
-
-const repository = "https://github.com/x21labs/beam";
+import { repository } from "@/lib/site";
 
 export function SiteHeader() {
   return (

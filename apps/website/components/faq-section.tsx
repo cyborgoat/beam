@@ -1,8 +1,32 @@
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-
-const FAQ_URL = "https://github.com/x21labs/beam/blob/main/docs/faq.md";
+import { guidePath, repository, site } from "@/lib/site";
+import { StructuredData } from "@/components/structured-data";
 
 const faqs = [
+  {
+    question: "What is Beam?",
+    answer: "Beam is a free, open-source desktop launcher from x21labs. Use one keyboard shortcut to open apps, find local files and folders, calculate an answer or search a website.",
+  },
+  {
+    question: "Which operating systems does Beam support?",
+    answer: "Beam supports Macs with Apple silicon or Intel processors and PCs running Windows x64. There’s no official Linux installer.",
+  },
+  {
+    question: "Does Beam work offline?",
+    answer: "You can launch apps, search indexed files, preview supported files and use Calculator offline. Web searches, the online plugin directory and update checks need a connection.",
+  },
+  {
+    question: "What does Beam search on my computer?",
+    answer: "Beam indexes installed apps and the names and paths of files and folders in Desktop, Documents and Downloads by default. Choose folders and file types in Settings → Search Scope. You can pause learning or clear local search history in General → Search Ranking.",
+  },
+  {
+    question: "Can I use Beam with multiple monitors?",
+    answer: "Move the pointer to the display where you want Beam to appear, then press the launcher shortcut. On macOS, Beam also opens over full-screen apps in the current Space.",
+  },
+  {
+    question: "Which terminals can Beam open?",
+    answer: "Beam supports Apple Terminal on macOS, Windows Terminal and Command Prompt on Windows, and Alacritty and Warp on both platforms. Choose a default in Settings → General → Startup.",
+  },
   {
     question: "How do I install plugins?",
     answer: "Browse the Plugins page and choose Install in Beam, or open Settings → Plugins in the desktop app to install from your registry or a downloaded package.",
@@ -15,31 +39,40 @@ const faqs = [
   {
     question: "How do I open Beam on macOS if it’s blocked?",
     answer:
-      "Try opening Beam from Applications first. Then open System Settings → Privacy & Security, scroll to the security section near the bottom, and click Open Anyway.",
+      "Beam’s macOS builds are ad hoc signed and aren’t notarized. Check the download source and see the full FAQ for the steps in System Settings → Privacy & Security.",
   },
   {
-    question: "How do I run the Windows installer if SmartScreen appears?",
+    question: "Why might Windows SmartScreen flag the installer?",
     answer:
-      "Click More info, then click Run anyway to continue installing Beam.",
+      "The Windows installer is unsigned. Check where you downloaded it and review the installation notes in the full FAQ before continuing.",
   },
   {
     question: "Where do I find Settings or change the global shortcut?",
     answer:
-      "Open Settings… from the macOS menu bar or Windows system tray (or type “settings” in Beam). Under General → Hotkeys, click any shortcut field to record a new combination.",
+      "Open Settings… from the macOS menu bar or Windows system tray (or type “beam settings” in Beam). Under General → Hotkeys, click any shortcut field to record a new combination.",
   },
 ];
 
 export function FaqSection() {
   return (
     <div className="faq-layout">
+      <StructuredData data={{
+        "@type": "FAQPage",
+        "@id": site + "/#faq",
+        mainEntity: faqs.map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer },
+        })),
+      }} />
       <div>
-        <h2 id="faq-title" className="section-title">Install &amp; FAQ</h2>
+        <h2 id="faq-title" className="section-title">Beam FAQ</h2>
         <p className="mt-2 text-muted-foreground">
-          Quick steps to install Beam, open it on first launch, and customize your setup.
+          For examples of searches you can try, see the <a href={guidePath} className="underline underline-offset-4">file search guide</a>.
         </p>
         <p className="mt-4 text-sm">
           <a
-            href={FAQ_URL}
+            href={`${repository}/blob/main/docs/faq.md`}
             className="inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline"
           >
             Read the full FAQ on GitHub <ArrowUpRight size={14} aria-hidden="true" />

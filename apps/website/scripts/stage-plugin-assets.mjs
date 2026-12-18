@@ -1,15 +1,20 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import nextEnv from "@next/env";
+import { publishedPlugins } from "./dev-catalog.mjs";
 import { checkUpgrade, discoverPlugins } from "../lib/catalog.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const dev = process.argv.includes("--dev");
+const production = process.argv.includes("--production");
+const dev = !production && process.argv.includes("--dev");
 const out = path.join(root, "public");
-const pluginsOut = path.join(out, "plugins");
-const previewsOut = path.join(out, "plugin-previews");
+const pluginsDir = path.join(out, "plugins");
 const previous = new Map();
 
-if (process.argv.includes("--production")) {
+// Staging runs before the Next.js CLI loads the website's environment files.
+nextEnv.loadEnvConfig(root, dev);
+
+if (production) {
   const response = await fetch("https://beam.x21labs.com/plugins/catalog.json?check=" + Date.now(), {
     signal: AbortSignal.timeout(30000),
   });
@@ -17,26 +22,65 @@ if (process.argv.includes("--production")) {
   for (const entry of (await response.json()).plugins) previous.set(entry.id, entry);
 }
 
-// Generate pages, previews and downloads from the exact same archive bytes.
-await rm(pluginsOut, { recursive: true, force: true });
-await rm(previewsOut, { recursive: true, force: true });
-const plugins = [];
-for await (const { entry, bytes, files } of discoverPlugins(path.resolve(root, "../.."))) {
-  checkUpgrade(previous.get(entry.id), entry);
-  const download = new URL(entry.downloadUrl);
-  if (dev) entry.downloadUrl = download.pathname + download.search;
-  const destination = path.join(pluginsOut, entry.id);
-  const versionDir = path.join(destination, entry.version);
-  await mkdir(versionDir, { recursive: true });
-  await writeFile(path.join(versionDir, entry.id + ".beam-plugin"), bytes);
-  await writeFile(path.join(versionDir, "plugin.zip"), bytes);
-  await writeFile(path.join(destination, "latest.json"), JSON.stringify(entry, null, 2));
-  for (const preview of entry.previews) {
-    await mkdir(path.join(previewsOut, entry.id), { recursive: true });
-    await writeFile(path.join(out, preview.url), files["previews/" + path.basename(preview.url)]);
+async function inputs() {
+  if (!dev || process.env.BEAM_PLUGINS_DIR) {
+    if (dev) console.log("[plugins] Using local bundles from BEAM_PLUGINS_DIR.");
+    return { plugins: discoverPlugins(path.resolve(root, "../..")), revision: process.env.BEAM_PLUGINS_SHA };
   }
-  plugins.push(entry);
-  console.log(entry.id, entry.version, entry.sha256);
+  try {
+    console.log("[plugins] Using published plugins. Set BEAM_PLUGINS_DIR to preview local builds.");
+    return await publishedPlugins(pluginsDir);
+  } catch (error) {
+    console.warn("[plugins] Could not load published plugins:", error.message);
+    const cached = await readFile(path.join(pluginsDir, "catalog.json"), "utf8").then(JSON.parse).catch(() => null);
+    if (Array.isArray(cached?.plugins) && cached.plugins.length) {
+      console.warn("[plugins] Keeping the previously staged catalog.");
+      return null;
+    }
+    console.warn("[plugins] Starting without plugins. Restart when online to refresh the catalog.");
+    return { plugins: [] };
+  }
 }
-const catalog = { updatedAt: new Date().toISOString(), revision: process.env.BEAM_PLUGINS_SHA, plugins };
-await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify(catalog, null, 2));
+
+async function stage(staging, { plugins: source, revision }) {
+  const pluginsOut = path.join(staging, "plugins");
+  const previewsOut = path.join(staging, "plugin-previews");
+  await mkdir(pluginsOut);
+  await mkdir(previewsOut);
+  const plugins = [];
+  for await (const { entry, bytes, files } of source) {
+    checkUpgrade(previous.get(entry.id), entry);
+    const download = new URL(entry.downloadUrl);
+    if (dev) entry.downloadUrl = download.pathname + download.search;
+    const destination = path.join(pluginsOut, entry.id);
+    const versionDir = path.join(destination, entry.version);
+    await mkdir(versionDir, { recursive: true });
+    await writeFile(path.join(versionDir, entry.id + ".beam-plugin"), bytes);
+    await writeFile(path.join(versionDir, "plugin.zip"), bytes);
+    await writeFile(path.join(destination, "latest.json"), JSON.stringify(entry, null, 2));
+    for (const preview of entry.previews) {
+      await mkdir(path.join(previewsOut, entry.id), { recursive: true });
+      await writeFile(path.join(staging, preview.url), files["previews/" + path.basename(preview.url)]);
+    }
+    plugins.push(entry);
+    console.log(entry.id, entry.version, entry.sha256);
+  }
+  const catalog = { updatedAt: new Date().toISOString(), revision, plugins };
+  await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify(catalog, null, 2));
+}
+
+const input = await inputs();
+if (input) {
+  // Leave the last usable catalog intact until all new archives have passed validation.
+  const staging = await mkdtemp(path.join(root, ".plugin-stage-"));
+  try {
+    await stage(staging, input);
+    for (const name of ["plugin-previews", "plugins"]) {
+      const target = path.join(out, name);
+      await rm(target, { recursive: true, force: true });
+      await rename(path.join(staging, name), target);
+    }
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}

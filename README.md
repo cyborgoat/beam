@@ -10,7 +10,22 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p align="center">Beam is a keyboard-first desktop launcher for macOS and Windows. Open one search bar to find and launch apps, files, and folders without leaving the keyboard.</p>
+<p align="center">Beam is a free, open-source desktop launcher for macOS and Windows. Use the keyboard to launch apps, search local files and folders, preview documents and run commands.</p>
+
+## What can I do with Beam?
+
+Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start typing, use the arrow keys to choose a result and press **Enter**.
+
+| Task | Try it in Beam |
+| --- | --- |
+| Find a downloaded PDF | Type `invoice ext:pdf in:downloads`. Replace `invoice` with part of the file name. |
+| Check a file before opening it | Press Shift+Space to preview a PDF, image, text file or source code. |
+| Start a terminal in a project | Select a folder, press Command+K on Mac or Ctrl+K on Windows and choose **Open in Terminal**. |
+| Calculate and copy a result | Type `2 * (3 + 4)` and press Enter to copy `14`. |
+| Search a website | On a fresh install, type `wiki lunar eclipse` to search Wikipedia with Quicklinks. |
+| Keep a command close at hand | Choose **Pin to Favorites** in Actions. Clear the search field to see it. |
+
+Local file search works offline and matches names and paths. You choose which folders and file types Beam indexes. See the [file search guide](https://beam.x21labs.com/guides/file-search), [keyboard shortcuts](#usage) and [plugin directory](https://beam.x21labs.com/plugins).
 
 ## Download
 

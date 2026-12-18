@@ -1,6 +1,6 @@
 import { listSitePlugins } from "@/lib/plugins";
 import { PluginCards } from "@/components/plugin-cards";
-import { Command, FolderSearch, Monitor, SlidersHorizontal, Sparkles, Terminal } from "lucide-react";
+import { Calculator, FileSearch, FolderSearch, Link2, Star, Terminal } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
@@ -10,39 +10,41 @@ import { SettingsOverview } from "@/components/settings-overview";
 import { ShortcutsSection } from "@/components/shortcuts-section";
 import { SiteHeader } from "@/components/site-header";
 import { VersionBadge } from "@/components/version-badge";
+import { description, guidePath, pageMetadata, repository, site } from "@/lib/site";
+import { StructuredData } from "@/components/structured-data";
 
-const repository = "https://github.com/x21labs/beam";
+export const metadata = pageMetadata("/", "Beam | Desktop launcher for macOS and Windows", description);
 
 const highlights = [
   {
     icon: FolderSearch,
-    title: "Grouped, instant results",
-    description: "Fuzzy-searches installed apps plus Desktop, Documents, and Downloads on macOS and Windows—organized into Applications, Folders, Documents, and more with live file watching.",
+    title: "Search by name and path",
+    description: <>Remember downloading a receipt? Try <code>receipt ext:pdf in:downloads</code> to look for it in Downloads.</>,
+  },
+  {
+    icon: FileSearch,
+    title: "Preview files",
+    description: "Press Shift+Space to preview a PDF, image, text file or source code. Press Enter to open the file in its usual app.",
+  },
+  {
+    icon: Star,
+    title: "Pin favorites",
+    description: "Choose Pin to Favorites in Actions. Clear the search field to see your pinned apps, folders, files and commands.",
   },
   {
     icon: Terminal,
-    title: "Open in Terminal",
-    description: "Press ⇧ ⌘ T (Ctrl Shift T on Windows) to open any folder or file’s directory in Apple Terminal, Windows Terminal, Command Prompt, Alacritty, or Warp.",
+    title: "Open a terminal",
+    description: "Select a project folder and choose Open in Terminal. If you select a file, Beam starts the terminal in its parent folder.",
   },
   {
-    icon: Command,
-    title: "Searchable Actions & web search",
-    description: "Filter actions by typing with ⌘ K (Ctrl K), jump to Reveal or Copy Path with inline toast confirmation, or hit ⌘ ↵ to search Google and open typed URLs.",
+    icon: Calculator,
+    title: "Calculate as you type",
+    description: <>Type <code>2 * (3 + 4)</code> to see 14 in the launcher. Press Enter to copy the answer with the built-in Calculator.</>,
   },
   {
-    icon: Monitor,
-    title: "Every screen, every Space",
-    description: "Summons centered on whichever monitor your cursor is on, and floats cleanly over macOS Spaces and full-screen apps without switching desktops.",
-  },
-  {
-    icon: Sparkles,
-    title: "Searchable Settings & themes",
-    description: "Compact Settings window with live sidebar search, Dark/Light/System themes, launcher opacity slider, Open at login, and built-in GitHub update checks.",
-  },
-  {
-    icon: SlidersHorizontal,
-    title: "Custom scope & hotkeys",
-    description: "Track live index counts, toggle preset or custom file extensions like .sketch and .blend, replay the first-run tip, and record your own shortcuts.",
+    icon: Link2,
+    title: "Search websites with Quicklinks",
+    description: <>Try <code>wiki lunar eclipse</code> to search Wikipedia in your browser. Add your own shortcuts for sites you use often.</>,
   },
 ];
 
@@ -50,15 +52,42 @@ export default function Home() {
   return (
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-20 focus:bg-background focus:p-3">Skip to content</a>
+      <StructuredData data={{
+        "@graph": [
+          { "@type": "WebSite", name: "Beam", url: site + "/" },
+          {
+            "@type": "SoftwareApplication",
+            "@id": site + "/#app",
+            name: "Beam",
+            url: site + "/",
+            description,
+            applicationCategory: "UtilitiesApplication",
+            applicationSubCategory: "Desktop launcher",
+            operatingSystem: ["macOS", "Windows"],
+            isAccessibleForFree: true,
+            offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+            license: repository + "/blob/main/LICENSE",
+            sameAs: repository,
+            publisher: { "@type": "Organization", name: "x21labs", url: "https://www.x21labs.com" },
+            image: site + "/beam-icon.png",
+            screenshot: site + "/examples/brief.webp",
+            downloadUrl: site + "/#download",
+            featureList: highlights.map(feature => feature.title),
+          },
+        ],
+      }} />
       <SiteHeader />
       <main id="main" className="site-wrap">
         <section aria-labelledby="hero-title" className="hero">
           <div className="hero-intro">
-            <h1 id="hero-title">Your desktop, one keystroke away.</h1>
-            <p className="hero-description">Apps, files, terminal handoff, actions, and web search—grouped and ready on any screen or Space.</p>
+            <p className="hero-kicker">A desktop launcher for macOS and Windows</p>
+            <h1 id="hero-title">Find the file.<br /> <span>Keep the thought.</span></h1>
+            <p className="hero-description">
+              Beam puts your apps, files and commands one shortcut away. Peek at a PDF for that one number, then finish your sentence.
+            </p>
             <DownloadButton />
             <p className="hero-availability">
-              <VersionBadge /> <span aria-hidden="true">·</span> Free and open source <span aria-hidden="true">·</span> macOS and Windows
+              <VersionBadge /> <span aria-hidden="true">·</span> Free and open source
             </p>
           </div>
           <HeroShowcase />
@@ -66,7 +95,8 @@ export default function Home() {
         <section id="features" aria-labelledby="features-title" className="examples-section">
           <Examples />
         </section>
-        <section aria-label="Highlights" className="highlights-section">
+        <section aria-labelledby="tools-title" className="highlights-section">
+          <h2 className="section-title mb-8" id="tools-title">A few things to try</h2>
           <div className="highlights-grid">
             {highlights.map(({ icon: Icon, title, description }) => (
               <div key={title} className="highlight-card">
@@ -76,14 +106,15 @@ export default function Home() {
               </div>
             ))}
           </div>
+          <a href={guidePath} className="mt-7 inline-block text-sm font-medium underline underline-offset-4">Explore the file search guide →</a>
         </section>
         <section aria-labelledby="plugins-title" className="py-12">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="section-title" id="plugins-title">Plugins</h2>
+            <h2 className="section-title" id="plugins-title">Beam plugins</h2>
             <a href="/plugins" className="text-sm font-medium hover:underline">All plugins →</a>
           </div>
+          <p className="mt-3 max-w-2xl text-muted-foreground">Beam comes with Calculator and Quicklinks. If there’s another task you keep reaching for, give it a place in the launcher.</p>
           <PluginCards plugins={listSitePlugins().slice(0, 2)} />
-          <p className="mt-4 text-sm text-muted-foreground">More plugins are coming.</p>
         </section>
         <section id="shortcuts" aria-labelledby="shortcuts-title" className="shortcuts-section">
           <ShortcutsSection />
@@ -94,7 +125,7 @@ export default function Home() {
         <section id="download" aria-labelledby="download-title" className="download-section">
           <div>
             <h2 id="download-title" className="section-title">Download Beam</h2>
-            <p className="mt-2 text-muted-foreground">Choose the installer for your computer.</p>
+            <p className="mt-2 text-muted-foreground">Choose Apple silicon or Intel for macOS, or the x64 installer for Windows.</p>
             <p className="mt-3"><VersionBadge prefix="Latest release" /></p>
           </div>
           <Downloads />
@@ -113,6 +144,8 @@ export default function Home() {
             </span>
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <a href={guidePath} className="hover:underline">File search guide</a>
+            <a href={`${repository}/tree/main/docs`} className="hover:underline">Documentation</a>
             <a href="#faq" className="hover:underline">FAQ</a>
             <a href={`${repository}/releases`} className="hover:underline">Releases</a>
             <a href={repository} className="hover:underline">Source</a>

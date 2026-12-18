@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { pageMetadata } from "@/lib/site";
 import { Download } from "lucide-react";
 import { LocalInstall } from "@/components/local-install";
 import { SiteHeader } from "@/components/site-header";
@@ -9,7 +11,6 @@ const access: Record<string,string> = {
   storage: "Save data locally", clipboard: "Copy text to the clipboard",
   "notes:folder": "Read and edit Markdown in a folder you choose", "files:pick": "Pick files", "files:open": "Open files", open_url: "Open links",
 };
-import { notFound } from "next/navigation";
 
 export function generateStaticParams() {
   return listSitePlugins().map((plugin) => ({ id: plugin.id }));
@@ -19,11 +20,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const plugin = getSitePlugin(id);
   if (!plugin) return {};
-  return {
-    title: `${plugin.name} — Beam Plugins`,
-    description: plugin.description,
-    alternates: { canonical: plugin.detailPath },
-  };
+  return pageMetadata(
+    plugin.detailPath,
+    `${plugin.name} | Beam plugin for macOS and Windows`,
+    plugin.description || plugin.about || `Explore ${plugin.name} commands, permissions and installation in Beam.`,
+  );
 }
 
 export default async function PluginDetailPage({ params }: { params: Promise<{ id: string }> }) {

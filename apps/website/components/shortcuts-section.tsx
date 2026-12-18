@@ -14,7 +14,7 @@ interface ShortcutRow {
 const shortcuts: ShortcutRow[] = [
   {
     action: "Show or hide Beam",
-    detail: "Summons centered on the active display or Space",
+    detail: "Open the launcher on the display under your pointer",
     mac: ["⌥", "Space"],
     win: ["Alt", "Space"],
   },
@@ -29,6 +29,12 @@ const shortcuts: ShortcutRow[] = [
     detail: "Launch apps, open files, or run a web search",
     mac: ["↵"],
     win: ["↵"],
+  },
+  {
+    action: "Preview a file",
+    detail: "Check a PDF, image or text file before opening it",
+    mac: ["⇧", "Space"],
+    win: ["Shift", "Space"],
   },
   {
     action: "Search web or open URL",
@@ -56,7 +62,7 @@ const shortcuts: ShortcutRow[] = [
   },
   {
     action: "Copy full path",
-    detail: "Copy the path to clipboard with inline toast feedback",
+    detail: "Copy the selected file or folder’s path to the clipboard",
     mac: ["⇧", "⌘", "C"],
     win: ["Ctrl", "Shift", "C"],
   },
@@ -87,9 +93,9 @@ export function ShortcutsSection() {
     <div className="shortcuts-layout">
       <div className="shortcuts-header">
         <div>
-          <h2 id="shortcuts-title" className="section-title">Keyboard-first by design</h2>
+          <h2 id="shortcuts-title" className="section-title">Beam keyboard shortcuts</h2>
           <p className="mt-2 max-w-[46ch] text-muted-foreground">
-            Every workflow stays on the home row. Record your own global hotkey or remap action shortcuts anytime in{" "}
+            Open Beam with Option+Space on macOS or Alt+Space on Windows. You can change the shortcuts in{" "}
             <span className="font-medium text-foreground">Settings → General → Hotkeys</span>.
           </p>
         </div>

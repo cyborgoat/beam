@@ -1,6 +1,15 @@
-# Beam project documentation
+# Beam documentation
 
-Beam is a keyboard-first desktop launcher for apps, files, and folders. These notes capture how the application works and the choices that should carry forward as it grows.
+Beam is a free, open-source desktop launcher for macOS and Windows. It searches a local index of apps, files and folders. You can preview files, run calculations, open a terminal and search websites from the same search bar.
+
+## Start using Beam
+
+1. [Choose an installer](faq.md#download-and-install) for an Apple silicon Mac, Intel Mac or Windows x64 PC.
+2. Press **Option+Space** on macOS or **Alt+Space** on Windows. Type an app name and press Enter.
+3. Try the [file search guide](https://beam.x21labs.com/guides/file-search) for filters and previews or check the [shortcut table](../README.md#usage) for Finder, File Explorer and terminal actions.
+4. Explore [Calculator and Quicklinks](../README.md#built-in-plugins) or [browse optional plugins](https://beam.x21labs.com/plugins).
+
+## Project reference
 
 | Document | What it covers |
 | --- | --- |
@@ -8,7 +17,7 @@ Beam is a keyboard-first desktop launcher for apps, files, and folders. These no
 | [Plugin developer guide](plugin-developer-guide.md) | Hot-swappable plugins, manifest, permissions, and SDK examples |
 | [Third-party plugins memo](third-party-plugins.md) | Registry selection, source changes, package installs and signing plans |
 | [UI and UX](ui-ux.md) | Logo, dark theme, component styles, keyboard behavior, and accessibility |
-| [FAQ](faq.md) | Unsigned installers, Gatekeeper / SmartScreen prompts, and first-run install steps |
+| [FAQ](faq.md) | Platform support, offline use, installation, search history and troubleshooting |
 | [Releases](releases.md) | Desktop installers, release tags, and GitHub publishing |
 | [Website](website.md) | Site development, deployment tags, and Cloudflare hosting |
 | [Project README](../README.md) | Setup, usage, and build commands |

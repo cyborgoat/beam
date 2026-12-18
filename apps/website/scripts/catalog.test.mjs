@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { publishedPlugins } from "./dev-catalog.mjs";
 import { zipSync, strToU8 } from "fflate";
 import { checkUpgrade, inspectArchive } from "../lib/catalog.mjs";
 import fixture from "../../../tests/fixtures/plugin-manifests.json" with { type: "json" };
@@ -38,4 +42,28 @@ test("reject broken metadata and unlisted files before publication", async () =>
   await assert.rejects(show({ about: "a".repeat(65536) }), /size/);
   await assert.rejects(inspectArchive(archive({}, { "showcase.json": strToU8("{}") }), "fixture"), /contents/);
   await assert.rejects(inspectArchive(archive({}, { "dist/index.js": new Uint8Array(4194305) }), "fixture"), /size/);
+});
+
+test("dev mirrors published archives and reuses matching files", async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), "beam-dev-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const bytes = archive();
+  const { entry } = await inspectArchive(bytes, "fixture");
+  let downloads = 0;
+  const request = async url => {
+    if (url.endsWith("/catalog.json")) return Response.json({ plugins: [entry], revision: "fixture" });
+    assert.equal(url, entry.downloadUrl);
+    downloads++;
+    return new Response(bytes);
+  };
+  const result = await publishedPlugins(dir, request);
+  assert.equal(result.plugins[0].entry.sha256, entry.sha256);
+  assert.equal(result.revision, "fixture");
+  const cached = path.join(dir, entry.id, entry.version);
+  await mkdir(cached, { recursive: true });
+  await writeFile(path.join(cached, entry.id + ".beam-plugin"), bytes);
+  await publishedPlugins(dir, request);
+  assert.equal(downloads, 1);
+  entry.sha256 = "0".repeat(64);
+  await assert.rejects(publishedPlugins(dir, request), /does not match/);
 });

@@ -176,7 +176,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Run `pnpm build <folder>` from the plugin repository root to build a single package. In Beam, open **Settings → Plugins → Install from File…** and select `plugins/<folder>/<id>.beam-plugin`. Reinstall the file after editing and rebuilding, even if the version is unchanged. Only [website development](website.md#local-development) and catalog staging need `BEAM_PLUGINS_DIR`.
+Run `pnpm build <folder>` from the plugin repository root to build a single package. In Beam, open **Settings → Plugins → Install from File…** and select `plugins/<folder>/<id>.beam-plugin`. Reinstall the file after editing and rebuilding, even if the version is unchanged. The [website dev server](website.md#local-development) uses published plugins by default. Set `BEAM_PLUGINS_DIR` for a local plugin preview or static website build.
 
 For faster local iteration with a plugin you already installed, follow these steps.
 
