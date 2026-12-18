@@ -37,9 +37,9 @@ const sections = [
     title: "Search Scope",
     summary: "Choose which folders and file types to search.",
     items: [
-      "Live index overview showing watched folders, app count, and file count",
+      "See search folders and automatic app locations in one list",
       "Toggle preset file categories or add custom extensions like .sketch and .blend",
-      "Add folders, search all file types or restore the default scope",
+      "Add, edit or remove folders, or restore the defaults",
     ],
   },
 ];

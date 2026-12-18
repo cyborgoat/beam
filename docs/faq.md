@@ -16,7 +16,19 @@ App launching, local file search, previews, favorites and Calculator work offlin
 
 ### Does Beam search inside documents?
 
-Built-in file search matches names and paths. It indexes the Desktop, Documents and Downloads folders when available. Add other folders and file types in **Settings → Search Scope**. Use `ext:pdf in:downloads` to find PDFs in Downloads and press Shift+Space to preview a match. See the [file search guide](https://beam.x21labs.com/guides/file-search) for date and folder filters.
+Built-in file search matches names and paths. On first launch, Beam includes Desktop, Documents, Downloads, Pictures, Music and Videos (Movies on macOS) where available. Add other folders and file types in **Settings → Search Scope**. Use `ext:pdf in:downloads` to find PDFs in Downloads and press Shift+Space to preview a match. See the [file search guide](https://beam.x21labs.com/guides/file-search) for date and folder filters.
+
+### How do I change search folders?
+
+Open **Settings → Search Scope → Search Folders**. Choose **Add Folder** or the pencil beside a path. Paste a full path, such as `D:\Projects` or `~/Projects` on macOS, or choose **Browse**. Press Enter or **Save** to apply. Escape cancels the edit. The × button removes a folder from search and leaves its files on disk.
+
+Beam includes subfolders. If a parent folder remains listed, removing a nested entry leaves its files searchable through the parent. You can remove every editable folder and keep searching apps and commands. Beam remembers your changes after restart. To show or hide the folders marked **Apps · Automatic**, toggle **Applications** in **Result Types**.
+
+**Reset to Defaults** replaces your editable folders with the available first-launch folders after confirmation. Adding or resetting folders keeps your file filters unchanged. If a media file is missing, enable the matching category in **Result Types**.
+
+### How do I find downloads saved by a Windows app?
+
+In **Search Scope → Add Folder**, choose **Browse Roaming** to open the Windows Roaming folder. Select the app’s specific downloads or documents folder, then save the path. You can also paste a path such as `%APPDATA%\MyApp\Downloads` in **Add Folder**. Replace `MyApp` with the folder your app uses. Beam does not add all of Roaming to file search by default.
 
 ## Download and install
 

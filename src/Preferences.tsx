@@ -1,3 +1,5 @@
+import { SearchFolders } from "./SearchFolders";
+import { searchFolderRows } from "./displayPath";
 import { SearchOrder } from "./SearchOrder";
 import beamIcon from "../src-tauri/icons/128x128@2x.png";
 import { localCommands } from "./plugins/aliases";
@@ -6,7 +8,7 @@ import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
-  Check, Info, Folder, FolderOpen, FolderPlus, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
+  Check, Info, FolderOpen, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -44,6 +46,12 @@ const rankingOptions = [
 ] as const;
 const rankingKeywords = ["Search Ranking", "Clear search history", "privacy", ...rankingOptions.map(option => option.label)];
 
+const folderKeywords = [
+  "search folders", "watched folders", "add folder", "edit folder", "remove folder", "reset to defaults",
+  "reset defaults", "path", "browse", "pictures", "music", "videos", "desktop", "documents", "downloads", "applications", "automatic",
+  ...(mac ? ["movies"] : ["roaming", "appdata"]),
+];
+
 const sections = [
   {
     value: "hotkeys" as const,
@@ -79,7 +87,7 @@ const sections = [
     label: "Search Scope",
     icon: FolderOpen,
     keywords: [
-      "search scope", "index", "indexing", "folders", "watched", "file types", "extensions", "filters", "refresh",
+      "search scope", "index", "indexing", "folders", "watched", "file types", "extensions", "filters", "refresh", "result types", ...folderKeywords,
     ],
   },
   {
@@ -948,7 +956,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               selectSection("browse_plugins");
             }} />
         )}
-        {sectionVisible && section === "indexing" && <IndexingPreferences query={navQuery} />}
+        {sectionVisible && section === "indexing" && <IndexingPreferences query={navQuery} clearSearch={() => setNavQuery("")} />}
         {sectionVisible && section === "about" && (
           <section className="about-beam" aria-label="About Beam">
             <img src={beamIcon} width={96} height={96} alt="Beam" />
@@ -1038,16 +1046,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   );
 }
 
-function splitFolderPath(path: string): { name: string; parent: string } {
-  const trimmed = path.replace(/[\\/]+$/, "");
-  const separator = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-  if (separator < 0) return { name: trimmed || path, parent: "" };
-  const name = trimmed.slice(separator + 1) || path;
-  const parent = trimmed.slice(0, separator) || "/";
-  return { name, parent };
-}
-
-function IndexingPreferences({ query }: { query: string }) {
+function IndexingPreferences({ query, clearSearch }: { query: string; clearSearch: () => void }) {
+  const resultTypes = useRef<HTMLHeadingElement>(null);
   const [index, setIndex] = useState(initialIndexStatus);
   const [extensionDraft, setExtensionDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1074,14 +1074,16 @@ function IndexingPreferences({ query }: { query: string }) {
     };
   }, []);
 
-  async function updateIndex(operation: () => Promise<IndexStatus | null | void>) {
+  async function updateIndex(operation: () => Promise<IndexStatus | null | void>, onError: (message: string) => void = setError) {
     setBusy(true);
     setError("");
     try {
       const status = await operation();
       setIndex(status ?? await commands.indexStatus());
+      return true;
     } catch (reason) {
-      setError(errorMessage(reason));
+      onError(errorMessage(reason));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1118,6 +1120,7 @@ function IndexingPreferences({ query }: { query: string }) {
     : statusTone === "indexing" ? "Indexing…"
     : "Index ready";
   const allFiles = index.filters.search_all_files;
+  const folders = searchFolderRows(index.roots, index.filters.applications ? index.application_roots : []);
   const scope = "Search Scope";
 
   const showOverview = settingVisible(
@@ -1141,7 +1144,7 @@ function IndexingPreferences({ query }: { query: string }) {
   const showFolders = settingVisible(
     query,
     scope,
-    "watched folders", "folders", "add folder", "reset defaults",
+    ...folderKeywords,
   );
   const showResultTypes = visibleFilters.length > 0 || showCustomExt || showAllFiles;
   const hasRows = showOverview || showResultTypes || showFolders;
@@ -1178,8 +1181,8 @@ function IndexingPreferences({ query }: { query: string }) {
 
           <dl className="index-stats">
             <div>
-              <dd>{index.roots.length.toLocaleString()}</dd>
-              <dt>{index.roots.length === 1 ? "Watched folder" : "Watched folders"}</dt>
+              <dd>{folders.length.toLocaleString()}</dd>
+              <dt>{folders.length === 1 ? "Search folder" : "Search folders"}</dt>
             </div>
             <div>
               <dd>{index.app_count.toLocaleString()}</dd>
@@ -1195,9 +1198,17 @@ function IndexingPreferences({ query }: { query: string }) {
 
       {(error || index.error) && <p className="preferences-error" role="alert">{error || index.error}</p>}
 
+      {showFolders && <SearchFolders index={index} folders={folders} busy={busy} update={updateIndex} showTypes={() => {
+        clearSearch();
+        requestAnimationFrame(() => {
+          resultTypes.current?.focus();
+          resultTypes.current?.scrollIntoView({ block: "start" });
+        });
+      }} />}
+
       {showResultTypes && (
         <>
-          <h2 className={"preferences-section-label" + (showOverview ? "" : " preferences-section-label-first")}>Result Types</h2>
+          <h2 ref={resultTypes} tabIndex={-1} className={"preferences-section-label" + (showOverview || showFolders ? "" : " preferences-section-label-first")}>Result Types</h2>
           <div className="preference-card filters-card">
             {visibleFilters.length > 0 && (
               <div className="filter-grid">
@@ -1270,51 +1281,6 @@ function IndexingPreferences({ query }: { query: string }) {
         </>
       )}
 
-      {showFolders && (
-        <>
-          <div className="scope-section-header">
-            <h2 className={"preferences-section-label" + (showOverview || showResultTypes ? "" : " preferences-section-label-first")}>Watched Folders</h2>
-            <div className="scope-section-actions">
-              <button className="toolbar-button" disabled={busy} onClick={() => void updateIndex(commands.resetSearchScope)}>
-                <RotateCcw size={13} aria-hidden="true" /> Reset defaults
-              </button>
-              <button className="primary-button" disabled={busy} onClick={() => void updateIndex(commands.chooseFolder)}>
-                <FolderPlus size={14} aria-hidden="true" /> Add folder
-              </button>
-            </div>
-          </div>
-
-          {index.roots.length ? (
-            <ul className="preference-card folder-list">
-              {index.roots.map((path) => {
-                const { name, parent } = splitFolderPath(path);
-                return (
-                  <li key={path}>
-                    <span className="item-icon folder"><Folder size={16} aria-hidden="true" /></span>
-                    <span className="folder-meta" title={path}>
-                      <strong>{name}</strong>
-                      {parent && <small>{parent}</small>}
-                    </span>
-                    <button className="icon-button" disabled={busy} aria-label={"Remove " + path}
-                      onClick={() => void updateIndex(() => commands.removeFolder(path))}><X size={15} aria-hidden="true" /></button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="preference-card folders-empty">
-              <FolderOpen size={20} aria-hidden="true" />
-              <p>No folders watched yet. Add a folder or reset defaults to search files alongside your apps.</p>
-            </div>
-          )}
-
-          {index.filters.applications && index.application_roots.length > 0 && (
-            <p className="scope-apps-note">
-              Applications are automatically scanned from {index.application_roots.join(" · ")}.
-            </p>
-          )}
-        </>
-      )}
     </>
   );
 }

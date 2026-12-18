@@ -181,14 +181,6 @@ impl Database {
         )
     }
 
-    pub fn mark_defaults_seeded(&self) -> Result<()> {
-        self.0.execute(
-            "UPDATE preferences SET defaults_seeded = 1 WHERE id = 1",
-            [],
-        )?;
-        Ok(())
-    }
-
     pub fn tutorial_completed(&self) -> Result<bool> {
         self.0.query_row(
             "SELECT tutorial_completed FROM preferences WHERE id = 1",
@@ -261,6 +253,11 @@ impl Database {
                 insert.execute([path])?;
             }
         }
+        // A saved empty list is also a configured scope.
+        transaction.execute(
+            "UPDATE preferences SET defaults_seeded = 1 WHERE id = 1",
+            [],
+        )?;
         transaction.commit()
     }
 
@@ -342,18 +339,6 @@ impl Database {
         let mut statement = self.0.prepare("SELECT path FROM roots ORDER BY path")?;
         let paths = statement.query_map([], |row| row.get(0))?.collect();
         paths
-    }
-
-    pub fn add_root(&self, path: &str) -> Result<()> {
-        self.0
-            .execute("INSERT OR IGNORE INTO roots VALUES (?1)", [path])?;
-        Ok(())
-    }
-
-    pub fn remove_root(&self, path: &str) -> Result<()> {
-        self.0
-            .execute("DELETE FROM roots WHERE path = ?1", [path])?;
-        Ok(())
     }
 
     pub fn items(&self) -> Result<Vec<ItemRecord>> {
@@ -689,7 +674,7 @@ mod tests {
             .unwrap();
         }
 
-        let db = Database::open(&db_path).unwrap();
+        let mut db = Database::open(&db_path).unwrap();
         assert!(!db.defaults_seeded().unwrap());
         assert!(!db.tutorial_completed().unwrap());
         assert_eq!(db.opacity().unwrap(), DEFAULT_OPACITY);
@@ -716,7 +701,7 @@ mod tests {
         }
         .normalized();
         db.save_search_filters(&updated).unwrap();
-        db.mark_defaults_seeded().unwrap();
+        db.replace_roots(&[]).unwrap();
         db.set_tutorial_completed(true).unwrap();
         db.save_opacity(72).unwrap();
         db.save_preferred_terminal(TerminalId::Alacritty).unwrap();

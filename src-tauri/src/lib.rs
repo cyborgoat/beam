@@ -5,6 +5,7 @@ mod index;
 mod launcher;
 mod plugins;
 mod preferences;
+mod search_folders;
 mod shortcut_capture;
 mod terminal;
 mod updates;
@@ -28,7 +29,6 @@ use tauri::{
     tray::TrayIconBuilder,
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
-use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_opener::OpenerExt;
 use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
@@ -205,92 +205,6 @@ fn set_search_filters(app: AppHandle, filters: SearchFilters) -> Result<IndexSta
     app.state::<Index>()
         .set_filters(&app, filters)
         .map_err(error_message)
-}
-
-#[tauri::command]
-#[specta::specta]
-async fn reset_search_scope(app: AppHandle) -> Result<IndexStatus, String> {
-    let defaults = default_user_roots(&app);
-    tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Index>()
-            .reset_default_roots(&app, defaults)
-            .map_err(error_message)
-    })
-    .await
-    .map_err(error_message)?
-}
-
-fn default_user_roots(app: &AppHandle) -> Vec<String> {
-    let resolver = app.path();
-    let candidates = [
-        resolver.desktop_dir().ok(),
-        resolver.document_dir().ok(),
-        resolver.download_dir().ok(),
-    ];
-    let mut roots = Vec::new();
-    for path in candidates.into_iter().flatten() {
-        if !path.is_dir() {
-            continue;
-        }
-        if let Some(text) = path.to_str() {
-            let owned = text.to_owned();
-            if !roots.contains(&owned) {
-                roots.push(owned);
-            }
-        }
-    }
-    roots
-}
-
-#[tauri::command]
-#[specta::specta]
-async fn choose_folder(window: WebviewWindow) -> Result<(), String> {
-    let app = window.app_handle().clone();
-    let Some(_picker) = acquire_dialog_guard(&app) else {
-        return Ok(());
-    };
-    let selected = tauri::async_runtime::spawn_blocking(move || {
-        window
-            .dialog()
-            .file()
-            .set_title("Choose a folder to index")
-            .set_parent(&window)
-            .blocking_pick_folder()
-            .map(|path| path.into_path())
-            .transpose()
-    })
-    .await
-    .map_err(error_message)?
-    .map_err(error_message)?;
-
-    let Some(path) = selected else { return Ok(()) };
-    let path = path
-        .to_str()
-        .ok_or("Beam could not read this folder’s path.")?;
-    update_folder(&app, path, true)
-}
-
-#[tauri::command]
-#[specta::specta]
-async fn remove_folder(app: AppHandle, path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || update_folder(&app, &path, false))
-        .await
-        .map_err(error_message)?
-}
-
-fn update_folder(app: &AppHandle, path: &str, add: bool) -> Result<(), String> {
-    let index = app.state::<Index>();
-    {
-        let db = index.db.lock().unwrap();
-        if add {
-            db.add_root(path).map_err(error_message)?;
-        } else {
-            db.remove_root(path).map_err(error_message)?;
-        }
-        *index.roots.write().unwrap() = db.roots().map_err(error_message)?;
-    }
-    Index::queue_refresh(app, false);
-    Ok(())
 }
 
 #[tauri::command]
@@ -951,7 +865,11 @@ pub fn run() {
             launcher::preview_file,
             index_status,
             set_search_filters,
-            reset_search_scope,
+            search_folders::reset_search_scope,
+            search_folders::media_folders,
+            search_folders::save_search_folder,
+            search_folders::choose_folder,
+            search_folders::remove_folder,
             preferences::preferences,
             preferences::terminal_options,
             preferences::set_preferred_terminal,
@@ -970,8 +888,6 @@ pub fn run() {
             preferences::complete_tutorial,
             preferences::restart_tutorial,
             updates::check_for_updates,
-            choose_folder,
-            remove_folder,
             refresh_index,
             execute_action,
             plugins::run_command,
@@ -1062,13 +978,7 @@ pub fn run() {
             std::fs::create_dir_all(&data)?;
             let mut db = Database::open(&data.join("beam.sqlite"))?;
             if !db.defaults_seeded()? {
-                if db.roots()?.is_empty() {
-                    let defaults = default_user_roots(app.handle());
-                    if !defaults.is_empty() {
-                        db.replace_roots(&defaults)?;
-                    }
-                }
-                db.mark_defaults_seeded()?;
+                db.replace_roots(&search_folders::defaults(app.handle()))?;
             }
             app.manage(PreferenceState::load(app.handle(), &db)?);
             let plugin_paths = plugins::dynamic::PluginPaths::from_app(app.handle())?;

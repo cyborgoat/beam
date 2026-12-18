@@ -17,7 +17,7 @@ const faqs = [
   },
   {
     question: "What does Beam search on my computer?",
-    answer: "Beam indexes installed apps and the names and paths of files and folders in Desktop, Documents and Downloads by default. Choose folders and file types in Settings → Search Scope. You can pause learning or clear local search history in General → Search Ranking.",
+    answer: "Beam indexes installed apps and the names and paths of files and folders in Desktop, Documents, Downloads, Pictures, Music and Videos (Movies on macOS) by default. Choose folders and file types in Settings → Search Scope. You can pause learning or clear local search history in General → Search Ranking.",
   },
   {
     question: "Can I use Beam with multiple monitors?",

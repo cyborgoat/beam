@@ -47,11 +47,16 @@ export default function FileSearchGuide() {
             <p className="mt-3">Press Command+K on Mac or Ctrl+K on Windows to open Actions. Type “reveal” to locate the file in Finder or File Explorer. You can also copy its path or open a terminal in the containing folder.</p>
           </section>
           <section>
+            <h2 className="text-2xl font-semibold tracking-tight">Choose which folders Beam searches</h2>
+            <p className="mt-3">Type “search scope” in Beam. On first launch, Beam includes Desktop, Documents, Downloads, Pictures, Music and Videos (Movies on macOS) where available. You can remove any of them without deleting files. Adding a folder includes its subfolders.</p>
+            <p className="mt-3">Choose Add Folder or the pencil beside a path. Browse or paste a path and save it. Reset to Defaults replaces the editable folders and keeps your file types. To control folders marked Apps · Automatic, toggle Applications in Result Types.</p>
+            <p className="mt-3">On Windows, if an app saves documents in Roaming, choose Add Folder, then Browse Roaming to select its downloads folder. You can also paste a path like <code>{String.raw`%APPDATA%\MyApp\Downloads`}</code> in the editor. Replace MyApp with the app’s folder name.</p>
+          </section>
+          <section>
             <h2 className="text-2xl font-semibold tracking-tight">Why is a file missing?</h2>
-            <p className="mt-3">Beam starts with Desktop, Documents and Downloads when those folders exist. Filters only narrow the current index. To find a file elsewhere, type “search scope” in Beam and open Search Scope.</p>
             <ol className="mt-3 list-decimal space-y-2 pl-5">
               <li>Check that Beam watches the folder containing the file. Add it if needed.</li>
-              <li>Enable the file category or add the extension, such as <code>.blend</code>.</li>
+              <li>In Result Types, enable the file category or add the extension, such as <code>.blend</code>.</li>
               <li>Clear the filters and search again. If the file still doesn’t appear, use Refresh to rescan.</li>
             </ol>
           </section>

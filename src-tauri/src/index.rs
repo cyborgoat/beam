@@ -115,19 +115,29 @@ impl Index {
         Ok(self.status())
     }
 
-    pub fn reset_default_roots(
+    pub fn replace_roots(
         &self,
         app: &AppHandle,
-        defaults: Vec<String>,
-    ) -> rusqlite::Result<IndexStatus> {
-        {
-            let mut db = self.db.lock().unwrap();
-            db.replace_roots(&defaults)?;
-            *self.roots.write().unwrap() = db.roots()?;
-        }
+        expected: &[String],
+        next: Vec<String>,
+    ) -> Result<IndexStatus, String> {
+        self.store_roots(expected, next)?;
         Self::queue_refresh(app, false);
         emit_update(app);
         Ok(self.status())
+    }
+
+    // Validation may have waited on a network drive. Never overwrite a newer edit.
+    fn store_roots(&self, expected: &[String], mut next: Vec<String>) -> Result<(), String> {
+        next.sort();
+        let mut db = self.db.lock().unwrap();
+        let mut roots = self.roots.write().unwrap();
+        if *roots != expected {
+            return Err("Search folders changed. Please try again.".into());
+        }
+        db.replace_roots(&next).map_err(crate::error_message)?;
+        *roots = next;
+        Ok(())
     }
 
     pub fn set_watch_error(&self, error: Option<String>) {
@@ -338,4 +348,44 @@ impl Index {
 
 fn emit_update(app: &AppHandle) {
     let _ = app.emit("launcher://index-updated", ());
+}
+
+#[test]
+fn search_folders_persist_and_limit_cached_results_before_rescan() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let path = sandbox.path().join("index.sqlite");
+    let first = sandbox.path().join("First");
+    let second = sandbox.path().join("Second");
+    for folder in [&first, &second] {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join("document.txt"), "").unwrap();
+    }
+    let roots = vec![first.to_str().unwrap().to_owned()];
+    let replacement = vec![second.to_str().unwrap().to_owned()];
+    let mut db = Database::open(&path).unwrap();
+    db.replace_roots(&roots).unwrap();
+    let index = Index::new(db).unwrap();
+    let filters = index.status().filters;
+    let scan = |folders: &[String]| {
+        let changed = folders.iter().map(std::path::PathBuf::from).collect();
+        index
+            .reconcile(folders, Arc::new(Changes::from_events(folders, &changed)))
+            .unwrap()
+    };
+    assert!(scan(&roots));
+    assert!(index.status().file_count > 0);
+    index.store_roots(&roots, replacement.clone()).unwrap();
+    assert_eq!(index.status().file_count, 0);
+    assert!(index.store_roots(&roots, vec![]).is_err());
+    assert_eq!(index.db.lock().unwrap().roots().unwrap(), replacement);
+    assert!(scan(&replacement));
+    assert!(index.status().file_count > 0);
+    index.store_roots(&replacement, vec![]).unwrap();
+    assert_eq!(index.status().file_count, 0);
+    drop(index);
+
+    let db = Database::open(&path).unwrap();
+    assert!(db.defaults_seeded().unwrap());
+    assert!(db.roots().unwrap().is_empty());
+    assert_eq!(db.search_filters().unwrap(), filters);
 }

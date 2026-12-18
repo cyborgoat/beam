@@ -12,6 +12,10 @@ export const commands = {
 	indexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("index_status", undefined, options),
 	setSearchFilters: (filters: SearchFilters, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("set_search_filters", { filters }, options),
 	resetSearchScope: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("reset_search_scope", undefined, options),
+	mediaFolders: (options?: InvokeOptions) => __TAURI_INVOKE<MediaFolders_Serialize>("media_folders", undefined, options),
+	saveSearchFolder: (previousPath: string | null, path: string, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("save_search_folder", { previousPath, path }, options),
+	chooseFolder: (initialPath: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", { initialPath }, options),
+	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("remove_folder", { path }, options),
 	preferences: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("preferences", undefined, options),
 	terminalOptions: (options?: InvokeOptions) => __TAURI_INVOKE<TerminalOption[]>("terminal_options", undefined, options),
 	setPreferredTerminal: (terminal: TerminalId, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_preferred_terminal", { terminal }, options),
@@ -30,8 +34,6 @@ export const commands = {
 	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
 	restartTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("restart_tutorial", undefined, options),
 	checkForUpdates: (options?: InvokeOptions) => __TAURI_INVOKE<void>("check_for_updates", undefined, options),
-	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_folder", undefined, options),
-	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { path }, options),
 	refreshIndex: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh_index", undefined, options),
 	executeAction: (path: string, action: ItemAction, query: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action, query }, options),
 	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("run_command", { request }, options),
@@ -312,6 +314,20 @@ export type LauncherShortcuts_Serialize = {
 };
 
 export type MatchTier = "path" | "fuzzy" | "substring" | "typo" | "abbreviation" | "word_prefix" | "prefix" | "word" | "qualified_exact" | "exact";
+
+export type MediaFolders = MediaFolders_Serialize | MediaFolders_Deserialize;
+
+export type MediaFolders_Deserialize = {
+	pictures?: string | null,
+	music?: string | null,
+	videos?: string | null,
+};
+
+export type MediaFolders_Serialize = {
+	pictures: string | null,
+	music: string | null,
+	videos: string | null,
+};
 
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 

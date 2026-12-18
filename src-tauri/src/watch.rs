@@ -300,8 +300,8 @@ mod tests {
         let anchor = root.join("Beam Anchor.txt");
         fs::write(&anchor, "").unwrap();
 
-        let db = Database::open(Path::new(":memory:")).unwrap();
-        db.add_root(&roots[0]).unwrap();
+        let mut db = Database::open(Path::new(":memory:")).unwrap();
+        db.replace_roots(&roots).unwrap();
         let index = Index::new(db).unwrap();
         let initial = Changes::from_events(&roots, &HashSet::from([root.clone()]));
         assert!(index.reconcile(&roots, Arc::new(initial)).unwrap());
