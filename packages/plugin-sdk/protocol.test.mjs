@@ -69,3 +69,35 @@ test("shared manifest fixtures match the SDK packager", async () => {
     else assert.throws(validate, /Invalid/);
   }
 });
+
+test("workspace views validate data and controls before rendering", () => {
+  const title = "Fixture";
+  const item = { id: "one", title };
+  const controls = [{ kind: "combobox", id: "mode", label: "Mode", value: "a", options: [{ value: "a", label: "A" }] }];
+  const date = "2028-02-29";
+  const cases = [
+    [{ kind: "chat", messages: [{ id: "1", role: "assistant", body: "Text" }] }, { messages: [{ id: "1", role: "other" }] }],
+    [{ kind: "transform", value: "", result: { bodyFormat: "code", body: "a" } }, { debounceMs: -1 }],
+    [{ kind: "grid", columns: 4, sections: [{ ...item, items: [item] }] }, { columns: 0 }],
+    [{ kind: "calendar", date, events: [{ ...item, date, time: "12:30" }] }, { date: "2027-02-29" }],
+    [{ kind: "table", columns: [{ id: "a", label: "A" }], rows: [{ ...item, cells: { a: 1 } }] },
+      { rows: [{ ...item, cells: { a: {} } }] }],
+  ];
+  for (const [view, bad] of cases) {
+    const fixture = { ...view, title, controls, status: { kind: "progress", message: "Working", progress: 0.2 } };
+    assert.ok(render(fixture), view.kind);
+    assert.equal(render({ ...fixture, ...bad }), false);
+    assert.equal(render({ ...fixture, controls: [{ ...controls[0], options: [null] }] }), false);
+    assert.equal(render({ ...fixture, status: { ...fixture.status, progress: 2 } }), false);
+  }
+});
+
+test("form controls keep string values", () => {
+  const fields = ["time", "datetime", "checkbox", "slider"].map((kind, i) => ({
+    kind, id: kind, label: kind, value: ["10:30", "2026-12-18T10:30", "false", "3"][i], min: 0, max: 5,
+  }));
+  const form = { kind: "form", title: "Fixture", submitLabel: "Save", submitActionId: "save", fields };
+  assert.ok(render(form));
+  assert.equal(render({ ...form, fields: [{ ...fields[2], value: true }] }), false);
+  assert.equal(render({ ...form, fields: [{ ...fields[3], step: 0 }] }), false);
+});

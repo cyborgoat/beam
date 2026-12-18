@@ -16,5 +16,5 @@ Status: Local package install, CDN catalog install, and `beam://` deep-link inst
 ## Future direction
 
 - Publish a signed package format for stronger distribution guarantees.
-- Expand the host API carefully (credentials, networked services) only after explicit activation and clearer sandbox boundaries.
+- Extend the existing per-domain connection controls with token renewal when supported.
 - Keep account credentials and connected-service requests initiated by Beam after the user opens a command, not during root search.

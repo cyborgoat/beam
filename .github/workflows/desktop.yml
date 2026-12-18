@@ -59,6 +59,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          node --test tests/releaseVersion.test.mjs
           version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$RELEASE_TAG" != "v$version" ]]; then
             echo "::error::The release tag must match the v-prefixed version in src-tauri/tauri.conf.json."

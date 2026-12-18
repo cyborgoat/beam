@@ -10,6 +10,9 @@ function method<Result>() {
 }
 const action = method<void>();
 export const rpcContract = {
+  "http.request": method<{ status: number; body: string }>()({ requestId: "string", request: "string" }, "network"),
+  "http.cancel": action({ requestId: "string" }, "network"),
+  "calendar.read": method<string>()({ fileId: "string" }, "calendar:read"),
   "notes.request": method<string>()({ request: "string" }, "notes:folder"),
   "notes.choose": method<boolean>()({}, "notes:folder"),
   "storage.get": method<string | null>()({ key: "string" }, "storage"),
@@ -29,6 +32,7 @@ export const rpcContract = {
 
 export type RpcMethod = keyof typeof rpcContract;
 export function rpcTimeoutMs(method?: RpcMethod): number {
+  if (method === "http.request") return 100_000;
   return method === "files.pick" || method === "notes.choose" ? 300_000 : 30_000;
 }
 
@@ -90,6 +94,13 @@ const option = (v: unknown) => object(v) && text(v.value) && text(v.label);
 function field(v: unknown): boolean {
   if (!object(v) || !text(v.id) || !text(v.label)) return false;
   switch (v.kind) {
+    case "checkbox":
+      return v.value === "true" || v.value === "false";
+    case "slider":
+      return typeof v.value === "string" && v.value.trim() !== "" && Number.isFinite(Number(v.value)) &&
+        typeof v.min === "number" && typeof v.max === "number" && Number.isFinite(v.min) &&
+        Number.isFinite(v.max) && v.min < v.max && Number(v.value) >= v.min && Number(v.value) <= v.max &&
+        optional(v.step, n => typeof n === "number" && Number.isFinite(n) && n > 0);
     case "color":
       return text(v.value) && /^#[a-f0-9]{6}$/i.test(v.value);
     case "tags":
@@ -103,9 +114,11 @@ function field(v: unknown): boolean {
       return (
         text(v.value) &&
         optional(v.autoFocus, b => typeof b === "boolean") &&
-        optional(v.style, (s) => s === "icons" || s === "dropdown" || s === "segmented") &&
+        optional(v.style, (s) => s === "icons" || s === "dropdown" || s === "segmented" || s === "combobox" || s === "radio") &&
         array(v.options, (item) => object(item) && option(item) && strings(item, "icon", "color"))
       );
+    case "time":
+    case "datetime":
     case "date":
       return text(v.value) && optional(v.presets, (p) => array(p, option));
     case "files":
@@ -130,16 +143,64 @@ function field(v: unknown): boolean {
 const validHeight = (h: unknown) => typeof h === "number" && Number.isFinite(h) && h > 0;
 const validLayout = (layout: unknown) => layout === "document" || layout === "composer";
 
+const range = (v: unknown, min: number, max: number) =>
+  typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+const date = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+const rich = (v: unknown) => object(v) && strings(v, "body", "language") &&
+  optional(v.bodyFormat, f => f === "markdown" || f === "code" || f === "text") &&
+  optional(v.lineNumbers, b => typeof b === "boolean");
+const attachment = (v: unknown) => object(v) && text(v.id) && text(v.name) &&
+  text(v.openActionId) && strings(v, "meta", "removeActionId", "revealActionId");
+const tool = (v: unknown) => object(v) && (v.kind === "action"
+  ? validAction(v.action) && optional(v.disabled, b => typeof b === "boolean")
+  : (v.kind === "combobox" || v.kind === "tabs" || v.kind === "segmented") &&
+    text(v.id) && option(v) && array(v.options, option));
+
 function view(v: unknown): boolean {
   if (
     !object(v) ||
     !actions(v) ||
     !optional(v.preferredHeight, validHeight) ||
-    !strings(v, "title", "subtitle") ||
+    !strings(v, "title", "subtitle", "navigationKey") ||
+    !optional(v.controls, a => array(a, c => tool(c) ||
+      (v.kind === "list" && object(c) && c.kind === "filter" && validFilter(c.filter)))) ||
+    !optional(v.status, s => object(s) && text(s.message) &&
+      (s.kind === "loading" || s.kind === "empty" || s.kind === "error" || s.kind === "progress") &&
+      optional(s.progress, n => typeof n === "number" && n >= 0 && n <= 1)) ||
     !optional(v.badge, (b) => object(b) && text(b.label) && strings(b, "icon"))
   )
     return false;
   switch (v.kind) {
+    case "chat":
+      return text(v.title) && strings(v, "placeholder") &&
+        optional(v.stopAction, validAction) && optional(v.attachAction, validAction) &&
+        array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author") &&
+          (m.role === "user" || m.role === "assistant" || m.role === "system") &&
+          optional(m.actions, a => array(a, validAction)) &&
+          optional(m.attachments, a => array(a, attachment)) &&
+          optional(m.sources, a => array(a, s => object(s) && text(s.label) && text(s.url))));
+    case "transform":
+      return text(v.title) && text(v.value) && strings(v, "placeholder") && rich(v.result) &&
+        optional(v.layout, l => l === "split" || l === "stacked") &&
+        optional(v.debounceMs, ms => range(ms, 0, 60000)) &&
+        optional(v.resultActions, a => array(a, validAction));
+    case "grid":
+      return text(v.title) && range(v.columns, 1, 12) && strings(v, "searchValue", "searchPlaceholder") &&
+        array(v.sections, s => object(s) && text(s.id) && text(s.title) && array(s.items, item =>
+          object(item) && validItem(item) && strings(item, "emoji", "imageFileId") &&
+          optional(item.swatch, c => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c))));
+    case "calendar":
+      return text(v.title) && date(v.date) && array(v.events, e =>
+        object(e) && validItem(e) && date(e.date) && strings(e, "time", "color"));
+    case "table":
+      return text(v.title) && optional(v.pageSize, n => range(n, 1, 200)) &&
+        Array.isArray(v.columns) && v.columns.length > 0 &&
+        array(v.columns, c => object(c) && text(c.id) && text(c.label) &&
+          optional(c.align, a => a === "left" || a === "right") && optional(c.width, n => range(n, 32, 800))) &&
+        array(v.rows, r => object(r) && validItem(r) && object(r.cells) &&
+          Object.values(r.cells).every(c => text(c) || Number.isFinite(c)) &&
+          optional(r.trend, t => Array.isArray(t) && t.length <= 256 && t.every(Number.isFinite)));
     case "list":
       return (
         optional(v.trackSelection, b => typeof b === "boolean") &&
@@ -155,10 +216,6 @@ function view(v: unknown): boolean {
           (e) => object(e) && text(e.title) && strings(e, "description") && optional(e.action, validAction),
         ) &&
         optional(v.filter, validFilter) &&
-        optional(v.controls, controls => array(controls, c => object(c) && (
-          (c.kind === "filter" && validFilter(c.filter)) ||
-          (c.kind === "action" && validAction(c.action) && optional(c.disabled, d => typeof d === "boolean"))
-        ))) &&
         array(
           v.sections,
           (s) =>
@@ -182,29 +239,10 @@ function view(v: unknown): boolean {
     case "detail":
       return (
         text(v.title) &&
-        strings(v, "body", "language") &&
-        optional(v.bodyFormat, (f) => f === "markdown" || f === "code" || f === "text") &&
-        optional(v.lineNumbers, (n) => typeof n === "boolean") &&
-        optional(
-          v.status,
-          (s) =>
-            object(s) &&
-            text(s.message) &&
-            (s.kind === "loading" || s.kind === "empty" || s.kind === "error"),
-        ) &&
+        rich(v) &&
         optional(v.metadataStyle, style => style === "inline") &&
         array(v.metadata, option) &&
-        optional(v.attachments, (a) =>
-          array(
-            a,
-            (item) =>
-              object(item) &&
-              text(item.id) &&
-              text(item.name) &&
-              text(item.openActionId) &&
-              strings(item, "meta"),
-          ),
-        )
+        optional(v.attachments, a => array(a, attachment))
       );
     default:
       return false;
@@ -221,7 +259,7 @@ export function viewError(v: unknown) {
   }
   if (v.kind === "detail")
     return "Invalid detail view. Check bodyFormat, language, status, metadata and attachments.";
-  return "Invalid plugin view. Expected a list, form or detail with valid actions.";
+  return "Invalid plugin view. Check the view kind, required fields, controls and actions.";
 }
 
 export function validMessage(v: unknown): v is WorkerToHostMessage {

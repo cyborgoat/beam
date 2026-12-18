@@ -4,6 +4,7 @@ mod registry;
 use registry::*;
 #[path = "native/calculator.rs"]
 pub mod calculator;
+mod image_resource;
 pub mod dynamic;
 #[path = "native/quicklinks.rs"]
 pub mod quicklinks;
@@ -293,6 +294,9 @@ struct ModuleInfo {
     version: Option<String>,
     overriding_bundled: bool,
     permissions: Vec<String>,
+    network_domains: Vec<String>,
+    oauth: Option<dynamic::OAuthConfig>,
+    plugin_revision: u32,
 }
 #[derive(Serialize, Type)]
 pub struct PluginSettings {

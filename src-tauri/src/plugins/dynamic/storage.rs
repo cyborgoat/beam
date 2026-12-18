@@ -362,3 +362,46 @@ pub async fn plugin_open_url(
     .await
     .map_err(crate::error_message)?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plugin_resource(
+    app: AppHandle,
+    plugin_id: String,
+    session: u32,
+    file_id: String,
+    kind: String,
+) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Read;
+    tauri::async_runtime::spawn_blocking(move || {
+        let permission = match kind.as_str() {
+            "thumbnail" => PluginPermission::FilesOpen,
+            "calendar" => PluginPermission::CalendarRead,
+            _ => return Err("Unknown resource kind.".to_owned()),
+        };
+        require_plugin_permission(&app.state::<Registry>(), &plugin_id, session, permission)?;
+        let path = resolve_owned_file(&app, &plugin_id, &file_id)?;
+        let mut bytes = Vec::new();
+        fs::File::open(&path)
+            .map_err(crate::error_message)?
+            .take(2 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(crate::error_message)?;
+        if kind == "thumbnail" {
+            let png = super::super::image_resource::normalize_icon(&bytes)?;
+            return Ok(format!("data:image/png;base64,{}", STANDARD.encode(png)));
+        }
+        if bytes.len() > 2 * 1024 * 1024
+            || !path
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("ics"))
+            || !bytes.starts_with(b"BEGIN:VCALENDAR")
+        {
+            return Err("Choose an iCalendar file up to 2 MB.".into());
+        }
+        String::from_utf8(bytes).map_err(|_| "Expected UTF-8 iCalendar data.".into())
+    })
+    .await
+    .map_err(crate::error_message)?
+}

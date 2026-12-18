@@ -40,6 +40,8 @@ mod permissions;
 pub use permissions::*;
 mod notes;
 pub use notes::*;
+mod network;
+pub use network::*;
 mod storage;
 pub use storage::*;
 mod watcher;

@@ -1,5 +1,5 @@
 import { Component, useMemo, useState, type ReactNode } from "react";
-import type { DetailView } from "@beam/plugin-sdk";
+import type { RichContent } from "@beam/plugin-sdk";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import { common, createLowlight } from "lowlight";
@@ -68,7 +68,7 @@ class ReaderBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
 }
 
-export default function RichBody({ view, openLink }: { view: DetailView; openLink?: (url: string) => void }) {
+export default function RichBody({ view, openLink }: { view: RichContent; openLink?: (url: string) => void }) {
   return (
     <ReaderBoundary key={view.bodyFormat}>
       <div className="rich-body">

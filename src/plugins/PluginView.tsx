@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
-import { Check, ChevronDown, ChevronLeft, ChevronUp, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
-import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
+import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
@@ -10,12 +10,24 @@ import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
 import { errorMessage } from "../preferences-client";
 import { canRunActionShortcut, formatShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
 import { Button, ConfirmDialog } from "../ui/controls";
-import { actionKeys, boundAction, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
-import { DetailBody, FormBody, ListBody } from "./PluginBodies";
+import { actionKeys, boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
+import { ListBody } from "./views/ListView";
+import { FormBody } from "./views/FormView";
+import { DetailBody } from "./views/DetailView";
+import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
+import { useTablePage } from "./views/useTablePage";
+import { splitControls } from "./transformControls";
+import "./views.css";
 import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
 
 export type { ActivePluginTarget } from "./usePluginSession";
+
+const ChatBody = lazy(() => import("./views/ChatView"));
+const TransformBody = lazy(() => import("./views/TransformView"));
+const TableBody = lazy(() => import("./views/TableView"));
+const GridBody = lazy(() => import("./views/GridView"));
+const CalendarBody = lazy(() => import("./views/CalendarView"));
 
 type Props = {
   target: ActivePluginTarget;
@@ -88,13 +100,24 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const { sessionRef, view, bundle, error, setError, generation, acknowledgedEvent } =
     usePluginSession(target, revision, onPop, showToast);
   const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, view?.preferredHeight);
+  const dispatch = useCallback<Dispatch>(event => sessionRef.current?.dispatch(event), [sessionRef]);
+  const thumbnail = useCallback((fileId: string) => sessionRef.current?.thumbnail(fileId), [sessionRef]);
+  const openLink = bundle?.permissions.includes("open_url")
+    ? (url: string) => void sessionRef.current?.openLink(url).catch(reason => setError(errorMessage(reason)))
+    : undefined;
+  const table = useTablePage(view?.kind === "table" ? view : undefined);
+  const searchable = view?.kind === "list" || view?.kind === "grid" ? view : undefined;
+  const chat = view?.kind === "chat";
+  const transform = view?.kind === "transform";
+  const paired = transform ? splitControls(view) : undefined;
+  const hasEditor = view?.kind === "form" || chat || transform;
   const list = view?.kind === "list" ? view : undefined;
   const filters = list?.controls?.flatMap(c => c.kind === "filter" ? [c.filter] : []);
   const activeFilter = list?.filter?.id === filterId ? list?.filter : filters?.find(f => f.id === filterId);
   const filterOpen = !!activeFilter;
   const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
   const pendingSearch = searchEdit && searchEdit.eventId > acknowledgedEvent ? searchEdit.value : undefined;
-  const searchValue = view?.kind === "list" ? pendingSearch ?? view.searchValue ?? "" : "";
+  const searchValue = searchable ? pendingSearch ?? searchable.searchValue ?? "" : "";
 
   useEffect(() => {
     setActionsOpen(false);
@@ -102,10 +125,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     setConfirmation(null);
     setUrlDrafts({});
     setSearchEdit(undefined);
-  }, [generation]);
+  }, [generation, view?.navigationKey]);
 
   useEffect(() => {
-    if (view?.kind !== "list") {
+    if (!searchable) {
       setSearchEdit(undefined);
       setSelection(current => current && { ...current, returning: true });
     }
@@ -126,12 +149,13 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, []);
 
   const formLayout = view?.kind === "form" ? view.layout : undefined;
+  const hasPairedControls = !!paired;
   // The active layer owns focus. Do not refocus the editor on every worker render.
   const overlay = pendingConfirmation ? "confirmation" : actionsOpen ? "actions" : filterOpen ? "filter" : null;
   useLayoutEffect(() => {
     if (overlay === "filter") filterInputRef.current?.focus();
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
-  }, [view?.kind, formLayout, summonTick, focusTarget, overlay, filterId]);
+  }, [view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, focusTarget, overlay, filterId]);
   useFocusRecovery(
     overlay === "filter" || (!overlay && view?.kind !== "form"),
     () => overlay === "filter" ? filterInputRef.current : focusTarget(),
@@ -159,23 +183,31 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }, [filterOpen]);
 
   const flatListItems: ListItem[] = useMemo(() => {
-    if (!view || view.kind !== "list") return [];
-    return view.sections.flatMap((section) => section.items);
-  }, [view]);
+    if (view?.kind === "table") return table.rows;
+    if (view?.kind === "calendar") return view.events.filter(e => e.date === view.date);
+    if (!searchable) return [];
+    return searchable.sections.flatMap((section) => section.items);
+  }, [view, searchable, table.rows]);
 
   // On return a split view may already be previewing a newly created or moved item.
-  const selectionId = view?.kind === "list" && (!selection || selection.returning)
-    ? view.preview?.itemId ?? selection?.id : selection?.id;
+  const [history] = useState(() => new Map<string, { id?: string; scroll: number }>());
+  const screen = view?.navigationKey;
+  const previousScreen = useRef<string>(undefined);
+  const returning = screen !== undefined && previousScreen.current !== screen;
+  const previewSelection = !selection || selection.returning ? list?.preview?.itemId : undefined;
+  const selectionId = returning ? history.get(screen)?.id ?? previewSelection : previewSelection ?? selection?.id;
   const foundIndex = flatListItems.findIndex((item) => item.id === selectionId);
-  const selectedIndex = foundIndex >= 0 ? foundIndex : Math.min(selection?.index ?? 0, flatListItems.length - 1);
+  const selectedIndex = foundIndex >= 0 ? foundIndex :
+    Math.min(returning ? 0 : selection?.index ?? 0, flatListItems.length - 1);
   const selectedItem = flatListItems[selectedIndex];
   const previewId = view?.kind === "list" && view.split ? selectedItem?.id : undefined;
-  const trackedId = list?.trackSelection ? selectedItem?.id : previewId;
+  const trackSelection = list ? list.trackSelection : view && hasSelectableRows(view);
+  const trackedId = trackSelection ? selectedItem?.id : previewId;
   useEffect(() => {
     if (!trackedId) return;
     const timer = setTimeout(() => sessionRef.current?.dispatch({ type: "selection_change", itemId: trackedId }), 60);
     return () => clearTimeout(timer);
-  }, [trackedId, generation]);
+  }, [trackedId, generation, screen]);
 
   useEffect(() => {
     if (!bundle?.permissions.includes("notes:folder")) return;
@@ -191,8 +223,26 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     if (!selectedItem) return;
     setSelection((current) => current?.id === selectedItem.id && current.index === selectedIndex && !current.returning
       ? current : { id: selectedItem.id, index: selectedIndex });
+  }, [selectedIndex, selectedItem?.id]);
+  useEffect(() => {
+    if (returning && history.has(screen)) return;
     document.getElementById(`beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex, selectedItem, height]);
+  }, [selectedIndex, selectedItem?.id, height, screen]);
+
+  useLayoutEffect(() => {
+    previousScreen.current = screen;
+    if (screen === undefined) return;
+    const scroll = history.get(screen)?.scroll;
+    const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
+    if (pane && scroll !== undefined) pane.scrollTop = scroll;
+  }, [screen, history]);
+
+  useEffect(() => { history.clear(); }, [generation, history]);
+  useEffect(() => {
+    if (screen === undefined) return;
+    history.set(screen, { id: selectedItem?.id, scroll: history.get(screen)?.scroll ?? 0 });
+    if (history.size > 64) history.delete(history.keys().next().value!);
+  }, [screen, selectedItem?.id, history]);
 
   function selectItem(id: string) {
     const index = flatListItems.findIndex((item) => item.id === id);
@@ -200,7 +250,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     pendingOpen.cancel();
     if (pendingSearch !== undefined && searchEdit) setSearchEdit({ ...searchEdit, choice: id });
     setSelection({ id, index });
-    searchInputRef.current?.focus({ preventScroll: true });
+    (searchInputRef.current ?? contentRef.current)?.focus({ preventScroll: true });
   }
 
   const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
@@ -213,10 +263,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       return;
     }
     const eventId = sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId, payload: action.payload, confirmed });
-    if (view?.kind === "list" && view.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
+    if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
-  }, [sessionRef, view, searchValue]);
+  }, [sessionRef, view, searchValue, searchable]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -227,7 +277,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       return;
     }
     runAction({ action, itemId });
-    if (view.kind === "list") searchInputRef.current?.focus({ preventScroll: true });
+    searchInputRef.current?.focus({ preventScroll: true });
   }, [generation, pendingOpen, runAction, view]);
 
   const filterGroupsFiltered = useMemo(() => {
@@ -260,7 +310,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   const availableActions = useMemo(() => view ? resolveActions(view, selectedItem) : [], [view, selectedItem]);
 
   function activatePrimary() {
-    if (view?.kind === "list" && pendingSearch !== undefined && searchEdit) {
+    if (searchable && pendingSearch !== undefined && searchEdit) {
       pendingOpen.queue(searchEdit.eventId, searchEdit.choice ?? null);
     } else if (activePrimaryAction) {
       dispatchAction(activePrimaryAction.action, activePrimaryAction.itemId);
@@ -275,7 +325,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }, [pendingOpen, generation, summonTick]);
 
   useLayoutEffect(() => {
-    if (overlay || view?.kind !== "list" || error || !searchEdit) {
+    if (overlay || !searchable || error || !searchEdit) {
       pendingOpen.cancel();
     } else if (pendingSearch === undefined && pendingOpen.take(searchEdit.eventId, selectedItem?.id)) {
       activatePrimary();
@@ -370,7 +420,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   function handleKeyDown(event: LauncherKey) {
     if (ignoreKey(event) || pendingConfirmation) return;
 
-    if (event.target instanceof Element && event.target.closest(".icon-picker:has([aria-expanded=true]), .ui-select-content")) return;
+    if (event.target instanceof Element && event.target.closest(".icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
       event.preventDefault();
       if (event.repeat) return;
@@ -379,7 +429,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       return;
     }
 
-    const backspace = !actionsOpen && view?.kind !== "form" &&
+    const backspace = !actionsOpen && !hasEditor &&
       isEmptyBackspace(event, filterOpen ? filterQuery : searchValue);
     if (event.key === "Escape" || backspace) {
       event.preventDefault();
@@ -387,7 +437,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       if (filterOpen || actionsOpen) {
         setFilterId(undefined);
         setActionsOpen(false);
-      } else if (view?.kind === "list" && searchValue.length > 0) {
+      } else if (searchable && searchValue.length > 0) {
         changeSearch("");
         searchInputRef.current?.focus();
       } else {
@@ -419,12 +469,20 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
     if (view.kind === "form" || editing || element?.closest("button, a")) return;
 
-    if (view.kind === "list" && flatListItems.length) {
+    if (flatListItems.length) {
+      if (view.kind === "grid" && !modified && !event.shiftKey && !searchValue &&
+          (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        const step = event.key === "ArrowLeft" ? -1 : 1;
+        selectItem(flatListItems[(selectedIndex + step + flatListItems.length) % flatListItems.length].id);
+        return;
+      }
       const nav = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n") ? 1
         : event.key === "ArrowUp" || (event.ctrlKey && event.key === "p") ? -1 : 0;
       if (nav) {
         event.preventDefault();
-        const index = (selectedIndex + nav + flatListItems.length) % flatListItems.length;
+        const step = view.kind === "grid" ? view.columns : 1;
+        const index = (selectedIndex + nav * step % flatListItems.length + flatListItems.length) % flatListItems.length;
         selectItem(flatListItems[index].id);
         return;
       }
@@ -445,23 +503,65 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     ? availableActions.find(({ action }) => action.id === listPrimary.id && action.keybinding === shortcuts.new)
     : undefined;
   const separateCreate = createHint && createHint.action.id !== activePrimaryAction?.action.id;
-  const primaryKeys = activePrimaryAction && (view?.kind === "form" ? actionKeys(activePrimaryAction.action) : ["↵"]);
+  const primaryKeys = activePrimaryAction && (hasEditor
+    ? actionKeys(activePrimaryAction.action) : ["↵"]);
+  const commandLabel = transform && paired && !view.badge ? view.title : badgeLabel;
+  const controls = view?.controls ?? [];
+  const headerTools = (chat || transform) && controls.length === 1 && controls[0].kind === "combobox";
+  function changeControl(controlId: string, value: string) {
+    const id = dispatch({ type: "control_change", controlId, value });
+    if (searchable) trackListChange(id);
+  }
+  const tools = controls.length > 0 && <ViewTools controls={controls} run={dispatchAction}
+    activeFilter={activeFilter} toggleFilter={toggleFilter} onChange={changeControl} />;
+  const back = (
+    <button
+      type="button"
+      className="icon-button ext-back-button"
+      aria-label="Back"
+      title={hasEditor || searchValue ? "Back (Esc)" : "Back (Esc or Backspace)"}
+      onClick={navigateBack}
+    >
+      <ChevronLeft size={18} />
+    </button>
+  );
+  const actionsTrigger = (
+    <button
+      ref={actionsTriggerRef}
+      disabled={!view}
+      type="button"
+      className={"actions-trigger" + (actionsOpen ? " is-open" : "")}
+      title={"Actions · " + formatShortcut(launcherShortcuts.actions)}
+      aria-label="Actions"
+      aria-haspopup="menu"
+      aria-expanded={actionsOpen}
+      aria-keyshortcuts={launcherShortcuts.actions}
+      onClick={() => {
+        setFilterId(undefined);
+        setActionsOpen((open) => !open);
+      }}
+    >
+      {chat ? <Ellipsis size={19} /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
+    </button>
+  );
+  const feedback = toast && (
+    <span className="launcher-toast" role="status" title={toast}>
+      <Check size={12} aria-hidden="true" /> <span>{toast}</span>
+    </span>
+  );
 
   return (
-    <div ref={contentRef} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
+    <div ref={contentRef} data-view={view?.kind} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
+      onScrollCapture={event => {
+        if (screen === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains("ext-scroll")) return;
+        history.set(screen, { id: selectedItem?.id, scroll: event.target.scrollTop });
+      }}
       data-resizable={style ? true : undefined} data-document={documentForm || undefined} style={style}>
-      <div className="ext-topbar">
-        <button
-          type="button"
-          className="icon-button ext-back-button"
-          aria-label="Back"
-          title={view?.kind === "form" || searchValue ? "Back (Esc)" : "Back (Esc or Backspace)"}
-          onClick={navigateBack}
-        >
-          <ChevronLeft size={18} />
-        </button>
+      {!paired && <div className="ext-topbar">
+        {back}
+        {chat && <PluginIcon icon={badgeIcon} />}
 
-        {view?.kind === "list" ? (
+        {view?.kind === "list" || view?.kind === "grid" ? (
           <>
             <input
               ref={searchInputRef}
@@ -489,7 +589,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
               </button>
             )}
             {selectedItem && <span className="sr-only" role="status">{selectedItem.title}</span>}
-            {view.filter && (
+            {view.kind === "list" && view.filter && (
               <button
                 type="button"
                 className={"ext-filter-trigger" + (activeFilter === view.filter ? " is-open" : "")}
@@ -509,9 +609,14 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         ) : (
           <div className="ext-topbar-title">
             <strong>{view?.title ?? target.title}</strong>
+            {chat && badgeLabel !== view.title && <span>{badgeLabel}</span>}
             {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
+        {headerTools && tools}
+        {chat && activePrimaryAction && <button className="toolbar-button" onClick={activatePrimary}>
+          {activePrimaryAction.action.label}
+        </button>}
         {documentForm && view.toolbar?.map(action => {
           const Icon = action.icon && resolveIconGlyph(action.icon);
           return <button key={action.id} type="button" className="toolbar-button ext-document-action"
@@ -520,30 +625,12 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
             {action.label}
           </button>;
         })}
-      </div>
+      </div>}
 
       <section className={"launcher-body ext-body" + (actionsOpen ? " has-actions" : "")}>
-        {list?.controls?.length ? <div className="ext-list-controls">
-          {list.controls.map(control => {
-            if (control.kind === "action") {
-              const { action, disabled } = control;
-              const Icon = action.icon && resolveIconGlyph(action.icon);
-              return <button key={action.id} type="button" className="ext-control-action"
-                aria-label={action.label} title={action.label} disabled={disabled}
-                onClick={() => dispatchAction(action)}>
-                {Icon ? <Icon size={17} /> : action.label}
-              </button>;
-            }
-            const { filter } = control;
-            const selected = filter.groups.flatMap(group => group.options).find(o => o.value === filter.value);
-            return <button key={filter.id} type="button" className="ext-control-filter"
-              aria-expanded={activeFilter === filter} aria-haspopup="menu"
-              onClick={event => toggleFilter(filter.id, event.currentTarget)}>
-              <small>{filter.label}</small>
-              <strong>{selected?.label ?? filter.value}</strong><ChevronDown size={14} />
-            </button>;
-          })}
-        </div> : null}
+        {!headerTools && !paired && tools}
+        {view && view.kind !== "detail" && view.kind !== "transform" && view.kind !== "chat" &&
+          view.status && <Status status={view.status} />}
         {activeFilter && (
           <div
             ref={filterPopoverRef}
@@ -628,7 +715,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         )}
 
         {view?.kind === "list" && (
-          <div className={previewId ? "ext-split" : "ext-list-only"}>
+          <div key={screen} className={previewId ? "ext-split" : "ext-list-only"}>
             <ListBody
               view={view}
               selectedIndex={selectedIndex}
@@ -643,7 +730,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         )}
 
         {view?.kind === "form" && (
-          <FormBody
+          <FormBody key={screen}
             view={view}
             acknowledgedEvent={acknowledgedEvent}
             firstInputRef={firstFormInputRef}
@@ -660,9 +747,22 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         )}
 
         {view?.kind === "detail" && (
-          <DetailBody view={view} onAction={dispatchAction} openLink={bundle?.permissions.includes("open_url") ?
-            url => void sessionRef.current?.openLink(url).catch(reason=>setError(String(reason))) : undefined}/>
+          <DetailBody key={screen} view={view} onAction={dispatchAction} openLink={openLink} />
         )}
+
+        <Suspense key={screen} fallback={<Status status={{ kind: "loading", message: "Loading…" }} />}>
+          {chat && <ChatBody view={view} dispatch={dispatch} run={dispatchAction} openLink={openLink}
+            actionsTrigger={actionsTrigger} feedback={feedback} grip={grip} />}
+          {transform && <TransformBody view={view} dispatch={dispatch}
+            panes={paired} back={back} onControlChange={changeControl}
+            acknowledgedEvent={acknowledgedEvent} run={dispatchAction} openLink={openLink} />}
+          {view?.kind === "grid" && <GridBody view={view} selectedIndex={selectedIndex} select={selectItem}
+            run={dispatchAction} thumbnail={thumbnail} />}
+          {view?.kind === "table" && <TableBody view={view} page={table} selectedIndex={selectedIndex}
+            select={selectItem} run={dispatchAction} />}
+          {view?.kind === "calendar" && <CalendarBody view={view} dispatch={dispatch} selectedIndex={selectedIndex}
+            select={selectItem} run={dispatchAction} />}
+        </Suspense>
 
         {error && (
           <div className="notice ext-notice" role="alert">
@@ -675,17 +775,13 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
           </div>
         )}
 
-        <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
+        {!chat && <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
           <div className="ext-footer-left">
-            <span className="ext-command-pill" title={badgeLabel}>
+            <span className="ext-command-pill" title={commandLabel}>
               <PluginIcon icon={badgeIcon} />
-              <span className="ext-command-label">{badgeLabel}</span>
+              <span className="ext-command-label">{commandLabel}</span>
             </span>
-            {toast && (
-              <span className="launcher-toast" role="status" title={toast}>
-                <Check size={12} aria-hidden="true" /> <span>{toast}</span>
-              </span>
-            )}
+            {feedback}
           </div>
           {grip}
           <div className="footer-actions">
@@ -712,23 +808,9 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
               </>
             )}
             {activePrimaryAction && <span className="footer-divider" aria-hidden="true" />}
-            <button
-              ref={actionsTriggerRef}
-              disabled={!view}
-              type="button"
-              className={"actions-trigger" + (actionsOpen ? " is-open" : "")}
-              aria-haspopup="menu"
-              aria-expanded={actionsOpen}
-              aria-keyshortcuts={launcherShortcuts.actions}
-              onClick={() => {
-                setFilterId(undefined);
-                setActionsOpen((open) => !open);
-              }}
-            >
-              Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd>
-            </button>
+            {actionsTrigger}
           </div>
-        </footer>
+        </footer>}
 
         {actionsOpen && (
           <ActionPanel

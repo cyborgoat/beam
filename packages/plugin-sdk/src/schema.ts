@@ -9,6 +9,8 @@ export type SemanticColor =
 
 export type PluginPermission =
   | "notes:folder"
+  | "network"
+  | "calendar:read"
   | "storage"
   | "files:pick"
   | "files:open"
@@ -56,6 +58,8 @@ export interface PluginManifest {
   icon?: string;
   entry: string;
   permissions?: PluginPermission[];
+  networkDomains?: string[];
+  oauth?: { domain: string; authorizeUrl: string; tokenUrl: string; clientId: string; scopes: string[] };
   preferences?: PluginFieldSpec[];
   commands: PluginCommandSpec[];
 }
@@ -155,11 +159,9 @@ export interface ListSection {
   items: ListItem[];
 }
 
-export type ListControl =
-  | { kind: "filter"; filter: ListFilter }
-  | { kind: "action"; action: ActionItem; disabled?: boolean };
+export type ListControl = ViewControl | { kind: "filter"; filter: ListFilter };
 
-export interface ListView extends ViewLayout {
+export interface ListView extends ViewLayout<ListControl> {
   /** Receive selection_change even without a side preview. */
   trackSelection?: boolean;
   split?: boolean;
@@ -171,8 +173,6 @@ export interface ListView extends ViewLayout {
   searchValue?: string;
   header?: ListHeader;
   filter?: ListFilter;
-  /** Searchable filters and inline actions above the results (listControls). */
-  controls?: ListControl[];
   sections: ListSection[];
   emptyState?: {
     title: string;
@@ -201,7 +201,17 @@ export interface UrlAttachment {
   url: string;
 }
 
+interface DateField<Kind extends string> {
+  kind: Kind;
+  id: string;
+  label: string;
+  value: string;
+  presets?: FormDatePreset[];
+}
+
 export type FormField =
+  | { kind: "checkbox"; id: string; label: string; value: "true" | "false" }
+  | { kind: "slider"; id: string; label: string; value: string; min: number; max: number; step?: number }
   | {
       /** Comma-separated tags. A final comma marks the last committed chip. */
       kind: "tags";
@@ -240,15 +250,11 @@ export type FormField =
       value: string;
       options: FormSelectOption[];
       autoFocus?: boolean;
-      style?: "dropdown" | "segmented" | "icons";
+      style?: "dropdown" | "segmented" | "icons" | "combobox" | "radio";
     }
-  | {
-      kind: "date";
-      id: string;
-      label: string;
-      value: string;
-      presets?: FormDatePreset[];
-    }
+  | DateField<"date">
+  | DateField<"time">
+  | DateField<"datetime">
   | {
       kind: "files";
       id: string;
@@ -314,7 +320,6 @@ export interface DetailView extends ViewLayout {
   bodyFormat?: "text" | "markdown" | "code";
   language?: string;
   lineNumbers?: boolean;
-  status?: { kind: "loading" | "empty" | "error"; message: string };
   metadata: DetailMetadataItem[];
   metadataStyle?: "inline";
   attachments?: DetailAttachment[];
@@ -322,14 +327,108 @@ export interface DetailView extends ViewLayout {
   actions?: ActionItem[];
 }
 
-export interface ViewLayout {
+interface ChoiceControl<Kind extends string> {
+  kind: Kind;
+  id: string;
+  label: string;
+  value: string;
+  options: FormSelectOption[];
+}
+
+export type ViewControl =
+  | { kind: "action"; action: ActionItem; disabled?: boolean }
+  | ChoiceControl<"combobox">
+  | ChoiceControl<"tabs">
+  | ChoiceControl<"segmented">;
+
+export interface ViewStatus {
+  kind: "loading" | "error" | "empty" | "progress";
+  message: string;
+  /** Fraction from zero to one for determinate progress. */
+  progress?: number;
+}
+
+export interface ViewLayout<Control = ViewControl> {
+  controls?: Control[];
+  status?: ViewStatus;
+  /** Stable identity for focus, selection and scroll restoration. */
+  navigationKey?: string;
   /** Automatic height limit in logical pixels, including header and footer. Enables vertical resizing. */
   preferredHeight?: number;
 }
 
-export type PluginView = ListView | FormView | DetailView;
+interface Workspace extends ViewLayout {
+  title: string;
+  badge?: { icon?: string; label: string };
+  primaryAction?: ActionItem;
+  actions?: ActionItem[];
+}
+
+export type RichContent = Pick<DetailView, "body" | "bodyFormat" | "language" | "lineNumbers">;
+
+export interface ChatMessage extends RichContent {
+  id: string;
+  role: "user" | "assistant" | "system";
+  author?: string;
+  actions?: ActionItem[];
+  attachments?: DetailAttachment[];
+  sources?: { label: string; url: string }[];
+}
+
+export interface ChatView extends Workspace {
+  kind: "chat";
+  messages: ChatMessage[];
+  placeholder?: string;
+  stopAction?: ActionItem;
+  attachAction?: ActionItem;
+}
+
+export interface TransformView extends Workspace {
+  kind: "transform";
+  value: string;
+  placeholder?: string;
+  result: RichContent;
+  layout?: "stacked" | "split";
+  /** Delay before transform_submit after an edit. Omit for manual submission. */
+  debounceMs?: number;
+  resultActions?: ActionItem[];
+}
+
+export interface GridItem extends ListItem {
+  emoji?: string;
+  imageFileId?: string;
+  swatch?: string;
+}
+export interface GridView extends Workspace {
+  kind: "grid";
+  columns: number;
+  sections: { id: string; title: string; items: GridItem[] }[];
+  searchValue?: string;
+  searchPlaceholder?: string;
+}
+
+export interface CalendarView extends Workspace {
+  kind: "calendar";
+  /** Local civil date, YYYY-MM-DD. */
+  date: string;
+  events: (ListItem & { date: string; time?: string; color?: SemanticColor })[];
+}
+
+export interface TableView extends Workspace {
+  kind: "table";
+  columns: { id: string; label: string; align?: "left" | "right"; width?: number }[];
+  rows: (ListItem & { cells: Record<string, string | number>; trend?: number[] })[];
+  pageSize?: number;
+}
+
+export type PluginView = ListView | FormView | DetailView | ChatView | TransformView | GridView | CalendarView | TableView;
 
 export type PluginEvent =
+  | { type: "control_change"; controlId: string; value: string }
+  | { type: "chat_submit"; value: string }
+  | { type: "transform_change"; value: string }
+  | { type: "transform_submit"; value: string }
+  | { type: "date_change"; value: string }
   | { type: "selection_change"; itemId: string }
   | { type: "notes_change" }
   | { type: "search_change"; value: string }
@@ -349,6 +448,7 @@ export type HostToWorkerMessage =
       preferences: Record<string, string>;
     }
   | { type: "event"; event: PluginEvent; eventId?: number }
+  | { type: "http_chunk"; requestId: string; text: string }
   | { type: "rpc_result"; id: number; ok: true; value: unknown }
   | { type: "rpc_result"; id: number; ok: false; error: string };
 

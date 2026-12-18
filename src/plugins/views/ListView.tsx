@@ -1,0 +1,175 @@
+import { Fragment } from "react";
+import type { ActionItem, ListItem, ListView } from "@beam/plugin-sdk";
+import { Check, Plus } from "lucide-react";
+import { resolveIconGlyph } from "../../PluginIcon";
+import { InlineAction } from "../components/InlineAction";
+
+function ListIndicator({
+  item,
+  selected,
+  onActivate,
+}: {
+  item: ListItem;
+  selected: boolean;
+  onActivate: () => void;
+}) {
+  const { leading } = item;
+  if (!leading) return null;
+  const Icon = leading.kind === "icon" ? resolveIconGlyph(leading.icon) : undefined;
+  const mark = (
+    <span
+      className={`ext-leading-mark ext-leading-${leading.kind} ext-color-${leading.color ?? "muted"}`}
+      data-checked={leading.checked || undefined}
+      aria-hidden="true"
+    >
+      {leading.kind === "check" && leading.checked !== false && <Check size={12} strokeWidth={2.5} />}
+      {Icon && <Icon size={14} />}
+    </span>
+  );
+
+  if (!leading.actionId) return <span className="ext-leading">{mark}</span>;
+
+  const label = leading.label ?? (leading.kind === "icon" ? item.title : `Completion for ${item.title}`);
+  return (
+    <button
+      type="button"
+      tabIndex={selected ? 0 : -1}
+      className="ext-leading"
+      aria-label={label}
+      aria-pressed={leading.checked}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.detail <= 1) onActivate();
+      }}
+    >
+      {mark}
+    </button>
+  );
+}
+
+export function ListBody({
+  view,
+  selectedIndex,
+  onSelect,
+  onAction,
+}: {
+  view: ListView;
+  selectedIndex: number;
+  onSelect: (id: string) => void;
+  onAction: (action: ActionItem, itemId?: string) => void;
+}) {
+  let cursor = 0;
+  return (
+    <div className="ext-scroll">
+      {view.header && (
+        <div className="ext-summary">
+          <div className="ext-summary-primary">
+            <h2>{view.header.title}</h2>
+            {view.header.subtitle && <p>{view.header.subtitle}</p>}
+          </div>
+          {(view.header.secondaryTitle || view.header.secondarySubtitle) && (
+            <div className="ext-summary-secondary">
+              {view.header.secondaryTitle && <span>{view.header.secondaryTitle}</span>}
+              {view.header.secondarySubtitle && <p>{view.header.secondarySubtitle}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {view.sections.length > 0 ? (
+        <ul className="results ext-list" aria-label={view.title ?? "Items"}>
+          {view.sections.map((section) => (
+            <Fragment key={section.id}>
+              <li role="presentation" className="result-group-label ext-section-label">
+                <span>{section.title}</span>
+                {section.subtitle && <span className="ext-section-sub">{section.subtitle}</span>}
+              </li>
+              {section.items.map((item) => {
+                const pos = cursor++;
+                const isSelected = pos === selectedIndex;
+                return (
+                  <li
+                    key={item.id}
+                    id={`beam-ext-option-${pos}`}
+                    aria-current={isSelected || undefined}
+                    className={"result ext-row" + (item.completed ? " is-completed" : "")}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onSelect(item.id)}
+                    onDoubleClick={() => {
+                      const action = item.openAction ?? item.primaryAction ?? item.actions?.[0];
+                      if (action) onAction(action, item.id);
+                    }}
+                  >
+                    <ListIndicator
+                      item={item}
+                      selected={isSelected}
+                      onActivate={() => {
+                        const leading = item.leading;
+                        if (!leading?.actionId) return;
+                        const action =
+                          item.actions?.find(({ id }) => id === leading.actionId) ??
+                          (item.primaryAction?.id === leading.actionId ? item.primaryAction : undefined);
+                        onSelect(item.id);
+                        onAction(
+                          {
+                            ...action,
+                            id: leading.actionId,
+                            label: action?.label ?? leading.label ?? item.title,
+                            payload: leading.payload ?? action?.payload,
+                          },
+                          item.id,
+                        );
+                      }}
+                    />
+
+                    <span className="item-text ext-row-main">
+                      <strong title={item.title}>{item.title}</strong>
+                      {item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
+                    </span>
+
+                    {item.meta && (
+                      <span className={`ext-meta ext-text-${item.metaColor ?? "muted"}`}>{item.meta}</span>
+                    )}
+
+                    {item.accessories && item.accessories.length > 0 && (
+                      <span className="ext-accessories">
+                        {item.accessories.map((acc, idx) => {
+                          const Icon = acc.icon ? resolveIconGlyph(acc.icon) : null;
+                          return (
+                            <span
+                              key={idx}
+                              className={`ext-chip ext-chip-${acc.color ?? "muted"}`}
+                              title={acc.tooltip ?? acc.text}
+                            >
+                              {Icon && <Icon size={11} aria-hidden="true" />}
+                              {acc.text && <span>{acc.text}</span>}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
+                    {item.trailingAction && <InlineAction action={item.trailingAction}
+                      run={action => onAction(action, item.id)} />}
+                  </li>
+                );
+              })}
+            </Fragment>
+          ))}
+        </ul>
+      ) : (
+        <div className="empty-state ext-empty">
+          <p role="status">{view.emptyState?.title ?? "Nothing here yet"}</p>
+          {view.emptyState?.description && (
+            <span className="ext-empty-desc">{view.emptyState.description}</span>
+          )}
+          {view.emptyState?.action && (
+            <button type="button" className="text-button" onClick={() => onAction(view.emptyState!.action!)}>
+              <Plus size={14} /> {view.emptyState.action.label}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

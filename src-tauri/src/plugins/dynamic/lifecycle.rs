@@ -154,6 +154,9 @@ fn transition(
     hide: bool,
 ) -> Result<PluginSettings, String> {
     let paths = registry.paths();
+    let old_domains = registry.config.read().unwrap().plugins.iter()
+        .find(|p| p.manifest.id == id)
+        .map(|p| p.manifest.network_domains.clone()).unwrap_or_default();
     recover_operations(db, paths)?;
     let target = paths.user_dir.join(id);
     let had_user = target.try_exists().map_err(crate::error_message)?;
@@ -242,6 +245,9 @@ fn transition(
         *config = next;
         Ok(settings)
     })();
+    if result.is_ok() {
+        clear_connections(id, &old_domains);
+    }
     if let Err(error) = recover_operations(db, paths) {
         if result.is_err() {
             return Err(error);

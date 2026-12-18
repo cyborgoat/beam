@@ -20,8 +20,12 @@ export function actionKeys(action: ActionItem): string[] | undefined {
   return action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;
 }
 
+export function hasSelectableRows(view: PluginView) {
+  return view.kind === "list" || view.kind === "grid" || view.kind === "table" || view.kind === "calendar";
+}
+
 export function resolveActions(view: PluginView, item?: ListItem): ViewAction[] {
-  const row = view.kind === "list" ? item : undefined;
+  const row = hasSelectableRows(view) ? item : undefined;
   const rowActions = row?.actions ?? [];
   const primary = primaryAction(view, row);
   const globalActions = (view.actions ?? []).filter((action) =>
@@ -43,7 +47,7 @@ export function primaryAction(view: PluginView, item?: ListItem): ViewAction | u
     const keybinding = view.editor || submit?.keybinding === shortcuts.save ? shortcuts.save : shortcuts.submit;
     return { action: { ...submit, id: view.submitActionId, label: view.submitLabel, keybinding } };
   }
-  const row = view.kind === "list" ? item : undefined;
+  const row = hasSelectableRows(view) ? item : undefined;
   const action = row?.primaryAction ?? row?.actions?.[0] ?? view.primaryAction ??
     (view.kind === "detail" ? view.actions?.[0] : undefined);
   if (action) return { action, itemId: row?.id };

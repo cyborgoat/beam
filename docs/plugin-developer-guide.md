@@ -120,7 +120,9 @@ Declare only what you need. The host rejects undeclared calls.
 | `storage` | Per-plugin key/value storage in `beam.sqlite` (`plugin_kv`) |
 | `notes:folder` | Request a folder and work with its Markdown files through `ctx.notes` |
 | `files:pick` | Native file picker; copies into `plugin-data/<id>/files/` |
-| `files:open` | Open / reveal managed files |
+| `files:open` | Open or reveal managed files and show image thumbnails in grids |
+| `calendar:read` | Read a managed UTF-8 iCalendar attachment with `ctx.readCalendar(fileId)` |
+| `network` | Make HTTPS requests to declared domains after the user allows access |
 | `clipboard` | Copy text to the clipboard |
 | `open_url` | Open `http://` or `https://` URLs |
 
@@ -133,7 +135,7 @@ Downloadable plugins depend on the public SDK and their own dependencies. Keep i
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Beam rejects an installation that conflicts with an existing alias, including a Quicklink.
 
-The SDK announces protocol v1 and event acknowledgements on startup. Beam also accepts legacy v1 workers without a version field. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds, or five minutes for file and folder pickers. The host allows 10 seconds to become ready and 35 seconds for the first render, with one extension to 305 seconds from the first authorized picker request. Prefer showing a view before asking the user to choose a file, especially on older hosts.
+The SDK announces protocol v1 and event acknowledgements on startup. Beam also accepts legacy v1 workers without a version field. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds by default, 100 seconds for HTTP and five minutes for file and folder pickers. The host allows 10 seconds to become ready and 35 seconds for the first render, with one extension to 305 seconds from the first authorized picker request. Prefer showing a view before asking the user to choose a file, especially on older hosts.
 
 Call `definePlugin` in the worker entry point and register one `defineCommand` per manifest command ID. Use `init` to load persistent state, a synchronous `render` to describe the current view, and `onEvent` to handle interaction. Return the next state after saving it. Throwing from an event leaves the prior view usable and shows an error.
 
@@ -142,6 +144,11 @@ Call `definePlugin` in the worker entry point and register one `defineCommand` p
 | `ListView` | Searchable sections, an optional filter, a selection, and row actions |
 | `FormView` | Typed fields, validation messages, a submit action, and extra actions |
 | `DetailView` | Metadata, text, attachments, and actions |
+| `ChatView` | Message history, rich content, sources, attachments and a multiline composer |
+| `TransformView` | Editable input and selectable output in resizable stacked or split panes |
+| `GridView` | Searchable sections of icons, emoji, color swatches or managed thumbnails |
+| `CalendarView` | Month picker with event markers and a selected-day agenda |
+| `TableView` | Sortable columns, paged rows, trend lines and row actions |
 
 A tap on a list row selects it. Double-click runs its optional `openAction` and falls back to its primary or first action. Enter runs the selected primary action. An actionable leading indicator dispatches its action with the row ID. Supply a stable accessible `leading.label` and set `leading.checked` when it represents a toggle.
 
@@ -239,7 +246,7 @@ Use a declared command ID and a short, plain-text instruction (1–240 character
 
 ## Resizable plugin views
 
-Set `preferredHeight: 600` in `definePlugin` to request a resizable panel for all commands, or set it on an individual list, form or detail view. A view can override the plugin default. Beam sizes the panel to its content with some extra padding. The hint sets the automatic height limit in logical pixels, including the header and footer. Longer content scrolls inside the panel. Beam respects the available workspace and remembers manual height adjustments per plugin. Double-clicking the grip restores automatic sizing. Without a hint, the panel keeps its compact automatic layout. In a resizable form with `editor: true`, the text area grows to fill the available space.
+Set `preferredHeight: 600` in `definePlugin` to request a resizable panel for all commands, or set it on any individual view. A view can override the plugin default. Beam sizes the panel to its content with some extra padding. The hint sets the automatic height limit in logical pixels, including the header and footer. Longer content scrolls inside the panel. Beam respects the available workspace and remembers manual height adjustments per plugin. Double-clicking the grip restores automatic sizing. Without a hint, the panel keeps its compact automatic layout. In a resizable form with `editor: true`, the text area grows to fill the available space.
 
 Check `ctx.capabilities` for `preferredHeight`, `document`, `composer` and `suggestions`. On older hosts omit unsupported layout hints and keep ordinary labeled fields. Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
 
@@ -256,7 +263,34 @@ Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader
 - Markdown supports tables, lists and fenced code. Raw HTML is skipped and images display alt text. Only absolute HTTP(S) links with the plugin's `open_url` permission are interactive.
 - With `detailStatus`, pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.
 
-Future network requests, managed file editing and navigation are described in the [architecture roadmap](architecture.md#future-plugin-capabilities). These capabilities have no SDK methods yet.
+### Workspace views and controls
+
+Beam and SDK 0.1.0 add these views on manifest API v1. Check `ctx.capabilities` for the matching view kind before rendering `chat`, `transform`, `grid`, `calendar` or `table`. Provide a List, Form or Detail fallback. Every new view requires a title. The [SDK types](../packages/plugin-sdk/src/schema.ts) define the complete payloads.
+
+- **Chat** takes `messages` with stable IDs, roles and rich bodies. Enter sends `chat_submit` with `value`. Shift+Enter inserts a line break. Set `stopAction` during a response and handle its action ID to abort the request. Update the same message ID for each partial response. Message actions carry the message ID as `itemId`. Sources use `open_url`.
+- **Transform** takes `value` and a `result` with a text, Markdown or code body. Echo `transform_change.value` into state. Run or Command/Ctrl+Enter sends `transform_submit` with the current input. Set `debounceMs` for automatic submission and `layout: "split"` for side-by-side panes. Cancel obsolete work when input changes.
+- **Grid** takes 1–12 `columns` and `sections` of list items. Handle `search_change` as in a list. Items support `emoji`, six-digit hex `swatch`, a leading icon or `imageFileId` from the managed file picker. Beam generates thumbnails from static PNG, JPEG or WebP files up to 512 KiB and 2048 × 2048 pixels.
+- **Calendar** takes a local `date` in YYYY-MM-DD format and `events` with list item fields, a date and an optional display time. Convert timestamps into the desired timezone before rendering. Handle `date_change.value` to update the selected date. With `calendarRead`, use `files:pick` and `calendar:read` to import a managed .ics file up to 2 MiB. The worker parses its contents. Beam does not request system calendar access.
+- **Table** takes `columns` with IDs and labels, plus `rows` with list item fields and `cells` keyed by column ID. Cells accept strings or numbers. Supply up to 256 numbers per `trend`. Beam sorts the supplied rows locally and displays 50 per page by default. Set `pageSize` from 1 to 200. Grid, agenda and table rows support `selection_change` and item actions.
+
+With `viewControls`, any view can place `action`, `combobox`, `tabs` and `segmented` controls in its `controls` array. Choices take an ID, accessible label, current string value and label/value options. Echo `control_change` events using `controlId` and `value`. In split transforms, two comboboxes in order appear above the input and result. You can put an action between them for an operation that uses both sides. Beam preserves its ID, payload, disabled state and confirmation. Your handler owns any changes to the two values. Other arrangements keep their declared toolbar order. A single combobox in Chat or Transform appears in the header.
+
+With `viewStatus`, set `status.kind` to `loading`, `error`, `empty` or `progress` and include a message. Optional `progress` ranges from 0 to 1.
+
+Forms support `time` and `datetime` with `timeFields`. Use local HTML input values. With `choiceFields`, use `checkbox` with string values `"true"` or `"false"`, `slider` with numeric bounds and a string value, or select styles `radio` and `combobox`.
+
+For nested screens, keep `createNavigation(root)` in command state. Call `push(next)` when opening a screen, render `current` and supply the stack’s `key` as `navigationKey`. On `pop`, call the stack’s `pop()` and call `ctx.popToRoot()` if it returns false. Hosts advertising `navigation` remember the selected item and scroll offset for recent keys.
+
+### HTTP and connections
+
+Declare `network` and 1–16 unique lowercase DNS names in `networkDomains`. Each domain requires approval in the installed plugin’s Settings. Only exact HTTPS hosts on port 443 are supported. Redirects are disabled. Older hosts can reject unknown manifest permissions during installation.
+
+After the first render, check for `http` and call `ctx.http(url, options)`. It returns the numeric `status` and UTF-8 `body`. GET is the default. POST accepts a JSON string up to 1 MiB. Responses are limited to 4 MiB and 90 seconds. Handle non-success HTTP statuses explicitly.
+
+Pass an AbortSignal as `signal` and receive incremental text through `onChunk`. Chunks can split lines or JSON records. For cancellable work, start the request in the event handler and return promptly. Awaiting it inside the handler queues subsequent events behind it. Catch failures, ignore stale results and call `ctx.rerender()` after updating the active state. The host cancels pending requests on worker teardown.
+
+Users can save a bearer token in Settings. Set `authenticated: true` to have Beam send it to that domain. The worker has no credential lookup method. For OAuth, declare `oauth` with `domain`, `authorizeUrl`, `tokenUrl`, `clientId` and a string array of `scopes`. Both endpoints must use declared domains and have no query or fragment. The client must support authorization code with PKCE and a loopback redirect at `http://127.0.0.1:<dynamic-port>/callback`. Only the access token is saved. Disconnect and sign in again after expiry.
+
 
 ### Searchable libraries and note editing
 

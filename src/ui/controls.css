@@ -135,3 +135,21 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-switch-thumb { transition: none; }
 }
+
+.ui-choices {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+.ui-choices button {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 9px;
+  border-radius: var(--radius-small);
+  white-space: nowrap;
+}
+.ui-choices button:is([aria-selected=true],[aria-pressed=true]) { color: var(--text); background: var(--selected); }
+.ui-combobox .ui-input { width: 100%; position: sticky; top: 0; }
+.ui-combobox [role=listbox] { max-height: 192px; overflow: auto; }

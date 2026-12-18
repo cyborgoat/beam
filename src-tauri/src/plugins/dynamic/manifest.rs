@@ -80,6 +80,9 @@ pub struct PluginManifest {
     #[serde(default)]
     pub permissions: Vec<PluginPermission>,
     #[serde(default)]
+    pub network_domains: Vec<String>,
+    pub oauth: Option<OAuthConfig>,
+    #[serde(default)]
     pub preferences: Vec<PluginFieldSpec>,
     pub commands: Vec<PluginCommandSpec>,
 }
@@ -437,6 +440,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
             manifest.api_version
         ));
     }
+    validate_network(&manifest)?;
     manifest.id = manifest.id.trim().to_owned();
     manifest.name = manifest.name.trim().to_owned();
     manifest.version = manifest.version.trim().to_owned();
