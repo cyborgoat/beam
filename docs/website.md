@@ -16,7 +16,11 @@ After adding a page, link to it from related content and include it in [sitemap.
 
 Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with `Features`, `Plugins`, `Shortcuts`, and `FAQ` links on `>= 640px`), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), responsive searchable Settings overview (`SettingsOverview`), downloads, and product FAQ (`FaqSection` covering platforms, offline use, installation and settings) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
 
-Keep the example screenshots visually synced with the hero demo video (unified charcoal shell, `All`/`Apps`/`Files`/`Images` scopes, grouped results with pinned Search Web, searchable Actions panel with Open in Terminal, compact searchable Settings window, muted scattered-beam glyph, and Geist typography) and keep website icons synced with `src-tauri/icons/icon.png`. Use narrow captures on phones so result names stay legible. Give each example tab one distinct workflow (`Apps`, `Files`, `Actions`, `Settings`) and auto-scroll smoothly between tabs while pausing on hover, focus, or reduced motion.
+Capture the current launcher at desktop and narrow widths with sample data. The five tabs show Apps, Files, Preview, Actions and Settings. Keep the file name and PDF contents consistent across the middle three captures. Check that the gallery pauses on hover, keyboard focus and reduced motion. Keep website icons synced with `src-tauri/icons/icon.png`.
+
+The homepage plugin gallery shows up to six catalog entries with screenshots. The directory includes every entry, using the plugin icon when a screenshot is missing. Both the homepage and detail pages use the same gallery as the desktop app. Update downloadable screenshots, examples and captions in the plugin package. The built-in section uses the desktop Calculator and Quicklinks assets directly.
+
+The [first plugin walkthrough](https://beam.x21labs.com/guides/build-a-plugin) includes an interactive illustration of the generator’s greeting command. It runs locally in the page. When the [generator template](https://github.com/x21labs/beam-plugins/tree/main/tools/create-beam-plugin/template) changes, check the walkthrough, demo and [developer reference](plugin-developer-guide.md) together.
 
 ## Local development
 

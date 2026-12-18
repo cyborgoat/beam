@@ -9,37 +9,46 @@ const examples = [
     id: "apps",
     label: "Apps",
     title: "Launch Calendar",
-    description: "Type part of an app’s name, select it with the arrow keys and press Enter.",
+    description: "Type “cal” and choose Apps. Press Enter to open Calendar from Best Match.",
     image: "/examples/calendar.webp",
     compactImage: "/examples/calendar-compact.webp",
-    alt: "Beam launcher filtered to Apps, with Calendar selected under Applications",
+    alt: "Calendar selected as the best match for cal in Apps",
   },
   {
     id: "files",
     label: "Files",
-    title: "Which copy of the brief?",
-    description: "Switch to Files and type “brief”. Check the parent folder under each match to find the right copy.",
+    title: "Which brief?",
+    description: "Type “brief” and switch to Files. The folder under each result tells you which PDF belongs to Field Notes.",
     image: "/examples/brief.webp",
     compactImage: "/examples/brief-compact.webp",
-    alt: "Beam launcher filtered to Files, with Project Brief.pdf selected under Documents and Briefs under Folders",
+    alt: "Project Brief.pdf in Field Notes selected above Briefs and Design Brief.pdf in Downloads",
+  },
+  {
+    id: "preview",
+    label: "Preview",
+    title: "How many copies?",
+    description: "Press Shift+Space to check the print run in the PDF. It’s 2,400. Press Esc and you’re back at your results.",
+    image: "/examples/preview.webp",
+    compactImage: "/examples/preview-compact.webp",
+    alt: "Beam preview of the Field Notes project brief showing a print run of 2,400 copies",
   },
   {
     id: "actions",
     label: "Actions",
-    title: "Open the containing folder",
-    description: "Press Command+K on Mac or Ctrl+K on Windows. Type “reveal” to show the selected file in Finder or File Explorer.",
+    title: "Keep the brief close",
+    description: "Press Command+K on Mac or Ctrl+K on Windows and choose Pin to Favorites. The file will appear whenever the search field is empty.",
     image: "/examples/reveal.webp",
     compactImage: "/examples/reveal-compact.webp",
-    alt: "Beam’s searchable Actions panel showing Open, Reveal in Finder, Open in Terminal highlighted, Search Web, Copy Path, Copy Name, and Search Scope",
+    alt: "Actions for Project Brief.pdf include Preview, Pin to Favorites, Reveal in Finder and Open in Terminal",
   },
   {
     id: "settings",
     label: "Settings",
     title: "Make Beam feel familiar",
-    description: "Type “beam settings” in the launcher to change shortcuts, choose a terminal or start Beam at login.",
+    description: "Type “beam settings” to change a shortcut, reorder search results or browse plugins.",
     image: "/examples/settings.webp",
     compactImage: "/examples/settings-compact.webp",
-    alt: "Beam’s compact searchable Settings window showing General hotkeys, Open at login, and Default terminal selection",
+    alt: "General settings with hotkeys, search result order and sidebar entries for Plugins, Calculator and Quicklinks",
   },
 ];
 
@@ -48,7 +57,9 @@ const AUTO_SCROLL_MS = 4500;
 export function Examples() {
   const track = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(examples[0].id);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
 
   useEffect(() => {
     const rail = track.current;
@@ -111,23 +122,23 @@ export function Examples() {
       value={selected}
       onValueChange={scrollToTab}
       orientation="horizontal"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocusCapture={() => setFocused(true)}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setPaused(false);
+          setFocused(false);
         }
       }}
     >
       <div className="example-header">
         <h2 id="features-title" className="section-title">Inside the launcher</h2>
-        <Tabs.List aria-label="Beam examples" className="flex max-w-full border-b border-border">
+        <Tabs.List aria-label="Beam examples" className="flex w-full flex-wrap justify-between border-b border-border sm:w-auto">
           {examples.map(({ id, label }) => (
             <Tabs.Trigger
               key={id}
               value={id}
-              className="-mb-px inline-flex min-h-11 cursor-pointer items-center border-b-2 border-transparent px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground sm:px-4"
+              className="-mb-px inline-flex min-h-11 cursor-pointer items-center border-b-2 border-transparent px-0.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground sm:px-4 sm:text-sm"
             >
               {label}
             </Tabs.Trigger>
@@ -141,9 +152,9 @@ export function Examples() {
             <Tabs.Content key={id} value={id} forceMount inert={!active} aria-hidden={!active} tabIndex={active ? 0 : -1} className="example-panel">
               <figure>
                 <div className="launcher-stage example-stage">
-                  <picture>
+                  <picture className={id === "settings" ? "settings-example" : undefined}>
                     <source media="(max-width: 639px)" srcSet={compactImage} />
-                    <Image src={image} alt={alt} width={1392} height={720} draggable={false} />
+                    <Image src={image} alt={alt} fill draggable={false} />
                   </picture>
                 </div>
                 <figcaption className="example-caption">

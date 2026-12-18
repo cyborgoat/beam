@@ -67,6 +67,12 @@ const shortcuts: ShortcutRow[] = [
     win: ["Ctrl", "Shift", "C"],
   },
   {
+    action: "Go back",
+    detail: "Leave a plugin search, Quicklink prompt or Actions when the field is empty",
+    mac: ["⌫"],
+    win: ["Backspace"],
+  },
+  {
     action: "Dismiss or hide",
     detail: "Close Actions, clear the query, or hide Beam",
     mac: ["Esc"],

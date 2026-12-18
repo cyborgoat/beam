@@ -6,8 +6,9 @@ const sections = [
     title: "Plugins",
     summary: "Install plugins and customize their commands.",
     items: [
-      "Browse a registry or install a .beam-plugin file",
-      "Edit aliases, change preferences and manage installed plugins",
+      "Browse the Registry or install a .beam-plugin file",
+      "Review screenshots and commands offline under Installed",
+      "Edit aliases and preferences or disable a plugin",
     ],
   },
   {
@@ -18,7 +19,8 @@ const sections = [
       "Record a shortcut to open Beam or run an action",
       "Open at login quietly in the menu bar or system tray",
       "Choose your preferred terminal for opening folders",
-      "Reorder result groups, pause learning or clear search history",
+      "Drag result groups into your preferred order",
+      "Pause learning or clear your local search history",
     ],
   },
   {
@@ -46,10 +48,9 @@ export function SettingsOverview() {
   return (
     <div>
       <div className="settings-header">
-        <h2 id="settings-title" className="section-title">Searchable Settings</h2>
+        <h2 id="settings-title" className="section-title">Settings you can search</h2>
         <p className="mt-2 max-w-[52ch] text-muted-foreground">
-          Open <span className="font-medium text-foreground">Settings…</span> from the menu bar, system tray, or by typing{" "}
-          <span className="font-mono text-xs text-foreground">beam settings</span> in the launcher. Search the sidebar for the option you need.
+          Type <code>beam settings</code> to search the sidebar. Already know what you need? Type <code>search scope</code> or <code>calculator settings</code> in the launcher to go straight there.
         </p>
       </div>
       <div className="settings-grid">

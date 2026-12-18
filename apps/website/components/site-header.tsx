@@ -15,7 +15,7 @@ export function SiteHeader() {
           <a href="/plugins" className="text-sm font-medium hover:underline">Plugins</a>
           <a href="/#shortcuts" className="nav-link">Shortcuts</a>
           <a href="/#faq" className="nav-link">FAQ</a>
-          <a aria-label="Beam repository on GitHub" className="grid size-10 shrink-0 place-items-center rounded-md hover:bg-muted" href={repository}>
+          <a aria-label="Beam repository on GitHub" className="hidden size-10 shrink-0 place-items-center rounded-md hover:bg-muted min-[370px]:grid" href={repository}>
             <Github size={19} aria-hidden="true" />
           </a>
           <DownloadButton navbar />

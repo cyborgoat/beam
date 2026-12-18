@@ -203,13 +203,12 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 .example-stage img {
-  display: block;
-  width: 100%;
-  height: auto;
+  object-fit: contain;
   filter: drop-shadow(0 14px 22px rgb(5 9 15 / 35%));
 }
 
 .examples-section,
+.plugin-section,
 .highlights-section,
 .shortcuts-section,
 .settings-section,
@@ -301,11 +300,24 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 .example-stage {
-  min-height: clamp(12rem, 27vw, 20.5rem);
-  padding: .85rem clamp(.75rem, 6vw, 4rem);
+  padding: 2rem 1rem;
+  height: calc(clamp(20rem, 39vw, 27rem) + 4rem);
+  grid-template-rows: minmax(0, 1fr);
 }
 
-.example-stage picture { width: min(100%, 40rem); }
+.example-stage picture {
+  position: relative;
+  display: block;
+  width: min(100%, 40rem);
+  height: 100%;
+}
+
+.example-stage picture.settings-example {
+  height: auto;
+  aspect-ratio: 766 / 452;
+  overflow: hidden;
+  border-radius: 12px;
+}
 
 .example-caption {
   display: flex;
@@ -585,7 +597,28 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
     padding: .75rem .4rem;
   }
 
-  .example-stage { min-height: 0; padding: .7rem .4rem; }
-  .example-stage img { aspect-ratio: 352 / 310; }
+  .example-stage { padding: 1.25rem .75rem; height: calc(min(110vw, 28rem) + 2.5rem); }
+  .example-stage picture.settings-example { aspect-ratio: 580 / 370; }
   .example-header { align-items: start; flex-direction: column; }
+}
+
+.plugin-guide section {
+  max-width: 46rem;
+  margin: 3rem auto 0;
+  border-top: 1px solid var(--border);
+  padding-top: 2rem;
+}
+.plugin-guide h2 { font-size: 1.5rem; font-weight: 600; letter-spacing: -.03em; }
+.plugin-guide section p { margin-top: .875rem; line-height: 1.75; color: var(--muted-foreground); }
+.plugin-guide section a { color: var(--foreground); font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.plugin-guide section code { font-size: .9em; }
+.plugin-guide p code { color: var(--foreground); overflow-wrap: anywhere; }
+.plugin-guide pre {
+  margin-block: 1.25rem;
+  padding: 1.25rem;
+  overflow-x: auto;
+  border-radius: .75rem;
+  background: var(--stage);
+  color: white;
+  line-height: 1.7;
 }

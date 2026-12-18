@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { pageMetadata } from "@/lib/site";
+import { pageMetadata, pluginGuidePath, site } from "@/lib/site";
 import { Download } from "lucide-react";
 import { LocalInstall } from "@/components/local-install";
 import { SiteHeader } from "@/components/site-header";
@@ -31,7 +31,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const plugin = getSitePlugin(id);
   if (!plugin) notFound();
-  const download = new URL(plugin.downloadUrl, "https://beam.x21labs.com");
+  const download = new URL(plugin.downloadUrl, site);
 
   return (
     <>
@@ -42,7 +42,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
           <a href="/plugins" className="font-medium text-muted-foreground underline-offset-4 hover:underline">← All plugins</a>
         </p>
 
-        <header className="mt-6 flex flex-wrap items-center justify-between gap-5">
+        <header className="mt-6 mb-8 flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             <PluginIcon icon={plugin.icon} />
             <div>
@@ -91,6 +91,10 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
             {plugin.permissions.length ? <ul className="space-y-2 text-muted-foreground">
               {plugin.permissions.map(permission => <li key={permission}>{access[permission] ?? permission}</li>)}
             </ul> : <p>None required</p>}
+            <div className="border-t border-border pt-5 leading-6 text-muted-foreground">
+              <p>Using the download? In Beam, open Settings → Plugins → Install from File… and select the <code>.beam-plugin</code> file.</p>
+              <a className="mt-4 inline-block font-medium text-foreground hover:underline" href={pluginGuidePath}>Build your own plugin →</a>
+            </div>
           </aside>
         </div>
       </main>

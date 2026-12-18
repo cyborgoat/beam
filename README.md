@@ -53,6 +53,7 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Show or hide Beam | Option+Space | Alt+Space |
 | Move between results | ↑ / ↓ | ↑ / ↓ |
 | Open the selected result | Enter | Enter |
+| Preview the selected file | Shift+Space | Shift+Space |
 | Search the query in your browser | Command+Enter | Ctrl+Enter |
 | Open the searchable Actions panel | Command+K | Ctrl+K |
 | Reveal in Finder / File Explorer | Shift+Command+R | Ctrl+Shift+R |
@@ -98,7 +99,7 @@ Try the examples from Calculator’s Overview in Beam, or edit a calculation in 
 
 ## Downloadable plugins
 
-Create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
+Try the [interactive starter](https://beam.x21labs.com/guides/build-a-plugin), then create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
 
 Beam offers **Update** only when the registry has a newer semantic version. Changing the registry alone never triggers an update. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
 

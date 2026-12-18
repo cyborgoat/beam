@@ -1,5 +1,5 @@
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { guidePath, repository, site } from "@/lib/site";
+import { guidePath, pluginGuidePath, repository, site } from "@/lib/site";
 import { StructuredData } from "@/components/structured-data";
 
 const faqs = [
@@ -30,6 +30,10 @@ const faqs = [
   {
     question: "How do I install plugins?",
     answer: "Browse the Plugins page and choose Install in Beam, or open Settings → Plugins in the desktop app to install from your registry or a downloaded package.",
+  },
+  {
+    question: "Can I build a plugin without compiling Beam?",
+    answer: "Yes. Create a TypeScript project with pnpm create @x21labs/beam-plugin my-plugin, install its dependencies and run pnpm build. Open Settings → Plugins → Install from File… in your installed copy of Beam and choose the generated .beam-plugin file.",
   },
   {
     question: "How do I install Beam on macOS?",
@@ -68,7 +72,7 @@ export function FaqSection() {
       <div>
         <h2 id="faq-title" className="section-title">Beam FAQ</h2>
         <p className="mt-2 text-muted-foreground">
-          For examples of searches you can try, see the <a href={guidePath} className="underline underline-offset-4">file search guide</a>.
+          Learn how to <a href={guidePath} className="underline underline-offset-4">find a file</a> or <a href={pluginGuidePath} className="underline underline-offset-4">build your first plugin</a>.
         </p>
         <p className="mt-4 text-sm">
           <a

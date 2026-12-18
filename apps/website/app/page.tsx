@@ -1,5 +1,4 @@
-import { listSitePlugins } from "@/lib/plugins";
-import { PluginCards } from "@/components/plugin-cards";
+import { PluginShowcase } from "@/components/plugin-showcase";
 import { Calculator, FileSearch, FolderSearch, Link2, Star, Terminal } from "lucide-react";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
@@ -10,7 +9,7 @@ import { SettingsOverview } from "@/components/settings-overview";
 import { ShortcutsSection } from "@/components/shortcuts-section";
 import { SiteHeader } from "@/components/site-header";
 import { VersionBadge } from "@/components/version-badge";
-import { description, guidePath, pageMetadata, repository, site } from "@/lib/site";
+import { description, guidePath, pluginGuidePath, pageMetadata, repository, site } from "@/lib/site";
 import { StructuredData } from "@/components/structured-data";
 
 export const metadata = pageMetadata("/", "Beam | Desktop launcher for macOS and Windows", description);
@@ -70,9 +69,9 @@ export default function Home() {
             sameAs: repository,
             publisher: { "@type": "Organization", name: "x21labs", url: "https://www.x21labs.com" },
             image: site + "/beam-icon.png",
-            screenshot: site + "/examples/brief.webp",
+            screenshot: ["brief", "preview", "reveal", "settings"].map(name => site + "/examples/" + name + ".webp"),
             downloadUrl: site + "/#download",
-            featureList: highlights.map(feature => feature.title),
+            featureList: [...highlights.map(feature => feature.title), "Install plugins and customize command aliases"],
           },
         ],
       }} />
@@ -108,14 +107,7 @@ export default function Home() {
           </div>
           <a href={guidePath} className="mt-7 inline-block text-sm font-medium underline underline-offset-4">Explore the file search guide →</a>
         </section>
-        <section aria-labelledby="plugins-title" className="py-12">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="section-title" id="plugins-title">Beam plugins</h2>
-            <a href="/plugins" className="text-sm font-medium hover:underline">All plugins →</a>
-          </div>
-          <p className="mt-3 max-w-2xl text-muted-foreground">Beam comes with Calculator and Quicklinks. If there’s another task you keep reaching for, give it a place in the launcher.</p>
-          <PluginCards plugins={listSitePlugins().slice(0, 2)} />
-        </section>
+        <PluginShowcase />
         <section id="shortcuts" aria-labelledby="shortcuts-title" className="shortcuts-section">
           <ShortcutsSection />
         </section>
@@ -145,6 +137,7 @@ export default function Home() {
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <a href={guidePath} className="hover:underline">File search guide</a>
+            <a href={pluginGuidePath} className="hover:underline">Build a plugin</a>
             <a href={`${repository}/tree/main/docs`} className="hover:underline">Documentation</a>
             <a href="#faq" className="hover:underline">FAQ</a>
             <a href={`${repository}/releases`} className="hover:underline">Releases</a>
