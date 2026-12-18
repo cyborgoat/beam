@@ -127,9 +127,7 @@ Declare only what you need. The host rejects undeclared calls.
 
 ## Authoring with the SDK
 
-Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) first. Copy the folder anywhere, run `pnpm install --frozen-lockfile` and `pnpm build`, then install the archive with **Install from File…**. Each command has a short source file. Follow an event from the visible control to the returned state and the next render.
-
-For persistence, use [Tally](https://github.com/x21labs/beam-plugins/blob/main/examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage.
+Start with the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views). Follow one interaction from a control through `onEvent` to the next render. Then choose a [standalone example](https://github.com/x21labs/beam-plugins/tree/main/examples) for persistent state and confirmations or for rich text, navigation and error handling. Each folder builds independently with the published SDK.
 
 Downloadable plugins depend on the public SDK and their own dependencies. Keep imports within the package, the SDK, and independent dependencies. The catalog builder rejects imports from sibling plugins. CI builds without a Beam checkout. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
