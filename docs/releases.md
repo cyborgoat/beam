@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.0` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.1` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.0` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.0`, the tag is `v0.1.0`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.1`, the tag is `v0.1.1`.
 
 ```sh
-git tag -a v0.1.0 -m "Beam v0.1.0"
-git push upstream v0.1.0
+git tag -a v0.1.1 -m "Beam v0.1.1"
+git push upstream v0.1.1
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -33,7 +33,7 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
-Beam 0.1.0 and SDK 0.1.0 introduce five additional views and optional connection capabilities on worker API v1. Verify shared manifest fixtures, worker sessions and native permission checks before tagging. Once npm serves the new SDK, update and verify the starter lockfile. The [two CLI packages](https://github.com/x21labs/beam-plugins/tree/main/tools) share a separate release cycle. For this release, publish the scoped generator at 0.1.2 first, then the short command at 0.1.2 with its exact generator dependency. Existing plugin archives can continue using their bundled SDK.
+Beam 0.1.1 adds grouped shortcuts to the plugin SDK. The worker API stays at v1. The [two CLI packages](https://github.com/x21labs/beam-plugins/tree/main/tools) have a separate release cycle. Existing plugin archives can continue using their bundled SDK.
 
 ## Plugin distribution
 
