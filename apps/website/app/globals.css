@@ -464,6 +464,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   gap: .85rem;
 }
 
+.plugin-section .highlight-icon,
 .settings-card-head .highlight-icon {
   flex: none;
   margin-bottom: 0;
@@ -513,13 +514,13 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   content: "";
 }
 
+.plugin-section,
 .download-section {
-  display: grid;
-  align-items: start;
-  gap: 1.75rem clamp(2rem, 5vw, 4.75rem);
   padding-block: clamp(2.75rem, 6vw, 5rem);
 }
 
+.plugin-section,
+.download-section,
 .faq-layout {
   display: grid;
   align-items: start;
@@ -587,7 +588,8 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
     column-gap: 2.5rem;
   }
   .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .download-section { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .plugin-section,
+  .download-section,
   .faq-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 

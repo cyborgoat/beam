@@ -1,5 +1,6 @@
-import { PluginShowcase } from "@/components/plugin-showcase";
-import { Calculator, FileSearch, FolderSearch, Link2, Star, Terminal } from "lucide-react";
+import { Calculator, ChevronRight, FileSearch, FolderSearch, Link2, Star, Terminal } from "lucide-react";
+import { resolveIconGlyph } from "../../../src/pluginGlyphs";
+import { listSitePlugins } from "@/lib/plugins";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
 import { Examples } from "@/components/examples";
@@ -48,6 +49,8 @@ const highlights = [
 ];
 
 export default function Home() {
+  const plugins = listSitePlugins().slice(0, 3);
+
   return (
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-20 focus:bg-background focus:p-3">Skip to content</a>
@@ -107,7 +110,32 @@ export default function Home() {
           </div>
           <a href={guidePath} className="mt-7 inline-block text-sm font-medium underline underline-offset-4">Explore the file search guide →</a>
         </section>
-        <PluginShowcase />
+        <section aria-labelledby="plugins-title" className="plugin-section">
+          <div>
+            <h2 id="plugins-title" className="section-title">Plugins</h2>
+            <p className="mt-2 max-w-[42ch] text-muted-foreground">Add commands for everyday tasks and give each one a short name you’ll remember.</p>
+            <a className="mt-6 inline-block text-sm font-medium underline underline-offset-4" href="/plugins">Browse plugins →</a>
+          </div>
+          {plugins.length > 0 && (
+            <ul className="divide-y divide-border border-y border-border">
+              {plugins.map(plugin => {
+                const Icon = resolveIconGlyph(plugin.icon);
+                return (
+                  <li key={plugin.id}>
+                    <a href={plugin.detailPath} className="group flex items-center gap-3.5 px-1 py-4">
+                      <span className="highlight-icon"><Icon size={17} aria-hidden="true" /></span>
+                      <div className="min-w-0 flex-1 wrap-anywhere">
+                        <h3 className="font-semibold tracking-tight group-hover:underline underline-offset-4">{plugin.name}</h3>
+                        {plugin.description && <p className="mt-1 text-sm text-muted-foreground">{plugin.description}</p>}
+                      </div>
+                      <ChevronRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
         <section id="shortcuts" aria-labelledby="shortcuts-title" className="shortcuts-section">
           <ShortcutsSection />
         </section>

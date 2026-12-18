@@ -11,10 +11,10 @@ const colors: Record<string, string> = {
 export function PluginIcon({ icon, small = false }: { icon: string; small?: boolean }) {
   const Icon = resolveIconGlyph(icon);
   const color = colors[icon] ?? "from-violet-400 to-violet-700";
-  const size = small ? "size-6 rounded-md" : "size-14 rounded-2xl";
+  const size = small ? "size-9 rounded-xl" : "size-14 rounded-2xl";
   return (
     <span className={`grid shrink-0 place-items-center bg-gradient-to-br text-white shadow-sm ${size} ${color}`}>
-      <Icon size={small ? 15 : 30} aria-hidden="true" />
+      <Icon size={small ? 19 : 30} aria-hidden="true" />
     </span>
   );
 }
