@@ -50,5 +50,5 @@ test("overview examples use the longest alias and preserve arguments after edits
 test("subcommand suggestions precede unrelated matches without a default action", () => {
   const suggestion = { kind: "command", exact: false, alias_hint: "rec all · rec list" };
   const app = { category: "app", path: "/app", match_tier: "exact" };
-  assert.deepEqual(orderResults([app, suggestion], []).localItems, [suggestion, app]);
+  assert.deepEqual(orderResults([app, suggestion]).localItems, [suggestion, app]);
 });

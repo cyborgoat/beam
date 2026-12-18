@@ -181,11 +181,9 @@ async fn search_query(
         let mut result = app.state::<plugins::Registry>().search(query.trim(), scope, indexed);
         if filtered {
             result.retain_explicit_commands();
-        } else if index.is_current_search(query_id) {
-            plugins::dynamic::append_note_results(&app, query.trim(), scope, &mut result);
         }
         if scope == SearchScope::All {
-            result.limit_all();
+            result.limit_commands();
         }
         result
     })
@@ -876,7 +874,6 @@ pub fn run() {
             preferences::open_preferences,
             preferences::open_about_link,
             preferences::set_appearance,
-            preferences::set_search_group_order,
             preferences::set_search_ranking,
             preferences::clear_search_history,
             preferences::set_opacity,

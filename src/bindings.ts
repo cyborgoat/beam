@@ -22,7 +22,6 @@ export const commands = {
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
 	openAboutLink: (link: AboutLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_about_link", { link }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
-	setSearchGroupOrder: (order: string[], options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_search_group_order", { order }, options),
 	setSearchRanking: (ranking: RankingSettings, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_search_ranking", { ranking }, options),
 	clearSearchHistory: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("clear_search_history", undefined, options),
 	setOpacity: (opacity: number, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_opacity", { opacity }, options),
@@ -288,13 +287,11 @@ export type LauncherResponse = LauncherResponse_Serialize | LauncherResponse_Des
 export type LauncherResponse_Deserialize = {
 	indexed: SearchResponse,
 	commands: CommandRow_Deserialize[],
-	plugin_results: PluginSearchResult[],
 };
 
 export type LauncherResponse_Serialize = {
 	indexed: SearchResponse,
 	commands: CommandRow_Serialize[],
-	plugin_results: PluginSearchResult[],
 };
 
 export type LauncherShortcuts = LauncherShortcuts_Serialize | LauncherShortcuts_Deserialize;
@@ -334,7 +331,6 @@ export type MediaFolders_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
-	searchable_content: boolean,
 	search_example?: UsageExample_Deserialize | null,
 	alias_group?: AliasGroup | null,
 	icon: string,
@@ -354,7 +350,6 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
-	searchable_content: boolean,
 	search_example: UsageExample_Serialize | null,
 	alias_group: AliasGroup | null,
 	icon: string,
@@ -451,19 +446,6 @@ export type PluginPreview = {
 	alt: string,
 };
 
-export type PluginSearchResult = {
-	id: string,
-	plugin: string,
-	group: string,
-	item_label: string,
-	icon: string,
-	name: string,
-	match_tier: MatchTier,
-	subtitle: string,
-	version: number,
-	actions: CommandAction[],
-};
-
 export type PluginSettings = PluginSettings_Serialize | PluginSettings_Deserialize;
 
 export type PluginSettings_Deserialize = {
@@ -539,7 +521,6 @@ export type Preferences_Deserialize = {
 	version: string,
 	appearance: Appearance,
 	opacity: number,
-	search_group_order: string[],
 	ranking: RankingSettings,
 	preferred_terminal: TerminalId,
 	configured_shortcut?: string | null,
@@ -555,7 +536,6 @@ export type Preferences_Serialize = {
 	version: string,
 	appearance: Appearance,
 	opacity: number,
-	search_group_order: string[],
 	ranking: RankingSettings,
 	preferred_terminal: TerminalId,
 	configured_shortcut: string | null,

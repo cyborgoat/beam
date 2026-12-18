@@ -25,7 +25,6 @@ use tauri::{AppHandle, Emitter, Manager};
 pub struct LauncherResponse {
     pub indexed: SearchResponse,
     commands: Vec<CommandRow>,
-    plugin_results: Vec<PluginSearchResult>,
 }
 
 impl LauncherResponse {
@@ -33,22 +32,11 @@ impl LauncherResponse {
         Self {
             indexed: SearchResponse { query_id, items: vec![] },
             commands: vec![],
-            plugin_results: vec![],
         }
     }
 
-    // Cap visible rows only after providers have claimed their indexed files.
     // Invocation validation and pinned commands still see all eligible commands.
-    pub fn limit_all(&mut self) {
-        use crate::core::search::{FileCategory, ALL_FILES};
-        let mut files = 0;
-        self.indexed.items.retain(|item| {
-            if matches!(item.category, FileCategory::App | FileCategory::Folder) {
-                return true;
-            }
-            files += 1;
-            files <= ALL_FILES
-        });
+    pub fn limit_commands(&mut self) {
         let mut commands = 0;
         self.commands.retain(|row| {
             if row.exact || row.alias_hint.is_some() || row.kind != RowKind::Command {
@@ -63,20 +51,6 @@ impl LauncherResponse {
         self.commands
             .retain(|row| row.kind == RowKind::Web || row.exact || row.alias_hint.is_some());
     }
-}
-
-#[derive(Serialize, Type)]
-struct PluginSearchResult {
-    id: String,
-    plugin: String,
-    group: String,
-    item_label: String,
-    icon: String,
-    name: String,
-    match_tier: MatchTier,
-    subtitle: String,
-    version: u32,
-    actions: Vec<CommandAction>,
 }
 
 #[derive(Serialize, Type, PartialEq)]
@@ -253,10 +227,6 @@ pub use registry::{PluginNotification, Registry};
 #[tauri::command]
 #[specta::specta]
 pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome, String> {
-    if request.id.starts_with(dynamic::CONTENT_RESULT_PREFIX) {
-        return tauri::async_runtime::spawn_blocking(move || dynamic::open_note_result(&app, &request))
-            .await.map_err(crate::error_message)?;
-    }
     match app.state::<Registry>().resolve(&request)? {
         Effect::Settings(section) => crate::preferences::open_preferences(app.clone(), section)?,
         Effect::Url(url) => crate::open_browser(app.clone(), url).await?,
@@ -283,7 +253,6 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
 
 #[derive(Serialize, Type)]
 struct ModuleInfo {
-    searchable_content: bool,
     search_example: Option<dynamic::UsageExample>,
     alias_group: Option<dynamic::AliasGroup>,
     icon: String,
@@ -529,7 +498,6 @@ fn apply_change(
 
 #[test]
 fn launcher_limits_preserve_priority_rows_and_renamed_favorites() {
-    use crate::core::search::{FileCategory, SearchItem};
     let db = Database::open(std::path::Path::new(":memory:")).unwrap();
     let registry = Registry::new(&db).unwrap();
     let pinned = registry.favorites(vec![
@@ -540,10 +508,7 @@ fn launcher_limits_preserve_priority_rows_and_renamed_favorites() {
     assert_eq!(names, [("Settings", "Beam"), ("About", "Beam")]);
     let mut result = registry.search("beam settings", SearchScope::All, SearchResponse {
         query_id: 1,
-        items: (0..30).map(|i| SearchItem {
-            path: format!("/fixture/{i}"), name: "Settings".into(),
-            category: FileCategory::Text, match_tier: MatchTier::Exact,
-        }).collect(),
+        items: vec![],
     });
     assert_eq!(result.commands[0].match_tier, MatchTier::Exact);
     for i in 0..30 {
@@ -552,11 +517,10 @@ fn launcher_limits_preserve_priority_rows_and_renamed_favorites() {
     let mut alias = Core.row("test", "Shortcut", "", "Run");
     alias.exact = true;
     result.commands.push(alias);
-    result.limit_all();
+    result.limit_commands();
     assert_eq!(result.commands.len(), 22);
     assert!(result.commands.iter().any(|r| r.exact));
     assert!(result.commands.iter().any(|r| r.kind == RowKind::Web));
-    assert_eq!(result.indexed.items.len(), 10);
 }
 
 #[test]

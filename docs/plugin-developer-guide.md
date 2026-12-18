@@ -349,21 +349,7 @@ With the `noteMetadata` capability, search items include `tags` and an optional 
 
 With the `tags` capability, use a form field such as `{ kind: "tags", id: "labels", label: "Labels", value: "one,two,", suggestions: ["three"] }`. Each comma completes a chip. Use `parseTags(value)` to include any pending input on save. Fall back to a text field on older hosts. Document destinations and tag inputs support `autoFocus`. Detail views can set `metadataStyle: "inline"` for compact, wrapping metadata.
 
-### Launcher result groups
-
-To surface matching files in launcher search, declare `notes:folder` and opt in with a manifest entry such as the following.
-
-```json
-{
-  "searchProvider": { "source": "markdown", "commandId": "list", "itemLabel": "Page", "actionLabel": "Open Page" }
-}
-```
-
-Set the optional Boolean `searchProvider.showMetadata` to display the parent folder and tags in the launcher subtitle. The command must exist in the manifest. Beam passes the relative path as its argument when the user opens a result. Without this declaration the folder permission alone does not publish content.
-
-The host marks providers with `searchable_content` and supplies `PluginSearchResult` rows separately from commands. Beam uses the plugin name for the heading, the stable `plugin:<id>` key for ordering and the declared item label for the row. Users can move each group in General settings.
-
-Future SDK providers should publish bounded local records for the host to search and validate before opening. Plugin workers do not run for each launcher query. There is currently no public record publishing API. Declaring a command or storage permission alone does not expose saved content.
+Keep note search inside the plugin. A command can use `ctx.argument` as the initial query for `ctx.notes.search`. Connecting a folder grants the plugin access to its Markdown files. Beam’s file search follows the user’s Search Scope independently.
 
 ### List controls and form outputs
 

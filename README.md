@@ -62,9 +62,9 @@ Type an app name such as `Calculator`, use the arrow keys to highlight a match, 
 | Go back from a plugin search, Quicklink prompt or Actions with an empty field | ⌫ | Backspace |
 | Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
-Type `beam settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Use **General → Search Result Order** to drag local groups into your preferred order. Keyboard users can focus a handle and press ↑ or ↓. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, a desktop update check and GitHub links for x21labs and cyborgoat.
+Type `beam settings`, `appearance`, `search scope`, `plugins`, or `about` in Beam and press Enter to jump to that Settings page. Try `calculator settings` or `configure quicklinks` to manage a specific installed plugin, even when disabled. Beam ranks results automatically. Explicit aliases and instant answers stay first, and Search Web stays pinned at the bottom. **About** shows the installed version, a desktop update check and GitHub links for x21labs and cyborgoat.
 
-**Best Match** highlights the first strong result. By default, Beam shows strong matches for apps, commands, plugin content, folders and files in that order. Try `vsc` for Visual Studio Code, `msg` for Messages or `chrome` for Google Chrome. A loose fuzzy match or a keyword alone comes after clear matches. Each command shows its source beside the result type.
+**Best Match** highlights the first strong result. Beam shows strong matches for apps, commands, folders and files in that order. Try `vsc` for Visual Studio Code, `msg` for Messages or `chrome` for Google Chrome. A loose fuzzy match or a keyword alone comes after clear matches. Each command shows its source beside the result type.
 
 **All** shows up to 20 apps, 20 ordinary commands, 10 folders and 10 files. Switch to **Files** for a longer list. Add parent folders in either order, such as `holiday memories images` or `images holiday memories`, to find `Holiday Memories/Images` even if it was missing from the shorter search. Manage learning and clear local history in **Settings → General → Search Ranking**.
 

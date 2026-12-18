@@ -53,22 +53,10 @@ pub struct SearchExampleSpec {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SearchProvider {
-    #[serde(default)]
-    pub show_metadata: bool,
-    pub source: String,
-    pub command_id: String,
-    pub item_label: String,
-    pub action_label: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
     #[serde(default, deserialize_with = "aliases::deserialize_group")]
     pub alias_group: Option<AliasGroup>,
     pub showcase: Option<String>,
-    pub search_provider: Option<SearchProvider>,
     pub search_example: Option<SearchExampleSpec>,
     pub api_version: u32,
     pub id: String,
@@ -502,17 +490,6 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     if let Some(group) = &manifest.alias_group {
         group.validate_manifest(&manifest.commands)?;
     }
-    if let Some(provider) = &manifest.search_provider {
-        if provider.source != "markdown" || !manifest.permissions.contains(&PluginPermission::NotesFolder) {
-            return Err("A Markdown search provider requires notes:folder.".into());
-        }
-        if !seen_cmds.contains(&provider.command_id)
-            || provider.item_label.trim().is_empty() || provider.item_label.chars().count() > 32
-            || provider.action_label.trim().is_empty() || provider.action_label.chars().count() > 64 {
-            return Err("Invalid searchProvider command or labels.".into());
-        }
-    }
-
     if let Some(example) = &manifest.search_example {
         if example.preview.as_ref().is_some_and(|p| !p.valid()) {
             return Err("searchExample.preview.text must be 1–160 characters.".into());

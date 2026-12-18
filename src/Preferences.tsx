@@ -1,6 +1,5 @@
 import { SearchFolders } from "./SearchFolders";
 import { searchFolderRows } from "./displayPath";
-import { SearchOrder } from "./SearchOrder";
 import beamIcon from "../src-tauri/icons/128x128@2x.png";
 import { localCommands } from "./plugins/aliases";
 import { PluginBrowser, usePlugins } from "./PluginSettings";
@@ -44,7 +43,7 @@ const rankingOptions = [
   { key: "learn_from_opens", label: "Learn from opened items", hint: "Favor apps, folders and files you open often or recently in Beam." },
   { key: "remember_queries", label: "Remember search preferences", hint: "Favor the item you usually choose for the same search." },
 ] as const;
-const rankingKeywords = ["Search Ranking", "Clear search history", "privacy", ...rankingOptions.map(option => option.label)];
+const rankingKeywords = ["Search Ranking", "search results", "Clear search history", "privacy", ...rankingOptions.map(option => option.label)];
 
 const folderKeywords = [
   "search folders", "watched folders", "add folder", "edit folder", "remove folder", "reset to defaults",
@@ -59,7 +58,7 @@ const sections = [
     icon: Settings2,
     keywords: [
       "general",
-      "search result order", "search results", "ranking", "reorder", ...rankingKeywords,
+      ...rankingKeywords,
       "hotkeys",
       "shortcut",
       "shortcuts",
@@ -533,9 +532,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     "opacity", "transparency", "translucent", "launcher opacity", "glass",
   );
   const sectionVisible = !!activeModule || visibleSections.some((entry) => entry.value === section);
-  const showOrder = settingVisible(navQuery, "General", "Search Result Order", "search results", "ranking", "reorder");
   const showRanking = settingVisible(navQuery, "General", ...rankingKeywords);
-  const generalHasRows = showRanking || showOrder || showHotkeys || showStartup || showHelp;
+  const generalHasRows = showRanking || showHotkeys || showStartup || showHelp;
   const appearanceHasRows = visibleThemes.length > 0 || showOpacity;
   const terminalVisible = sectionVisible && section === "hotkeys" && showTerminal;
   const selectedTerminal = terminals?.find((terminal) => terminal.id === settings.preferred_terminal);
@@ -718,13 +716,9 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               )}
               {error && <p className="preferences-error" role="alert">{error}</p>}
 
-              {showOrder && <SearchOrder saved={settings.search_group_order} modules={plugins.settings?.modules ?? []}
-                disabled={busy || recording}
-                onSave={order => run(() => commands.setSearchGroupOrder(order))} />}
-
               {showRanking && (
                 <>
-                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder ? "" : " preferences-section-label-first")}>Search Ranking</h2>
+                  <h2 className={"preferences-section-label" + (showHotkeys ? "" : " preferences-section-label-first")}>Search Ranking</h2>
                   <div className="preference-card">
                     {rankingOptions.map(({ key, label, hint }, index) => (
                       <label key={key} className={index === 0 ? "toggle-row is-first" : "toggle-row"}>
@@ -741,7 +735,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                   </div>
                   {confirmClear && (
                     <ConfirmDialog title="Clear search history?" confirmLabel="Clear history"
-                      description="Beam will forget opened items and learned search preferences on this device. Your files, search scope and result order will stay the same."
+                      description="Beam will forget opened items and learned search preferences on this device. Your files and search scope will stay the same."
                       busy={busy} error={error} returnFocus={clearButton}
                       onCancel={() => { setConfirmClear(false); setError(""); }}
                       onConfirm={() => void run(() => commands.clearSearchHistory(), () => {
@@ -754,7 +748,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
               {showStartup && (
                 <>
-                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder || showRanking ? "" : " preferences-section-label-first")}>Startup</h2>
+                  <h2 className={"preferences-section-label" + (showHotkeys || showRanking ? "" : " preferences-section-label-first")}>Startup</h2>
                   <div className="preference-card">
                     {showOpenAtLogin && (
                       <div className="toggle-row is-first">
@@ -807,7 +801,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
               {showHelp && (
                 <>
-                  <h2 className={"preferences-section-label" + (showHotkeys || showOrder || showRanking || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
+                  <h2 className={"preferences-section-label" + (showHotkeys || showRanking || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
                   <div className="preference-card">
                     {showTutorial && (
                       <div className="hotkey-row">

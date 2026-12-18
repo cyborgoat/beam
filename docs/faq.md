@@ -159,13 +159,11 @@ Beam 0.1.0 does not recognize grouped aliases. If your plugin lists grouped shor
 
 Open the installed plugin in Settings, select the **Settings** tab and scroll to **Management**. Choose **Reset to Defaults** and confirm. Beam enables the plugin and restores its preferences, command aliases and subcommands. Your plugin data and files stay in place. Quicklinks also restores Wikipedia, enables saved links and clears other link aliases. If another plugin uses a default alias, change that alias first. A conflict cancels the entire reset.
 
-### Can I put files above commands?
-
-Open Settings → General → Search Result Order and drag Files above Commands. Each content plugin has its own position. Your order applies among strong matches first and then among weaker matches. Explicit aliases and instant answers stay at the top and Search Web stays at the bottom.
-
 ### How does Beam choose Best Match?
 
-Beam highlights the first strong match from your preferred groups. With the default order, `settings` finds System Settings first on macOS, followed by the Settings command from Beam and then matching folders. Use `beam settings` to go straight to Beam’s preferences. App and command titles also support words, initials, abbreviations and a typo in queries of four or more characters. Loose matches appear later.
+Explicit aliases and instant answers come first. Beam highlights the first strong match across applications, commands, folders and files, in that order. Loose matches appear later, and Search Web stays at the bottom. You can adjust how Beam learns from your choices in **Settings → General → Search Ranking**.
+
+For example, `settings` finds System Settings first on macOS, followed by the Settings command from Beam and then matching folders. Use `beam settings` to go straight to Beam’s preferences. App and command titles also support words, initials, abbreviations and a typo in queries of four or more characters.
 
 ### How do I find the right file when several have the same name?
 

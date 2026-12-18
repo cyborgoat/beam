@@ -711,7 +711,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       </div></div>
       {module.enabled && module.network_domains.map(domain =>
         <NetworkGrant key={id + module.plugin_revision + domain} module={module} domain={domain} />)}
-      {permissions.includes("notes:folder") && <NotesFolder key={id} id={id} searchable={module.searchable_content}/>}
+      {permissions.includes("notes:folder") && <NotesFolder key={id} id={id} />}
       {native && <native.Settings key={resetVersion} module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
       {groups.map((group) => (
         <section key={group} className="plugin-section">
@@ -797,7 +797,7 @@ function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }
   </section>;
 }
 
-function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
+function NotesFolder({ id }: { id: string }) {
   const [path, setPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -835,9 +835,7 @@ function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {
         </Button>}
       </div>
     </div>
-    <p className="plugin-section-hint">{searchable
-      ? "Beam searches Markdown filenames, folders, tags and content here and in subfolders."
-      : "This plugin can read and edit Markdown in this folder and its subfolders."}
+    <p className="plugin-section-hint">This plugin can read and edit Markdown in this folder and its subfolders.
       {path && " Disconnecting leaves your files in place."}</p>
     {error && <p role="alert">{error}</p>}
   </section>;

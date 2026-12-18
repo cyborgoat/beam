@@ -75,7 +75,7 @@ function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("actions" in item) {
     if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={item.plugin} custom={item.plugin === "quicklinks"} /> : <span aria-hidden="true" />;
-    const Glyph = "kind" in item && item.kind === "web" ? Globe : Settings;
+    const Glyph = item.kind === "web" ? Globe : Settings;
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">
         <Glyph size={16} />
@@ -101,14 +101,12 @@ function ResultIcon({ item, revision }: { item: Row; revision: number }) {
 export function App({
   shortcut,
   launcherShortcuts,
-  searchGroupOrder,
   tutorialCompleted,
   preferencesReady,
   onPreferencesChange,
 }: {
   shortcut: string | null;
   launcherShortcuts: LauncherShortcuts;
-  searchGroupOrder: string[];
   tutorialCompleted: boolean;
   preferencesReady: boolean;
   onPreferencesChange: (settings: Preferences) => void;
@@ -173,9 +171,9 @@ export function App({
   }, [favorites, favoriteOrder]);
   const showResults = hasQuery || favoriteRows.length > 0;
   const { localItems, displayGroup, webItem } = useMemo(
-    () => hasQuery ? orderResults(response?.items ?? [], searchGroupOrder)
+    () => hasQuery ? orderResults(response?.items ?? [])
       : { localItems: favoriteRows, displayGroup: () => "favorites", webItem: undefined },
-    [response, searchGroupOrder, hasQuery, favoriteRows],
+    [response, hasQuery, favoriteRows],
   );
   const firstRegular = localItems.find(item => displayGroup(item) !== "priority");
   const mergePriority = firstRegular && displayGroup(firstRegular) === "commands";
@@ -287,7 +285,7 @@ export function App({
       if (active && result.indexed.query_id === id) {
         setResponse({
           search,
-          items: [...result.commands, ...result.plugin_results, ...result.indexed.items],
+          items: [...result.commands, ...result.indexed.items],
         });
       }
     }).catch((reason: unknown) => {
@@ -557,7 +555,7 @@ export function App({
       actions.push({ id: "preview", label: "Preview", group: 0, shortcut: ["⇧", "Space"], icon: Eye,
         run: () => { closeMenu(); setPreview(actionItem); } });
     }
-    if (isLocal || ("kind" in actionItem && actionItem.kind === "command")) {
+    if (isLocal || actionItem.kind === "command") {
       const pinned = favoriteOrder.has(rowId(actionItem));
       actions.push({ id: "pin", label: pinned ? "Unpin from Favorites" : "Pin to Favorites", group: 0,
         icon: pinned ? PinOff : Pin, run: () => void toggleFavorite(actionItem) });
@@ -799,15 +797,14 @@ export function App({
                   {localItems.map((item, index) => {
                     const position = optionCursor++;
                     const id = displayGroup(item);
-                    const group = "item_label" in item && id.startsWith("plugin:") ? item.group
-                      : id === "priority" && !mergePriority ? "Top Results" : groupNames[id];
+                    const group = id === "priority" && !mergePriority ? "Top Results" : groupNames[id];
                     const previous = index > 0 ? displayGroup(localItems[index - 1]) : undefined;
                     const singleClick = opensOnClick(item);
                     const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
                     const source = "kind" in item && item.kind === "command" && item.group !== item.name
                       ? item.group : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
-                      : "item_label" in item ? item.item_label : item.kind === "instant" ? item.group : item.alias_hint || "Command";
+                      : item.kind === "instant" ? item.group : item.alias_hint || "Command";
                     return (
                       <Fragment key={rowId(item)}>
                         {id !== previous && !(id === "commands" && previous === "priority") && (

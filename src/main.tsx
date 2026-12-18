@@ -31,7 +31,6 @@ function Beam() {
   return (
     <App
       shortcut={settings?.active_shortcut ?? null}
-      searchGroupOrder={settings?.search_group_order ?? []}
       launcherShortcuts={settings?.launcher_shortcuts ?? defaultLauncherShortcuts}
       tutorialCompleted={settings?.tutorial_completed ?? true}
       preferencesReady={settings !== undefined || error !== ""}

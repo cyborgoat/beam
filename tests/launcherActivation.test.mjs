@@ -16,9 +16,9 @@ test("a pending explicit choice can move in the list but cannot be replaced", ()
   const search = { term: "work", scope: "files" };
   pending.queue(search, "/Work");
   assert.equal(pending.take(search, "/Work"), true);
-  pending.queue(search, "content/fixture/1");
+  pending.queue(search, "/Work/report.md");
   assert.equal(pending.take(search, "/Work"), false);
-  assert.equal(pending.take(search, "content/fixture/1"), false);
+  assert.equal(pending.take(search, "/Work/report.md"), false);
 });
 
 test("changing searches, including returning to the same text, invalidates Enter", () => {

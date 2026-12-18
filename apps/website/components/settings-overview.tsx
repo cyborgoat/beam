@@ -14,12 +14,11 @@ const sections = [
   {
     icon: Settings2,
     title: "General",
-    summary: "Choose how Beam starts and ranks results.",
+    summary: "Set shortcuts, startup behavior and search history preferences.",
     items: [
       "Record a shortcut to open Beam or run an action",
       "Open at login quietly in the menu bar or system tray",
       "Choose your preferred terminal for opening folders",
-      "Drag result groups into your preferred order",
       "Pause learning or clear your local search history",
     ],
   },

@@ -45,10 +45,10 @@ const examples = [
     id: "settings",
     label: "Settings",
     title: "Make Beam feel familiar",
-    description: "Type “beam settings” to change a shortcut, reorder search results or browse plugins.",
+    description: "Type “beam settings” to change a shortcut, manage search history or browse plugins.",
     image: "/examples/settings.webp",
     compactImage: "/examples/settings-compact.webp",
-    alt: "General settings with hotkeys, search result order and sidebar entries for Plugins, Calculator and Quicklinks",
+    alt: "General settings with launcher shortcuts and search ranking preferences",
   },
 ];
 

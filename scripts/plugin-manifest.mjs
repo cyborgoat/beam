@@ -69,13 +69,6 @@ export function validateManifest(manifest, folder) {
       }
     }
   }
-  if (manifest.searchProvider !== undefined) {
-    const provider = manifest.searchProvider;
-    check(provider?.source === "markdown" && requested.includes("notes:folder"), "searchProvider.source");
-    check(provider.showMetadata === undefined || typeof provider.showMetadata === "boolean", "searchProvider.showMetadata");
-    check(ids.has(provider.commandId), "searchProvider.commandId");
-    check(label(provider.itemLabel, 32) && label(provider.actionLabel, 64), "searchProvider labels");
-  }
   if (manifest.searchExample !== undefined) {
     const example = manifest.searchExample;
     check(ids.has(example?.commandId), "searchExample.commandId");

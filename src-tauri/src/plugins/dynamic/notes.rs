@@ -1,7 +1,5 @@
 mod frontmatter;
-use super::super::{CommandAction, LauncherResponse, Outcome, PluginSearchResult};
 use super::*;
-use crate::core::search::MatchTier;
 use crate::error_message as err;
 use frontmatter::Document;
 use rusqlite::OptionalExtension;
@@ -18,7 +16,6 @@ fn markdown(path: &Path) -> bool {
 }
 pub fn refresh_grants(app: &AppHandle, plugin_id: &str) {
     app.state::<Notebooks>().0.lock().unwrap().remove(plugin_id);
-    let _ = app.emit("launcher://index-updated", ());
     let _ = app.emit("beam://notes-changed", ());
 }
 #[derive(Default)]
@@ -200,7 +197,6 @@ impl Notebook {
                 }) {
                     stale.store(true, Ordering::Release);
                     let _ = app.emit("beam://notes-changed", ());
-                    let _ = app.emit("launcher://index-updated", ());
                 }
             })
         {
@@ -530,8 +526,6 @@ fn with_notebook<T>(
     operation(book).map(Some)
 }
 
-pub(crate) const CONTENT_RESULT_PREFIX: &str = "content/";
-
 impl Notebook {
     fn matches(&self, query: &str) -> Vec<(&String, &Entry)> {
         let query = query.to_lowercase();
@@ -557,171 +551,8 @@ impl Notebook {
         files.sort_by_key(|(_, e)| std::cmp::Reverse(e.modified));
         files
     }
-
-    fn launcher_rows(
-        &self,
-        plugin: &DynamicPlugin,
-        query: &str,
-    ) -> Vec<(PathBuf, PluginSearchResult)> {
-        let Some(provider) = &plugin.manifest.search_provider else {
-            return vec![];
-        };
-        let term = query.to_lowercase();
-        let mut files: Vec<_> = self
-            .matches(query)
-            .into_iter()
-            .map(|(id, entry)| {
-                let path = Path::new(&entry.relative);
-                let title = path.file_stem().unwrap_or_default().to_string_lossy();
-                let name = title.to_lowercase();
-                let filename = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_lowercase();
-                let tier = if name == term || filename == term {
-                    MatchTier::Exact
-                } else if filename.starts_with(&term) {
-                    MatchTier::Prefix
-                } else if name.contains(&term) {
-                    MatchTier::Substring
-                } else {
-                    MatchTier::Path
-                };
-                (tier, id, entry, title)
-            })
-            .collect();
-        files.sort_by_key(|(tier, ..)| std::cmp::Reverse(*tier));
-        files
-            .into_iter()
-            .take(8)
-            .map(|(match_tier, id, entry, title)| {
-                let path = Path::new(&entry.relative);
-                let row = PluginSearchResult {
-                    id: format!("{CONTENT_RESULT_PREFIX}{}/{id}", plugin.id()),
-                    plugin: plugin.id().into(),
-                    group: plugin.name().into(),
-                    item_label: provider.item_label.clone(),
-                    name: title.into_owned(),
-                    match_tier,
-                    icon: plugin.icon().into(),
-                    subtitle: if provider.show_metadata {
-                        let folder = path
-                            .parent()
-                            .and_then(Path::to_str)
-                            .filter(|v| !v.is_empty())
-                            .unwrap_or("Ungrouped");
-                        std::iter::once(folder.to_owned())
-                            .chain(entry.tags.iter().map(|tag| format!("#{tag}")))
-                            .collect::<Vec<_>>()
-                            .join(" · ")
-                    } else {
-                        entry.relative.clone()
-                    },
-                    version: plugin.fingerprint,
-                    actions: vec![CommandAction {
-                        id: "run".into(),
-                        label: provider.action_label.clone(),
-                    }],
-                };
-                (self.root.join(path), row)
-            })
-            .collect()
-    }
 }
 
-fn note_results(
-    app: &AppHandle,
-    query: &str,
-    scope: SearchScope,
-) -> Vec<(PathBuf, PluginSearchResult)> {
-    if query.is_empty() || !matches!(scope, SearchScope::All | SearchScope::Files) {
-        return vec![];
-    }
-    let providers: Vec<_> = {
-        let registry = app.state::<Registry>();
-        let config = registry.config.read().unwrap();
-        config
-            .plugins
-            .iter()
-            .filter(|plugin| config.enabled(*plugin) && plugin.manifest.search_provider.is_some())
-            .cloned()
-            .collect()
-    };
-    providers
-        .into_iter()
-        .flat_map(|plugin| {
-            with_notebook(app, plugin.id(), plugin.fingerprint, |book| {
-                check(&book.root, &book.root)?;
-                if book.stale.load(Ordering::Acquire) || book.watcher.is_none() {
-                    book.scan()?
-                }
-                Ok(book.launcher_rows(&plugin, query))
-            })
-            .ok()
-            .flatten()
-            .unwrap_or_default()
-        })
-        .collect()
-}
-
-pub(crate) fn append_note_results(
-    app: &AppHandle,
-    query: &str,
-    scope: SearchScope,
-    result: &mut LauncherResponse,
-) {
-    let mut notes = note_results(app, query, scope);
-    if notes.is_empty() {
-        return;
-    }
-    // Keep folder-qualified and full-path matches when a provider takes over the row.
-    result.indexed.items.retain(|item| {
-        if let Some((_, row)) = notes
-            .iter_mut()
-            .find(|(path, _)| Path::new(&item.path) == path)
-        {
-            row.match_tier = row.match_tier.max(item.match_tier);
-            return false;
-        }
-        true
-    });
-    result
-        .plugin_results
-        .extend(notes.into_iter().map(|(_, row)| row));
-}
-
-pub(crate) fn open_note_result(app: &AppHandle, request: &Invocation) -> Result<Outcome, String> {
-    let (path, row) = note_results(app, request.query.trim(), request.scope)
-        .into_iter()
-        .find(|(_, row)| {
-            row.id == request.id && row.version == request.version && request.action == "run"
-        })
-        .ok_or("Note changed or unavailable. Search again.")?;
-    let argument = with_notebook(app, &row.plugin, row.version, |book| {
-        path.strip_prefix(&book.root)
-            .ok()
-            .and_then(Path::to_str)
-            .map(str::to_owned)
-            .ok_or_else(|| CONFLICT.into())
-    })?
-    .ok_or(CONFLICT)?;
-    let registry = app.state::<Registry>();
-    let config = registry.config.read().unwrap();
-    let provider = config
-        .plugins
-        .iter()
-        .find(|p| p.id() == row.plugin && p.fingerprint == row.version && config.enabled(*p))
-        .and_then(|p| p.manifest.search_provider.as_ref())
-        .ok_or("Search provider unavailable.")?;
-    Ok(Outcome::OpenView {
-        plugin_id: row.plugin,
-        command_id: provider.command_id.clone(),
-        title: row.name,
-        icon: row.icon,
-        argument: Some(argument),
-    })
-}
 #[tauri::command]
 #[specta::specta]
 pub async fn plugin_notes(
@@ -846,25 +677,9 @@ pub async fn notes_folder(
 mod tests {
     use super::*;
     #[test]
-    fn launcher_matches_nested_notes_by_title_and_body_after_changes() {
+    fn notebook_search_matches_nested_notes_and_refreshes_tags_and_body() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
-        let plugin_dir = root.join("fixture");
-        super::super::tests::write_sample_plugin(
-            &plugin_dir,
-            "fixture",
-            "Example",
-            "dist/index.js",
-        );
-        let manifest_path = plugin_dir.join("manifest.json");
-        let mut manifest: serde_json::Value =
-            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
-        manifest["searchProvider"] = serde_json::json!({"source":"markdown","showMetadata":true,"commandId":"list","itemLabel":"Page","actionLabel":"Read"});
-        fs::write(&manifest_path, manifest.to_string()).unwrap();
-        assert!(load_plugin_dir(&plugin_dir, PluginSource::User).is_err());
-        manifest["permissions"] = serde_json::json!(["notes:folder"]);
-        fs::write(&manifest_path, manifest.to_string()).unwrap();
-        let plugin = load_plugin_dir(&plugin_dir, PluginSource::User).unwrap();
         fs::create_dir(root.join("projects")).unwrap();
         fs::write(
             root.join("projects/Plan.md"),
@@ -874,39 +689,18 @@ mod tests {
         fs::write(root.join("Other.markdown"), "plan").unwrap();
         let mut book = Notebook::new(root.clone());
         book.scan().unwrap();
-        let rows = book.launcher_rows(&plugin, "PLAN");
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].1.name, "Plan");
-        assert_eq!(rows[0].1.match_tier, MatchTier::Exact);
+        assert_eq!(book.matches("PLAN").len(), 2);
+        assert_eq!(book.matches("projects #LAUNCH milestone").len(), 1);
+        assert!(book.matches("#milestone").is_empty());
         assert_eq!(
-            book.launcher_rows(&plugin, "plan.m")[0].1.match_tier,
-            MatchTier::Prefix
-        );
-        assert_eq!(
-            book.launcher_rows(&plugin, "plan.md")[0].1.match_tier,
-            MatchTier::Exact
-        );
-        assert_eq!(rows[0].1.group, "Example");
-        assert_eq!(rows[0].1.subtitle, "projects · #launch · #Q4");
-        assert_eq!(rows[1].1.subtitle, "Ungrouped");
-        assert_eq!(
-            book.launcher_rows(&plugin, "projects #LAUNCH milestone")
-                .len(),
-            1
-        );
-        assert!(book.launcher_rows(&plugin, "#milestone").is_empty());
-        assert_eq!(rows[0].1.item_label, "Page");
-        assert!(rows[0].1.id.starts_with("content/fixture/"));
-        assert_eq!(rows[0].1.version, plugin.fingerprint);
-        assert_eq!(
-            book.launcher_rows(&plugin, "projects milestone")[0].0,
-            root.join("projects/Plan.md")
+            Path::new(&book.matches("projects milestone")[0].1.relative),
+            Path::new("projects/Plan.md")
         );
         fs::write(root.join("projects/Plan.md"), "Updated budget").unwrap();
         book.scan().unwrap();
-        assert!(book.launcher_rows(&plugin, "milestone").is_empty());
-        assert!(book.launcher_rows(&plugin, "#launch").is_empty());
-        assert_eq!(book.launcher_rows(&plugin, "budget").len(), 1);
+        assert!(book.matches("milestone").is_empty());
+        assert!(book.matches("#launch").is_empty());
+        assert_eq!(book.matches("budget").len(), 1);
     }
 
     #[test]

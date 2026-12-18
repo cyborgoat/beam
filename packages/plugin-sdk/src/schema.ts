@@ -55,8 +55,6 @@ export interface AliasGroup {
 
 export interface PluginManifest {
   aliasGroup?: AliasGroup;
-  /** Opt in to launcher results from a user-granted Markdown folder. */
-  searchProvider?: { source: "markdown"; showMetadata?: boolean; commandId: string; itemLabel: string; actionLabel: string };
   showcase?: "showcase.json";
   searchExample?: SearchExampleSpec;
   apiVersion: 1;

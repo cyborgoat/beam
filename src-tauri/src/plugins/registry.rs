@@ -236,7 +236,6 @@ impl Registry {
         LauncherResponse {
             indexed: SearchResponse { query_id: 0, items },
             commands,
-            plugin_results: vec![],
         }
     }
 
@@ -261,7 +260,7 @@ impl Registry {
             }
         }
         commands.sort_by_key(|row| (!row.exact, row.alias_hint.is_none(), std::cmp::Reverse(row.match_tier)));
-        LauncherResponse { indexed, commands, plugin_results: Vec::new() }
+        LauncherResponse { indexed, commands }
     }
     pub(super) fn resolve(&self, request: &Invocation) -> Result<Effect, String> {
         let config = self.config.read().unwrap();
@@ -300,7 +299,6 @@ impl Registry {
             network_domains: plugin.map(|p| p.manifest.network_domains.clone()).unwrap_or_default(),
             oauth: plugin.and_then(|p| p.manifest.oauth.clone()),
             plugin_revision: plugin.map_or(0, |p| p.fingerprint),
-            searchable_content: config.plugins.iter().any(|p| p.id() == module.id() && p.manifest.search_provider.is_some()),
             search_example: module.search_example(config),
             alias_group: config.alias_groups.get(module.id()).cloned(),
             id: module.id().into(),

@@ -213,21 +213,6 @@ impl Database {
         Ok(())
     }
 
-    pub fn search_group_order(&self) -> Result<Vec<String>> {
-        let raw: String = self.0.query_row(
-            "SELECT search_group_order FROM preferences WHERE id = 1", [], |row| row.get(0),
-        )?;
-        Ok(serde_json::from_str(&raw).unwrap_or_default())
-    }
-
-    pub fn save_search_group_order(&self, order: &[String]) -> Result<()> {
-        self.0.execute(
-            "UPDATE preferences SET search_group_order = ?1 WHERE id = 1",
-            [serde_json::to_string(order).expect("string list")],
-        )?;
-        Ok(())
-    }
-
     pub fn preferred_terminal(&self) -> Result<TerminalId> {
         self.0.query_row(
             "SELECT preferred_terminal FROM preferences WHERE id = 1",
@@ -576,8 +561,6 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
         ("shortcut_reveal", "TEXT"),
         ("shortcut_copy_path", "TEXT"),
         ("shortcut_open_in_terminal", "TEXT"),
-        ("search_group_order", "TEXT NOT NULL DEFAULT '[]'"),
-        ("search_order_version", "INTEGER NOT NULL DEFAULT 0"),
         ("preferred_terminal", "TEXT NOT NULL DEFAULT 'automatic'"),
     ];
     for (name, definition) in columns {
@@ -588,21 +571,11 @@ fn migrate_preferences(connection: &Connection) -> Result<()> {
             )?;
         }
     }
-    // A saved copy of the former default should follow the new default once.
-    // Keep custom arrangements (including absent plugin positions) intact.
-    if let Some(raw) = connection.query_row(
-        "SELECT search_group_order FROM preferences WHERE id = 1 AND search_order_version = 0",
-        [], |row| row.get::<_, String>(0),
-    ).optional()? {
-        let order = serde_json::from_str::<Vec<String>>(&raw).unwrap_or_default();
-        let old_default = matches!(order.as_slice(), [commands, plugins @ .., apps, folders, files]
-            if commands == "commands" && apps == "applications" && folders == "folders"
-            && files == "files" && plugins.iter().all(|id| id.starts_with("plugin:"))
-            && plugins.is_sorted());
-        connection.execute(
-            "UPDATE preferences SET search_group_order = ?1, search_order_version = 1 WHERE id = 1",
-            [if old_default { "[]" } else { &raw }],
-        )?;
+    // Discard obsolete preferences without touching search history or other settings.
+    for name in ["search_group_order", "search_order_version"] {
+        if existing.iter().any(|column| column == name) {
+            connection.execute(&format!("ALTER TABLE preferences DROP COLUMN {name}"), [])?;
+        }
     }
     // Existing installs that already seeded defaults should skip the first-run tour.
     if !had_tutorial {
@@ -640,21 +613,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_order_migrates_once_and_custom_groups_survive() {
+    fn obsolete_columns_are_removed_without_changing_preferences() {
         let db = Database::open(Path::new(":memory:")).unwrap();
-        for (groups, reset) in [
-            (["commands", "plugin:fixture", "applications", "folders", "files"], true),
-            (["files", "commands", "applications", "plugin:fixture", "folders"], false),
-        ] {
-            let order = groups.map(String::from);
-            db.save_search_group_order(&order).unwrap();
-            db.0.execute("UPDATE preferences SET search_order_version = 0", []).unwrap();
-            migrate_preferences(&db.0).unwrap();
-            assert_eq!(db.search_group_order().unwrap().is_empty(), reset);
-            db.save_search_group_order(&order).unwrap();
-            migrate_preferences(&db.0).unwrap();
-            assert_eq!(db.search_group_order().unwrap(), order);
-        }
+        db.save_opacity(72).unwrap();
+        db.0.execute_batch(
+            "ALTER TABLE preferences ADD COLUMN search_group_order TEXT;
+             ALTER TABLE preferences ADD COLUMN search_order_version INTEGER;"
+        ).unwrap();
+        migrate_preferences(&db.0).unwrap();
+        let remaining: i64 = db.0.query_row(
+            "SELECT count(*) FROM pragma_table_info('preferences')
+             WHERE name IN ('search_group_order', 'search_order_version')",
+            [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(remaining, 0);
+        assert_eq!(db.opacity().unwrap(), 72);
     }
 
     #[test]
@@ -678,8 +651,6 @@ mod tests {
         assert!(!db.defaults_seeded().unwrap());
         assert!(!db.tutorial_completed().unwrap());
         assert_eq!(db.opacity().unwrap(), DEFAULT_OPACITY);
-        assert!(db.search_group_order().unwrap().is_empty());
-        db.save_search_group_order(&["files".into(), "plugin:fixture".into()]).unwrap();
         assert_eq!(db.preferred_terminal().unwrap(), TerminalId::Automatic);
         assert_eq!(
             db.launcher_shortcuts().unwrap(),
@@ -718,7 +689,6 @@ mod tests {
         assert!(reopened.defaults_seeded().unwrap());
         assert!(reopened.tutorial_completed().unwrap());
         assert_eq!(reopened.opacity().unwrap(), 72);
-        assert_eq!(reopened.search_group_order().unwrap(), ["files", "plugin:fixture"]);
         assert_eq!(
             reopened.preferred_terminal().unwrap(),
             TerminalId::Alacritty

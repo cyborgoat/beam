@@ -427,7 +427,7 @@ impl Top {
     }
 }
 
-pub const ALL_FILES: usize = 10;
+const ALL_FILES: usize = 10;
 const ALL_FOLDERS: usize = 10;
 const ALL_APPS: usize = 20;
 
@@ -463,8 +463,11 @@ pub fn search<'a>(
         Normalization::Smart,
         AtomKind::Fuzzy,
     );
-    // Keep spare file candidates until file-backed providers replace duplicates.
-    let limits = [ALL_APPS, ALL_FOLDERS, RESULT_LIMIT];
+    let limits = if scope == SearchScope::All {
+        [ALL_APPS, ALL_FOLDERS, ALL_FILES]
+    } else {
+        [RESULT_LIMIT; 3]
+    };
     let chunk_size = if entries.len() < 50_000 { 1024 } else { 4096 };
     let top = entries
         .par_chunks(chunk_size)
@@ -770,7 +773,7 @@ mod tests {
             1,
             &AtomicU32::new(1),
         );
-        assert_eq!(result.items.len(), RESULT_LIMIT + 1);
+        assert_eq!(result.items.len(), ALL_FILES + 1);
         assert_eq!(result.items[0].name, "ChatGPT");
     }
 
@@ -862,7 +865,7 @@ mod tests {
             query, SearchScope::All, 1, &AtomicU32::new(1),
         ).items;
         let items = results("config.json");
-        assert_eq!(items.len(), RESULT_LIMIT);
+        assert_eq!(items.len(), ALL_FILES);
         assert_eq!(items[0].path, usual);
         assert_eq!(results(" CONF ")[0].path, shortcut);
         assert_eq!(results("beam config")[0].path, target);
@@ -949,7 +952,7 @@ mod tests {
         let count = |kind| items.iter().filter(|item| item.category == kind).count();
         assert_eq!(count(FileCategory::App), ALL_APPS);
         assert_eq!(count(FileCategory::Folder), ALL_FOLDERS);
-        assert_eq!(count(FileCategory::Text), RESULT_LIMIT);
+        assert_eq!(count(FileCategory::Text), ALL_FILES);
     }
 
     #[test]
