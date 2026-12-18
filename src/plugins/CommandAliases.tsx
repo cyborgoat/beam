@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { ModuleInfo } from "../bindings";
-import type { State } from "../PluginSettings";
+import type { State } from "./usePlugins";
 import { Input } from "../ui/controls";
 import { aliasIssue, parseSubcommands } from "./aliases";
 

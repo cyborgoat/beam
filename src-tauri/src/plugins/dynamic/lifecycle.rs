@@ -296,7 +296,7 @@ async fn activate(
     let registry = app.state::<Registry>();
     let index = app.state::<Index>();
     let id = &manifest.id;
-    let (previous, switching, revision) = {
+    let (previous, switching, revision, access) = {
         let db = index.db.lock().unwrap();
         let previous = installation_source(&db, id)?;
         let config = registry.config.read().unwrap();
@@ -315,10 +315,13 @@ async fn activate(
                     UNION ALL SELECT 1 FROM command_preferences WHERE instr(id, 'beam.' || ?1 || '/')=1
                 )",[id],|row|row.get::<_,bool>(0)).map_err(crate::error_message)?,
         };
-        (previous, switching, config.revision)
+        let installed = config.plugins.iter().find(|p| p.manifest.id == *id);
+        let previous_manifest = installed.map(|p| &p.manifest);
+        let access = requested_access(&manifest, previous_manifest.filter(|_| !switching));
+        (previous, switching, config.revision, access)
     };
-    if (mode == InstallMode::Prompt || switching)
-        && !confirm_plugin_install(app, id, &manifest.name, switching, source == "file").await
+    if (mode == InstallMode::Prompt || switching || !access.is_empty())
+        && !confirm_plugin_install(app, &manifest, switching, source == "file", &access).await
     {
         return Ok(None);
     }
@@ -359,6 +362,7 @@ async fn install_package(
     let parsed = registry_asset(registry, &entry.download_url)?;
     let bytes = download_bytes(registry, &parsed, &report).await?;
     report(InstallProgress::Verifying);
+    verify_download(&bytes, entry.sha256.as_deref(), registry.as_str() == PLUGIN_CATALOG_URL)?;
     let (package, manifest) = prepare_package(&app, bytes).await?;
     if entry.id != manifest.id
         || entry.version != manifest.version
@@ -369,7 +373,7 @@ async fn install_package(
             .collect::<HashSet<_>>()
             != manifest.permissions.iter().map(|p| p.as_str()).collect()
     {
-        return Err("Package ID, version or permissions differ from the catalog.".into());
+        return Err("Package ID, version or permissions differ from the catalog. Refresh the registry or contact the publisher.".into());
     }
     report(InstallProgress::Installing);
     activate(&app, package, manifest, registry.as_str(), mode).await
@@ -380,8 +384,9 @@ async fn install_package(
 pub async fn install_plugin_from_catalog(
     app: AppHandle,
     plugin_id: String,
+    version: String,
     on_progress: Channel<InstallProgress>,
-) -> Result<PluginSettings, String> {
+) -> Result<Option<PluginSettings>, String> {
     if !valid_slug(&plugin_id) {
         return Err("Invalid plugin id.".into());
     }
@@ -392,11 +397,13 @@ pub async fn install_plugin_from_catalog(
         .into_iter()
         .find(|plugin| plugin.id == plugin_id)
         .ok_or_else(|| format!("Plugin “{plugin_id}” was not found in the catalog."))?;
+    if entry.version != version {
+        return Err("The catalog version changed. Check for updates and try again.".into());
+    }
     install_package(app, &registry, &entry, InstallMode::Direct, |progress| {
         let _ = on_progress.send(progress);
     })
-    .await?
-    .ok_or_else(|| "Installation cancelled.".into())
+    .await
 }
 
 #[derive(Deserialize, Type)]
@@ -570,7 +577,40 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
     });
 }
 
-async fn confirm_plugin_install(app: &AppHandle, id: &str, name: &str, switching: bool, manual: bool) -> bool {
+fn requested_access(manifest: &PluginManifest, previous: Option<&PluginManifest>) -> Vec<String> {
+    let mut access = Vec::new();
+    for permission in &manifest.permissions {
+        if previous.is_some_and(|old| old.permissions.contains(permission)) {
+            continue;
+        }
+        let label = match permission {
+            PluginPermission::Storage => "Store data locally",
+            PluginPermission::FilesPick => "Import files you choose",
+            PluginPermission::FilesOpen => "Open managed files and show thumbnails",
+            PluginPermission::NotesFolder => "Read, edit, move and trash Markdown notes in a folder you choose",
+            PluginPermission::Clipboard => "Copy text to the clipboard",
+            PluginPermission::Network => "Request network access after approval in Settings",
+            PluginPermission::CalendarRead => "Read attached calendar files",
+            PluginPermission::OpenUrl => "Open URLs",
+        };
+        access.push(label.to_owned());
+    }
+    for domain in &manifest.network_domains {
+        if !previous.is_some_and(|old| old.network_domains.contains(domain)) {
+            access.push(format!("Request access to {domain}"));
+        }
+    }
+    access
+}
+
+async fn confirm_plugin_install(
+    app: &AppHandle,
+    manifest: &PluginManifest,
+    switching: bool,
+    manual: bool,
+    access: &[String],
+) -> bool {
+    let id = &manifest.id;
     let action = if manual {
         "Install from File"
     } else if app.state::<Registry>().is_plugin_installed(id) {
@@ -584,13 +624,17 @@ async fn confirm_plugin_install(app: &AppHandle, id: &str, name: &str, switching
     let parent = app
         .get_webview_window("preferences")
         .filter(|window| window.is_visible().unwrap_or(false));
+    let mut message = format!("{action} “{}” v{} ({id})?", manifest.name, manifest.version);
+    if switching {
+        message.push_str("\n\nThis package can access existing plugin data. Continue only if you trust its source.");
+    }
+    if !access.is_empty() {
+        message.push_str("\n\nRequested access\n• ");
+        message.push_str(&access.join("\n• "));
+    }
     let mut dialog = app
         .dialog()
-        .message(if switching {
-            format!("{action} “{name}”? This package can access existing plugin data. Continue only if you trust its source.")
-        } else {
-            format!("{action} “{name}”?")
-        })
+        .message(message)
         .title("Beam")
         .kind(MessageDialogKind::Info)
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -613,6 +657,24 @@ mod tests {
     use super::super::tests::write_sample_plugin;
     use super::*;
     use crate::db::Database;
+
+    #[test]
+    fn access_review_highlights_only_new_permissions_and_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        write_sample_plugin(dir.path(), "fixture", "Fixture", "dist/index.js");
+        let mut old = load_plugin_dir(dir.path(), PluginSource::User).unwrap().manifest;
+        old.permissions = vec![PluginPermission::Network];
+        old.network_domains = vec!["old.example".into()];
+        let mut next = old.clone();
+        assert!(requested_access(&next, Some(&old)).is_empty());
+        next.permissions.push(PluginPermission::Clipboard);
+        next.network_domains.push("new.example".into());
+        let changes = requested_access(&next, Some(&old));
+        assert_eq!(changes.len(), 2);
+        assert!(changes[0].contains("clipboard"));
+        assert!(changes[1].contains("new.example"));
+        assert_eq!(requested_access(&next, None).len(), 4);
+    }
 
     #[test]
     fn update_only_never_installs_removed_or_current_plugins() {

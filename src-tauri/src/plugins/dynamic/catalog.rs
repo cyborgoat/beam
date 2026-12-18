@@ -98,6 +98,8 @@ pub struct CatalogPlugin {
     #[serde(skip_deserializing)]
     pub action: Option<CatalogAction>,
     pub download_url: String,
+    #[serde(default, skip_serializing)]
+    pub(super) sha256: Option<String>,
     #[serde(default)]
     pub detail_path: String,
     #[serde(default)]
@@ -200,6 +202,35 @@ pub enum InstallProgress {
     Installing,
 }
 
+fn transfer_error(subject: &str, error: reqwest::Error) -> String {
+    let hint = if error.is_timeout() {
+        "The request timed out. Check your connection and retry."
+    } else if error.is_connect() {
+        "Check your connection and the registry URL, then retry."
+    } else {
+        "The transfer was interrupted. Try again."
+    };
+    format!("Could not load {subject}. {hint}")
+}
+
+pub(super) fn verify_download(bytes: &[u8], expected: Option<&str>, required: bool) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    match expected {
+        None if !required => Ok(()),
+        Some(hash) if hash.eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(bytes))) => Ok(()),
+        _ => Err("The download failed the catalog integrity check. Refresh the registry and retry. If it persists, contact the publisher.".into()),
+    }
+}
+
+#[test]
+fn catalog_download_must_match_its_declared_digest() {
+    let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert!(verify_download(b"abc", Some(hash), true).is_ok());
+    assert!(verify_download(b"bad", Some(hash), false).is_err());
+    assert!(verify_download(b"abc", None, true).is_err());
+    assert!(verify_download(b"abc", None, false).is_ok());
+}
+
 pub(super) async fn download_bytes(
     registry: &tauri::Url,
     url: &str,
@@ -209,16 +240,16 @@ pub(super) async fn download_bytes(
         .get(url)
         .send()
         .await
-        .map_err(|err| format!("Could not download plugin: {err}"))?;
+        .map_err(|err| transfer_error("the plugin", err))?;
     if !response.status().is_success() {
         return Err(format!(
-            "Could not download plugin (HTTP {}).",
+            "Could not download the plugin (HTTP {}). Refresh the registry and try again.",
             response.status()
         ));
     }
     let total = response.content_length().filter(|size| *size > 0);
     if total.is_some_and(|size| size > MAX_PACKAGE_BYTES) {
-        return Err("Plugin package is too large.".into());
+        return Err("The plugin exceeds the 32 MiB download limit. Contact the publisher.".into());
     }
     let mut bytes = Vec::with_capacity(total.unwrap_or_default() as usize);
     let report = |received| {
@@ -232,10 +263,10 @@ pub(super) async fn download_bytes(
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|err| format!("Could not read plugin download: {err}"))?
+        .map_err(|err| transfer_error("the plugin", err))?
     {
         if (bytes.len() + chunk.len()) as u64 > MAX_PACKAGE_BYTES {
-            return Err("Plugin package is too large.".into());
+            return Err("The plugin exceeds the 32 MiB download limit. Contact the publisher.".into());
         }
         bytes.extend_from_slice(&chunk);
         if last.elapsed() >= Duration::from_millis(80) {
@@ -302,10 +333,10 @@ pub(super) async fn load_catalog(registry: &tauri::Url) -> Result<PluginCatalog,
         .get(registry.as_str())
         .send()
         .await
-        .map_err(|err| format!("Could not load plugin catalog: {err}"))?;
+        .map_err(|err| transfer_error("the plugin catalog", err))?;
     if !response.status().is_success() {
         return Err(format!(
-            "Could not load plugin catalog (HTTP {}).",
+            "Could not load the plugin catalog (HTTP {}). Check the registry URL and try again.",
             response.status()
         ));
     }

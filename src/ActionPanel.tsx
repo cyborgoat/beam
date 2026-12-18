@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import type { ArrowUpRight } from "lucide-react";
-import { canRunActionShortcut, formatShortcutParts, isEmptyBackspace, matchesShortcut } from "./shortcuts";
+import { actionKeys, canRunActionShortcut, isEmptyBackspace, matchesShortcut } from "./shortcuts";
 
 export interface ActionPanelEntry {
   id: string;
@@ -119,7 +119,7 @@ export function ActionPanel({
             const prev = filtered[idx - 1];
             const showDivider = prev && prev.group !== action.group;
             const active = idx === safeIndex;
-            const shortcut = action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;
+            const shortcut = actionKeys(action);
             return (
               <Fragment key={`${action.id}-${idx}`}>
                 {showDivider && <div className="action-panel-divider" role="separator" />}

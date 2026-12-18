@@ -25,6 +25,31 @@ export function aliasIssue(settings: PluginSettings | undefined, value: string, 
   return "";
 }
 
+// Use the editor's rules to take a blocked switch directly to the saved shortcut.
+export function activationConflict(settings: PluginSettings | undefined, module: ModuleInfo) {
+  if (!settings || module.enabled) return;
+  if (module.id === "quicklinks") {
+    const active = { ...settings, modules: settings.modules.map(item =>
+      item.id === module.id ? { ...item, enabled: true } : item) };
+    for (const link of settings.links) {
+      if (!link.options.enabled) continue;
+      const issue = aliasIssue(active, link.options.alias, link.id);
+      if (issue) return { issue, link };
+    }
+    return;
+  }
+  if (module.alias_group) {
+    const issue = aliasIssue(settings, module.alias_group.alias, module.id);
+    if (issue) return { issue };
+  } else {
+    for (const cmd of module.commands) {
+      if (!cmd.options.enabled) continue;
+      const issue = aliasIssue(settings, cmd.options.alias, cmd.id);
+      if (issue) return { issue };
+    }
+  }
+}
+
 export function parseSubcommands(value: string, group: AliasGroup, id: string) {
   const aliases = value.trim() ? value.split(",").map(part => part.trim()) : [];
   const used = new Set(Object.entries(group.subcommands)

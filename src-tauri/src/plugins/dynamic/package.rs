@@ -1,11 +1,11 @@
 use super::*;
 fn extract_plugin_zip(bytes: &[u8], dest: &Path) -> Result<(), String> {
     if bytes.len() as u64 > MAX_PACKAGE_BYTES {
-        return Err("Plugin package is too large.".into());
+        return Err("Choose a plugin package smaller than 32 MiB.".into());
     }
     let reader = std::io::Cursor::new(bytes);
     let mut archive =
-        zip::ZipArchive::new(reader).map_err(|err| format!("Invalid plugin package: {err}"))?;
+        zip::ZipArchive::new(reader).map_err(|_| "Invalid plugin archive. Download a fresh .beam-plugin file and retry.")?;
     fs::create_dir_all(dest).map_err(crate::error_message)?;
 
     let mut remaining = MAX_PACKAGE_BYTES;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aliasIssue, localCommands, localExample, parseSubcommands } from "../src/plugins/aliases.ts";
+import { activationConflict, aliasIssue, localCommands, localExample, parseSubcommands } from "../src/plugins/aliases.ts";
 import fixtures from "./fixtures/plugin-manifests.json" with { type: "json" };
 
 test("alias tokens match the SDK and host manifest fixtures", () => {
@@ -33,6 +33,19 @@ test("only active owners reserve aliases", () => {
   assert.match(aliasIssue(settings, "docs"), /Quicklinks \/ Docs/);
   assert.match(aliasIssue(settings, "BROWSE"), /Library \/ Open/);
   assert.match(aliasIssue(settings, "rec"), /Records/);
+});
+
+test("activation points to the conflicting command, prefix or link", () => {
+  assert.equal(activationConflict(settings, plugin), undefined);
+  const disabled = { ...plugin, enabled: false, alias_group: { ...group, alias: "docs" } };
+  assert.match(activationConflict(settings, disabled).issue, /Quicklinks .*Docs/);
+  const link = { ...docs, options: { enabled: true, alias: "BROWSE" } };
+  const off = { ...quicklinks, enabled: false };
+  const result = activationConflict({ modules: [plain, off], links: [link] }, off);
+  assert.equal(result.link, link);
+  assert.match(result.issue, /Library .*Open/);
+  link.options.enabled = false;
+  assert.equal(activationConflict({ modules: [plain, off], links: [link] }, off), undefined);
 });
 
 test("alias editing checks format and global collisions, excluding the current shortcut", () => {

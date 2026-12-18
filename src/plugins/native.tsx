@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Check, Copy, Ellipsis, Plus } from "lucide-react";
 import { commands, type PluginChange, type Field, type ModuleInfo, type Quicklink } from "../bindings";
 import { PluginIcon } from "../PluginIcon";
-import type { State } from "../PluginSettings";
+import type { State } from "./usePlugins";
 import { Button, ConfirmDialog, Input, Switch } from "../ui/controls";
 import { errorMessage } from "../preferences-client";
 import { templates, wikipedia } from "../nativePlugins";
@@ -301,7 +301,7 @@ function Links({ state, initial, clear, module }: SettingsProps) {
 
   const alias = draft?.options.alias.trim().toLowerCase() ?? "";
   const search = draft?.url.includes("{query}");
-  const issue = aliasIssue(module.enabled && draft?.options.enabled ? state.settings : undefined, draft?.options.alias ?? "", draft?.id);
+  const issue = aliasIssue(state.settings, draft?.options.alias ?? "", draft?.id);
   function edit(link?: Quicklink) {
     setUploadError("");
     setTerm("beam");
@@ -625,12 +625,13 @@ function Links({ state, initial, clear, module }: SettingsProps) {
                 aria-label={"Enable " + link.name}
                 checked={link.options.enabled}
                 disabled={busy || state.busy}
-                onCheckedChange={(enabled) =>
-                  void commit({
-                    kind: "save",
-                    link: { ...link, options: { ...link.options, enabled } },
-                  })
-                }
+                onCheckedChange={(enabled) => {
+                  if (enabled && module.enabled && aliasIssue(state.settings, link.options.alias, link.id)) {
+                    edit(link);
+                    return;
+                  }
+                  void commit({ kind: "save", link: { ...link, options: { ...link.options, enabled } } });
+                }}
               />
             </div>
           ))}

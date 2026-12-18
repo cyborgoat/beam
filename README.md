@@ -101,15 +101,17 @@ Try the examples from Calculator’s Overview in Beam, or edit a calculation in 
 
 Try the [interactive starter](https://beam.x21labs.com/guides/build-a-plugin), then create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
 
+If a command crashes or stops responding, use **Restart Plugin** to reopen it. Check whether the last action took effect before repeating it. **Plugin Settings** opens its configuration.
+
 For plugins that use online services, open **Settings → Plugins**, select the installed plugin and allow each domain you trust. **Disconnect** removes that connection. See the [view and connection guide](docs/plugin-developer-guide.md#workspace-views-and-controls) for SDK capabilities.
 
 Open an installed plugin’s **Commands** tab to edit aliases. Plugins that support subcommands show a main alias and editable synonyms. Type the main alias in Beam to see the available commands. Pick a result or type a subcommand followed by any arguments.
 
-Use **Check for Updates** in **Settings → Plugins** to refresh the list. Choose **Update** for one plugin or **Update All** for every installed plugin with a newer semantic version. Changing the registry alone never triggers an update. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
+Use **Check for Updates** in **Settings → Plugins** to refresh the list. Choose **Update** for one plugin or **Update All** for every installed plugin with a newer semantic version. Beam asks you to review new permissions or domains before applying an update. You can decline one and continue the batch. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
 
 Browse [available plugins](https://beam.x21labs.com/plugins) in the catalog or choose **Plugins → Install from File…** to install a local `.beam-plugin` package. Each package documents its commands and shortcuts.
 
-Enabled plugins and Quicklinks share one set of aliases. Disabling an item frees its alias and keeps the saved value. If someone reuses it, change either alias before enabling the item again. Subcommands only need to be unique within their group. Matching ignores case. **Reset to Defaults** enables the selected plugin and restores its settings and command defaults, including aliases. Quicklinks restores Wikipedia with the alias `wiki`, enables all saved links and clears other link aliases. Saved links, icons, and prompts are retained. Plugin authors can follow the [grouped alias migration guide](docs/plugin-developer-guide.md#migrate-an-existing-plugin).
+Enabled plugins and Quicklinks share one set of aliases. Disabling an item frees its alias and keeps the saved value. If another item takes the alias, choose **Fix alias** in Installed to edit the saved shortcut before enabling the plugin again. Subcommands only need to be unique within their group. Matching ignores case. **Reset to Defaults** enables the selected plugin and restores its settings and command defaults, including aliases. Quicklinks restores Wikipedia with the alias `wiki`, enables all saved links and clears other link aliases. Saved links, icons, and prompts are retained. Plugin authors can follow the [grouped alias migration guide](docs/plugin-developer-guide.md#migrate-an-existing-plugin).
 
 ## Development
 

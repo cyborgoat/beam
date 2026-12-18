@@ -2,15 +2,11 @@ import { shortcuts, type ActionItem, type ListItem, type PluginView } from "@bea
 import { ArrowUpRight } from "lucide-react";
 import type { ActionPanelEntry } from "../ActionPanel";
 import { resolveIconGlyph } from "../PluginIcon";
-import { formatShortcutParts, matchesShortcut } from "../shortcuts";
+import { matchesShortcut } from "../shortcuts";
 
 export interface ViewAction {
   action: ActionItem;
   itemId?: string;
-}
-
-export function actionKeys(action: ActionItem): string[] | undefined {
-  return action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;
 }
 
 export function hasSelectableRows(view: PluginView) {

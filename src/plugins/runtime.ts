@@ -66,6 +66,8 @@ export class PluginSession {
   private request = 0;
   private startupTimer: number | undefined;
   private extendedForPicker = false;
+  private actionTimer?: number;
+  private actionDeadline = 0;
   private requests = new Map<string, { revision: number; id: string }>();
   private permissions = new Set<PluginPermission>();
 
@@ -134,8 +136,27 @@ export class PluginSession {
   dispatch(event: PluginEvent): number | undefined {
     if (!this.rendered) return undefined;
     const eventId = this.acknowledgesEvents ? ++this.eventId : undefined;
+    // Repeated typing must not keep a wedged worker alive indefinitely.
+    if (eventId !== undefined && this.actionTimer === undefined) this.awaitAction();
     this.post({ type: "event", event, eventId });
     return eventId;
+  }
+
+  private awaitAction(method?: RpcMethod) {
+    const timeout = rpcTimeoutMs(method) + 5_000;
+    const deadline = Date.now() + timeout;
+    if (deadline <= this.actionDeadline) return;
+    window.clearTimeout(this.actionTimer);
+    this.actionDeadline = deadline;
+    this.actionTimer = window.setTimeout(() => {
+      this.fail("The plugin stopped responding. Check whether your last action completed before trying again.");
+    }, timeout);
+  }
+
+  private clearActionTimer() {
+    window.clearTimeout(this.actionTimer);
+    this.actionTimer = undefined;
+    this.actionDeadline = 0;
   }
 
   terminate(): void {
@@ -153,6 +174,8 @@ export class PluginSession {
       void commands.pluginCancelHttp(this.pluginId, revision, id).catch(() => {});
     }
     this.requests.clear();
+    this.clearActionTimer();
+    this.eventId = this.lastResponse = 0;
     this.mounted = false;
     this.extendedForPicker = false;
     this.rendered = false;
@@ -201,7 +224,11 @@ export class PluginSession {
 
     if ((message.type === "render" || message.type === "error") && message.eventId !== undefined) {
       if (message.eventId < this.lastResponse || message.eventId > this.eventId) return;
-      this.lastResponse = message.eventId;
+      if (message.eventId > this.lastResponse) {
+        this.lastResponse = message.eventId;
+        if (this.lastResponse === this.eventId) this.clearActionTimer();
+        else this.awaitAction();
+      }
     }
     if (message.type === "render") {
       if (!this.mounted) {
@@ -253,6 +280,9 @@ export class PluginSession {
     const revision = this.bundle.revision;
     try {
       const args = validateRpc(method, params, this.permissions);
+      if (this.actionTimer !== undefined && rpcTimeoutMs(method) > rpcTimeoutMs()) {
+        this.awaitAction(method);
+      }
       if (!this.rendered && !this.extendedForPicker && (method === "files.pick" || method === "notes.choose")) {
         // A single extension per mount keeps repeated requests bounded.
         this.extendedForPicker = true;

@@ -1,0 +1,161 @@
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
+import { FolderOpen, FolderInput, Unplug } from "lucide-react";
+import { commands, type ModuleInfo } from "../bindings";
+import { displayPath } from "../displayPath";
+import { errorMessage } from "../preferences-client";
+import { Alert, Button, Input } from "../ui/controls";
+
+function permissionLabel(permission: string): string {
+  switch (permission) {
+    case "network":
+      return "Connect to domains you allow in Settings";
+    case "calendar:read":
+      return "Read attached iCalendar files";
+    case "notes:folder":
+      return "Create subfolders and read, edit, move and trash Markdown files in a folder you choose";
+    case "storage":
+      return "Save data locally";
+    case "files:pick":
+      return "Pick files";
+    case "files:open":
+      return "Open files and show thumbnails";
+    case "clipboard":
+      return "Copy text to the clipboard";
+    case "open_url":
+      return "Open URLs";
+    default:
+      return permission;
+  }
+}
+
+export function Permissions({ permissions, update }: { permissions: string[]; update?: string[] }) {
+  const added = update?.filter(permission => !permissions.includes(permission)) ?? [];
+  if (!permissions.length && !added.length) return null;
+  return <section className="plugin-section">
+    <h2 className="preferences-section-label">Permissions</h2>
+    <ul className="plugin-permissions">
+      {permissions.map(permission => <li key={permission}>{permissionLabel(permission)}</li>)}
+      {added.map(permission => <li key={permission}><strong>New in update</strong> · {permissionLabel(permission)}</li>)}
+    </ul>
+  </section>;
+}
+
+export function PluginAccess({ module }: { module: ModuleInfo }) {
+  return <>
+    {!!module.network_domains.length && <section className="plugin-section">
+      <h2 className="preferences-section-label">Network access</h2>
+      <p className="plugin-section-hint">{module.enabled
+        ? "Allow each domain separately. Updating the plugin requires a new approval."
+        : "Enable the plugin to manage connections."}</p>
+      {module.enabled && <div className="preference-card">
+        {module.network_domains.map(domain =>
+          <NetworkGrant key={module.plugin_revision + ":" + domain} module={module} domain={domain}/>)}
+      </div>}
+    </section>}
+    {module.permissions.includes("notes:folder") && <NotesFolder key={module.id} id={module.id} />}
+  </>;
+}
+
+function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }) {
+  const [connected, setConnected] = useState<boolean>();
+  const [token, setToken] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const oauth = module.oauth?.domain === domain ? module.oauth : null;
+
+  async function change(operation: "status" | "save" | "remove" | "oauth") {
+    setBusy(true);
+    setError("");
+    try {
+      setConnected(await commands.pluginNetworkGrant(module.id, module.plugin_revision, domain,
+        operation, operation === "save" ? token.trim() : ""));
+      setToken("");
+      setEditing(false);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => { void change("status"); }, []);
+
+  return <div className="network-grant">
+    <div className="plugin-row">
+      <span>{domain}<small>{connected === undefined ? busy ? "Checking access…" : "Status unavailable"
+        : connected ? "Allowed for this version" : "Not connected"}</small></span>
+      <div className="grant-actions">
+        {connected === undefined ? <Button disabled={busy} onClick={() => void change("status")}>Retry</Button>
+          : connected ? <Button disabled={busy} onClick={() => void change("remove")}>Disconnect</Button>
+          : !editing && <>
+            <Button variant="ghost" disabled={busy} onClick={() => setEditing(true)}>Use token</Button>
+            <Button disabled={busy} aria-label={"Allow " + domain} onClick={() => void change("save")}>Allow</Button>
+          </>}
+      </div>
+    </div>
+    {editing && <form className="grant-actions grant-token" onSubmit={event => {
+      event.preventDefault();
+      if (!busy && token.trim()) void change("save");
+    }}>
+      <Input type="password" autoFocus autoComplete="off" disabled={busy} aria-label={"Bearer token for " + domain}
+        placeholder="Bearer token" maxLength={2048} value={token} onChange={e => setToken(e.target.value)} />
+      <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+        setToken(""); setEditing(false); setError("");
+      }}>Cancel</Button>
+      <Button type="submit" disabled={busy || !token.trim()}>Save and allow</Button>
+      <small>Saved in your system credential store for this domain. Disconnect to remove it.</small>
+    </form>}
+    {oauth && connected === false && !editing && <div className="plugin-row">
+      <span>Sign in via {new URL(oauth.authorizeUrl).hostname}
+        <small>Exchange at {new URL(oauth.tokenUrl).hostname} · {oauth.scopes.join(", ")}</small>
+      </span>
+      <Button disabled={busy} onClick={() => void change("oauth")}>Sign in</Button>
+    </div>}
+    {error && <Alert>{error}</Alert>}
+  </div>;
+}
+
+function NotesFolder({ id }: { id: string }) {
+  const [path, setPath] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const refresh = () => void commands.notesFolder(id, "status").then(setPath, reason => setError(errorMessage(reason)));
+    refresh();
+    const stop = listen("beam://notes-changed", refresh);
+    return () => { void stop.then(remove => remove()); };
+  }, [id]);
+  async function change(action: "disconnect" | "choose") {
+    setBusy(true);
+    setError("");
+    try {
+      const next = await commands.notesFolder(id, action);
+      if (next || action === "disconnect") setPath(next);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="plugin-section">
+    <h2 className="preferences-section-label">Notes folder</h2>
+    <div className="preference-card notes-folder">
+      <div className="notes-folder-path">
+        <FolderOpen size={17} aria-hidden="true" />
+        <span>{path ? displayPath(path) : "No folder connected"}</span>
+      </div>
+      <div className="notes-folder-actions">
+        <Button disabled={busy} onClick={() => void change("choose")}>
+          <FolderInput size={14} /> {path ? "Change folder" : "Choose folder"}
+        </Button>
+        {path && <Button variant="ghost" disabled={busy} onClick={() => void change("disconnect")}>
+          <Unplug size={14} /> Disconnect
+        </Button>}
+      </div>
+    </div>
+    <p className="plugin-section-hint">This plugin can read and edit Markdown in this folder and its subfolders.
+      {path && " Disconnecting leaves your files in place."}</p>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}

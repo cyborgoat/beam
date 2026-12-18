@@ -107,9 +107,17 @@ Check the [release notes](https://github.com/x21labs/beam/releases) for your ver
 
 ## Plugins
 
+### What should I do when a plugin stops responding?
+
+Choose **Back to Search** to leave the command or **Restart Plugin** to open it again. Unsaved edits may be lost. Beam never retries the last action automatically. Check whether a save or other change already happened before repeating it. If the problem returns, open **Plugin Settings** and check permissions or disable the plugin.
+
+### Why did an update stop for a permission check?
+
+Beam asks before a plugin gains new permissions or requests additional domains. If you cancel, the installed version stays in place. **Update All** continues with the next plugin. If a download fails its integrity check, refresh the registry and retry. Report repeated failures to the publisher.
+
 ### Why does a plugin ask me to allow a domain again?
 
-Network access is tied to the installed plugin build. After an update or reinstall, review the domains in the plugin’s Settings. Choose **Allow** for public requests, enter a bearer token if required, or use **Sign in** when offered. Beam stores connections in the operating system credential store. Use **Disconnect** to remove one. After an OAuth access token expires, disconnect and sign in again.
+Network access is tied to the installed plugin build. After an update or reinstall, review the domains in the plugin’s Settings. Choose **Allow** for public requests, choose **Use token** to enter a bearer token if required, or use **Sign in** when offered. Beam stores connections in the operating system credential store. Use **Disconnect** to remove one. After an OAuth access token expires, disconnect and sign in again.
 
 ### Where does the development registry come from?
 
@@ -155,7 +163,7 @@ A plugin can switch from individual aliases to a shared prefix. Open its **Comma
 
 ### Why can’t I enable a plugin or Quicklink?
 
-Disabling a plugin or Quicklink frees its alias. If another item has taken it, Beam shows both names and keeps the item disabled. Edit or clear either alias and try again. Use the plugin’s **Commands** tab or edit the saved link under **Quicklinks → Settings**.
+Disabling a plugin or Quicklink frees its alias. If another item has taken it, Beam shows both names and keeps the item disabled. Select **Fix alias** or try enabling the saved link to open the editor. Edit or clear the alias, then enable the item again. Use the plugin’s **Commands** tab or edit the saved link under **Quicklinks → Settings**.
 
 ### How do I reset a plugin?
 

@@ -8,9 +8,9 @@ import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
 import { errorMessage } from "../preferences-client";
-import { canRunActionShortcut, formatShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
+import { actionKeys, canRunActionShortcut, formatShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
 import { Button, ConfirmDialog } from "../ui/controls";
-import { actionKeys, boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
+import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
 import { ListBody } from "./views/ListView";
 import { FormBody } from "./views/FormView";
 import { DetailBody } from "./views/DetailView";
@@ -21,7 +21,6 @@ import "./views.css";
 import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
 
-export type { ActivePluginTarget } from "./usePluginSession";
 
 const ChatBody = lazy(() => import("./views/ChatView"));
 const TransformBody = lazy(() => import("./views/TransformView"));
@@ -36,6 +35,28 @@ type Props = {
   launcherShortcuts: LauncherShortcuts;
   onPop: () => void;
 };
+
+function PluginRecovery({ target, message, back, retry }: {
+  target: ActivePluginTarget;
+  message: string;
+  back: () => void;
+  retry: () => void;
+}) {
+  const [error, setError] = useState("");
+  return <section className="ext-render-error" role="alert" onKeyDown={event => {
+    if (event.key === "Escape") { event.stopPropagation(); back(); }
+  }}>
+    <strong>{target.title} couldn’t continue</strong>
+    <p>{message}</p>
+    {error && <p>{error}</p>}
+    <div>
+      <Button autoFocus onClick={back}>Back to Search</Button>
+      <Button onClick={retry}><RotateCw size={12}/> Restart Plugin</Button>
+      <Button variant="ghost" onClick={() => void commands.openPreferences({ plugin: target.pluginId })
+        .catch(reason => setError(errorMessage(reason)))}><Settings size={12}/> Plugin Settings</Button>
+    </div>
+  </section>;
+}
 
 class PluginRenderBoundary extends Component<{
   children: ReactNode;
@@ -52,18 +73,13 @@ class PluginRenderBoundary extends Component<{
   }
 }
 
-export function PluginView(props: Props) {
+export default function PluginView(props: Props) {
   const [retry, setRetry] = useState(0);
   return (
     <PluginRenderBoundary key={`${props.target.pluginId}/${props.target.commandId}:${retry}`}
       fallback={(
-        <section className="ext-view ext-render-error" role="alert">
-          <p>This plugin could not display its view.</p>
-          <div>
-            <Button onClick={props.onPop}>Back</Button>
-            <Button onClick={() => setRetry((attempt) => attempt + 1)}>Reload</Button>
-          </div>
-        </section>
+        <PluginRecovery target={props.target} message="The plugin could not display this view."
+          back={props.onPop} retry={() => setRetry(attempt => attempt + 1)} />
       )}>
       <PluginContent {...props} />
     </PluginRenderBoundary>
@@ -764,16 +780,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
             select={selectItem} run={dispatchAction} />}
         </Suspense>
 
-        {error && (
-          <div className="notice ext-notice" role="alert">
-            <span>{error}</span>
-            {!view && (
-              <Button onClick={() => void sessionRef.current?.refresh(true)}>
-                <RotateCw size={12} /> Reload
-              </Button>
-            )}
-          </div>
-        )}
+        {error && (view
+          ? <div className="notice ext-notice" role="alert">{error}</div>
+          : <PluginRecovery target={target} message={error} back={onPop}
+              retry={() => void sessionRef.current?.refresh(true)} />)}
 
         {!chat && <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
           <div className="ext-footer-left">

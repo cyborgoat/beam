@@ -11,7 +11,7 @@ import {
   CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe,
   LoaderCircle, Settings, SlidersHorizontal, Terminal, X,
 } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   commands,
   type CommandRow,
@@ -26,9 +26,11 @@ import {
   type SearchScope,
 } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, isEmptyBackspace, mac, matchesShortcut } from "./preferences-client";
-import { PluginView, type ActivePluginTarget } from "./plugins/PluginView";
+import type { ActivePluginTarget } from "./plugins/usePluginSession";
 import { initialIndexStatus } from "./search-client";
 import { Tutorial } from "./Tutorial";
+
+const PluginView = lazy(() => import("./plugins/PluginView"));
 
 const native = isTauri();
 const scopeLabels: Record<SearchScope, string> = {
@@ -701,13 +703,15 @@ export function App({
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
       <div className={"launcher-shell" + (showTutorial && !activePlugin ? " has-tutorial" : "")}>
         {activePlugin ? (
-          <PluginView
-            target={activePlugin}
-            revision={pluginRevisions[activePlugin.pluginId] ?? 0}
-            summonTick={summonTick}
-            launcherShortcuts={launcherShortcuts}
-            onPop={popPluginView}
-          />
+          <Suspense fallback={<div className="empty-state ext-loading" role="status">Loading {activePlugin.title}…</div>}>
+            <PluginView
+              target={activePlugin}
+              revision={pluginRevisions[activePlugin.pluginId] ?? 0}
+              summonTick={summonTick}
+              launcherShortcuts={launcherShortcuts}
+              onPop={popPluginView}
+            />
+          </Suspense>
         ) : preview ? (
           <FilePreview file={preview} back={backToSearch} open={() => { backToSearch(); void execute("open", preview); }} />
         ) : (

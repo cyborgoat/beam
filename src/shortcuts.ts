@@ -1,5 +1,9 @@
 export const mac = /Mac/.test(navigator.platform);
 
+export function actionKeys(action: { keybinding?: string; shortcut?: string[] }) {
+  return action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;
+}
+
 export function formatShortcutParts(shortcut: string): string[] {
   const labels: Record<string, string> = {
     mod: mac ? "⌘" : "Ctrl",

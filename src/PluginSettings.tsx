@@ -2,24 +2,19 @@ import { PluginGallery } from "../packages/plugin-gallery";
 import { Menu } from "@base-ui/react/menu";
 import { Tabs } from "@base-ui/react/tabs";
 import { CommandHints } from "./CommandHints";
-import { availableUpdates, isPluginUpdate, updateSummary } from "./plugins/updates";
-import { localCommands, localExample } from "./plugins/aliases";
+import type { State, Transfer } from "./plugins/usePlugins";
+import { availableUpdates, isPluginUpdate } from "./plugins/updates";
+import { activationConflict, localCommands, localExample } from "./plugins/aliases";
 import { CommandAliases } from "./plugins/CommandAliases";
 import { presentations } from "./plugins/native";
-import { Channel } from "@tauri-apps/api/core";
-import { displayPath } from "./displayPath";
 import { formatBytes } from "./formatBytes";
-import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, FolderOpen, FolderInput, Unplug, LoaderCircle, ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { PluginAccess, Permissions } from "./plugins/PluginAccess";
+import { Check, LoaderCircle, ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
   type CatalogPlugin_Serialize,
   type PluginShowcase_Serialize,
-  type InstallProgress,
-  type PluginChange,
-  type PluginUpdateProgress,
-  type PluginSettings,
   type Field,
   type ModuleInfo,
   type Quicklink,
@@ -36,164 +31,6 @@ function sourceLabel(module: ModuleInfo): string {
   }
   return "Built-in";
 }
-
-function permissionLabel(permission: string): string {
-  switch (permission) {
-    case "network":
-      return "Connect to domains you allow in Settings";
-    case "calendar:read":
-      return "Read attached iCalendar files";
-    case "notes:folder":
-      return "Create subfolders and read, edit, move and trash Markdown files in a folder you choose";
-    case "storage":
-      return "Save data locally";
-    case "files:pick":
-      return "Pick files";
-    case "files:open":
-      return "Open files and show thumbnails";
-    case "clipboard":
-      return "Copy text to the clipboard";
-    case "open_url":
-      return "Open URLs";
-    default:
-      return permission;
-  }
-}
-
-type Transfer = {
-  name: string;
-  update: boolean;
-  position?: string;
-  progress: InstallProgress | { stage: "connecting" | "complete" };
-};
-
-export function usePlugins() {
-  const [transfer, setTransfer] = useState<Transfer>();
-  const [summary, setSummary] = useState<ReturnType<typeof updateSummary>>();
-  useEffect(() => {
-    if (!summary || summary.failed.length) return;
-    const timeout = window.setTimeout(() => setSummary(undefined), 5000);
-    return () => window.clearTimeout(timeout);
-  }, [summary]);
-  useEffect(() => {
-    if (transfer?.progress.stage !== "complete") return;
-    const timeout = window.setTimeout(() => setTransfer(undefined), 2500);
-    return () => window.clearTimeout(timeout);
-  }, [transfer]);
-
-  const [settings, setSettings] = useState<PluginSettings>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const queue = useRef(Promise.resolve());
-
-  const enqueue = useCallback((action: () => Promise<PluginSettings>, reportSuccess = true) => {
-    const pending = queue.current.then(async () => {
-      if (reportSuccess) setError("");
-      try {
-        setSettings(await action());
-        return true;
-      } catch (reason) {
-        setError(errorMessage(reason));
-        return false;
-      }
-    });
-    queue.current = pending.then(() => {});
-    return pending;
-  }, []);
-
-  useEffect(() => {
-    const refresh = () => void enqueue(() => commands.pluginSettings(), false);
-    refresh();
-    const stop = listen("beam://plugins-changed", refresh).catch((reason) => {
-      setError(errorMessage(reason));
-    });
-    const failures = listen<string>("beam://plugin-install-failed", event => setError(event.payload))
-      .catch(reason => setError(errorMessage(reason)));
-    return () => {
-      void stop.then(unlisten => unlisten?.());
-      void failures.then(unlisten => unlisten?.());
-    };
-  }, [enqueue]);
-
-  function update(change: PluginChange) {
-    return enqueue(() => commands.updatePlugins(change));
-  }
-  function setCommandAlias(id: string, alias: string) {
-    return update({ kind: "command", id, options: { alias, enabled: true } });
-  }
-
-  async function runPluginAction(action: () => Promise<PluginSettings>) {
-    setBusy(true);
-    setSummary(undefined);
-    try {
-      return await enqueue(action);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function installFromFile() {
-    return runPluginAction(() => commands.installPluginFromFile());
-  }
-
-  async function installFromCatalog(entry: Entry) {
-    const info = { name: entry.name, update: entry.action === "Update" };
-    const channel = new Channel<InstallProgress>();
-    setTransfer({ ...info, progress: { stage: "connecting" } });
-    channel.onmessage = progress => setTransfer({ ...info, progress });
-    const ok = await runPluginAction(() => commands.installPluginFromCatalog(entry.id, channel));
-    channel.onmessage = () => {};
-    setTransfer(ok ? { ...info, progress: { stage: "complete" } } : undefined);
-  }
-
-  async function updateAll(entries: Entry[]) {
-    if (!entries.length || busy) return;
-    const channel = new Channel<PluginUpdateProgress>();
-    const showProgress = ({ index, progress }: PluginUpdateProgress) => {
-      setTransfer({
-        name: entries[index].name,
-        update: true,
-        position: `${index + 1} of ${entries.length}`,
-        progress: progress ?? { stage: "connecting" },
-      });
-    };
-    channel.onmessage = showProgress;
-    showProgress({ index: 0, progress: null });
-    try {
-      await runPluginAction(async () => {
-        const targets = entries.map(({ id, version }) => ({ id, version }));
-        const result = await commands.updatePluginsFromCatalog(targets, channel);
-        setSummary(updateSummary(entries, result));
-        return result.settings;
-      });
-    } finally {
-      channel.onmessage = () => {};
-      setTransfer(undefined);
-    }
-  }
-
-  function uninstallPlugin(pluginId: string, purgeData: boolean, hideBundled = true) {
-    return runPluginAction(() => commands.uninstallPlugin(pluginId, purgeData, hideBundled));
-  }
-
-  return {
-    settings,
-    error,
-    busy,
-    transfer,
-    summary,
-    clearSummary: () => setSummary(undefined),
-    updateAll,
-    update,
-    setError,
-    setCommandAlias,
-    installFromFile,
-    installFromCatalog,
-    uninstallPlugin,
-  };
-}
-
-export type State = ReturnType<typeof usePlugins>;
 
 function Editable({ label, value, save, range, placeholder, disabled }: {
   label: string; value: string; save: (value: string) => void;
@@ -234,6 +71,16 @@ function Setting({ field, save, disabled }: { field: Field; save: (value: string
 }
 
 type Entry = CatalogPlugin_Serialize;
+
+function PluginIssue({ state }: { state: State }) {
+  const { failedEntry, error, busy } = state;
+  if (!error) return null;
+  return <Alert>{error}
+    {failedEntry && <Button variant="ghost" disabled={busy}
+      onClick={() => void state.installFromCatalog(failedEntry)}>Retry</Button>}
+    <Button variant="ghost" onClick={() => state.setError("")}>Dismiss</Button>
+  </Alert>;
+}
 
 function DownloadStatus({ transfer }: { transfer?: Transfer }) {
   if (!transfer) return null;
@@ -330,6 +177,7 @@ function InstalledRow({ item, state, update, open, ask }: {
   const [saving, setSaving] = useState(false);
   const busy = state.busy || saving;
   const builtIn = item.source === "builtin";
+  const conflict = activationConflict(state.settings, item);
   return <div className="manager-row" data-disabled={!item.enabled || undefined}>
     <button className="manager-summary" onClick={() => open(false)} title={item.description}>
       <PluginIcon icon={item.icon} pluginId={item.id} />
@@ -338,8 +186,11 @@ function InstalledRow({ item, state, update, open, ask }: {
     </button>
     {update && <Button className="plugin-update" disabled={busy} title={"Update to v" + update.version}
       aria-label={`Update ${item.name} to ${update.version}`} onClick={() => void state.installFromCatalog(update)}>Update</Button>}
+    {conflict && <Button variant="ghost" disabled={busy} title={conflict.issue}
+      onClick={() => open(true)}>Fix alias</Button>}
     <Switch checked={item.enabled} aria-label={"Enable " + item.name} disabled={busy}
       onCheckedChange={async enabled => {
+        if (enabled && conflict) return open(true);
         setSaving(true);
         await state.update({ kind: "toggle", id: item.id, enabled });
         setSaving(false);
@@ -516,7 +367,7 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
         {!installed && <Button variant="ghost" disabled={state.busy} aria-label="Registry settings" title="Registry settings"
           onClick={() => setDraft(draft === undefined ? registry ?? "" : undefined)}><Settings2 size={15}/></Button>}
       </div>
-      {state.error && !dialog && <Alert>{state.error}</Alert>}
+      {!dialog && <PluginIssue state={state}/>}
       {notice && <p role="status">{notice}</p>}
       {error && <Alert>{error} <Button variant="ghost" disabled={pending} onClick={checkForUpdates}>Retry</Button></Alert>}
       {checked && !state.busy && <p className="plugin-update-note" role="status">
@@ -593,10 +444,12 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   back: () => void;
   retain: () => void;
 }) {
-  const { update, error, busy } = state;
+  const { update, busy } = state;
   const plugin = module ?? entry ?? fallback;
   const { id, name, icon, description, version, permissions } = plugin;
-  const [tab, setTab] = useState<"overview" | "commands" | "settings">(configure && module ? "settings" : "overview");
+  const conflict = module && activationConflict(state.settings, module);
+  const [tab, setTab] = useState<"overview" | "commands" | "settings">(
+    !configure || !module ? "overview" : conflict && !conflict.link ? "commands" : "settings");
   const [notice, setNotice] = useState("");
   const [action, setAction] = useState<ManagementAction>();
   const [resetVersion, setResetVersion] = useState(0);
@@ -605,7 +458,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const canInstall = entry && (!module || isPluginUpdate(module, entry));
   const fields = module?.fields ?? [];
   const native = module?.source === "builtin" ? presentations[id] : undefined;
-  const [template, setTemplate] = useState<Quicklink>();
+  const [template, setTemplate] = useState<Quicklink | undefined>(configure ? conflict?.link : undefined);
   const visible = fields.filter(field => !native?.hidden?.(field, fields));
   const groups = Array.from(new Set(visible.map(field => field.group)));
   const [local, setLocal] = useState<PluginShowcase_Serialize | null>();
@@ -653,7 +506,10 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     </header>
     <DownloadStatus transfer={state.transfer}/>
     {notice && <p role="status">{notice}</p>}
-    {error && !action && <Alert>{error}</Alert>}
+    {!action && <PluginIssue state={state}/>}
+    {conflict && tab !== "commands" && <Alert>{conflict.issue}
+      {!conflict.link && <Button variant="ghost" onClick={() => setTab("commands")}>Edit alias</Button>}
+    </Alert>}
     {module && <div className="showcase-tabs">
       <button aria-pressed={showOverview} onClick={() => setTab("overview")}>Overview</button>
       {module.commands.length > 0 && <button aria-pressed={tab === "commands"} onClick={() => setTab("commands")}>Commands</button>}
@@ -700,18 +556,13 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
             .map(shortcut => <kbd key={shortcut}>{shortcut}</kbd>)}</div>
         </div>)}</div>
       </section>}
-      {permissions.length > 0 && <section className="plugin-section">
-        <h2 className="preferences-section-label">Permissions</h2>
-        <p className="plugin-about">{permissions.map(permissionLabel).join(" · ")}</p>
-      </section>}
+      <Permissions permissions={permissions} update={module && canInstall ? entry?.permissions : undefined}/>
     </> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
       <div className="preference-card"><div className="plugin-row"><span>Enable {name}</span>
-        <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy}
+        <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || !!conflict}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
-      {module.enabled && module.network_domains.map(domain =>
-        <NetworkGrant key={id + module.plugin_revision + domain} module={module} domain={domain} />)}
-      {permissions.includes("notes:folder") && <NotesFolder key={id} id={id} />}
+      <PluginAccess module={module} />
       {native && <native.Settings key={resetVersion} module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
       {groups.map((group) => (
         <section key={group} className="plugin-section">
@@ -751,92 +602,4 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         setNotice(message);
       }} />}
   </div>;
-}
-
-function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }) {
-  const [connected, setConnected] = useState(false);
-  const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  const oauth = module.oauth?.domain === domain ? module.oauth : null;
-
-  async function change(operation: "status" | "save" | "remove" | "oauth") {
-    setBusy(true);
-    setError("");
-    try {
-      setConnected(await commands.pluginNetworkGrant(module.id, module.plugin_revision, domain,
-        operation, operation === "save" ? token.trim() : ""));
-      setToken("");
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => { void change("status"); }, []);
-
-  return <section className="plugin-section">
-    <h2 className="preferences-section-label">Network access</h2>
-    <div className="preference-card">
-      <div className="plugin-row">
-        <span>{domain}<small>{connected ? "Allowed for this version" : "Allow requests to this domain"}</small></span>
-        {connected ? <Button disabled={busy} onClick={() => void change("remove")}>Disconnect</Button> : <>
-          <Input type="password" autoComplete="off" disabled={busy} aria-label={"Bearer token for " + domain}
-            placeholder="Optional bearer token" value={token} onChange={e => setToken(e.target.value)} />
-          <Button disabled={busy} onClick={() => void change("save")}>{token.trim() ? "Save and allow" : "Allow"}</Button>
-        </>}
-      </div>
-      {oauth && !connected && <div className="plugin-row">
-        <span>Sign in via {new URL(oauth.authorizeUrl).hostname}
-          <small>Exchange at {new URL(oauth.tokenUrl).hostname} · {oauth.scopes.join(", ")}</small>
-        </span>
-        <Button disabled={busy} onClick={() => void change("oauth")}>Sign in</Button>
-      </div>}
-    </div>
-    {error && <Alert>{error}</Alert>}
-  </section>;
-}
-
-function NotesFolder({ id }: { id: string }) {
-  const [path, setPath] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const refresh = () => void commands.notesFolder(id, "status").then(setPath, reason => setError(errorMessage(reason)));
-    refresh();
-    const stop = listen("beam://notes-changed", refresh);
-    return () => { void stop.then(remove => remove()); };
-  }, [id]);
-  async function change(action: "disconnect" | "choose") {
-    setBusy(true);
-    setError("");
-    try {
-      const next = await commands.notesFolder(id, action);
-      if (next || action === "disconnect") setPath(next);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return <section className="plugin-section">
-    <h2 className="preferences-section-label">Notes folder</h2>
-    <div className="preference-card notes-folder">
-      <div className="notes-folder-path">
-        <FolderOpen size={17} aria-hidden="true" />
-        <span>{path ? displayPath(path) : "No folder connected"}</span>
-      </div>
-      <div className="notes-folder-actions">
-        <Button disabled={busy} onClick={() => void change("choose")}>
-          <FolderInput size={14} /> {path ? "Change folder" : "Choose folder"}
-        </Button>
-        {path && <Button variant="ghost" disabled={busy} onClick={() => void change("disconnect")}>
-          <Unplug size={14} /> Disconnect
-        </Button>}
-      </div>
-    </div>
-    <p className="plugin-section-hint">This plugin can read and edit Markdown in this folder and its subfolders.
-      {path && " Disconnecting leaves your files in place."}</p>
-    {error && <p role="alert">{error}</p>}
-  </section>;
 }
