@@ -200,12 +200,12 @@ mod tests {
         )
         .unwrap();
         let mut db = Database::open(&dir.path().join("test.sqlite")).unwrap();
-        // Old command shortcuts must not survive as extra routes or reserve aliases.
-        let legacy = CommandOptions {
+        // A grouped command cannot have a second, direct route.
+        let direct = CommandOptions {
             alias: "browse".into(),
             enabled: true,
         };
-        legacy.save(&db.0, "beam.fixture/list").unwrap();
+        direct.save(&db.0, "beam.fixture/list").unwrap();
         let registry = Registry::with_paths(&db, paths.clone()).unwrap();
         let matches = |registry: &Registry, input: &str| {
             registry
@@ -255,7 +255,7 @@ mod tests {
             &mut db,
             PluginChange::Command {
                 id: "beam.fixture/list".into(),
-                options: legacy,
+                options: direct,
             }
         )
         .is_err());
@@ -321,6 +321,23 @@ mod tests {
             },
         )
         .unwrap();
+        open(&registry, "rec show", 0, "list", None);
+
+        // A manual installation cannot take an active prefix, even if it sorts first.
+        let contender = path.with_file_name("another");
+        fs::create_dir_all(contender.join("dist")).unwrap();
+        fs::write(contender.join("dist/index.js"), "// fixture").unwrap();
+        let manifest = fs::read_to_string(path.join("manifest.json")).unwrap();
+        fs::write(contender.join("manifest.json"), manifest.replace("fixture", "another").replace("Records", "Other")).unwrap();
+        let settings = registry.reload_plugins(&db).unwrap();
+        assert!(!settings.modules.iter().find(|m| m.id == "another").unwrap().enabled);
+        let enable = || PluginChange::Toggle { id: "another".into(), enabled: true };
+        let issue = apply_change(&registry, &mut db, enable()).err().unwrap();
+        assert!(issue.contains("Records") && issue.contains("Other"));
+        apply_change(&registry, &mut db, PluginChange::GroupAlias {
+            id: "another".into(), alias: "records".into(),
+        }).unwrap();
+        apply_change(&registry, &mut db, enable()).unwrap();
         open(&registry, "rec show", 0, "list", None);
     }
 }

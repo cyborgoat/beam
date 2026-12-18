@@ -59,7 +59,10 @@ pub async fn favorites(app: AppHandle) -> Result<Favorites, String> {
                 match_tier: MatchTier::Path,
             })
             .collect();
-        let results = app.state::<Registry>().favorites(commands, items);
+        let results = app
+            .state::<Registry>()
+            .favorites(commands, items)
+            .in_pin_order(&ids);
         Ok(Favorites { ids, results })
     })
     .await

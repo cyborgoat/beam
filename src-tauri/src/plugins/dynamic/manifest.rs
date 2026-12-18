@@ -99,8 +99,6 @@ impl PluginPaths {
         let app_data = app.path().app_data_dir().map_err(crate::error_message)?;
         let user_dir = app_data.join("plugins");
         let data_dir = app_data.join("plugin-data");
-        migrate_legacy_plugin_dir(&app_data.join("extensions"), &user_dir)?;
-        migrate_legacy_plugin_dir(&app_data.join("extension-data"), &data_dir)?;
         fs::create_dir_all(&user_dir).map_err(crate::error_message)?;
         fs::create_dir_all(&data_dir).map_err(crate::error_message)?;
 
@@ -115,32 +113,6 @@ impl PluginPaths {
     pub fn plugin_files_dir(&self, plugin_id: &str) -> PathBuf {
         self.data_dir.join(plugin_id).join("files")
     }
-}
-
-fn migrate_legacy_plugin_dir(old: &Path, new: &Path) -> Result<(), String> {
-    if !old.is_dir() {
-        return Ok(());
-    }
-    if !new.exists() {
-        fs::rename(old, new).map_err(crate::error_message)?;
-        return Ok(());
-    }
-    for entry in fs::read_dir(old).map_err(crate::error_message)? {
-        let entry = entry.map_err(crate::error_message)?;
-        let dest = new.join(entry.file_name());
-        if dest.exists() {
-            continue;
-        }
-        fs::rename(entry.path(), dest).map_err(crate::error_message)?;
-    }
-    if fs::read_dir(old)
-        .map_err(crate::error_message)?
-        .next()
-        .is_none()
-    {
-        let _ = fs::remove_dir(old);
-    }
-    Ok(())
 }
 
 fn resolve_bundled_dir(app: &AppHandle) -> PathBuf {

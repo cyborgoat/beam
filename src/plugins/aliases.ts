@@ -1,18 +1,28 @@
+import { aliasToken } from "../../scripts/alias-token.mjs";
 import type { AliasGroup, CatalogCommand_Serialize, ModuleInfo, PluginSettings, UsageExample_Serialize } from "../bindings";
 
 const formatIssue = "Start with a letter. Use up to 32 letters (A–Z), digits, _ or -.";
-const validToken = (token: string) => /^[a-z][a-z0-9_-]{0,31}$/i.test(token);
 
 export function aliasIssue(settings: PluginSettings | undefined, value: string, current?: string | number) {
   const token = value.trim();
   if (!token) return "";
-  if (!validToken(token)) return formatIssue;
+  if (!aliasToken(token)) return formatIssue;
   const key = token.toLowerCase();
-  const used = settings?.links.some(link => link.id !== current && link.options.alias.toLowerCase() === key)
-    || settings?.modules.some(item => item.alias_group
-      ? item.id !== current && item.alias_group.alias.toLowerCase() === key
-      : item.commands.some(cmd => cmd.id !== current && cmd.options.alias.toLowerCase() === key));
-  return used ? `“${token}” is already assigned. Choose another alias or leave it blank.` : "";
+  const conflict = (name: string) => `“${token}” is already assigned to ${name}. Choose another alias or leave it blank.`;
+  for (const module of settings?.modules ?? []) {
+    if (!module.enabled) continue;
+    if (module.id === "quicklinks") {
+      const link = settings?.links.find(link => link.options.enabled && link.id !== current && link.options.alias.toLowerCase() === key);
+      if (link) return conflict(`Quicklinks / ${link.name}`);
+    }
+    if (module.alias_group) {
+      if (module.id !== current && module.alias_group.alias.toLowerCase() === key) return conflict(module.name);
+    } else {
+      const command = module.commands.find(cmd => cmd.options.enabled && cmd.id !== current && cmd.options.alias.toLowerCase() === key);
+      if (command) return conflict(`${module.name} / ${command.name}`);
+    }
+  }
+  return "";
 }
 
 export function parseSubcommands(value: string, group: AliasGroup, id: string) {
@@ -21,7 +31,7 @@ export function parseSubcommands(value: string, group: AliasGroup, id: string) {
     .flatMap(([key, tokens]) => key === id ? [] : tokens.map(token => token.toLowerCase())));
   for (const token of aliases) {
     if (!token) return { aliases, issue: "Enter a subcommand after each comma." };
-    if (!validToken(token)) return { aliases, issue: formatIssue };
+    if (!aliasToken(token)) return { aliases, issue: formatIssue };
     const key = token.toLowerCase();
     if (used.has(key)) return { aliases, issue: `“${token}” is already used in this group.` };
     used.add(key);

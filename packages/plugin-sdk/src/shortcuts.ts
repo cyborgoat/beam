@@ -1,5 +1,4 @@
-// Workers and the host use the same platform conventions. Keep the v1 string
-// format so older hosts can still display these actions and run modified keys.
+// Use these values in ActionItem.keybinding for platform-aware shortcuts.
 const mac = /Mac/.test(navigator.platform);
 
 export const shortcuts = {

@@ -16,7 +16,7 @@ function AliasRow({ label, description, value, disabled, validate, save, kind = 
   const id = useId();
   const [draft, setDraft] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const issue = draft === undefined ? "" : validate(draft);
+  const issue = validate(draft ?? value);
 
   async function commit() {
     if (draft === undefined || issue || saving) return;

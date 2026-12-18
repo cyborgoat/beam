@@ -152,9 +152,7 @@ export type CommandRow_Deserialize = {
 	source: PluginSource,
 	group: string,
 	icon: string,
-	exact: boolean,
 	alias_hint?: string | null,
-	match_tier: MatchTier,
 	kind: RowKind,
 	name: string,
 	subtitle: string,
@@ -168,9 +166,7 @@ export type CommandRow_Serialize = {
 	source: PluginSource,
 	group: string,
 	icon: string,
-	exact: boolean,
 	alias_hint: string | null,
-	match_tier: MatchTier,
 	kind: RowKind,
 	name: string,
 	subtitle: string,
@@ -282,16 +278,36 @@ export type ItemAction = "open" | "reveal" | "open_in_terminal";
 
 export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path" | "open_in_terminal";
 
+export type LauncherItem = LauncherItem_Serialize | LauncherItem_Deserialize;
+
+export type LauncherItem_Deserialize = CommandRow_Deserialize | SearchItem;
+
+export type LauncherItem_Serialize = CommandRow_Serialize | SearchItem;
+
 export type LauncherResponse = LauncherResponse_Serialize | LauncherResponse_Deserialize;
 
 export type LauncherResponse_Deserialize = {
-	indexed: SearchResponse,
-	commands: CommandRow_Deserialize[],
+	query_id: number,
+	rows: LauncherRow_Deserialize[],
+	web?: CommandRow_Deserialize | null,
 };
 
 export type LauncherResponse_Serialize = {
-	indexed: SearchResponse,
-	commands: CommandRow_Serialize[],
+	query_id: number,
+	rows: LauncherRow_Serialize[],
+	web: CommandRow_Serialize | null,
+};
+
+export type LauncherRow = LauncherRow_Serialize | LauncherRow_Deserialize;
+
+export type LauncherRow_Deserialize = {
+	heading?: string | null,
+	item: LauncherItem_Deserialize,
+};
+
+export type LauncherRow_Serialize = {
+	heading: string | null,
+	item: LauncherItem_Serialize,
 };
 
 export type LauncherShortcuts = LauncherShortcuts_Serialize | LauncherShortcuts_Deserialize;
@@ -311,8 +327,6 @@ export type LauncherShortcuts_Serialize = {
 	copy_path: string,
 	open_in_terminal: string | null,
 };
-
-export type MatchTier = "path" | "fuzzy" | "substring" | "typo" | "abbreviation" | "word_prefix" | "prefix" | "word" | "qualified_exact" | "exact";
 
 export type MediaFolders = MediaFolders_Serialize | MediaFolders_Deserialize;
 
@@ -583,12 +597,6 @@ export type SearchItem = {
 	name: string,
 	path: string,
 	category: FileCategory,
-	match_tier: MatchTier,
-};
-
-export type SearchResponse = {
-	query_id: number,
-	items: SearchItem[],
 };
 
 export type SearchScope = "all" | "apps" | "files" | "images" | "audio" | "videos";

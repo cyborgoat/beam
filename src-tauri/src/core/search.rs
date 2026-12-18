@@ -63,6 +63,7 @@ pub struct SearchItem {
     pub name: String,
     pub path: String,
     pub category: FileCategory,
+    #[serde(skip)]
     pub match_tier: MatchTier,
 }
 

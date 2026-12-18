@@ -176,7 +176,7 @@ async fn search_query(
         let index = app.state::<Index>();
         let indexed = index.search(parsed, scope, query_id);
         if !index.is_current_search(query_id) {
-            return plugins::LauncherResponse::cancelled(query_id);
+            return plugins::LauncherResponse::empty(query_id);
         }
         let mut result = app.state::<plugins::Registry>().search(query.trim(), scope, indexed);
         if filtered {
@@ -185,7 +185,7 @@ async fn search_query(
         if scope == SearchScope::All {
             result.limit_commands();
         }
-        result
+        result.ranked()
     })
     .await
     .map_err(error_message)

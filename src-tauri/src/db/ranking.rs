@@ -6,7 +6,7 @@ use crate::core::ranking::{now_ms, Ranking, RankingSettings, Usage, RETENTION};
 const MAX_PATHS: usize = 1000;
 const MAX_PREFERENCES: usize = 2000;
 
-pub(super) fn migrate(connection: &Connection) -> Result<()> {
+pub(super) fn initialize(connection: &Connection) -> Result<()> {
     let tx = connection.unchecked_transaction()?;
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS ranking_settings (
@@ -20,12 +20,6 @@ pub(super) fn migrate(connection: &Connection) -> Result<()> {
          );
          CREATE INDEX IF NOT EXISTS history_age ON search_history(length(query_key), last_open DESC);"
     )?;
-    if tx.table_exists(None, "recents")? {
-        tx.execute_batch(
-            "INSERT OR IGNORE INTO search_history SELECT X'', path, 1.0, last_open FROM recents;
-             DROP TABLE recents;",
-        )?;
-    }
     tx.execute(
         "DELETE FROM search_history WHERE last_open <= ?1",
         [now_ms() - RETENTION],
@@ -171,18 +165,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn migration_learning_pause_and_clear_survive_restart() {
+    fn retention_learning_pause_and_clear_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("beam.sqlite");
         let now = now_ms();
-        let old = Connection::open(&path).unwrap();
-        old.execute(
-            "CREATE TABLE recents(path TEXT PRIMARY KEY, last_open INTEGER)",
-            [],
-        )
-        .unwrap();
-        old.execute(
-            "INSERT INTO recents VALUES ('a', ?1), ('expired', ?2)",
+        let old = Database::open(&path).unwrap();
+        old.0.execute(
+            "INSERT INTO search_history VALUES (X'', 'a', 1.0, ?1), (X'', 'expired', 1.0, ?2)",
             params![now, now - RETENTION],
         )
         .unwrap();
@@ -232,7 +221,7 @@ mod tests {
     #[test]
     fn newest_entries_replace_oldest_in_the_snapshot_and_database() {
         let mut db = Database(Connection::open_in_memory().unwrap());
-        migrate(&db.0).unwrap();
+        initialize(&db.0).unwrap();
         let now = now_ms();
         db.0.execute(
             "WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i < ?1)

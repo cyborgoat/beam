@@ -113,8 +113,6 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 
 ### Grouped aliases
 
-Grouped aliases are available in the development build of Beam. The released Beam 0.1.0 launcher supports individual command aliases only. To try the new behavior, run `pnpm tauri dev` from the Beam checkout and install the plugin in that build.
-
 Declare `aliasGroup` alongside `commands` to give the plugin a search prefix. Use local command IDs as keys in `subcommands`. Omit individual command aliases when using a group.
 
 ```json
@@ -139,9 +137,9 @@ Typing `rec` lists the available commands. Typing `rec l` narrows the list. The 
 - `rec new list items` opens `add` with the title `list items`. Beam consumes only one subcommand.
 - `rec Buy milk` has no matching subcommand and never sends `Buy milk` to a handler.
 
-Declare at least one subcommand and a nonempty array of synonyms for each participating command. Each token must match `^[A-Za-z][A-Za-z0-9_-]{0,31}$`. Matching ignores case. The prefix must be unique across Beam. Synonyms must be unique within the group. Users can edit both on the plugin’s **Commands** tab.
+Declare at least one subcommand and a nonempty array of synonyms for each participating command. Each token must match `^[A-Za-z][A-Za-z0-9_-]{0,31}$`. Matching ignores case. The prefix must be unique among active aliases. Synonyms must be unique within the group. Users can edit both on the plugin’s **Commands** tab.
 
-Beam routes the command before starting the worker. Keep handling ordinary command launches with no argument so users can open commands by name, including on hosts that ignore `aliasGroup`. The worker API stays at v1.
+Beam routes the command before starting the worker. Keep handling ordinary command launches with no argument so users can open commands by name. The worker API stays at v1.
 
 ### Migrate an existing plugin
 
@@ -150,7 +148,7 @@ Keep an individual alias when the usual input is a single action with an argumen
 1. Keep the plugin ID, command IDs and handler keys stable. Give each command an action name that makes sense in search results.
 2. Remove each command’s `alias`. Use a single `aliasGroup.alias` and map each command ID to its subcommands. Put the preferred spelling first. Beam uses it for the Overview example.
 3. Keep reading `ctx.argument` in the handler. Beam resolves the user’s current shortcuts, so the handler never needs to parse the prefix. For example, `rec Example entry` becomes `rec new Example entry` and `ctx.argument` remains `Example entry`.
-4. Keep `searchExample.commandId` and put only the sample argument in `searchExample.argument`. Write the full query in each `showcase.json` example. Update the plugin README with the new syntax and the command names users can search for on older hosts.
+4. Keep `searchExample.commandId` and put only the sample argument in `searchExample.argument`. Write the full query in each `showcase.json` example. Update the plugin README with the new syntax and searchable command names.
 5. [Rebuild and reinstall](#local-development). Try the prefix alone, a partial subcommand, each synonym and an unknown word. Rename the prefix in **Commands**, then check the launcher and Overview. Existing per-command alias overrides are inactive while a group is declared.
 
 To publish a changed archive, increase the plugin version in its manifest and package together. Grouped aliases use worker API v1.
@@ -177,9 +175,9 @@ Start with the [three-view walkthrough](https://github.com/x21labs/beam-plugins/
 
 Downloadable plugins depend on the public SDK and their own dependencies. Keep imports within the package, the SDK, and independent dependencies. The catalog builder rejects imports from sibling plugins. CI builds without a Beam checkout. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
-The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Beam rejects an installation that conflicts with an existing alias, including a Quicklink.
+The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Only enabled plugins and enabled links in Quicklinks reserve aliases. Disabling an item keeps its saved alias available for editing. Beam blocks installs, updates, resets and reactivation that would produce an active conflict. For a plugin copied directly into the plugins folder, Beam disables the conflicting plugin so its alias can be edited.
 
-The SDK announces protocol v1 and event acknowledgements on startup. Beam also accepts legacy v1 workers without a version field. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds by default, 100 seconds for HTTP and five minutes for file and folder pickers. The host allows 10 seconds to become ready and 35 seconds for the first render, with one extension to 305 seconds from the first authorized picker request. Prefer showing a view before asking the user to choose a file, especially on older hosts.
+The SDK announces protocol v1 and event acknowledgements on startup. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds by default, 100 seconds for HTTP and five minutes for file and folder pickers. The host allows 10 seconds to become ready and 35 seconds for the first render, with one extension to 305 seconds from the first authorized picker request. Prefer showing a view before asking the user to choose a file.
 
 Call `definePlugin` in the worker entry point and register one `defineCommand` per manifest command ID. Use `init` to load persistent state, a synchronous `render` to describe the current view, and `onEvent` to handle interaction. Return the next state after saving it. Throwing from an event leaves the prior view usable and shows an error.
 
@@ -210,9 +208,9 @@ Import `shortcuts` from `@x21labs/beam-plugin-sdk` and set the action's `keybind
 
 Give delete actions a confirmation naming the item and check `event.confirmed` before removing it. Only offer a delete shortcut when the target is clear. For forms that save an item, set `keybinding: shortcuts.save` on the action matching `submitActionId`. Editor forms already use Save. Both accept `shortcuts.submit` as well.
 
-Keep bindings distinct within a view. For a custom action use a modified key code such as `mod+shift+KeyI`. Beam maps `mod` to Command on macOS and Ctrl on Windows. Only Windows Delete and F2 can run as unmodified plugin shortcuts. Leave ordinary typing, selected text and nonempty filters to native editing. Beam's Actions shortcut, overlay navigation and form submission take precedence. The legacy `shortcut` array supplies display labels.
+Keep bindings distinct within a view. For a custom action use a modified key code such as `mod+shift+KeyI`. Beam maps `mod` to Command on macOS and Ctrl on Windows. Only Windows Delete and F2 can run as unmodified plugin shortcuts. Leave ordinary typing, selected text and nonempty filters to native editing. Beam's Actions shortcut, overlay navigation and form submission take precedence. The `shortcut` array displays hints such as Enter and Escape. Only `keybinding` registers an action shortcut. Beam never infers a binding from the action ID.
 
-For a destructive action, supply `confirmation` with a title, description, and confirm label. Beam sends an event with `confirmed: true` after approval. Check that field and verify the target still exists before writing. This also prevents new bundles from silently applying these actions on older v1 hosts. Existing v1 manifests and events still load. Executable bindings, confirmations, and indicator labels require a Beam build that includes these SDK fields.
+For a destructive action, supply `confirmation` with a title, description, and confirm label. Beam sends an event with `confirmed: true` after approval. Check that field and verify the target still exists before writing.
 
 Use the context APIs for persistence and feedback. A missing storage key returns `null`. Handle malformed data separately so a failed read cannot trigger a write of an empty store. Render current preferences from the render context. The SDK updates this context on `preferences_change` and passes the event to the command so it can update dependent state if needed.
 
@@ -292,7 +290,7 @@ Use a declared command ID and a short, plain-text instruction (1–240 character
 
 Set `preferredHeight: 600` in `definePlugin` to request a resizable panel for all commands, or set it on any individual view. A view can override the plugin default. Beam sizes the panel to its content with some extra padding. The hint sets the automatic height limit in logical pixels, including the header and footer. Longer content scrolls inside the panel. Beam respects the available workspace and remembers manual height adjustments per plugin. Double-clicking the grip restores automatic sizing. Without a hint, the panel keeps its compact automatic layout. In a resizable form with `editor: true`, the text area grows to fill the available space.
 
-Check `ctx.capabilities` for `preferredHeight`, `document`, `composer` and `suggestions`. On older hosts omit unsupported layout hints and keep ordinary labeled fields. Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
+Check `ctx.capabilities` for `preferredHeight`, `document`, `composer` and `suggestions`. Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
 
 For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
 
@@ -300,16 +298,16 @@ Plugins with the `notes:folder` permission show a **Notes folder** section in Se
 
 ## Rich views and icons
 
-Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts. Older hosts give the updated SDK an empty list. Keep a readable plain-text body as a fallback.
+Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts.
 
-- Use `iconPicker("badge", "Badge icon", state.icon)` from `@x21labs/beam-plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"` and falls back to a dropdown on older hosts. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option. The capability is `icons`.
+- Use `iconPicker("badge", "Badge icon", state.icon)` from `@x21labs/beam-plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"`. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option. The capability is `icons`.
 - Set `DetailView.bodyFormat` to `"markdown"`, `"code"` or the default `"text"`. Check for `markdown` and `code` respectively. Split rich bodies into sections up to 256 KiB each. Code accepts `language` and `lineNumbers`. Unknown languages and blocks longer than 32,768 JS string units use plain code. Users can copy a block directly.
 - Markdown supports tables, lists and fenced code. Raw HTML is skipped and images display alt text. Only absolute HTTP(S) links with the plugin's `open_url` permission are interactive.
 - With `detailStatus`, pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.
 
 ### Workspace views and controls
 
-Beam and SDK 0.1.0 add these views on manifest API v1. Check `ctx.capabilities` for the matching view kind before rendering `chat`, `transform`, `grid`, `calendar` or `table`. Provide a List, Form or Detail fallback. Every new view requires a title. The [SDK types](../packages/plugin-sdk/src/schema.ts) define the complete payloads.
+Workspace views use manifest API v1. Every new view requires a title. The [SDK types](../packages/plugin-sdk/src/schema.ts) define the complete payloads.
 
 - **Chat** takes `messages` with stable IDs, roles and rich bodies. Enter sends `chat_submit` with `value`. Shift+Enter inserts a line break. Set `stopAction` during a response and handle its action ID to abort the request. Update the same message ID for each partial response. Message actions carry the message ID as `itemId`. Sources use `open_url`.
 - **Transform** takes `value` and a `result` with a text, Markdown or code body. Echo `transform_change.value` into state. Run or Command/Ctrl+Enter sends `transform_submit` with the current input. Set `debounceMs` for automatic submission and `layout: "split"` for side-by-side panes. Cancel obsolete work when input changes.
@@ -327,7 +325,7 @@ For nested screens, keep `createNavigation(root)` in command state. Call `push(n
 
 ### HTTP and connections
 
-Declare `network` and 1–16 unique lowercase DNS names in `networkDomains`. Each domain requires approval in the installed plugin’s Settings. Only exact HTTPS hosts on port 443 are supported. Redirects are disabled. Older hosts can reject unknown manifest permissions during installation.
+Declare `network` and 1–16 unique lowercase DNS names in `networkDomains`. Each domain requires approval in the installed plugin’s Settings. Only exact HTTPS hosts on port 443 are supported. Redirects are disabled.
 
 After the first render, check for `http` and call `ctx.http(url, options)`. It returns the numeric `status` and UTF-8 `body`. GET is the default. POST accepts a JSON string up to 1 MiB. Responses are limited to 4 MiB and 90 seconds. Handle non-success HTTP statuses explicitly.
 
@@ -338,8 +336,6 @@ Users can save a bearer token in Settings. Set `authenticated: true` to have Bea
 
 ### Searchable libraries and note editing
 
-Check `ctx.capabilities` for `split`, `editor` and `notes` on older hosts.
-
 - Set `split: true` on a list. Handle `selection_change` by returning `preview: { itemId, detail }`. The host only shows a preview for the current item. Keep a full view or edit action available for narrow windows. Use `libraryFilter` for groups and pins and `matchesQuery` for local search.
 - Forms can supply `editor: true` for ⌘S or Ctrl+S, a `notice`, and a `toolbar` of actions. Set `dirty` while there are unsaved edits to confirm before Back sends `pop`.
 - Declare `notes:folder`. Call `ctx.notes.search(query, true)` to scan or refresh. A null response means no grant. Offer a button that calls `ctx.notes.choose()`, then search again. Reuse the index with `search(query)` while typing. Refresh on `notes_change` and offer a manual refresh if `watching` is false.
@@ -347,16 +343,16 @@ Check `ctx.capabilities` for `split`, `editor` and `notes` on older hosts.
 
 With the `noteMetadata` capability, search items include `tags` and an optional `metadataError`. The results also include all available tags for suggestions. Search terms beginning with `#` match tags. Use `readDocument(id)` for a Markdown body, original YAML header, tags and revision. Use `createDocument(input, header?)` or `updateDocument(id, revision, input)` with `{ notebook, folder, title, body, tags }`. Both return the resulting file ID. Retain the extension in the title when updating. Pass the header when copying a document to keep unrelated YAML. Use `createFolder(notebook, parent, name)` to create a single child under an existing relative folder and refresh before using its returned path. The empty parent string denotes the root.
 
-With the `tags` capability, use a form field such as `{ kind: "tags", id: "labels", label: "Labels", value: "one,two,", suggestions: ["three"] }`. Each comma completes a chip. Use `parseTags(value)` to include any pending input on save. Fall back to a text field on older hosts. Document destinations and tag inputs support `autoFocus`. Detail views can set `metadataStyle: "inline"` for compact, wrapping metadata.
+With the `tags` capability, use a form field such as `{ kind: "tags", id: "labels", label: "Labels", value: "one,two,", suggestions: ["three"] }`. Each comma completes a chip. Use `parseTags(value)` to include any pending input on save. Document destinations and tag inputs support `autoFocus`. Detail views can set `metadataStyle: "inline"` for compact, wrapping metadata.
 
 Keep note search inside the plugin. A command can use `ctx.argument` as the initial query for `ctx.notes.search`. Connecting a folder grants the plugin access to its Markdown files. Beam’s file search follows the user’s Search Scope independently.
 
 ### List controls and form outputs
 
-- With `listControls`, supply `ListView.controls` in display order. Use `{ kind: "filter", filter }` for a searchable `ListFilter` or `{ kind: "action", action, disabled? }` for a button. Give filters unique IDs and set their values to the selected option. Selections dispatch `filter_change` and buttons dispatch `action`. A list item can expose a `trailingAction` next to its text. Keep a query or Actions fallback for older hosts.
+- With `listControls`, supply `ListView.controls` in display order. Use `{ kind: "filter", filter }` for a searchable `ListFilter` or `{ kind: "action", action, disabled? }` for a button. Give filters unique IDs and set their values to the selected option. Selections dispatch `filter_change` and buttons dispatch `action`. A list item can expose a `trailingAction` next to its text.
 - With `trackSelection`, set `trackSelection: true` on a list to receive `selection_change` without displaying a split preview.
-- With `formOutputs`, supply `FormView.outputs` as rows with `label`, `value`, optional `highlighted` and optional `action`. Each action renders its icon or label and dispatches the usual action event. On older hosts show the values in a form notice and expose actions through the menu.
+- With `formOutputs`, supply `FormView.outputs` as rows with `label`, `value`, optional `highlighted` and optional `action`. Each action renders its icon or label and dispatches the usual action event.
 
 ### Color fields
 
-When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch, channel-colored sliders and editable RGB numbers. Changes arrive through `form_change` as six-digit hex colors. Use a text field on older hosts.
+When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch, channel-colored sliders and editable RGB numbers. Changes arrive through `form_change` as six-digit hex colors.

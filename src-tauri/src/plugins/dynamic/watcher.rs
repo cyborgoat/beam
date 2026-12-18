@@ -86,6 +86,10 @@ impl PluginWatch {
                     if ids.is_empty() && old.plugin_errors == next.plugin_errors {
                         continue;
                     }
+                    if let Err(error) = registry.check_discovery(&db.0, &mut next, &old.plugins) {
+                        eprintln!("Could not refresh plugin aliases: {error}");
+                        continue;
+                    }
                     next.revision = old.revision.wrapping_add(1);
                     drop(old);
                     *registry.config.write().unwrap() = next;

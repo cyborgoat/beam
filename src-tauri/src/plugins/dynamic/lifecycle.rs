@@ -233,9 +233,7 @@ fn transition(
                 .map_err(crate::error_message)?;
         }
         let settings = registry.settings(&next);
-        if !hide {
-            settings.validate_aliases()?;
-        }
+        settings.alias_owners()?;
         tx.execute("UPDATE plugin_operations SET committed=1 WHERE id=?1", [id])
             .map_err(crate::error_message)?;
         let mut config = registry.config.write().unwrap();

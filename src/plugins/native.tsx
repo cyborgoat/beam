@@ -301,7 +301,7 @@ function Links({ state, initial, clear, module }: SettingsProps) {
 
   const alias = draft?.options.alias.trim().toLowerCase() ?? "";
   const search = draft?.url.includes("{query}");
-  const issue = aliasIssue(state.settings, draft?.options.alias ?? "", draft?.id);
+  const issue = aliasIssue(module.enabled && draft?.options.enabled ? state.settings : undefined, draft?.options.alias ?? "", draft?.id);
   function edit(link?: Quicklink) {
     setUploadError("");
     setTerm("beam");

@@ -56,23 +56,13 @@ fn push_unique(paths: &mut Vec<String>, candidate: String) {
     }
 }
 
-/// Paths that may identify the same indexed item after WebView2 rewrites the URL,
-/// including legacy mixed-slash Windows Start Menu paths cached before upgrade.
+/// WebView2 may normalize Windows path separators in icon URLs.
 fn candidate_icon_paths(path: &str) -> Vec<String> {
     let mut paths = vec![path.to_owned()];
     if let Some((drive, _)) = path.split_once(':') {
         if drive.len() == 1 {
-            let native = path.replace('/', "\\");
-            push_unique(&mut paths, native.clone());
+            push_unique(&mut paths, path.replace('/', "\\"));
             push_unique(&mut paths, path.replace('\\', "/"));
-            const START_MENU_NATIVE: &str = r"\Microsoft\Windows\Start Menu\Programs\";
-            const START_MENU_LEGACY: &str = r"\Microsoft/Windows/Start Menu/Programs\";
-            if native.contains(START_MENU_NATIVE) {
-                push_unique(
-                    &mut paths,
-                    native.replacen(START_MENU_NATIVE, START_MENU_LEGACY, 1),
-                );
-            }
         }
     }
     paths
@@ -243,7 +233,7 @@ mod tests {
     use super::{candidate_icon_paths, expand_windows_env_with, extract_request_path};
 
     #[test]
-    fn windows_webview_paths_keep_native_and_legacy_start_menu_candidates() {
+    fn windows_webview_paths_accept_both_separator_styles() {
         let candidates =
             candidate_icon_paths("C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk");
         assert!(candidates.contains(
@@ -252,9 +242,7 @@ mod tests {
         assert!(candidates.contains(
             &r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned()
         ));
-        assert!(candidates.contains(
-            &r"C:\ProgramData\Microsoft/Windows/Start Menu/Programs\App.lnk".to_owned()
-        ));
+        assert_eq!(candidates.len(), 2);
     }
 
     #[test]

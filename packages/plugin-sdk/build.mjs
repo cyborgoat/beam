@@ -9,6 +9,7 @@ process.chdir(import.meta.dirname);
 rmSync("dist", { recursive: true, force: true });
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 execFileSync(process.execPath, [tsc, "--noEmit", "false", "--declaration", "--outDir", "dist"], { stdio: "inherit" });
+copyFileSync("../../scripts/alias-token.mjs", "dist/alias-token.mjs");
 copyFileSync("../../scripts/plugin-manifest.mjs", "dist/manifest.mjs");
 copyFileSync("src/manifest.d.mts", "dist/manifest.d.mts");
 

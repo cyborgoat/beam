@@ -83,6 +83,7 @@ export interface ActionItem {
   label: string;
   icon?: string;
   group?: number;
+  /** Display hint only, e.g. Enter or Escape. Does not register a binding. */
   shortcut?: string[];
   /** Prefer SDK shortcuts (e.g. shortcuts.delete) for standard actions. */
   keybinding?: string;

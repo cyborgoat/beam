@@ -119,6 +119,7 @@ impl Options {
     pub fn load<'a>(
         db: &Connection,
         modules: impl IntoIterator<Item = &'a dyn Plugin>,
+        groups: &HashMap<String, dynamic::AliasGroup>,
     ) -> rusqlite::Result<Self> {
         let mut options = Self::default();
         for module in modules {
@@ -127,6 +128,9 @@ impl Options {
                 fields.insert(field.key, field.value);
             }
             options.values.insert(module.id().into(), fields);
+            if groups.contains_key(module.id()) {
+                continue;
+            }
             for command in module.commands() {
                 options.commands.insert(command.id, command.options);
             }
@@ -147,6 +151,9 @@ impl Options {
             // Saved Quicklinks keep their own enabled preference.
             if let Some(command) = options.commands.get_mut(&id) {
                 command.alias = alias;
+                continue;
+            }
+            if !id.starts_with("beam.quicklinks/") {
                 continue;
             }
             options.commands.insert(
@@ -170,29 +177,82 @@ impl Options {
         self.values.get(module)
     }
 }
-impl PluginSettings {
-    pub fn validate_aliases(&self) -> Result<(), String> {
-        let mut used = HashMap::new();
-        let mut register = |name: &str, alias: &str| -> Result<(), String> {
-            if !alias.is_empty() {
-                if let Some(other) = used.insert(alias.to_ascii_lowercase(), name.to_owned()) {
-                    return Err(format!("Alias “{alias}” conflicts between “{other}” and “{name}”."));
-                }
+impl ModuleInfo {
+    // Reserve a module's aliases together so a rejected plugin never claims a partial set.
+    fn claim_aliases(
+        &self,
+        links: &[Quicklink],
+        used: &mut HashMap<String, String>,
+    ) -> Result<(), String> {
+        if !self.enabled {
+            return Ok(());
+        }
+        let mut claims = HashMap::new();
+        let mut claim = |alias: &str, owner: String| -> Result<(), String> {
+            if alias.is_empty() {
+                return Ok(());
             }
+            let key = alias.to_ascii_lowercase();
+            if let Some(other) = used.get(&key).or_else(|| claims.get(&key)) {
+                return Err(format!("Alias “{alias}” conflicts between “{other}” and “{owner}”. Edit one of these aliases to continue."));
+            }
+            claims.insert(key, owner);
             Ok(())
         };
-        for module in &self.modules {
-            if let Some(group) = &module.alias_group {
-                group.validate_tokens()?;
-                register(&module.name, &group.alias)?;
-            } else {
-                for cmd in &module.commands {
-                    register(&cmd.name, &cmd.options.alias)?;
-                }
+        if let Some(group) = &self.alias_group {
+            group.validate_tokens()?;
+            claim(&group.alias, self.name.clone())?;
+        } else {
+            for cmd in self.commands.iter().filter(|c| c.options.enabled) {
+                claim(&cmd.options.alias, format!("{} / {}", self.name, cmd.name))?;
             }
         }
-        for link in &self.links {
-            register(&link.name, &link.options.alias)?;
+        if self.id == "quicklinks" {
+            for link in links.iter().filter(|l| l.options.enabled) {
+                claim(&link.options.alias, format!("Quicklinks / {}", link.name))?;
+            }
+        }
+        used.extend(claims);
+        Ok(())
+    }
+}
+
+impl PluginSettings {
+    pub(super) fn alias_owners(&self) -> Result<HashMap<String, String>, String> {
+        let mut owners = HashMap::new();
+        for module in &self.modules {
+            module.claim_aliases(&self.links, &mut owners)?;
+        }
+        Ok(owners)
+    }
+}
+
+impl Registry {
+    // Manual disk changes bypass the install transaction. Keep existing owners first
+    // and leave conflicting plugins installed, disabled and editable across restarts.
+    pub(super) fn check_discovery(
+        &self,
+        db: &Connection,
+        next: &mut Config,
+        previous: &[DynamicPlugin],
+    ) -> rusqlite::Result<()> {
+        let mut settings = self.settings(next);
+        settings.modules.sort_by_key(|m| {
+            m.source != PluginSource::Builtin
+                && !previous.iter().any(|p| {
+                    p.id() == m.id && p.source == m.source && p.fingerprint == m.plugin_revision
+                })
+        });
+        let mut owners = HashMap::new();
+        for module in settings.modules {
+            if let Err(message) = module.claim_aliases(&settings.links, &mut owners) {
+                eprintln!("Disabling {}: {message}", module.id);
+                db.execute(
+                    "INSERT OR IGNORE INTO disabled_plugins VALUES (?1)",
+                    [&module.id],
+                )?;
+                next.disabled.push(module.id);
+            }
         }
         Ok(())
     }

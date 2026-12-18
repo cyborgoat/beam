@@ -8,6 +8,16 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    {"valid": true, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "q_1-A"}]}},
+    {"valid": true, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}},
+    {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}},
+    {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "1bad"}]}},
+    {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "two words"}]}},
+    {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "?"}]}},
+    {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "a!"}]}},
+    {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "中文"}]}},
+    {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "Key"}]}},
+    {"valid": true, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": ""}]}},
     { "valid": true, "patch": {} },
     { "valid": true, "patch": {
       "commands": [{ "id": "add", "name": "Create" }, { "id": "find", "name": "Find" }],

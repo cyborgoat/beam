@@ -9,13 +9,6 @@ export interface ViewAction {
   itemId?: string;
 }
 
-function legacyKeybinding(action: ActionItem): string | undefined {
-  if (action.keybinding) return undefined;
-  if (action.shortcut?.includes("N") || action.id.endsWith(".new")) return shortcuts.new;
-  if (action.shortcut?.includes("E") || action.id.endsWith(".edit")) return shortcuts.edit;
-  return undefined;
-}
-
 export function actionKeys(action: ActionItem): string[] | undefined {
   return action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;
 }
@@ -55,23 +48,16 @@ export function primaryAction(view: PluginView, item?: ListItem): ViewAction | u
 }
 
 export function boundAction(event: Parameters<typeof matchesShortcut>[0], actions: ViewAction[]) {
-  const match = actions.find(({ action }) => matchesShortcut(event, action.keybinding));
-  if (match) return match;
-  // Keep the two shortcuts supported by the original v1 host.
-  return actions.find(({ action }) => {
-    const keybinding = legacyKeybinding(action);
-    return matchesShortcut(event, keybinding);
-  });
+  return actions.find(({ action }) => matchesShortcut(event, action.keybinding));
 }
 
 export function toPanelEntry(action: ActionItem, run: () => void): ActionPanelEntry {
-  const keybinding = action.keybinding ?? legacyKeybinding(action);
   return {
     id: action.id,
     label: action.label,
     group: action.group ?? 0,
     shortcut: action.shortcut,
-    keybinding,
+    keybinding: action.keybinding,
     icon: action.icon ? resolveIconGlyph(action.icon) : ArrowUpRight,
     destructive: action.style === "destructive",
     run,

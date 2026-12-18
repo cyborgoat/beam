@@ -21,20 +21,15 @@ use specta::Type;
 use std::sync::RwLock;
 use tauri::{AppHandle, Emitter, Manager};
 
-#[derive(Serialize, Type)]
-pub struct LauncherResponse {
-    pub indexed: SearchResponse,
+mod results;
+pub use results::LauncherResponse;
+
+pub(crate) struct SearchCandidates {
+    indexed: SearchResponse,
     commands: Vec<CommandRow>,
 }
 
-impl LauncherResponse {
-    pub fn cancelled(query_id: u32) -> Self {
-        Self {
-            indexed: SearchResponse { query_id, items: vec![] },
-            commands: vec![],
-        }
-    }
-
+impl SearchCandidates {
     // Invocation validation and pinned commands still see all eligible commands.
     pub fn limit_commands(&mut self) {
         let mut commands = 0;
@@ -68,8 +63,10 @@ struct CommandRow {
     source: PluginSource,
     group: String,
     icon: String,
+    #[serde(skip)]
     exact: bool,
     alias_hint: Option<String>,
+    #[serde(skip)]
     match_tier: MatchTier,
     kind: RowKind,
     name: String,
@@ -392,22 +389,14 @@ fn apply_change(
             ).map_err(crate::error_message)?;
         }
         PluginChange::Subcommands { id, command, aliases } => {
-            let declared = plugins_snapshot.iter()
-                .find(|plugin| plugin.id() == id)
-                .and_then(|plugin| plugin.manifest.alias_group.as_ref())
-                .is_some_and(|group| group.subcommands.contains_key(&command));
-            if !declared {
-                return Err("Unknown grouped command.".into());
-            }
-            for token in &aliases {
-                if token.is_empty() {
-                    return Err("Enter a subcommand after each comma.".into());
-                }
-                CommandOptions::validate_alias(token)?;
-            }
+            let mut group = registry.config.read().unwrap().alias_groups
+                .get(&id).cloned().ok_or("Unknown alias group.")?;
+            let tokens = group.subcommands.get_mut(&command).ok_or("Unknown grouped command.")?;
+            *tokens = aliases;
+            group.validate_tokens()?;
             transaction.execute(
                 "INSERT OR REPLACE INTO command_subaliases(plugin, command, aliases) VALUES(?1,?2,?3)",
-                rusqlite::params![id, command, aliases.join(" ").to_ascii_lowercase()],
+                rusqlite::params![id, command, group.subcommands[&command].join(" ").to_ascii_lowercase()],
             ).map_err(crate::error_message)?;
         }
         PluginChange::Reset { id } => {
@@ -487,7 +476,7 @@ fn apply_change(
     let mut next = Config::from_snapshot(&transaction, &registry.modules, plugins_snapshot, errors)
         .map_err(crate::error_message)?;
     let settings = registry.settings(&next);
-    settings.validate_aliases()?;
+    settings.alias_owners()?;
     let mut config = registry.config.write().unwrap();
     transaction.commit().map_err(crate::error_message)?;
     next.revision = config.revision.wrapping_add(1);
@@ -562,6 +551,44 @@ fn saved_commands_respect_scope_changes_and_versions() {
         .unwrap();
     request.version = 2;
     assert!(Registry::new(&db).unwrap().resolve(&request).is_err());
+}
+
+#[test]
+fn disabled_aliases_are_reusable_and_reactivation_is_atomic() {
+    let mut db = Database::open(std::path::Path::new(":memory:")).unwrap();
+    let registry = Registry::new(&db).unwrap();
+    let mut change = |change| apply_change(&registry, &mut db, change);
+    let toggle = |id: &str, enabled| PluginChange::Toggle { id: id.into(), enabled };
+    let calculator = |alias: &str| PluginChange::Command {
+        id: "beam.calculator/evaluate".into(),
+        options: CommandOptions { alias: alias.into(), enabled: true },
+    };
+    change(toggle("calculator", false)).unwrap();
+    let mut link = Quicklink::wikipedia();
+    link.options.alias = "CALC".into();
+    let mut saved = change(PluginChange::Save { link }).unwrap().links.remove(0);
+    for action in [toggle("calculator", true), PluginChange::Reset { id: "calculator".into() }] {
+        let issue = change(action).err().unwrap();
+        assert!(issue.contains("Search Wikipedia") && issue.contains("Calculate expression"));
+        assert!(!registry.config.read().unwrap().enabled(&calculator::Calculator));
+    }
+    change(calculator("sum")).unwrap();
+    change(toggle("calculator", true)).unwrap();
+    saved.options.enabled = false;
+    let mut link = change(PluginChange::Save { link: saved }).unwrap().links.remove(0);
+    assert_eq!(link.options.alias, "calc");
+    change(calculator("calc")).unwrap();
+    link.options.enabled = true;
+    assert!(change(PluginChange::Save { link: link.clone() }).is_err());
+    change(toggle("quicklinks", false)).unwrap();
+    change(PluginChange::Save { link }).unwrap();
+    assert!(change(toggle("quicklinks", true)).is_err());
+    change(calculator("sum")).unwrap();
+    change(toggle("quicklinks", true)).unwrap();
+    let reopened = Registry::new(&db).unwrap();
+    let cfg = reopened.config.read().unwrap();
+    assert!(cfg.enabled(&Quicklinks) && cfg.enabled(&calculator::Calculator));
+    assert_eq!(cfg.links[0].options.alias, "calc");
 }
 
 #[test]

@@ -1,7 +1,6 @@
 import { PendingOpen } from "./launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { FilePreview } from "./FilePreview";
-import { opensOnClick, orderResults, groupNames, type Row } from "./searchGroups";
 import { displayParent, displayPath } from "./displayPath";
 import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
 import { PluginIcon } from "./PluginIcon";
@@ -19,6 +18,8 @@ import {
   type Favorites,
   type FileCategory,
   type ItemAction,
+  type LauncherItem as Row,
+  type LauncherResponse,
   type LauncherShortcuts,
   type Preferences,
   type SearchItem,
@@ -118,7 +119,7 @@ export function App({
   const [index, setIndex] = useState(initialIndexStatus);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
-  const [response, setResponse] = useState<{ search: Search; items: Row[] }>();
+  const [response, setResponse] = useState<{ search: Search; result: LauncherResponse }>();
   const [prompt, setPrompt] = useState<{ row: CommandRow; label: string; action: string }>();
   const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
@@ -160,24 +161,13 @@ export function App({
       .catch(reason => { if (active) setError(errorMessage(reason)); });
     return () => { active = false; };
   }, [revision]);
-  const favoriteOrder = useMemo(
-    () => new Map(favorites?.ids.map((id, position) => [id, position])),
-    [favorites],
-  );
-  const favoriteRows = useMemo(() => {
-    if (!favorites) return [];
-    const rows = [...favorites.results.commands, ...favorites.results.indexed.items];
-    return rows.sort((a, b) => (favoriteOrder.get(rowId(a)) ?? 0) - (favoriteOrder.get(rowId(b)) ?? 0));
-  }, [favorites, favoriteOrder]);
-  const showResults = hasQuery || favoriteRows.length > 0;
-  const { localItems, displayGroup, webItem } = useMemo(
-    () => hasQuery ? orderResults(response?.items ?? [])
-      : { localItems: favoriteRows, displayGroup: () => "favorites", webItem: undefined },
-    [response, hasQuery, favoriteRows],
-  );
-  const firstRegular = localItems.find(item => displayGroup(item) !== "priority");
-  const mergePriority = firstRegular && displayGroup(firstRegular) === "commands";
-  const orderedItems = webItem ? [...localItems, webItem] : localItems;
+  const favoriteIds = useMemo(() => new Set(favorites?.ids), [favorites]);
+  const results = hasQuery ? response?.result : favorites?.results;
+  const rows = results?.rows ?? [];
+  const showResults = hasQuery || rows.length > 0;
+  const webItem = results?.web;
+  const orderedItems = rows.map(row => row.item);
+  if (webItem) orderedItems.push(webItem);
 
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
   const selected = orderedItems[selectedPosition];
@@ -282,15 +272,12 @@ export function App({
     sessionStorage.setItem("beam.searchSequence", String(id));
 
     commands.searchQuery(search.term, search.scope, id).then((result) => {
-      if (active && result.indexed.query_id === id) {
-        setResponse({
-          search,
-          items: [...result.commands, ...result.indexed.items],
-        });
+      if (active && result.query_id === id) {
+        setResponse({ search, result });
       }
     }).catch((reason: unknown) => {
       if (active) {
-        setResponse({ search, items: [] });
+        setResponse({ search, result: { query_id: id, rows: [], web: null } });
         setSelection(null);
         setError(errorMessage(reason));
       }
@@ -498,7 +485,7 @@ export function App({
   async function toggleFavorite(item: Row) {
     closeMenu();
     const id = rowId(item);
-    const pinned = !favoriteOrder.has(id);
+    const pinned = !favoriteIds.has(id);
     try {
       await commands.setFavorite(id, "path" in item ? null : item.name, pinned);
       setRevision(value => value + 1);
@@ -556,7 +543,7 @@ export function App({
         run: () => { closeMenu(); setPreview(actionItem); } });
     }
     if (isLocal || actionItem.kind === "command") {
-      const pinned = favoriteOrder.has(rowId(actionItem));
+      const pinned = favoriteIds.has(rowId(actionItem));
       actions.push({ id: "pin", label: pinned ? "Unpin from Favorites" : "Pin to Favorites", group: 0,
         icon: pinned ? PinOff : Pin, run: () => void toggleFavorite(actionItem) });
     }
@@ -616,7 +603,7 @@ export function App({
       });
     }
     return actions;
-  }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults, favoriteOrder]);
+  }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults, favoriteIds]);
 
   function handleKey(event: LauncherKey) {
     if (ignoreKey(event) || activePlugin || preview) return;
@@ -700,7 +687,7 @@ export function App({
   }
 
   const resultsPending = native && (index.indexing || awaitingResults);
-  const localCount = orderedItems.length - (webItem ? 1 : 0);
+  const localCount = rows.length;
   const noResultsTitle = index.indexing ? "Indexing…"
     : awaitingResults ? "Searching…"
     : activeScope !== "all" && activeScope !== "apps" && index.roots.length === 0 ? "Add a folder to search files"
@@ -794,21 +781,18 @@ export function App({
                   aria-busy={awaitingResults}
                   onScroll={syncWebSticky}
                 >
-                  {localItems.map((item, index) => {
+                  {rows.map(({ item, heading }) => {
                     const position = optionCursor++;
-                    const id = displayGroup(item);
-                    const group = id === "priority" && !mergePriority ? "Top Results" : groupNames[id];
-                    const previous = index > 0 ? displayGroup(localItems[index - 1]) : undefined;
-                    const singleClick = opensOnClick(item);
-                    const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
+                    const singleClick = "path" in item && item.category !== "app";
+                    const path = singleClick ? displayPath(item.path) : undefined;
                     const source = "kind" in item && item.kind === "command" && item.group !== item.name
                       ? item.group : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
                       : item.kind === "instant" ? item.group : item.alias_hint || "Command";
                     return (
                       <Fragment key={rowId(item)}>
-                        {id !== previous && !(id === "commands" && previous === "priority") && (
-                          <li role="presentation" aria-hidden="true" className="result-group-label">{group}</li>
+                        {heading && (
+                          <li role="presentation" aria-hidden="true" className="result-group-label">{heading}</li>
                         )}
                         <li id={"beam-option-" + position} role="option"
                           aria-selected={selectedPosition === position} className={singleClick ? "result single-click" : "result"} title={path}
@@ -832,7 +816,7 @@ export function App({
                             {"subtitle" in item && item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
                           </span>
                           <span className="item-kind" title={kindLabel}>
-                            {favoriteOrder.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label="Pinned" />}
+                            {favoriteIds.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label="Pinned" />}
                             {kindLabel}
                           </span>
                         </li>

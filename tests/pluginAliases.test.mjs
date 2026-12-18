@@ -1,23 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { aliasIssue, localCommands, localExample, parseSubcommands } from "../src/plugins/aliases.ts";
-import { orderResults } from "../src/searchGroups.ts";
+import fixtures from "./fixtures/plugin-manifests.json" with { type: "json" };
+
+test("alias tokens match the SDK and host manifest fixtures", () => {
+  for (const { valid, patch } of fixtures.cases) {
+    if (Object.keys(patch).length !== 1 || patch.commands?.length !== 1) continue;
+    const alias = patch.commands[0].alias;
+    if (typeof alias === "string") assert.equal(!aliasIssue(undefined, alias), valid, alias);
+  }
+});
 
 const commands = [
   { id: "beam.fixture/add", name: "Add", options: { alias: "" } },
   { id: "beam.fixture/find", name: "Find", options: { alias: "" } },
 ];
 const group = { alias: "rec", subcommands: { add: ["new"], find: ["all", "list"] } };
-const plugin = { id: "fixture", commands, alias_group: group };
-const settings = { modules: [plugin, { id: "plain", commands: [{ id: "beam.plain/open", options: { alias: "browse" } }] }], links: [{ id: 12, options: { alias: "docs" } }] };
+const plugin = { id: "fixture", name: "Records", enabled: true, commands, alias_group: group };
+const plain = { id: "plain", name: "Library", enabled: true,
+  commands: [{ id: "beam.plain/open", name: "Open", options: { enabled: true, alias: "browse" } }] };
+const quicklinks = { id: "quicklinks", enabled: true, commands: [] };
+const docs = { id: 12, name: "Docs", options: { enabled: true, alias: "docs" } };
+const settings = { modules: [plugin, plain, quicklinks], links: [docs] };
+
+test("only active owners reserve aliases", () => {
+  const disabled = settings.modules.map(module => ({ ...module, enabled: false }));
+  for (const alias of ["rec", "browse", "docs"]) {
+    assert.equal(aliasIssue({ ...settings, modules: disabled }, alias), "");
+  }
+  const links = [{ ...docs, options: { ...docs.options, enabled: false } }];
+  assert.equal(aliasIssue({ ...settings, links }, "docs"), "");
+  assert.match(aliasIssue(settings, "docs"), /Quicklinks \/ Docs/);
+  assert.match(aliasIssue(settings, "BROWSE"), /Library \/ Open/);
+  assert.match(aliasIssue(settings, "rec"), /Records/);
+});
 
 test("alias editing checks format and global collisions, excluding the current shortcut", () => {
-  for (const value of ["", "a".repeat(32), "q_1-A", "new", "REC"]) {
-    assert.equal(aliasIssue(settings, value, plugin.id), "");
-  }
-  for (const value of ["a".repeat(33), "1bad", "rec all", "?", "a!", "中文", "Key"]) {
-    assert.match(aliasIssue(settings, value), /Start with/);
-  }
+  assert.equal(aliasIssue(settings, "new"), "");
+  assert.equal(aliasIssue(settings, " REC ", plugin.id), "");
   assert.match(aliasIssue(settings, "DOCS"), /assigned/);
   assert.match(aliasIssue(settings, "browse", plugin.id), /assigned/);
   assert.match(aliasIssue(settings, "rec", 12), /assigned/);
@@ -45,10 +65,4 @@ test("overview examples use the longest alias and preserve arguments after edits
   const cleared = localCommands({ ...plugin, alias_group: { ...group, alias: "" } });
   assert.deepEqual(cleared[1].shortcuts, []);
   assert.equal(localExample(example, original, cleared).input, "Find");
-});
-
-test("subcommand suggestions precede unrelated matches without a default action", () => {
-  const suggestion = { kind: "command", exact: false, alias_hint: "rec all · rec list" };
-  const app = { category: "app", path: "/app", match_tier: "exact" };
-  assert.deepEqual(orderResults([app, suggestion]).localItems, [suggestion, app]);
 });

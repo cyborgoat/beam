@@ -1,4 +1,5 @@
-const aliasToken = value => typeof value === "string" && /^[a-z][a-z0-9_-]{0,31}$/i.test(value);
+import { aliasToken } from "./alias-token.mjs";
+
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
 const permissions = new Set(["network", "calendar:read", "storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);

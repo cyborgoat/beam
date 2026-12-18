@@ -36,14 +36,8 @@ impl Config {
             .map(|m| m.as_ref())
             .chain(plugins.iter().map(|p| p as &dyn Plugin))
             .collect();
-        let mut options = Options::load(db, all_plugins)?;
         let alias_groups = dynamic::AliasGroup::load(db, &plugins)?;
-        // Ignore saved single-command shortcuts after a plugin switches to a group.
-        for plugin in plugins.iter().filter(|plugin| alias_groups.contains_key(plugin.id())) {
-            for cmd in plugin.commands() {
-                options.commands.insert(cmd.id, cmd.options);
-            }
-        }
+        let options = Options::load(db, all_plugins, &alias_groups)?;
         let mut disabled = db.prepare("SELECT id FROM disabled_plugins")?;
         let mut links = db.prepare(
             "SELECT q.id,name,url,version,COALESCE(d.icon,'link'),COALESCE(d.prompt,'') FROM quicklinks q LEFT JOIN quicklink_details d USING(id) ORDER BY name COLLATE NOCASE,id",
@@ -117,11 +111,13 @@ impl Registry {
             Box::new(Core),
             Box::new(Quicklinks),
         ];
-        Ok(Self {
+        let registry = Self {
             config: RwLock::new(Config::load(&db.0, &modules, &paths)?),
             paths,
             modules,
-        })
+        };
+        registry.check_discovery(&db.0, &mut registry.config.write().unwrap(), &[])?;
+        Ok(registry)
     }
 
     pub(crate) fn seed_quicklink(&self, db: &mut Database) -> Result<(), String> {
@@ -140,12 +136,7 @@ impl Registry {
             let config = self.config.read().unwrap();
             if !config.enabled(&Quicklinks)
                 || !config.links.is_empty()
-                || self
-                    .settings(&config)
-                    .modules
-                    .iter()
-                    .any(|m| m.alias_group.as_ref().is_some_and(|group| group.alias.eq_ignore_ascii_case("wiki"))
-                        || m.commands.iter().any(|c| c.options.alias.eq_ignore_ascii_case("wiki")))
+                || self.settings(&config).alias_owners()?.contains_key("wiki")
             {
                 return Ok(());
             }
@@ -189,18 +180,19 @@ impl Registry {
     pub fn reload_plugins(&self, db: &Database) -> Result<PluginSettings, String> {
         let mut next =
             Config::load(&db.0, &self.modules, &self.paths).map_err(crate::error_message)?;
-        let settings = self.settings(&next);
         let mut config = self.config.write().unwrap();
+        self.check_discovery(&db.0, &mut next, &config.plugins).map_err(crate::error_message)?;
+        let settings = self.settings(&next);
         next.revision = config.revision.wrapping_add(1);
         *config = next;
         Ok(settings)
     }
 
-    pub fn favorites(
+    pub(crate) fn favorites(
         &self,
         pins: Vec<(String, String)>,
         items: Vec<crate::core::search::SearchItem>,
-    ) -> LauncherResponse {
+    ) -> SearchCandidates {
         let mut commands = Vec::new();
         for (id, saved_name) in pins {
             // Plugin updates can rename a command while preserving its stable ID.
@@ -233,18 +225,18 @@ impl Registry {
                 commands.push(row);
             }
         }
-        LauncherResponse {
+        SearchCandidates {
             indexed: SearchResponse { query_id: 0, items },
             commands,
         }
     }
 
-    pub fn search(
+    pub(crate) fn search(
         &self,
         query: &str,
         scope: SearchScope,
         indexed: SearchResponse,
-    ) -> LauncherResponse {
+    ) -> SearchCandidates {
         let config = self.config.read().unwrap();
         let mut commands = Vec::new();
         if !query.is_empty() {
@@ -260,7 +252,7 @@ impl Registry {
             }
         }
         commands.sort_by_key(|row| (!row.exact, row.alias_hint.is_none(), std::cmp::Reverse(row.match_tier)));
-        LauncherResponse { indexed, commands }
+        SearchCandidates { indexed, commands }
     }
     pub(super) fn resolve(&self, request: &Invocation) -> Result<Effect, String> {
         let config = self.config.read().unwrap();

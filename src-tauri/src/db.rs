@@ -45,7 +45,7 @@ pub struct Database(pub(crate) Connection);
 impl Database {
     pub fn open(path: &Path) -> Result<Self> {
         let connection = Connection::open(path)?;
-        connection.execute_batch(
+        connection.execute_batch(&format!(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
@@ -99,13 +99,31 @@ impl Database {
              CREATE TABLE IF NOT EXISTS preferences (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
-                shortcut TEXT
+                shortcut TEXT,
+                include_applications INTEGER NOT NULL DEFAULT 1,
+                include_folders INTEGER NOT NULL DEFAULT 1,
+                include_documents INTEGER NOT NULL DEFAULT 1,
+                include_text INTEGER NOT NULL DEFAULT 1,
+                include_images INTEGER NOT NULL DEFAULT 1,
+                include_audio INTEGER NOT NULL DEFAULT 0,
+                include_videos INTEGER NOT NULL DEFAULT 0,
+                include_archives INTEGER NOT NULL DEFAULT 0,
+                search_all_files INTEGER NOT NULL DEFAULT 0,
+                custom_extensions TEXT NOT NULL DEFAULT '',
+                defaults_seeded INTEGER NOT NULL DEFAULT 0,
+                tutorial_completed INTEGER NOT NULL DEFAULT 0,
+                shortcut_search_web TEXT,
+                shortcut_actions TEXT,
+                shortcut_reveal TEXT,
+                shortcut_copy_path TEXT,
+                shortcut_open_in_terminal TEXT,
+                preferred_terminal TEXT NOT NULL DEFAULT 'automatic',
+                opacity INTEGER NOT NULL DEFAULT {DEFAULT_OPACITY}
              );
              INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'system', NULL);",
-        )?;
-        migrate_plugin_table_names(&connection)?;
-        migrate_preferences(&connection)?;
-        ranking::migrate(&connection)?;
+        ))?;
+        drop_obsolete_preferences(&connection)?;
+        ranking::initialize(&connection)?;
         Ok(Self(connection))
     }
 
@@ -151,10 +169,9 @@ impl Database {
                  include_images = ?5,
                  include_audio = ?6,
                  include_videos = ?7,
-                 include_media = ?8,
-                 include_archives = ?9,
-                 search_all_files = ?10,
-                 custom_extensions = ?11
+                 include_archives = ?8,
+                 search_all_files = ?9,
+                 custom_extensions = ?10
              WHERE id = 1",
             params![
                 i64::from(filters.applications),
@@ -164,7 +181,6 @@ impl Database {
                 i64::from(filters.images),
                 i64::from(filters.audio),
                 i64::from(filters.videos),
-                i64::from(filters.audio || filters.videos),
                 i64::from(filters.archives),
                 i64::from(filters.search_all_files),
                 extensions,
@@ -499,96 +515,18 @@ fn write_items(transaction: &Transaction<'_>, items: &[ItemRecord]) -> Result<()
     Ok(())
 }
 
-fn table_exists(connection: &Connection, name: &str) -> Result<bool> {
-    let count: i64 = connection.query_row(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
-        [name],
-        |row| row.get(0),
-    )?;
-    Ok(count > 0)
-}
-
-fn migrate_plugin_table_names(connection: &Connection) -> Result<()> {
-    rename_legacy_table(connection, "extension_preferences", "plugin_preferences")?;
-    rename_legacy_table(connection, "disabled_extensions", "disabled_plugins")?;
-    Ok(())
-}
-
-fn rename_legacy_table(connection: &Connection, old: &str, new: &str) -> Result<()> {
-    let has_old = table_exists(connection, old)?;
-    let has_new = table_exists(connection, new)?;
-    if has_old && !has_new {
-        connection.execute(&format!("ALTER TABLE {old} RENAME TO {new}"), [])?;
-    } else if has_old && has_new {
-        connection.execute(
-            &format!("INSERT OR IGNORE INTO {new} SELECT * FROM {old}"),
-            [],
-        )?;
-        connection.execute(&format!("DROP TABLE {old}"), [])?;
-    }
-    Ok(())
-}
-
-fn migrate_preferences(connection: &Connection) -> Result<()> {
+fn drop_obsolete_preferences(connection: &Connection) -> Result<()> {
     let mut statement = connection.prepare("PRAGMA table_info(preferences)")?;
     let existing: Vec<String> = statement
         .query_map([], |row| row.get(1))?
         .collect::<Result<Vec<_>>>()?;
     drop(statement);
 
-    let had_tutorial = existing.iter().any(|column| column == "tutorial_completed");
-    let had_media = existing.iter().any(|column| column == "include_media");
-    let had_audio = existing.iter().any(|column| column == "include_audio");
-    let had_videos = existing.iter().any(|column| column == "include_videos");
-    let opacity_definition = format!("INTEGER NOT NULL DEFAULT {DEFAULT_OPACITY}");
-    let columns = [
-        ("include_applications", "INTEGER NOT NULL DEFAULT 1"),
-        ("include_folders", "INTEGER NOT NULL DEFAULT 1"),
-        ("include_documents", "INTEGER NOT NULL DEFAULT 1"),
-        ("include_text", "INTEGER NOT NULL DEFAULT 1"),
-        ("include_images", "INTEGER NOT NULL DEFAULT 1"),
-        ("include_media", "INTEGER NOT NULL DEFAULT 0"),
-        ("include_audio", "INTEGER NOT NULL DEFAULT 0"),
-        ("include_videos", "INTEGER NOT NULL DEFAULT 0"),
-        ("include_archives", "INTEGER NOT NULL DEFAULT 0"),
-        ("search_all_files", "INTEGER NOT NULL DEFAULT 0"),
-        ("custom_extensions", "TEXT NOT NULL DEFAULT ''"),
-        ("defaults_seeded", "INTEGER NOT NULL DEFAULT 0"),
-        ("tutorial_completed", "INTEGER NOT NULL DEFAULT 0"),
-        ("opacity", opacity_definition.as_str()),
-        ("shortcut_search_web", "TEXT"),
-        ("shortcut_actions", "TEXT"),
-        ("shortcut_reveal", "TEXT"),
-        ("shortcut_copy_path", "TEXT"),
-        ("shortcut_open_in_terminal", "TEXT"),
-        ("preferred_terminal", "TEXT NOT NULL DEFAULT 'automatic'"),
-    ];
-    for (name, definition) in columns {
-        if !existing.iter().any(|column| column == name) {
-            connection.execute(
-                &format!("ALTER TABLE preferences ADD COLUMN {name} {definition}"),
-                [],
-            )?;
-        }
-    }
     // Discard obsolete preferences without touching search history or other settings.
-    for name in ["search_group_order", "search_order_version"] {
+    for name in ["search_group_order", "search_order_version", "include_media"] {
         if existing.iter().any(|column| column == name) {
             connection.execute(&format!("ALTER TABLE preferences DROP COLUMN {name}"), [])?;
         }
-    }
-    // Existing installs that already seeded defaults should skip the first-run tour.
-    if !had_tutorial {
-        connection.execute(
-            "UPDATE preferences SET tutorial_completed = 1 WHERE defaults_seeded = 1",
-            [],
-        )?;
-    }
-    if had_media && (!had_audio || !had_videos) {
-        connection.execute(
-            "UPDATE preferences SET include_audio = include_media, include_videos = include_media WHERE id = 1",
-            [],
-        )?;
     }
     Ok(())
 }
@@ -618,12 +556,13 @@ mod tests {
         db.save_opacity(72).unwrap();
         db.0.execute_batch(
             "ALTER TABLE preferences ADD COLUMN search_group_order TEXT;
-             ALTER TABLE preferences ADD COLUMN search_order_version INTEGER;"
+             ALTER TABLE preferences ADD COLUMN search_order_version INTEGER;
+             ALTER TABLE preferences ADD COLUMN include_media INTEGER;"
         ).unwrap();
-        migrate_preferences(&db.0).unwrap();
+        drop_obsolete_preferences(&db.0).unwrap();
         let remaining: i64 = db.0.query_row(
             "SELECT count(*) FROM pragma_table_info('preferences')
-             WHERE name IN ('search_group_order', 'search_order_version')",
+             WHERE name IN ('search_group_order', 'search_order_version', 'include_media')",
             [], |row| row.get(0),
         ).unwrap();
         assert_eq!(remaining, 0);
@@ -631,22 +570,9 @@ mod tests {
     }
 
     #[test]
-    fn migrates_existing_preferences_and_persists_search_filters() {
+    fn persists_search_filters_and_shortcuts() {
         let dir = tempdir().unwrap();
         let db_path = dir.path().join("beam.sqlite");
-        {
-            let conn = Connection::open(&db_path).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE preferences (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
-                    shortcut TEXT
-                );
-                INSERT INTO preferences VALUES (1, 'light', NULL);",
-            )
-            .unwrap();
-        }
-
         let mut db = Database::open(&db_path).unwrap();
         assert!(!db.defaults_seeded().unwrap());
         assert!(!db.tutorial_completed().unwrap());
@@ -707,54 +633,5 @@ mod tests {
             reopened.launcher_shortcuts().unwrap(),
             StoredLauncherShortcuts::default()
         );
-    }
-
-    #[test]
-    fn upgrades_skip_tutorial_when_defaults_already_seeded() {
-        let dir = tempdir().unwrap();
-        let db_path = dir.path().join("beam.sqlite");
-        {
-            let conn = Connection::open(&db_path).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE preferences (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
-                    shortcut TEXT,
-                    defaults_seeded INTEGER NOT NULL DEFAULT 0
-                );
-                INSERT INTO preferences (id, appearance, shortcut, defaults_seeded)
-                VALUES (1, 'dark', NULL, 1);",
-            )
-            .unwrap();
-        }
-
-        let db = Database::open(&db_path).unwrap();
-        assert!(db.defaults_seeded().unwrap());
-        assert!(db.tutorial_completed().unwrap());
-    }
-
-    #[test]
-    fn migrates_legacy_include_media_into_audio_and_videos() {
-        let dir = tempdir().unwrap();
-        let db_path = dir.path().join("beam.sqlite");
-        {
-            let conn = Connection::open(&db_path).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE preferences (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
-                    shortcut TEXT,
-                    include_media INTEGER NOT NULL DEFAULT 0
-                );
-                INSERT INTO preferences (id, appearance, shortcut, include_media)
-                VALUES (1, 'dark', NULL, 1);",
-            )
-            .unwrap();
-        }
-
-        let db = Database::open(&db_path).unwrap();
-        let filters = db.search_filters().unwrap();
-        assert!(filters.audio);
-        assert!(filters.videos);
     }
 }

@@ -70,8 +70,6 @@ const sections = [
       "help",
       "tutorial",
       "launcher",
-      "updates",
-      "check for updates",
       ...terminalKeywords,
     ],
   },
@@ -520,8 +518,6 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     "Help",
     "tutorial", "first-run", "guide", "walkthrough", "show tutorial",
   );
-  const showUpdates = settingVisible(navQuery, "General", "Help", "updates", "check for updates");
-  const showHelp = showTutorial || showUpdates;
   const visibleThemes = themes.filter(({ label, description }) =>
     settingVisible(navQuery, "Appearance", "Theme", label, description, "theme"),
   );
@@ -533,7 +529,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   );
   const sectionVisible = !!activeModule || visibleSections.some((entry) => entry.value === section);
   const showRanking = settingVisible(navQuery, "General", ...rankingKeywords);
-  const generalHasRows = showRanking || showHotkeys || showStartup || showHelp;
+  const generalHasRows = showRanking || showHotkeys || showStartup || showTutorial;
   const appearanceHasRows = visibleThemes.length > 0 || showOpacity;
   const terminalVisible = sectionVisible && section === "hotkeys" && showTerminal;
   const selectedTerminal = terminals?.find((terminal) => terminal.id === settings.preferred_terminal);
@@ -799,42 +795,26 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
                 </>
               )}
 
-              {showHelp && (
+              {showTutorial && (
                 <>
                   <h2 className={"preferences-section-label" + (showHotkeys || showRanking || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
                   <div className="preference-card">
-                    {showTutorial && (
-                      <div className="hotkey-row">
-                        <span className="hotkey-row-title">Tutorial</span>
-                        <button
-                          type="button"
-                          className="toolbar-button"
-                          disabled={busy || recording}
-                          onClick={() =>
-                            void run(
-                              () => commands.restartTutorial(),
-                              () => showToast("Opened tutorial"),
-                            )
-                          }
-                        >
-                          Show
-                        </button>
-                      </div>
-                    )}
-                    {showUpdates && (
-                      <div className="hotkey-row">
-                        <span className="hotkey-row-title">Updates</span>
-                        <button
-                          type="button"
-                          className="toolbar-button"
-                          disabled={checkingForUpdates || recording}
-                          onClick={() => void checkForUpdates()}
-                        >
-                          {checkingForUpdates ? "Checking…" : "Check for Updates…"}
-                        </button>
-                      </div>
-                    )}
-                    {updateError && <p className="preference-feedback" role="alert">{updateError}</p>}
+                    <div className="hotkey-row">
+                      <span className="hotkey-row-title">Tutorial</span>
+                      <button
+                        type="button"
+                        className="toolbar-button"
+                        disabled={busy || recording}
+                        onClick={() =>
+                          void run(
+                            () => commands.restartTutorial(),
+                            () => showToast("Opened tutorial"),
+                          )
+                        }
+                      >
+                        Show
+                      </button>
+                    </div>
                   </div>
                 </>
               )}

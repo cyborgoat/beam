@@ -19,10 +19,14 @@ pnpm add -D --save-exact @x21labs/beam-plugin-sdk
 
 Import `definePlugin`, `defineCommand` and view types from `@x21labs/beam-plugin-sdk`. Build tools can import `validateManifest` and `packageFiles` from `@x21labs/beam-plugin-sdk/manifest`. Bundle the worker and its SDK into an IIFE at `dist/index.js`.
 
-Beam and SDK 0.1.0 add Chat, Transform, Grid, Calendar and Table views, shared controls, navigation and cancellable HTTP. Keep manifest `apiVersion` at `1` and provide a List, Form or Detail fallback for older hosts. Check the [capabilities and connection requirements](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#workspace-views-and-controls) before using these features.
+Beam supports Chat, Transform, Grid, Calendar and Table views, shared controls, navigation and cancellable HTTP. Keep manifest `apiVersion` at `1`. Check the [capabilities and connection requirements](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#workspace-views-and-controls) before using these features.
 
 Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) to explore List, Form and Detail in one installable plugin. The [examples index](https://github.com/x21labs/beam-plugins/tree/main/examples) covers persistence, confirmations, rich text and error handling. See [beam-plugins](https://github.com/x21labs/beam-plugins) for screenshots and catalog submission instructions.
 
 Use [grouped aliases](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#grouped-aliases) to give a plugin a search prefix. Set `aliasGroup.alias`, map each command ID to an array of names in `aliasGroup.subcommands` and omit individual command aliases. The prefix lists commands. A complete subcommand passes the remaining text to its handler as `ctx.argument`. Keep command IDs stable when [migrating an existing plugin](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#migrate-an-existing-plugin).
+
+Active aliases share a case-insensitive namespace with Quicklinks. A disabled plugin keeps its saved alias and releases the name for reuse. If the name is taken, edit either alias before enabling it again.
+
+Use `keybinding` with the SDK’s `shortcuts` constants for keyboard actions. The `shortcut` array displays hints only. Enter runs the primary action.
 
 The package version identifies the Beam release that shipped the SDK. The plugin manifest's `apiVersion` identifies the worker protocol. See the [plugin developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md) for permissions, views and packaging.

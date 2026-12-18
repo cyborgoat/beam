@@ -153,7 +153,9 @@ Start each alias or subcommand with a letter from A to Z. Use up to 32 letters, 
 
 A plugin can switch from individual aliases to a shared prefix. Open its **Commands** tab to see the current shortcuts. If a command takes text, type its subcommand before the text. You can also search by the command’s full name.
 
-Beam 0.1.0 does not recognize grouped aliases. If your plugin lists grouped shortcuts and your version of Beam lacks the **Commands** tab, use command names until you update Beam to a build with grouped alias support.
+### Why can’t I enable a plugin or Quicklink?
+
+Disabling a plugin or Quicklink frees its alias. If another item has taken it, Beam shows both names and keeps the item disabled. Edit or clear either alias and try again. Use the plugin’s **Commands** tab or edit the saved link under **Quicklinks → Settings**.
 
 ### How do I reset a plugin?
 
