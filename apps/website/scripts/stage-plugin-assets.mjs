@@ -57,6 +57,7 @@ async function stage(staging, { plugins: source, revision }) {
     await mkdir(versionDir, { recursive: true });
     await writeFile(path.join(versionDir, entry.id + ".beam-plugin"), bytes);
     await writeFile(path.join(versionDir, "plugin.zip"), bytes);
+    if (entry.iconWebp) await writeFile(path.join(destination, "icon.webp"), Buffer.from(entry.iconWebp, "base64"));
     await writeFile(path.join(destination, "latest.json"), JSON.stringify(entry, null, 2));
     for (const preview of entry.previews) {
       await mkdir(path.join(previewsOut, entry.id), { recursive: true });

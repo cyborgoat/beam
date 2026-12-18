@@ -92,6 +92,8 @@ pub struct CatalogPlugin {
     pub version: String,
     pub description: String,
     pub icon: String,
+    #[serde(default)]
+    pub icon_webp: String,
     pub permissions: Vec<String>,
     #[serde(skip_deserializing)]
     pub action: Option<CatalogAction>,
@@ -253,9 +255,46 @@ pub async fn fetch_plugin_catalog(app: AppHandle) -> Result<PluginCatalog, Strin
     let host = app.state::<Registry>();
     let config = host.config.read().unwrap();
     for entry in &mut catalog.plugins {
+        if !entry.icon_webp.is_empty() && !valid_catalog_icon(&entry.icon_webp) {
+            entry.icon_webp.clear();
+        }
         entry.action = catalog_action(&config, &entry.id, &entry.version);
     }
     Ok(catalog)
+}
+
+// Optional artwork is display-only. A bad icon must not block installs or updates.
+fn valid_catalog_icon(encoded: &str) -> bool {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use image::{codecs::webp::WebPDecoder, ImageDecoder};
+    use std::io::Cursor;
+
+    if encoded.len() > 32 * 1024 {
+        return false;
+    }
+    let Ok(bytes) = STANDARD.decode(encoded) else {
+        return false;
+    };
+    WebPDecoder::new(Cursor::new(bytes))
+        .is_ok_and(|image| !image.has_animation() && image.dimensions() == (128, 128))
+}
+
+#[test]
+fn catalog_artwork_requires_a_static_128px_webp() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Cursor;
+
+    let icon = |size| {
+        let mut bytes = Cursor::new(Vec::new());
+        image::RgbImage::new(size, size)
+            .write_to(&mut bytes, image::ImageFormat::WebP)
+            .unwrap();
+        STANDARD.encode(bytes.into_inner())
+    };
+    assert!(valid_catalog_icon(&icon(128)));
+    assert!(!valid_catalog_icon(&icon(256)));
+    assert!(!valid_catalog_icon("invalid"));
+    assert!(!valid_catalog_icon(&"A".repeat(33 * 1024)));
 }
 
 pub(super) async fn load_catalog(registry: &tauri::Url) -> Result<PluginCatalog, String> {

@@ -46,7 +46,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
 
         <header className="mt-6 mb-8 flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <PluginIcon icon={plugin.icon} />
+            <PluginIcon icon={plugin.icon} src={plugin.iconSrc} />
             <div>
               <h1 className="text-4xl font-semibold tracking-tight">{plugin.name}</h1>
               <p className="mt-1 text-muted-foreground">{plugin.description}</p>

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { inspectArchive } from "../lib/catalog.mjs";
+import { catalogIcon, inspectArchive } from "../lib/catalog.mjs";
 
 const origin = "https://beam.x21labs.com";
 
@@ -16,7 +16,7 @@ export async function publishedPlugins(cache, request = fetch) {
   }
   const catalog = await (await get(origin + "/plugins/catalog.json")).json();
   const ids = new Set();
-  const plugins = await Promise.all(catalog.plugins.map(async ({ id, version, sha256, downloadUrl }) => {
+  const plugins = await Promise.all(catalog.plugins.map(async ({ id, version, sha256, downloadUrl, iconWebp }) => {
     if (!/^[a-z][a-z0-9_-]{0,39}$/.test(id) || ids.has(id) ||
         !/^[0-9][a-zA-Z0-9.+-]{0,31}$/.test(version) || !/^[a-f0-9]{64}$/.test(sha256)) {
       throw new Error("Invalid published plugin entry");
@@ -36,6 +36,7 @@ export async function publishedPlugins(cache, request = fetch) {
     if (plugin.entry.id !== id || plugin.entry.version !== version || plugin.entry.sha256 !== sha256) {
       throw new Error("Published archive does not match catalog for " + id);
     }
+    if (iconWebp) plugin.entry.iconWebp = await catalogIcon(Buffer.from(iconWebp, "base64"));
     return plugin;
   }));
   return { plugins, revision: catalog.revision };

@@ -73,6 +73,18 @@ export function checkUpgrade(previous, entry) {
   throw new Error(entry.id + " must increase its manifest version above " + previous.version);
 }
 
+// Catalog art can change without replacing a checksum-pinned plugin archive.
+export async function catalogIcon(bytes) {
+  if (bytes.length > 24 * 1024) throw new Error("Catalog icon exceeds 24 KiB");
+  const image = sharp(bytes, { limitInputPixels: 128 * 128 });
+  const info = await image.metadata();
+  if (info.format !== "webp" || info.pages > 1 || info.delay || info.width !== 128 || info.height !== 128) {
+    throw new Error("Expected a static 128×128 WebP catalog icon");
+  }
+  await image.raw().toBuffer();
+  return bytes.toString("base64");
+}
+
 export async function* discoverPlugins(beamRoot) {
   const root = pluginSources(beamRoot);
   const ids = new Set();
@@ -87,6 +99,11 @@ export async function* discoverPlugins(beamRoot) {
     const plugin = await inspectArchive(readFileSync(file), folder);
     const { id } = plugin.entry;
     if (archives[0] !== id + ".beam-plugin" || ids.has(id)) throw new Error("Mismatched or duplicate plugin ID " + id);
+    const icon = path.join(source, "icon.webp");
+    if (existsSync(icon)) {
+      if (statSync(icon).size > 24 * 1024) throw new Error("Catalog icon too large for " + id);
+      plugin.entry.iconWebp = await catalogIcon(readFileSync(icon));
+    }
     ids.add(id);
     yield plugin;
   }

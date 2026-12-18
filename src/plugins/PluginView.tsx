@@ -559,7 +559,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       data-resizable={style ? true : undefined} data-document={documentForm || undefined} style={style}>
       {!paired && <div className="ext-topbar">
         {back}
-        {chat && <PluginIcon icon={badgeIcon} />}
+        {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}
 
         {view?.kind === "list" || view?.kind === "grid" ? (
           <>
@@ -778,7 +778,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
         {!chat && <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
           <div className="ext-footer-left">
             <span className="ext-command-pill" title={commandLabel}>
-              <PluginIcon icon={badgeIcon} />
+              <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />
               <span className="ext-command-label">{commandLabel}</span>
             </span>
             {feedback}

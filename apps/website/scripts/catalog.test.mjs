@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { publishedPlugins } from "./dev-catalog.mjs";
 import { zipSync, strToU8 } from "fflate";
-import { checkUpgrade, inspectArchive } from "../lib/catalog.mjs";
+import sharp from "sharp";
+import { catalogIcon, checkUpgrade, inspectArchive } from "../lib/catalog.mjs";
 import fixture from "../../../tests/fixtures/plugin-manifests.json" with { type: "json" };
 
 function archive(patch = {}, extra = {}) {
@@ -51,6 +52,15 @@ test("reject broken metadata and unlisted files before publication", async () =>
   await assert.rejects(show({ about: "a".repeat(65536) }), /size/);
   await assert.rejects(inspectArchive(archive({}, { "showcase.json": strToU8("{}") }), "fixture"), /contents/);
   await assert.rejects(inspectArchive(archive({}, { "dist/index.js": new Uint8Array(4194305) }), "fixture"), /size/);
+});
+
+test("catalog icons are bounded static WebP images", async () => {
+  const image = sharp({ create: { width: 128, height: 128, channels: 4, background: "red" } });
+  const bytes = await image.webp().toBuffer();
+  assert.equal(await catalogIcon(bytes), bytes.toString("base64"));
+  await assert.rejects(catalogIcon(await image.png().toBuffer()), /WebP/);
+  await assert.rejects(catalogIcon(await image.resize(64).webp().toBuffer()), /128/);
+  await assert.rejects(catalogIcon(Buffer.alloc(24577)), /24 KiB/);
 });
 
 test("dev mirrors published archives and reuses matching files", async t => {

@@ -74,7 +74,7 @@ function canOpenInTerminal(item: Row) {
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("actions" in item) {
-    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} custom={item.plugin === "quicklinks"} /> : <span aria-hidden="true" />;
+    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={item.plugin} custom={item.plugin === "quicklinks"} /> : <span aria-hidden="true" />;
     const Glyph = "kind" in item && item.kind === "web" ? Globe : Settings;
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">

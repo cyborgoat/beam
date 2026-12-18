@@ -42,7 +42,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: plugin-archives
-          path: plugins/*/*.beam-plugin
+          path: |
+            plugins/*/*.beam-plugin
+            plugins/*/icon.webp
           if-no-files-found: error
           retention-days: 2
 

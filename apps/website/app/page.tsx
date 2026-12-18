@@ -1,5 +1,5 @@
 import { Calculator, ChevronRight, FileSearch, FolderSearch, Link2, Star, Terminal } from "lucide-react";
-import { resolveIconGlyph } from "../../../src/pluginGlyphs";
+import { PluginIcon } from "@/components/plugin-icon";
 import { listSitePlugins } from "@/lib/plugins";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
@@ -118,21 +118,18 @@ export default function Home() {
           </div>
           {plugins.length > 0 && (
             <ul className="divide-y divide-border border-y border-border">
-              {plugins.map(plugin => {
-                const Icon = resolveIconGlyph(plugin.icon);
-                return (
-                  <li key={plugin.id}>
-                    <a href={plugin.detailPath} className="group flex items-center gap-3.5 px-1 py-4">
-                      <span className="highlight-icon"><Icon size={17} aria-hidden="true" /></span>
-                      <div className="min-w-0 flex-1 wrap-anywhere">
-                        <h3 className="font-semibold tracking-tight group-hover:underline underline-offset-4">{plugin.name}</h3>
-                        {plugin.description && <p className="mt-1 text-sm text-muted-foreground">{plugin.description}</p>}
-                      </div>
-                      <ChevronRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                    </a>
-                  </li>
-                );
-              })}
+              {plugins.map(plugin => (
+                <li key={plugin.id}>
+                  <a href={plugin.detailPath} className="group flex items-center gap-3.5 px-1 py-4">
+                    <PluginIcon icon={plugin.icon} src={plugin.iconSrc} small />
+                    <div className="min-w-0 flex-1 wrap-anywhere">
+                      <h3 className="font-semibold tracking-tight group-hover:underline underline-offset-4">{plugin.name}</h3>
+                      {plugin.description && <p className="mt-1 text-sm text-muted-foreground">{plugin.description}</p>}
+                    </div>
+                    <ChevronRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
             </ul>
           )}
         </section>

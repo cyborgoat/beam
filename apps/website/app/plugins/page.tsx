@@ -26,7 +26,7 @@ export default function PluginsPage() {
           row: (
             <a href={plugin.detailPath}
               className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-5 transition-colors hover:bg-muted focus-visible:bg-muted sm:-mx-4 sm:gap-4 sm:px-4">
-              <PluginIcon icon={plugin.icon} small />
+              <PluginIcon icon={plugin.icon} src={plugin.iconSrc} small />
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <div className="flex flex-wrap items-baseline gap-x-3">
                   <h2 className="font-semibold tracking-tight">{plugin.name}</h2>

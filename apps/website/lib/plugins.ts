@@ -5,6 +5,7 @@ export interface SitePlugin {
   name: string;
   description: string;
   icon: string;
+  iconSrc?: string;
   permissions: string[];
   detailPath: string;
   about: string;
@@ -17,9 +18,10 @@ export interface SitePlugin {
 }
 
 export function listSitePlugins(): SitePlugin[] {
-  const catalog: { plugins: Omit<SitePlugin, "installUrl">[] } = JSON.parse(readFileSync("public/plugins/catalog.json", "utf8"));
-  return catalog.plugins.map(entry => ({
+  const catalog: { plugins: (Omit<SitePlugin, "installUrl" | "iconSrc"> & { iconWebp?: string })[] } = JSON.parse(readFileSync("public/plugins/catalog.json", "utf8"));
+  return catalog.plugins.map(({ iconWebp, ...entry }) => ({
     ...entry,
+    iconSrc: iconWebp ? entry.detailPath + "/icon.webp" : undefined,
     installUrl: "beam://plugin/install?id=" + entry.id,
   }));
 }

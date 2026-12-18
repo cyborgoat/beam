@@ -600,7 +600,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
           {visibleModules.map((module) => (
             <button key={module.id} type="button" onClick={() => selectSection({ plugin: module.id })}
               aria-current={module.id === moduleId ? "page" : undefined}>
-              <PluginIcon icon={module.icon} /> {module.name}
+              <PluginIcon icon={module.icon} pluginId={module.id} /> {module.name}
             </button>
           ))}
           {!visibleModules.length && visibleSections.length === 0 && (

@@ -94,7 +94,7 @@ export function SearchOrder({ saved, modules, disabled, onSave }: {
             }}
             onLostPointerCapture={() => setDrag(undefined)}
           ><GripVertical size={16}/></button>
-          {plugin ? <PluginIcon icon={plugin.icon}/> : <Icon size={16}/>}
+          {plugin ? <PluginIcon icon={plugin.icon} pluginId={plugin.id} /> : <Icon size={16}/>}
           <span>{name(id)}</span>
           {plugin && <small>{plugin.enabled ? "Plugin" : "Plugin · Disabled"}</small>}
         </li>;

@@ -25,6 +25,7 @@ import {
   type Quicklink,
 } from "./bindings";
 import { errorMessage } from "./preferences-client";
+import { cacheCatalogIcons } from "./plugins/catalogIcons";
 import { PluginIcon } from "./PluginIcon";
 import { Alert, Badge, Button, ConfirmDialog, Input, Select, Switch } from "./ui/controls";
 
@@ -331,7 +332,7 @@ function InstalledRow({ item, state, update, open, ask }: {
   const builtIn = item.source === "builtin";
   return <div className="manager-row" data-disabled={!item.enabled || undefined}>
     <button className="manager-summary" onClick={() => open(false)} title={item.description}>
-      <PluginIcon icon={item.icon} />
+      <PluginIcon icon={item.icon} pluginId={item.id} />
       <strong>{item.name}</strong>
       {builtIn ? <Badge>Built-in</Badge> : item.version && <small>v{item.version}</small>}
     </button>
@@ -432,6 +433,7 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
       setRegistry(url);
       const result = await commands.fetchPluginCatalog();
       if (token === request.current) {
+        cacheCatalogIcons(result.plugins);
         setCatalog(result.plugins);
         setChecked(manual);
       }
@@ -465,6 +467,7 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
     try {
       setLoading(true);
       await commands.setPluginRegistry(draft);
+      cacheCatalogIcons([]);
       state.setError("");
       state.clearSummary();
       setDraft(undefined);
@@ -566,7 +569,7 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
           const action = local ? updates.has(entry.id) ? "Update" : null : "Install";
           return <div className="manager-row registry-row" key={entry.id}>
             <button className="manager-summary" onClick={() => open(entry)}>
-              <PluginIcon icon={entry.icon}/>
+              <PluginIcon icon={entry.icon} pluginId={entry.id} />
               <span><strong>{entry.name}</strong> <small>v{entry.version}</small>
                 <small className="manager-description" title={entry.description}>{entry.description}</small></span>
             </button>
@@ -633,7 +636,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   return <div className="plugin-page">
     <Button variant="ghost" onClick={back}><ChevronLeft size={14}/> Plugins</Button>
     <header className="showcase-header">
-      <PluginIcon icon={icon} />
+      <PluginIcon icon={icon} pluginId={id} />
       <div>
         <div className="plugin-page-meta">
           <h1>{name}</h1>
