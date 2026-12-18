@@ -1,85 +1,42 @@
-#!/usr/bin/env node
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { discoverPlugins } from "../lib/catalog.mjs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
+import { checkUpgrade, discoverPlugins } from "../lib/catalog.mjs";
 
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const websiteRoot = path.resolve(scriptDir, "..");
-const repoRoot = path.resolve(websiteRoot, "../..");
+const root = path.resolve(import.meta.dirname, "..");
 const dev = process.argv.includes("--dev");
-const outDir = path.join(websiteRoot, dev ? "public" : "out");
-const pluginsOut = path.join(outDir, "plugins");
+const out = path.join(root, "public");
+const pluginsOut = path.join(out, "plugins");
+const previewsOut = path.join(out, "plugin-previews");
+const previous = new Map();
 
-
-async function zipPlugin(sourceDir, destination, files) {
-  await rm(destination, { force: true });
-  const cwd = sourceDir;
-  const archiveName = path.basename(destination);
-  const parent = path.dirname(destination);
-  await mkdir(parent, { recursive: true });
-
-  // Prefer system zip for deterministic folder layout.
-  const result = spawnSync(
-    "zip",
-    ["-q", destination, ...files],
-    { cwd, encoding: "utf8" },
-  );
-  if (result.status !== 0) {
-    // Fallback: write a minimal zip via Node if `zip` is unavailable.
-    const require = createRequire(import.meta.url);
-    let JSZip;
-    try {
-      JSZip = require("jszip");
-    } catch {
-      throw new Error(
-        `Failed to create plugin zip (${archiveName}). Install the zip CLI or jszip.\n${result.stderr || result.error || ""}`,
-      );
-    }
-    const zip = new JSZip();
-    for (const file of files) zip.file(file, await readFile(path.join(sourceDir, file)));
-    const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
-    await writeFile(destination, buffer);
-  }
-}
-
-async function main() {
-  if (!existsSync(outDir)) {
-    throw new Error(`Website export missing at ${outDir}. Run the Next build first.`);
-  }
-
-  const build = spawnSync("pnpm", ["build:plugins"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    stdio: "inherit",
+if (process.argv.includes("--production")) {
+  const response = await fetch("https://beam.x21labs.com/plugins/catalog.json?check=" + Date.now(), {
+    signal: AbortSignal.timeout(30000),
   });
-  if (build.status !== 0) {
-    throw new Error("Failed to build plugins for CDN staging.");
-  }
-
-  await mkdir(pluginsOut, { recursive: true });
-  const plugins = [];
-  for (const { source, entry, files } of discoverPlugins(repoRoot)) {
-    const download = new URL(entry.downloadUrl);
-    if (dev) entry.downloadUrl = download.pathname + download.search;
-    const destination = path.join(pluginsOut, entry.id);
-    const versionDir = path.join(destination, entry.version);
-    const archive = path.join(versionDir, path.basename(download.pathname));
-    await zipPlugin(source, archive, files);
-    // Older clients may still have the previous catalog cached.
-    await copyFile(archive, path.join(versionDir, "plugin.zip"));
-    await writeFile(path.join(destination, "latest.json"), JSON.stringify(entry, null, 2));
-    plugins.push(entry);
-  }
-  const catalog = { updatedAt: new Date().toISOString(), plugins };
-  await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify(catalog, null, 2));
-  console.log(`[plugins-cdn] Wrote ${path.relative(repoRoot, path.join(pluginsOut, "catalog.json"))}`);
+  if (!response.ok) throw new Error("Cannot check published versions: HTTP " + response.status);
+  for (const entry of (await response.json()).plugins) previous.set(entry.id, entry);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+// Generate pages, previews and downloads from the exact same archive bytes.
+await rm(pluginsOut, { recursive: true, force: true });
+await rm(previewsOut, { recursive: true, force: true });
+const plugins = [];
+for await (const { entry, bytes, files } of discoverPlugins(path.resolve(root, "../.."))) {
+  checkUpgrade(previous.get(entry.id), entry);
+  const download = new URL(entry.downloadUrl);
+  if (dev) entry.downloadUrl = download.pathname + download.search;
+  const destination = path.join(pluginsOut, entry.id);
+  const versionDir = path.join(destination, entry.version);
+  await mkdir(versionDir, { recursive: true });
+  await writeFile(path.join(versionDir, entry.id + ".beam-plugin"), bytes);
+  await writeFile(path.join(versionDir, "plugin.zip"), bytes);
+  await writeFile(path.join(destination, "latest.json"), JSON.stringify(entry, null, 2));
+  for (const preview of entry.previews) {
+    await mkdir(path.join(previewsOut, entry.id), { recursive: true });
+    await writeFile(path.join(out, preview.url), files["previews/" + path.basename(preview.url)]);
+  }
+  plugins.push(entry);
+  console.log(entry.id, entry.version, entry.sha256);
+}
+const catalog = { updatedAt: new Date().toISOString(), revision: process.env.BEAM_PLUGINS_SHA, plugins };
+await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify(catalog, null, 2));

@@ -1,63 +1,89 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { unzipSync } from "fflate";
+import semver from "semver";
+import sharp from "sharp";
 import { packageFiles, validateManifest } from "../../../scripts/plugin-manifest.mjs";
 import { pluginSources } from "../../../scripts/plugin-sources.mjs";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
 
-export function discoverPlugins(beamRoot) {
+const MiB = 1024 * 1024;
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
+export async function inspectArchive(bytes, folder) {
+  if (bytes.length > 25 * MiB) throw new Error("Archive exceeds the website's 25 MiB limit");
+  const names = new Set();
+  let remaining = 32 * MiB;
+  const files = unzipSync(bytes, {
+    filter({ name, originalSize }) {
+      if (names.has(name) || names.size >= 11) throw new Error("Duplicate or excess file " + name);
+      names.add(name);
+      const limit = name === "dist/index.js" ? 4 * MiB :
+        name === "showcase.json" ? 65536 : name.startsWith("previews/") ? MiB : remaining;
+      remaining -= originalSize;
+      if (remaining < 0 || originalSize > limit) throw new Error("Package size limit exceeded for " + name);
+      return true;
+    },
+  });
+  const json = name => JSON.parse(decoder.decode(files[name]));
+  const spec = validateManifest(json("manifest.json"), folder);
+  const { id, name, description = "", version, icon = "puzzle", permissions = [], commands } = spec;
+  if (!semver.valid(version) || version.startsWith("v")) throw new Error("Expected a semantic version for " + id);
+  const showcase = spec.showcase ? json(spec.showcase) : {};
+  const expected = packageFiles(spec, showcase);
+  if (names.size !== expected.length || expected.some(file => !names.has(file))) {
+    throw new Error("Archive contents do not match the manifest for " + id);
+  }
+  if (!decoder.decode(files[spec.entry]).trim()) throw new Error("Empty worker for " + id);
+  const previews = [];
+  for (const { file, label, alt } of showcase.previews ?? []) {
+    const image = sharp(files["previews/" + file], { limitInputPixels: 3072 * 3072 });
+    const info = await image.metadata();
+    if (info.format !== "webp" || info.pages > 1 || info.delay || info.width > 3072 || info.height > 3072) {
+      throw new Error("Expected a static WebP up to 3072 × 3072 for " + file);
+    }
+    await image.raw().toBuffer();
+    previews.push({ label, alt, url: "/plugin-previews/" + id + "/" + file });
+  }
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const detailPath = "/plugins/" + id;
+  const download = new URL(detailPath + "/" + version + "/" + id + ".beam-plugin", "https://beam.x21labs.com");
+  download.searchParams.set("rev", sha256);
+  return {
+    bytes, files,
+    entry: {
+      id, name, description, icon, version, permissions, detailPath, sha256,
+      downloadUrl: download.href,
+      about: showcase.about ?? "",
+      examples: showcase.examples ?? [],
+      previews,
+      commands: commands.map(({ name, subtitle = "", alias = "" }) => ({ name, subtitle, alias })),
+    },
+  };
+}
+
+export function checkUpgrade(previous, entry) {
+  if (!previous || semver.gt(entry.version, previous.version)) return;
+  if (entry.version === previous.version && entry.sha256 === previous.sha256) return;
+  throw new Error(entry.id + " must increase its manifest version above " + previous.version);
+}
+
+export async function* discoverPlugins(beamRoot) {
   const root = pluginSources(beamRoot);
-  const results = [];
   const ids = new Set();
   for (const folder of readdirSync(root).sort()) {
     const source = path.join(root, folder);
-    const manifest = path.join(source, "manifest.json");
-    if (folder.startsWith(".") || !existsSync(manifest)) continue;
-    const spec = validateManifest(JSON.parse(readFileSync(manifest, "utf8")), folder);
-    const {
-      id,
-      name,
-      description = "",
-      version,
-      icon = "puzzle",
-      permissions = [],
-      commands,
-    } = spec;
-    if (ids.has(id)) {
-      throw new Error("Duplicate plugin in " + folder);
-    }
+    if (folder.startsWith(".") || !statSync(source).isDirectory()) continue;
+    const archives = readdirSync(source).filter(name => name.endsWith(".beam-plugin"));
+    if (!archives.length && !existsSync(path.join(source, "manifest.json"))) continue;
+    if (archives.length !== 1) throw new Error("Expected one .beam-plugin in " + source + ". Run pnpm build in beam-plugins.");
+    const file = path.join(source, archives[0]);
+    if (statSync(file).size > 25 * MiB) throw new Error("Archive too large for website: " + file);
+    const plugin = await inspectArchive(readFileSync(file), folder);
+    const { id } = plugin.entry;
+    if (archives[0] !== id + ".beam-plugin" || ids.has(id)) throw new Error("Mismatched or duplicate plugin ID " + id);
     ids.add(id);
-    const file = path.join(source, "showcase.json");
-    const showcase = spec.showcase || existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-    const detailPath = "/plugins/" + id;
-    const base = "https://beam.x21labs.com" + detailPath + "/" + version;
-    // A same-version rebuild must bypass previously cached immutable downloads.
-    const download = new URL(base + "/" + id + ".beam-plugin");
-    const revision = [process.env.GITHUB_SHA, process.env.BEAM_PLUGINS_SHA].filter(Boolean).join("-");
-    if (revision) download.searchParams.set("rev", revision);
-    const previews = (showcase.previews ?? []).map(({ label, alt, file }) => {
-      if (!/^[\w-]+\.webp$/.test(file) || !existsSync(path.join(source, "previews", file))) {
-        throw new Error("Invalid preview in " + folder);
-      }
-      return { label, alt, url: "/plugin-previews/" + id + "/" + file };
-    });
-    results.push({
-      source,
-      files: packageFiles(spec, showcase),
-      entry: {
-        id,
-        name,
-        description,
-        icon,
-        version,
-        permissions,
-        detailPath,
-        downloadUrl: download.href,
-        about: showcase.about ?? "",
-        examples: showcase.examples ?? [],
-        previews,
-        commands: commands.map(({ name, subtitle = "", alias = "" }) => ({ name, subtitle, alias })),
-      },
-    });
+    yield plugin;
   }
-  if (!results.length) throw new Error("No plugin manifests found in " + root);
-  return results;
+  if (!ids.size) throw new Error("No plugin archives found in " + root);
 }

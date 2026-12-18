@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { zipSync, strToU8 } from "fflate";
+import { checkUpgrade, inspectArchive } from "../lib/catalog.mjs";
+import fixture from "../../../tests/fixtures/plugin-manifests.json" with { type: "json" };
+
+function archive(patch = {}, extra = {}) {
+  return zipSync({
+    "manifest.json": strToU8(JSON.stringify({ ...fixture.base, ...patch })),
+    "dist/index.js": strToU8("// fixture"),
+    ...extra,
+  });
+}
+
+test("published versions are semantic and immutable", async () => {
+  const { entry } = await inspectArchive(archive(), "fixture");
+  assert.match(entry.sha256, /^[0-9a-f]{64}$/);
+  checkUpgrade(undefined, entry);
+  checkUpgrade(entry, entry);
+  checkUpgrade(entry, { ...entry, version: "1.1.0" });
+  assert.throws(() => checkUpgrade(entry, { ...entry, sha256: "changed" }));
+  for (const version of ["1.0.0+build", "0.9.0", "1.0.0-beta"]) {
+    assert.throws(() => checkUpgrade(entry, { ...entry, version }));
+  }
+  await assert.rejects(inspectArchive(archive({ version: "dev" }), "fixture"), /semantic/);
+});
+
+test("reject broken metadata and unlisted files before publication", async () => {
+  const show = (data, extra = {}) => inspectArchive(archive({ showcase: "showcase.json" }, {
+    "showcase.json": strToU8(JSON.stringify(data)), ...extra,
+  }), "fixture");
+  const example = { input: "demo", description: "Try it" };
+  const preview = { label: "Demo", alt: "Demo", file: "demo.webp" };
+  await assert.rejects(show({ examples: [{ ...example, preview: { kind: "bad", text: "test" } }] }), /example/);
+  await assert.rejects(show({ examples: Array(9).fill(example) }), /eight/);
+  await assert.rejects(show({ previews: [preview] }), /contents/);
+  await assert.rejects(show({ previews: [preview] }, { "previews/demo.webp": strToU8("invalid") }));
+  await assert.rejects(show({ about: "a".repeat(65536) }), /size/);
+  await assert.rejects(inspectArchive(archive({}, { "showcase.json": strToU8("{}") }), "fixture"), /contents/);
+  await assert.rejects(inspectArchive(archive({}, { "dist/index.js": new Uint8Array(4194305) }), "fixture"), /size/);
+});

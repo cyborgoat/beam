@@ -10,6 +10,7 @@ rmSync("dist", { recursive: true, force: true });
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 execFileSync(process.execPath, [tsc, "--noEmit", "false", "--declaration", "--outDir", "dist"], { stdio: "inherit" });
 copyFileSync("../../scripts/plugin-manifest.mjs", "dist/manifest.mjs");
+copyFileSync("src/manifest.d.mts", "dist/manifest.d.mts");
 
 // Compare the published code and types independently of the desktop version.
 const metadata = {
@@ -21,7 +22,7 @@ const metadata = {
   types: "./index.d.ts",
   exports: {
     ".": { types: "./index.d.ts", import: "./index.js" },
-    "./manifest": "./manifest.mjs",
+    "./manifest": { types: "./manifest.d.mts", import: "./manifest.mjs" },
   },
   publishConfig: { access: "public", registry: "https://registry.npmjs.org/" },
 };

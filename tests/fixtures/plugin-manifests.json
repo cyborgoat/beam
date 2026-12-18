@@ -1,0 +1,21 @@
+{
+  "base": {
+    "id": "fixture",
+    "name": "Fixture",
+    "version": "1.0.0",
+    "apiVersion": 1,
+    "entry": "dist/index.js",
+    "commands": [{ "id": "demo", "name": "Open" }]
+  },
+  "cases": [
+    { "valid": true, "patch": {} },
+    { "valid": true, "patch": { "version": "dev" } },
+    { "valid": true, "patch": { "permissions": ["storage"], "searchExample": { "commandId": "demo", "description": "Try it" } } },
+    { "valid": false, "patch": { "apiVersion": 2 } },
+    { "valid": false, "patch": { "id": "core" } },
+    { "valid": false, "patch": { "description": 3 } },
+    { "valid": false, "patch": { "commands": [{ "id": "demo", "name": "Open", "keywords": "bad" }] } },
+    { "valid": false, "patch": { "searchExample": { "commandId": "absent", "description": "Demo" } } },
+    { "valid": false, "patch": { "preferences": [{ "key": "size", "group": "General", "label": "Size", "type": "number", "min": -1 }] } }
+  ]
+}

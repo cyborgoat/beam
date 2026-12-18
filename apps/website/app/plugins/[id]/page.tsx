@@ -30,7 +30,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const plugin = getSitePlugin(id);
   if (!plugin) notFound();
-  const download = new URL(plugin.downloadUrl);
+  const download = new URL(plugin.downloadUrl, "https://beam.x21labs.com");
 
   return (
     <>

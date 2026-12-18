@@ -97,7 +97,7 @@ Run these commands from the repository root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm build:plugins` | Compile catalog workers for website staging using `BEAM_PLUGINS_DIR`. Build [installable packages](docs/plugin-developer-guide.md#local-development) directly in `beam-plugins`. |
+| `pnpm build:plugins` | Run the [catalog packager](docs/plugin-developer-guide.md#local-development) from a trusted checkout selected by `BEAM_PLUGINS_DIR`. Install its dependencies first. |
 | `pnpm build` | Type-check and build the desktop frontend without a plugin checkout |
 | `node --test tests/*.test.mjs` | Check launcher result ordering and platform shortcuts with Node.js 24 or later |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |

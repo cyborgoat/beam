@@ -17,10 +17,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  packages:
     if: >-
       github.repository == 'x21labs/beam' &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      revision: ${{ steps.plugins.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        id: plugins
+        with:
+          repository: x21labs/beam-plugins
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin-archives
+          path: plugins/*/*.beam-plugin
+          if-no-files-found: error
+          retention-days: 2
+
+  deploy:
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -47,18 +74,15 @@ jobs:
             exit 1
           fi
       - run: pnpm install --frozen-lockfile
-      - name: Check out downloadable plugins
-        id: plugins
-        uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
         with:
-          repository: x21labs/beam-plugins
-          ref: main
-          path: beam-plugins
-          persist-credentials: false
-      - run: pnpm --filter @x21labs/beam-site build
+          name: plugin-archives
+          path: plugin-archives
+      - run: node --test apps/website/scripts/catalog.test.mjs
+      - run: pnpm --filter @x21labs/beam-site build:production
         env:
-          BEAM_PLUGINS_DIR: beam-plugins/plugins
-          BEAM_PLUGINS_SHA: ${{ steps.plugins.outputs.commit }}
+          BEAM_PLUGINS_DIR: plugin-archives
+          BEAM_PLUGINS_SHA: ${{ needs.packages.outputs.revision }}
       - name: Stage latest release installers for CDN
         env:
           GH_TOKEN: ${{ github.token }}

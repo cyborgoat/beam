@@ -37,8 +37,10 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 Calculator and Quicklinks ship with the desktop app. Bump the manifest version in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
 
-For an intentional same-version replacement, the catalog and website include both the Beam and plugin commit IDs in `?rev=` to bypass cached downloads. Existing installations only offer Update for newer versions. Use Install from File to replace an installed copy at the same version.
+Public releases must increase the semantic version whenever archive contents change. The website compares the SHA-256 digest with the current published entry. An identical rebuild is allowed. For rollback, restore the last good sources and release them with a higher version. For local testing use **Install from File…** to replace the same version.
 
 ### Packaging downloadable plugins
 
-The website build compiles the plugins and stages the catalog automatically. The website discovers packages from their manifests. Desktop builds run independently of catalog builds. For local testing, package each plugin's manifest.json and dist/index.js at the archive root with the .beam-plugin extension. For packages declaring a showcase, also include `showcase.json` and its referenced `previews/*.webp` images. The website staging script includes these automatically.
+1. In the plugin checkout run `pnpm install --frozen-lockfile`, `pnpm test` and `pnpm build`. Run `node --test scripts/archives.test.mjs` to compare the packaged files with the build outputs.
+2. Run the [website build](website.md#local-development) against those archives. Check the catalog revision and SHA-256 after deployment. The production job verifies manifest fields, sizes, static WebP previews and version progression before uploading. Keep the worker within 4 MiB, the unpacked package within 32 MiB and the public download within 25 MiB.
+3. After an SDK release, follow the [upgrade checklist](https://github.com/x21labs/beam-plugins#sdk-upgrades) to update the workspace, standalone examples and generator. A desktop build continues to work without the catalog checkout.

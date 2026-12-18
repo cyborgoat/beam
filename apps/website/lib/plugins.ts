@@ -1,5 +1,4 @@
-import path from "node:path";
-import { discoverPlugins } from "./catalog.mjs";
+import { readFileSync } from "node:fs";
 
 export interface SitePlugin {
   id: string;
@@ -18,7 +17,8 @@ export interface SitePlugin {
 }
 
 export function listSitePlugins(): SitePlugin[] {
-  return discoverPlugins(path.resolve(process.cwd(), "../..")).map(({ entry }) => ({
+  const catalog: { plugins: Omit<SitePlugin, "installUrl">[] } = JSON.parse(readFileSync("public/plugins/catalog.json", "utf8"));
+  return catalog.plugins.map(entry => ({
     ...entry,
     installUrl: "beam://plugin/install?id=" + entry.id,
   }));

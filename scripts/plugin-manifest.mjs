@@ -10,6 +10,9 @@ export function validateManifest(manifest, folder) {
   check(manifest?.apiVersion === 1, "apiVersion");
   check(slug(manifest.id) && !["core", "calculator", "quicklinks"].includes(manifest.id), "id");
   check(label(manifest.name, 64), "name");
+  for (const key of ["icon", "description"]) {
+    check(manifest[key] === undefined || typeof manifest[key] === "string", key);
+  }
   check(label(manifest.version, 32) && /^[\w-][\w.+-]*$/.test(manifest.version), "version");
   check(manifest.showcase === undefined || manifest.showcase === "showcase.json", "showcase");
   check(manifest.entry === "dist/index.js", "entry");
@@ -18,7 +21,9 @@ export function validateManifest(manifest, folder) {
   check(Array.isArray(commands) && commands.length && commands.length <= 32, "commands");
   const ids = new Set();
   const aliases = new Set();
-  for (const { id, name, alias = "" } of commands) {
+  for (const { id, name, alias = "", subtitle = "", label: action = "", keywords = [] } of commands) {
+    check(typeof subtitle === "string" && typeof action === "string" &&
+      Array.isArray(keywords) && keywords.every(word => typeof word === "string"), "command metadata");
     check(slug(id) && !ids.has(id) && label(name, 80), "command");
     ids.add(id);
     if (alias === "") continue;
@@ -67,10 +72,13 @@ export function validateManifest(manifest, folder) {
         (field.default === undefined || typeof field.default === "string"),
       field.key,
     );
-    if (field.type === "select") {
+    for (const bound of [field.min, field.max]) {
+      check(bound == null || (Number.isInteger(bound) && bound >= 0 && bound <= 255), field.key);
+    }
+    if (field.type === "select" || field.options !== undefined) {
       check(
         Array.isArray(field.options) &&
-          field.options.length &&
+          (field.type !== "select" || field.options.length) &&
           field.options.every((v) => typeof v === "string"),
         field.key,
       );
@@ -79,13 +87,32 @@ export function validateManifest(manifest, folder) {
   return manifest;
 }
 
-// Keep local staging and both archive writers on the same package allowlist.
+// The website and standalone packagers use this same allowlist.
 export function packageFiles(manifest, showcase) {
   const files = ["manifest.json", manifest.entry];
   if (manifest.showcase) {
+    if (!showcase || typeof showcase !== "object" || Array.isArray(showcase) ||
+        (showcase.about !== undefined && typeof showcase.about !== "string")) {
+      throw new Error("Invalid showcase in " + manifest.id);
+    }
+    for (const key of ["examples", "previews"]) {
+      const items = showcase[key];
+      if (items !== undefined && (!Array.isArray(items) || items.length > 8)) {
+        throw new Error("Expected up to eight " + key + " in " + manifest.id);
+      }
+    }
+    for (const example of showcase.examples ?? []) {
+      const preview = example?.preview;
+      if (!label(example?.input, Infinity) || !label(example.description, Infinity) ||
+          (preview != null && (!["value", "task", "excerpt"].includes(preview.kind) || !label(preview.text, 160)))) {
+        throw new Error("Invalid showcase example in " + manifest.id);
+      }
+    }
     files.push(manifest.showcase);
     for (const { file, label, alt } of showcase.previews ?? []) {
-      if (!/^[\w-]+\.webp$/.test(file) || !label?.trim() || !alt?.trim()) {
+      if (typeof file !== "string" || !/^[\w-]+\.webp$/.test(file) ||
+          typeof label !== "string" || !label.trim() || typeof alt !== "string" || !alt.trim() ||
+          files.includes("previews/" + file)) {
         throw new Error("Invalid preview in " + manifest.id);
       }
       files.push("previews/" + file);

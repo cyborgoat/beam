@@ -649,3 +649,23 @@ pub(super) fn discover_changed(
     });
     (plugins, errors)
 }
+
+#[test]
+fn shared_sdk_manifest_cases_match_desktop_loader() {
+    let cases: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/plugin-manifests.json"
+    ))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("dist")).unwrap();
+    fs::write(dir.path().join("dist/index.js"), "// fixture").unwrap();
+    for case in cases["cases"].as_array().unwrap() {
+        let mut manifest = cases["base"].clone();
+        for (key, value) in case["patch"].as_object().unwrap() {
+            manifest[key] = value.clone();
+        }
+        fs::write(dir.path().join("manifest.json"), manifest.to_string()).unwrap();
+        let loaded = load_plugin_dir(dir.path(), PluginSource::User);
+        assert_eq!(loaded.is_ok(), case["valid"].as_bool().unwrap(), "{case}");
+    }
+}

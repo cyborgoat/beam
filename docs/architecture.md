@@ -56,7 +56,7 @@ To add a built-in command, implement `Plugin` and register the module in `Regist
 
 ### Hot-swappable plugins
 
-Downloadable packages and standalone examples live in [beam-plugins](https://github.com/x21labs/beam-plugins). Beam owns the SDK, native plugins, worker runtime, and catalog tooling. Only the worker and website builds read the external plugin sources. Bundled plugins are optional resources. Beam ships without a default bundled plugin. Plugin code communicates with the launcher through the versioned SDK contract.
+Downloadable packages and standalone examples live in [beam-plugins](https://github.com/x21labs/beam-plugins). Beam owns the SDK, native plugins, worker runtime, and catalog tooling. The external repository builds workers against its pinned npm SDK. Website staging consumes archives only. Desktop builds need neither checkout nor archives. Bundled plugins are optional resources. Beam ships without a default bundled plugin. Plugin code communicates with the launcher through the versioned SDK contract.
 
 Dynamic plugins live under `resources/plugins` (optional bundled) and `<app_data_dir>/plugins` (user installs / overrides). The loader in [`plugins/dynamic/mod.rs`](../src-tauri/src/plugins/dynamic/mod.rs) validates `manifest.json`, stages command metadata for root search (no JS during search), and returns `Outcome::OpenView` so the React launcher mounts a Blob Worker via [`src/plugins/runtime.ts`](../src/plugins/runtime.ts). The worker posts a declarative JSON UI tree; [`PluginView`](../src/plugins/PluginView.tsx) renders List / Form / Detail with Beam’s native chrome. Host RPCs (`plugin_storage_*`, `plugin_pick_files`, …) are permission-checked and scoped by `plugin_id`. Plugin KV and managed files persist in `plugin_kv` / `plugin_files`. The watcher batches filesystem events and reuses unchanged manifests when it can identify the affected directories. Changes to settings reuse the discovered plugins. Notifications carry the affected plugin ID, change kind and revision. The launcher compares the active bundle's code, permissions, and preferences on registry notifications. Preference changes are delivered to the existing worker. Replacing a worker disables its controls and waits for outstanding storage writes before mounting the successor. The plugin shell handles action shortcuts and confirmations, while separate renderers present list, form, and detail views.
 
@@ -81,6 +81,12 @@ SQLite stores overrides in `plugin_preferences` and `command_preferences`. Comma
 Quicklink saves accept built-in names, an existing opaque `custom:` reference, or a transient `upload:` Base64 payload. Rust validates the image and stores a padded PNG in `quicklink_icons` in the same transaction as the link. Duplicates share references. Unreferenced images are deleted on settings writes. Settings and launcher results request PNGs through the `beam-icon` protocol. Plugin workers only select built-in glyphs.
 
 The launcher loads Settings and rich detail rendering on demand. The host advertises optional v1 capabilities at mount. Workers still send declarative views and the host owns Markdown rendering, link permissions and code copying.
+
+### Maintenance boundaries
+
+Keep worker startup deadlines, revision changes and late replies in `PluginSession`. The React hook owns presentation state. When adding new controls, extract keyboard and focus behavior from `PluginView` behind interaction tests before expanding it. Keep permission checks in the native host. Split window lifecycle and tray setup from the native entry point when changing those features.
+
+Shared synthetic [manifest cases](../tests/fixtures/plugin-manifests.json) exercise the SDK and desktop loader. Add a case to both validation paths when changing the contract. Catalog publication adds stricter release rules, including semantic versions. Existing local packages can still load with legacy version strings.
 
 ### Future plugin capabilities
 

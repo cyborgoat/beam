@@ -1,4 +1,4 @@
-import { viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
+import { rpcTimeoutMs, viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
 import type {
   HostToWorkerMessage,
   PluginEvent,
@@ -64,7 +64,13 @@ export class PluginSession {
   private lastResponse = 0;
   private request = 0;
   private startupTimer: number | undefined;
+  private extendedForPicker = false;
   private permissions = new Set<PluginPermission>();
+
+  private awaitStartup(timeout: number, message: string) {
+    window.clearTimeout(this.startupTimer);
+    this.startupTimer = window.setTimeout(() => this.fail(message), timeout);
+  }
 
   constructor(
     public readonly pluginId: string,
@@ -104,7 +110,7 @@ export class PluginSession {
       this.blobUrl = URL.createObjectURL(blob);
       const worker = new Worker(this.blobUrl, { name: `beam-plugin-${this.pluginId}` });
       this.worker = worker;
-      this.startupTimer = window.setTimeout(() => this.fail("Plugin did not finish loading."), 10000);
+      this.awaitStartup(10_000, "Plugin worker did not become ready.");
 
       worker.onmessage = (event: MessageEvent<WorkerToHostMessage>) => {
         if (this.worker !== worker) return;
@@ -142,6 +148,7 @@ export class PluginSession {
 
   private stopWorker() {
     this.mounted = false;
+    this.extendedForPicker = false;
     this.rendered = false;
     this.acknowledgesEvents = false;
     window.clearTimeout(this.startupTimer);
@@ -172,6 +179,8 @@ export class PluginSession {
         this.blobUrl = null;
       }
       this.mounted = true;
+      // Leave time for the SDK to report a timed-out request before terminating it.
+      this.awaitStartup(rpcTimeoutMs() + 5_000, "Plugin did not finish initializing.");
       this.post({
         type: "mount",
         capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection"],
@@ -231,6 +240,11 @@ export class PluginSession {
     const revision = this.bundle.revision;
     try {
       const args = validateRpc(method, params, this.permissions);
+      if (!this.rendered && !this.extendedForPicker && (method === "files.pick" || method === "notes.choose")) {
+        // A single extension per mount keeps repeated requests bounded.
+        this.extendedForPicker = true;
+        this.awaitStartup(rpcTimeoutMs(method) + 5_000, "Plugin did not finish choosing files.");
+      }
       let result: unknown;
       switch (method) {
         case "notes.choose":

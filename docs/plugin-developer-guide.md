@@ -43,7 +43,7 @@ Beam searches the manifest before starting any worker. Opening a result starts t
 | `render(state, ctx)` | Returns a detail view with a message and a primary action. Keep rendering synchronous and free of writes. |
 | `onEvent(event, state, ctx)` | Checks the action ID and returns a new state with `upper` flipped. Beam renders the result. A `pop` event returns to the launcher through `ctx.popToRoot()`. |
 
-For your next command, add an entry to `manifest.json` and a matching `defineCommand` under `commands` in `src/index.ts`. Start with a distinct ID and an empty permission list. See the [visual examples with source code](https://github.com/x21labs/beam-plugins#choose-a-view) for lists, forms and details.
+For your next command, add an entry to `manifest.json` and a matching `defineCommand` under `commands` in `src/index.ts`. Start with a distinct ID and an empty permission list. See the [installable walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) for lists, forms and details.
 
 ### Troubleshooting
 
@@ -127,13 +127,15 @@ Declare only what you need. The host rejects undeclared calls.
 
 ## Authoring with the SDK
 
-Start with [Tally](https://github.com/x21labs/beam-plugins/blob/main/examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage.
+Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) first. Copy the folder anywhere, run `pnpm install --frozen-lockfile` and `pnpm build`, then install the archive with **Install from File…**. Each command has a short source file. Follow an event from the visible control to the returned state and the next render.
 
-Downloadable plugins depend on the public SDK and their own dependencies. Keep imports within the package, the SDK, and independent dependencies. The catalog builder rejects imports from Beam host code and sibling plugins. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
+For persistence, use [Tally](https://github.com/x21labs/beam-plugins/blob/main/examples/tally/README.md) to build a plugin in its own pnpm workspace. Running `pnpm install` and then `pnpm build` in `examples/tally` creates `tally.beam-plugin` in that folder. Install it through **Settings → Plugins → Install from File…**. Tally demonstrates a typed command, a Settings value, a shortcut, a confirmation, and persistent storage.
+
+Downloadable plugins depend on the public SDK and their own dependencies. Keep imports within the package, the SDK, and independent dependencies. The catalog builder rejects imports from sibling plugins. CI builds without a Beam checkout. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Beam rejects an installation that conflicts with an existing alias, including a Quicklink.
 
-The SDK announces protocol v1 and event acknowledgements on startup. Beam also accepts legacy v1 workers without a version field. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds, or five minutes for the file picker.
+The SDK announces protocol v1 and event acknowledgements on startup. Beam also accepts legacy v1 workers without a version field. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds, or five minutes for file and folder pickers. The host allows 10 seconds to become ready and 35 seconds for the first render, with one extension to 305 seconds from the first authorized picker request. Prefer showing a view before asking the user to choose a file, especially on older hosts.
 
 Call `definePlugin` in the worker entry point and register one `defineCommand` per manifest command ID. Use `init` to load persistent state, a synchronous `render` to describe the current view, and `onEvent` to handle interaction. Return the next state after saving it. Throwing from an event leaves the prior view usable and shows an error.
 
@@ -188,6 +190,15 @@ For the default Beam app identifier, the user plugins folder is `~/Library/Appli
 
 Choose **Plugins → Install from File…** to install a `.beam-plugin` file or a legacy ZIP. A Beam package is a ZIP archive containing `manifest.json` and the compiled `dist/` directory at its root. **Plugin Load Issues** lists rejected folders and their errors even when no Settings page could be loaded. A running plugin's error appears in the launcher, where you can reload or return to Beam search.
 
+## Compatibility and upgrades
+
+The plugin’s manifest version controls catalog updates. The SDK version identifies the Beam release that published the library. The manifest’s `apiVersion` selects the worker protocol. Keep it at `1` when updating the SDK.
+
+1. Choose a published SDK version and run `pnpm add -D --save-exact @x21labs/beam-plugin-sdk@<version>` in your standalone project. Commit the lockfile. The SDK is bundled into your worker, so existing installations keep their original SDK until you ship a new archive.
+2. Check `ctx.capabilities` before using optional features. For example, use `bodyFormat: ctx.capabilities.includes("markdown") ? "markdown" : "text"` and provide readable plain text. Test with the optional capability absent.
+3. Rebuild and reinstall. Check empty input, successful actions, cancellation and rejected requests. Catch expected errors in `onEvent` and return recoverable state, such as a field error. Keep the last saved state if a write fails.
+4. Keep plugin and command IDs stable. Increase the semantic version for changed public bundles, including SDK changes. Build metadata alone does not enable an update. Test an upgrade over the previous version with saved data before submitting it.
+
 ## Security model (v1)
 
 - Plugin JS runs in a Blob Worker with network globals shadowed (`fetch`, `WebSocket`, …)
@@ -204,7 +215,7 @@ Choose **Plugins → Install from File…** to install a `.beam-plugin` file or 
 
 ## Publishing previews and configuring a registry
 
-The website discovers each `plugins/<folder>/manifest.json` in the plugin checkout. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Set `"showcase": "showcase.json"` in the manifest to include the showcase and its listed images in the archive. The host supports up to eight examples and eight static WebP previews, up to 1 MiB and 3072 × 3072 pixels each. Keep the JSON file within 64 KiB. Use filenames containing only letters, numbers, hyphens and underscores before the `.webp` extension. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. A failed image is skipped without hiding the remaining previews. Commands and default aliases come from the manifest.
+The catalog builder discovers `plugins/<folder>/manifest.json`. The website uses the manifest and declared files inside the resulting archive. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Set `"showcase": "showcase.json"` in the manifest to include the showcase and its listed images in the archive. The host supports up to eight examples and eight static WebP previews, up to 1 MiB and 3072 × 3072 pixels each. Keep the JSON file within 64 KiB. Use filenames containing only letters, numbers, hyphens and underscores before the `.webp` extension. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. Publication rejects invalid previews. The desktop skips unreadable images in existing installations. Commands and default aliases come from the manifest.
 
 In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
 

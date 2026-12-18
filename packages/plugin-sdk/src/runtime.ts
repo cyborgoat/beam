@@ -1,5 +1,5 @@
 import { notesApi } from "./library.js";
-import type { RpcParams, RpcResult } from "./protocol.js";
+import { rpcTimeoutMs, type RpcParams, type RpcResult } from "./protocol.js";
 import type {
   HostToWorkerMessage,
   PluginEvent,
@@ -95,7 +95,7 @@ export function definePlugin(definition: PluginDefinition): void {
       const timer = setTimeout(() => {
         pendingRpc.delete(id);
         reject(new Error("Plugin request timed out: " + method));
-      }, method === "files.pick" || method === "notes.choose" ? 300000 : 30000);
+      }, rpcTimeoutMs(method));
       pendingRpc.set(id, {
         resolve: value => { clearTimeout(timer); resolve(value as RpcResult<M>); },
         reject: error => { clearTimeout(timer); reject(error); },

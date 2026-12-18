@@ -28,10 +28,17 @@ export const rpcContract = {
 };
 
 export type RpcMethod = keyof typeof rpcContract;
+export function rpcTimeoutMs(method?: RpcMethod): number {
+  return method === "files.pick" || method === "notes.choose" ? 300_000 : 30_000;
+}
+
 type Contract = typeof rpcContract;
 export type RpcResult<M extends RpcMethod> = Exclude<Contract[M]["result"], undefined>;
 export type RpcParams<M extends RpcMethod> = {
-  [K in keyof Contract[M]["fields"]]: Contract[M]["fields"][K] extends "string" ? string : boolean;
+  [K in keyof Contract[M]["fields"] as Contract[M]["fields"][K] extends "optionalBoolean" ? never : K]:
+    Contract[M]["fields"][K] extends "string" ? string : boolean;
+} & {
+  [K in keyof Contract[M]["fields"] as Contract[M]["fields"][K] extends "optionalBoolean" ? K : never]?: boolean;
 };
 
 type RecordValue = Record<string, unknown>;

@@ -3,18 +3,22 @@
   "version": "0.2.1",
   "private": true,
   "scripts": {
-    "dev": "node scripts/preview-assets.mjs && node scripts/stage-plugin-assets.mjs --dev && next dev",
-    "build": "node scripts/preview-assets.mjs && next build --webpack && node scripts/stage-plugin-assets.mjs"
+    "dev": "node scripts/stage-plugin-assets.mjs --dev && next dev",
+    "build": "node scripts/stage-plugin-assets.mjs && next build --webpack",
+    "build:production": "node scripts/stage-plugin-assets.mjs --production && next build --webpack"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.0",
     "@fontsource-variable/geist-mono": "^5.2.0",
     "@radix-ui/react-tabs": "^1.2.4",
     "@tabler/icons-react": "^3.56.0",
+    "fflate": "0.8.4",
     "lucide-react": "^0.577.0",
     "next": "^16.5.1",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "semver": "7.8.6",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.2.0",

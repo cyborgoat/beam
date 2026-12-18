@@ -59,3 +59,13 @@ test("list controls and actionable outputs are optional v1 extensions", () => {
   assert.equal(render({ ...form, outputs: [{ ...row, action: {} }] }), false);
   assert.equal(render({ ...form, outputs: [{ ...row, value: 12 }] }), false);
 });
+
+test("shared manifest fixtures match the SDK packager", async () => {
+  const { validateManifest } = await import("../../scripts/plugin-manifest.mjs");
+  const { default: fixtures } = await import("../../tests/fixtures/plugin-manifests.json", { with: { type: "json" } });
+  for (const { valid, patch } of fixtures.cases) {
+    const validate = () => validateManifest({ ...fixtures.base, ...patch }, "fixture");
+    if (valid) assert.doesNotThrow(validate);
+    else assert.throws(validate, /Invalid/);
+  }
+});
