@@ -100,6 +100,8 @@ Try the examples from Calculator’s Overview in Beam, or edit a calculation in 
 
 Create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
 
+For plugins that use online services, open **Settings → Plugins**, select the installed plugin and allow each domain you trust. **Disconnect** removes that connection. See the [view and connection guide](docs/plugin-developer-guide.md#workspace-views-and-controls) for SDK capabilities.
+
 Beam offers **Update** only when the registry has a newer semantic version. Changing the registry alone never triggers an update. Beam asks for confirmation when installing from another source that can reuse saved data. To start fresh, uninstall and choose to delete saved data first.
 
 Browse [available plugins](https://beam.x21labs.com/plugins) in the catalog or choose **Plugins → Install from File…** to install a local `.beam-plugin` package. Each package documents its commands and shortcuts.

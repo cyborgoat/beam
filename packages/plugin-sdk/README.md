@@ -19,6 +19,8 @@ pnpm add -D --save-exact @x21labs/beam-plugin-sdk
 
 Import `definePlugin`, `defineCommand` and view types from `@x21labs/beam-plugin-sdk`. Build tools can import `validateManifest` and `packageFiles` from `@x21labs/beam-plugin-sdk/manifest`. Bundle the worker and its SDK into an IIFE at `dist/index.js`.
 
+Beam and SDK 0.1.0 add Chat, Transform, Grid, Calendar and Table views, shared controls, navigation and cancellable HTTP. Keep manifest `apiVersion` at `1` and provide a List, Form or Detail fallback for older hosts. Check the [capabilities and connection requirements](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#workspace-views-and-controls) before using these features.
+
 Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) to explore List, Form and Detail in one installable plugin. The [examples index](https://github.com/x21labs/beam-plugins/tree/main/examples) covers persistence, confirmations, rich text and error handling. See [beam-plugins](https://github.com/x21labs/beam-plugins) for screenshots and catalog submission instructions.
 
 The package version identifies the Beam release that shipped the SDK. The plugin manifest's `apiVersion` identifies the worker protocol. See the [plugin developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md) for permissions, views and packaging.

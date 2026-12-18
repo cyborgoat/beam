@@ -1,6 +1,6 @@
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
-const permissions = new Set(["storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
+const permissions = new Set(["network", "calendar:read", "storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
 
 // Both publishing paths consume the same package layout.
 export function validateManifest(manifest, folder) {
@@ -18,6 +18,25 @@ export function validateManifest(manifest, folder) {
   check(manifest.entry === "dist/index.js", "entry");
   const { commands, preferences = [], permissions: requested = [] } = manifest;
   check(Array.isArray(requested) && requested.every((p) => permissions.has(p)), "permissions");
+  const { networkDomains = [], oauth } = manifest;
+  const domain = d => typeof d === "string" && d.length <= 253 && d.includes(".") && !/^[\d.]+$/.test(d) &&
+    d.split(".").every(part => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) &&
+    URL.canParse("https://" + d) && new URL("https://" + d).hostname === d;
+  check(Array.isArray(networkDomains) && networkDomains.length <= 16 &&
+    new Set(networkDomains).size === networkDomains.length && networkDomains.every(domain) &&
+    requested.includes("network") === (networkDomains.length > 0), "networkDomains");
+  if (oauth !== undefined) {
+    const endpoint = raw => {
+      if (typeof raw !== "string" || !URL.canParse(raw)) return false;
+      const url = new URL(raw);
+      return url.protocol === "https:" && networkDomains.includes(url.hostname) &&
+        !url.port && !url.username && !url.password && !raw.includes("#") && !raw.includes("?");
+    };
+    check(networkDomains.includes(oauth?.domain) && endpoint(oauth.authorizeUrl) && endpoint(oauth.tokenUrl) &&
+      label(oauth.clientId, Infinity) && Array.isArray(oauth.scopes) &&
+      oauth.scopes.every(scope => typeof scope === "string" && /^\S+$/.test(scope)) &&
+      Object.keys(oauth).every(k => ["domain", "authorizeUrl", "tokenUrl", "clientId", "scopes"].includes(k)), "oauth");
+  }
   check(Array.isArray(commands) && commands.length && commands.length <= 32, "commands");
   const ids = new Set();
   const aliases = new Set();

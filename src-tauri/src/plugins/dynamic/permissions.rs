@@ -13,6 +13,10 @@ pub enum PluginPermission {
     Clipboard,
     #[serde(rename = "open_url")]
     OpenUrl,
+    #[serde(rename = "network")]
+    Network,
+    #[serde(rename = "calendar:read")]
+    CalendarRead,
 }
 
 impl PluginPermission {
@@ -23,6 +27,8 @@ impl PluginPermission {
             Self::FilesPick => "files:pick",
             Self::FilesOpen => "files:open",
             Self::Clipboard => "clipboard",
+            Self::Network => "network",
+            Self::CalendarRead => "calendar:read",
             Self::OpenUrl => "open_url",
         }
     }

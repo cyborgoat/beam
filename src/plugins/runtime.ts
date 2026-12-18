@@ -1,3 +1,4 @@
+import { Channel } from "@tauri-apps/api/core";
 import { rpcTimeoutMs, viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
 import type {
   HostToWorkerMessage,
@@ -65,6 +66,7 @@ export class PluginSession {
   private request = 0;
   private startupTimer: number | undefined;
   private extendedForPicker = false;
+  private requests = new Map<string, { revision: number; id: string }>();
   private permissions = new Set<PluginPermission>();
 
   private awaitStartup(timeout: number, message: string) {
@@ -147,6 +149,10 @@ export class PluginSession {
   }
 
   private stopWorker() {
+    for (const { revision, id } of this.requests.values()) {
+      void commands.pluginCancelHttp(this.pluginId, revision, id).catch(() => {});
+    }
+    this.requests.clear();
     this.mounted = false;
     this.extendedForPicker = false;
     this.rendered = false;
@@ -183,7 +189,9 @@ export class PluginSession {
       this.awaitStartup(rpcTimeoutMs() + 5_000, "Plugin did not finish initializing.");
       this.post({
         type: "mount",
-        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection"],
+        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
+          "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
+          "navigation", "http", "calendarRead", "managedImages"],
         commandId: this.commandId,
         argument: this.argument,
         preferences: this.bundle?.preferences ?? {},
@@ -218,6 +226,11 @@ export class PluginSession {
     }
   }
 
+  async thumbnail(fileId: string) {
+    if (!this.bundle || !this.permissions.has("files:open")) throw new Error("Missing files:open permission.");
+    return commands.pluginResource(this.pluginId, this.bundle.revision, fileId, "thumbnail");
+  }
+
   async openLink(url: string) {
     if (!this.bundle || !this.permissions.has("open_url")) throw new Error("Plugin requires open_url permission.");
     await commands.pluginOpenUrl(this.pluginId, this.bundle.revision, url);
@@ -247,6 +260,38 @@ export class PluginSession {
       }
       let result: unknown;
       switch (method) {
+        case "calendar.read":
+          result = await commands.pluginResource(this.pluginId, revision, String(args.fileId), "calendar");
+          break;
+        case "http.cancel": {
+          const entry = this.requests.get(String(args.requestId));
+          if (entry) await commands.pluginCancelHttp(this.pluginId, revision, entry.id);
+          break;
+        }
+        case "http.request": {
+          const requestId = String(args.requestId);
+          if (this.requests.has(requestId) || this.requests.size >= 4) throw new Error("Too many active requests.");
+          const entry = { id: crypto.randomUUID(), revision };
+          this.requests.set(requestId, entry);
+          const chunks = new Channel<string>();
+          let received = 0;
+          const stream = (text: string) => {
+            if (this.worker !== worker || this.requests.get(requestId) !== entry) return;
+            received += text.length;
+            this.post({ type: "http_chunk", requestId, text });
+          };
+          chunks.onmessage = stream;
+          try {
+            const request = JSON.parse(String(args.request));
+            const response = JSON.parse(await commands.pluginHttp(this.pluginId, revision, entry.id, request, chunks));
+            // Large IPC channel messages can arrive after the invoke response.
+            if (request.stream && received < response.body.length) stream(response.body.slice(received));
+            result = response;
+          } finally {
+            if (this.requests.get(requestId) === entry) this.requests.delete(requestId);
+          }
+          break;
+        }
         case "notes.choose":
           result = !!(await commands.notesFolder(this.pluginId, "choose"));
           break;

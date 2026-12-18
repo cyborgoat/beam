@@ -40,6 +40,10 @@ export const commands = {
 	previewQuicklink: (url: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_quicklink", { url, query }, options),
 	updatePlugins: (change: PluginChange, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle>("plugin_load_bundle", { pluginId, commandId }, options),
+	pluginHttp: (pluginId: string, session: number, requestId: string, request: HttpRequest_Deserialize, onChunk: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_http", { pluginId, session, requestId, request, onChunk }, options),
+	pluginCancelHttp: (pluginId: string, session: number, requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("plugin_cancel_http", { pluginId, session, requestId }, options),
+	pluginNetworkGrant: (pluginId: string, session: number, domain: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, operation, token }, options),
+	pluginResource: (pluginId: string, session: number, fileId: string, kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_resource", { pluginId, session, fileId, kind }, options),
 	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
@@ -167,6 +171,24 @@ export type Field = {
 
 export type FileCategory = "app" | "folder" | "document" | "text" | "image" | "audio" | "video" | "archive" | "other";
 
+export type HttpRequest = HttpRequest_Serialize | HttpRequest_Deserialize;
+
+export type HttpRequest_Deserialize = {
+	url: string,
+	method: string,
+	body?: string | null,
+	stream: boolean,
+	authenticated: boolean,
+};
+
+export type HttpRequest_Serialize = {
+	url: string,
+	method: string,
+	body: string | null,
+	stream: boolean,
+	authenticated: boolean,
+};
+
 export type IndexStatus = IndexStatus_Serialize | IndexStatus_Deserialize;
 
 export type IndexStatus_Deserialize = {
@@ -263,6 +285,9 @@ export type ModuleInfo_Deserialize = {
 	version?: string | null,
 	overriding_bundled: boolean,
 	permissions: string[],
+	network_domains: string[],
+	oauth?: OAuthConfig | null,
+	plugin_revision: number,
 };
 
 export type ModuleInfo_Serialize = {
@@ -279,9 +304,20 @@ export type ModuleInfo_Serialize = {
 	version: string | null,
 	overriding_bundled: boolean,
 	permissions: string[],
+	network_domains: string[],
+	oauth: OAuthConfig | null,
+	plugin_revision: number,
 };
 
 export type NoteRequest = { kind: "read_document"; id: string } | { kind: "create_folder"; notebook: string; parent: string; name: string } | { kind: "create_document"; notebook: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "update_document"; notebook: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "read"; id: string } | { kind: "create"; notebook: string; folder: string; title: string; body: string } | { kind: "save"; id: string; revision: string; body: string } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
+
+export type OAuthConfig = {
+	domain: string,
+	authorizeUrl: string,
+	tokenUrl: string,
+	clientId: string,
+	scopes: string[],
+};
 
 export type Outcome = Outcome_Serialize | Outcome_Deserialize;
 
@@ -343,7 +379,7 @@ export type PluginNotification = {
 	revision: number,
 };
 
-export type PluginPermission = "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url";
+export type PluginPermission = "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read";
 
 export type PluginPreview = {
 	label: string,

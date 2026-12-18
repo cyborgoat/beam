@@ -34,6 +34,10 @@ function sourceLabel(module: ModuleInfo): string {
 
 function permissionLabel(permission: string): string {
   switch (permission) {
+    case "network":
+      return "Connect to domains you allow in Settings";
+    case "calendar:read":
+      return "Read attached iCalendar files";
     case "notes:folder":
       return "Create subfolders and read, edit, move and trash Markdown files in a folder you choose";
     case "storage":
@@ -41,7 +45,7 @@ function permissionLabel(permission: string): string {
     case "files:pick":
       return "Pick files";
     case "files:open":
-      return "Open files";
+      return "Open files and show thumbnails";
     case "clipboard":
       return "Copy text to the clipboard";
     case "open_url":
@@ -608,6 +612,8 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
+      {module.enabled && module.network_domains.map(domain =>
+        <NetworkGrant key={id + module.plugin_revision + domain} module={module} domain={domain} />)}
       {permissions.includes("notes:folder") && <NotesFolder key={id} id={id} searchable={module.searchable_content}/>}
       {native && <native.Settings key={resetVersion} module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
       {groups.map((group) => (
@@ -664,6 +670,50 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         setNotice(message);
       }} />}
   </div>;
+}
+
+function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }) {
+  const [connected, setConnected] = useState(false);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const oauth = module.oauth?.domain === domain ? module.oauth : null;
+
+  async function change(operation: "status" | "save" | "remove" | "oauth") {
+    setBusy(true);
+    setError("");
+    try {
+      setConnected(await commands.pluginNetworkGrant(module.id, module.plugin_revision, domain,
+        operation, operation === "save" ? token.trim() : ""));
+      setToken("");
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => { void change("status"); }, []);
+
+  return <section className="plugin-section">
+    <h2 className="preferences-section-label">Network access</h2>
+    <div className="preference-card">
+      <div className="plugin-row">
+        <span>{domain}<small>{connected ? "Allowed for this version" : "Allow requests to this domain"}</small></span>
+        {connected ? <Button disabled={busy} onClick={() => void change("remove")}>Disconnect</Button> : <>
+          <Input type="password" autoComplete="off" disabled={busy} aria-label={"Bearer token for " + domain}
+            placeholder="Optional bearer token" value={token} onChange={e => setToken(e.target.value)} />
+          <Button disabled={busy} onClick={() => void change("save")}>{token.trim() ? "Save and allow" : "Allow"}</Button>
+        </>}
+      </div>
+      {oauth && !connected && <div className="plugin-row">
+        <span>Sign in via {new URL(oauth.authorizeUrl).hostname}
+          <small>Exchange at {new URL(oauth.tokenUrl).hostname} · {oauth.scopes.join(", ")}</small>
+        </span>
+        <Button disabled={busy} onClick={() => void change("oauth")}>Sign in</Button>
+      </div>}
+    </div>
+    {error && <Alert>{error}</Alert>}
+  </section>;
 }
 
 function NotesFolder({ id, searchable }: { id: string; searchable: boolean }) {

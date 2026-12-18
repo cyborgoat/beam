@@ -95,6 +95,10 @@ Check the [release notes](https://github.com/x21labs/beam/releases) for your ver
 
 ## Plugins
 
+### Why does a plugin ask me to allow a domain again?
+
+Network access is tied to the installed plugin build. After an update or reinstall, review the domains in the plugin’s Settings. Choose **Allow** for public requests, enter a bearer token if required, or use **Sign in** when offered. Beam stores connections in the operating system credential store. Use **Disconnect** to remove one. After an OAuth access token expires, disconnect and sign in again.
+
 ### Where does the development registry come from?
 
 The [website dev server](website.md#local-development) mirrors the published catalog by default. Set `BEAM_PLUGINS_DIR` to preview unpublished archives. Run `pnpm --filter @x21labs/beam-site dev` alongside `pnpm tauri dev`. For local testing, set the registry URL to `http://localhost:3000/plugins/catalog.json` in Settings → Plugins → Registry. Clear it to restore the x21labs catalog in any build. A local build does not publish that catalog. Installed packages that include a showcase can display screenshots and examples offline. Older packages may need the registry to load screenshots.

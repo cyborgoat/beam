@@ -286,7 +286,11 @@ impl Registry {
         overriding_bundled: bool,
         permissions: Vec<String>,
     ) -> ModuleInfo {
+        let plugin = config.plugins.iter().find(|p| p.id() == module.id());
         ModuleInfo {
+            network_domains: plugin.map(|p| p.manifest.network_domains.clone()).unwrap_or_default(),
+            oauth: plugin.and_then(|p| p.manifest.oauth.clone()),
+            plugin_revision: plugin.map_or(0, |p| p.fingerprint),
             searchable_content: config.plugins.iter().any(|p| p.id() == module.id() && p.manifest.search_provider.is_some()),
             search_example: module.search_example(config),
             id: module.id().into(),

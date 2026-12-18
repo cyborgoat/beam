@@ -67,10 +67,34 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   fresh.send({ ...render, eventId: 2 });
   fresh.send({ ...render, eventId: 1 });
   assert.equal(renders.length, 3);
+  // Only the current worker can receive chunks. Cancellation is tied to the host request.
+  fresh.send({ type: "rpc", id: 7, method: "http.request", params: { requestId: "7", request: "{}" } });
+  assert.match(fresh.messages.at(-1).error, /permission/);
   fresh.onerror({ message: "crash" });
   assert.ok(fresh.stopped);
   assert.equal(errors.pop(), "crash");
+  globalThis.__TAURI_INTERNALS__ = { transformCallback: () => 1 };
+  t.after(() => { delete globalThis.__TAURI_INTERNALS__; });
+  commands.pluginLoadBundle = async () => ({ permissions: ["network", "files:pick"], code: "", revision: 2, preferences: {} });
+  const online = await reload();
+  online.send(ready);
+  online.send(render);
+  let cancelId, activeId, pendingChannel;
+  commands.pluginCancelHttp = async (_plugin, _revision, id) => { cancelId = id; };
+  commands.pluginHttp = async (_plugin, _revision, id, _request, channel) => {
+    activeId = id;
+    pendingChannel = channel;
+    channel.onmessage("Hi");
+    return new Promise(() => {});
+  };
+  online.send({ type: "rpc", id: 8, method: "http.request", params: { requestId: "8", request: '{"stream":true}' } });
+  assert.deepEqual(online.messages.at(-1), { type: "http_chunk", requestId: "8", text: "Hi" });
   const hung = await reload();
+  assert.ok(activeId);
+  assert.equal(cancelId, activeId);
+  pendingChannel.onmessage("late");
+  assert.equal(online.messages.at(-1).text, "Hi");
+  assert.equal(hung.messages.length, 0);
   hung.send(ready);
   hung.send({ type: "rpc", id: 3, method: "files.pick" });
   t.mock.timers.tick(305_000);

@@ -26,7 +26,33 @@ export interface FilesApi {
   delete(fileId: string): Promise<void>;
 }
 
+export interface HttpOptions {
+  method?: "GET" | "POST";
+  body?: string;
+  authenticated?: boolean;
+  signal?: AbortSignal;
+  onChunk?: (text: string) => void;
+}
+
+/** Keep screen state in the worker. Pass key to the current view as navigationKey. */
+export function createNavigation<T>(root: T) {
+  let next = 0;
+  const stack = [{ key: "0", state: root }];
+  return {
+    get current() { return stack[stack.length - 1].state; },
+    get key() { return stack[stack.length - 1].key; },
+    push(state: T) { stack.push({ key: String(++next), state }); },
+    pop() {
+      if (stack.length === 1) return false;
+      stack.pop();
+      return true;
+    },
+  };
+}
+
 export interface CommandContext {
+  http(url: string, options?: HttpOptions): Promise<{ status: number; body: string }>;
+  readCalendar(fileId: string): Promise<string>;
   commandId: string;
   argument: string | null;
   preferences: Record<string, string>;
@@ -58,7 +84,7 @@ export interface CommandHandler<State> {
   ): Promise<State | void> | State | void;
 }
 
-export interface PluginDefinition extends ViewLayout {
+export interface PluginDefinition extends Pick<ViewLayout, "preferredHeight"> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   commands: Record<string, CommandHandler<any>>;
 }
@@ -75,6 +101,8 @@ interface WorkerScope {
 export function definePlugin(definition: PluginDefinition): void {
   const scope = globalThis as unknown as WorkerScope;
   let nextRpcId = 1;
+  let nextRequest = 0;
+  const streams = new Map<string, (text: string) => void>();
   const pendingRpc = new Map<
     number,
     { resolve: (value: unknown) => void; reject: (error: Error) => void }
@@ -129,6 +157,29 @@ export function definePlugin(definition: PluginDefinition): void {
       argument: activeArgument,
       preferences: activePreferences,
       capabilities,
+      readCalendar: fileId => rpc("calendar.read", { fileId }),
+      async http(url, { method = "GET", body, authenticated = false, signal, onChunk } = {}) {
+        signal?.throwIfAborted();
+        const requestId = String(++nextRequest);
+        const cancel = () => {
+          streams.delete(requestId);
+          void rpc("http.cancel", { requestId }).catch(() => {});
+        };
+        if (onChunk) streams.set(requestId, onChunk);
+        signal?.addEventListener("abort", cancel, { once: true });
+        try {
+          const result = await rpc("http.request", { requestId,
+            request: JSON.stringify({ url, method, body, authenticated, stream: !!onChunk }) });
+          signal?.throwIfAborted();
+          return result;
+        } catch (error) {
+          signal?.throwIfAborted();
+          throw error;
+        } finally {
+          streams.delete(requestId);
+          signal?.removeEventListener("abort", cancel);
+        }
+      },
       notes: notesApi(() => rpc("notes.choose"), request => rpc("notes.request", { request })),
       storage: {
         get: (key) => rpc("storage.get", { key }),
@@ -162,6 +213,10 @@ export function definePlugin(definition: PluginDefinition): void {
 
   scope.onmessage = (event: MessageEvent<HostToWorkerMessage>) => {
     const message = event.data;
+    if (message.type === "http_chunk") {
+      streams.get(message.requestId)?.(message.text);
+      return;
+    }
     if (message.type === "rpc_result") {
       const entry = pendingRpc.get(message.id);
       if (!entry) return;

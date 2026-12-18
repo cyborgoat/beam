@@ -1,195 +1,13 @@
 import { parseTags } from "@beam/plugin-sdk";
-import { formatBytes } from "../formatBytes";
-import type { ActionItem, DetailView, FormField, FormView, ListItem, ListView } from "@beam/plugin-sdk";
-import { Check, ExternalLink, FolderOpen, Link2, Paperclip, Plus, X } from "lucide-react";
-import { IconPicker } from "../IconPicker";
-import { Select } from "../ui/controls";
-import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
-import { lazy, Suspense, Fragment, useState, type RefObject } from "react";
-
-const RichBody = lazy(() => import("./RichBody"));
-
-function InlineAction({ action, run }: { action: ActionItem; run: (action: ActionItem) => void }) {
-  const Icon = action.icon && resolveIconGlyph(action.icon);
-  return <button type="button" className={Icon ? "icon-button" : "text-button"}
-    title={action.label} aria-label={action.label} onDoubleClick={event => event.stopPropagation()}
-    onClick={event => {
-      event.stopPropagation();
-      if (event.detail <= 1) run(action);
-    }}>
-    {Icon ? <Icon size={15} /> : action.label}
-  </button>;
-}
-
-function ListIndicator({
-  item,
-  selected,
-  onActivate,
-}: {
-  item: ListItem;
-  selected: boolean;
-  onActivate: () => void;
-}) {
-  const { leading } = item;
-  if (!leading) return null;
-  const Icon = leading.kind === "icon" ? resolveIconGlyph(leading.icon) : undefined;
-  const mark = (
-    <span
-      className={`ext-leading-mark ext-leading-${leading.kind} ext-color-${leading.color ?? "muted"}`}
-      data-checked={leading.checked || undefined}
-      aria-hidden="true"
-    >
-      {leading.kind === "check" && leading.checked !== false && <Check size={12} strokeWidth={2.5} />}
-      {Icon && <Icon size={14} />}
-    </span>
-  );
-
-  if (!leading.actionId) return <span className="ext-leading">{mark}</span>;
-
-  const label = leading.label ?? (leading.kind === "icon" ? item.title : `Completion for ${item.title}`);
-  return (
-    <button
-      type="button"
-      tabIndex={selected ? 0 : -1}
-      className="ext-leading"
-      aria-label={label}
-      aria-pressed={leading.checked}
-      onDoubleClick={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (event.detail <= 1) onActivate();
-      }}
-    >
-      {mark}
-    </button>
-  );
-}
-
-export function ListBody({
-  view,
-  selectedIndex,
-  onSelect,
-  onAction,
-}: {
-  view: ListView;
-  selectedIndex: number;
-  onSelect: (id: string) => void;
-  onAction: (action: ActionItem, itemId?: string) => void;
-}) {
-  let cursor = 0;
-  return (
-    <div className="ext-scroll">
-      {view.header && (
-        <div className="ext-summary">
-          <div className="ext-summary-primary">
-            <h2>{view.header.title}</h2>
-            {view.header.subtitle && <p>{view.header.subtitle}</p>}
-          </div>
-          {(view.header.secondaryTitle || view.header.secondarySubtitle) && (
-            <div className="ext-summary-secondary">
-              {view.header.secondaryTitle && <span>{view.header.secondaryTitle}</span>}
-              {view.header.secondarySubtitle && <p>{view.header.secondarySubtitle}</p>}
-            </div>
-          )}
-        </div>
-      )}
-
-      {view.sections.length > 0 ? (
-        <ul className="results ext-list" aria-label={view.title ?? "Items"}>
-          {view.sections.map((section) => (
-            <Fragment key={section.id}>
-              <li role="presentation" className="result-group-label ext-section-label">
-                <span>{section.title}</span>
-                {section.subtitle && <span className="ext-section-sub">{section.subtitle}</span>}
-              </li>
-              {section.items.map((item) => {
-                const pos = cursor++;
-                const isSelected = pos === selectedIndex;
-                return (
-                  <li
-                    key={item.id}
-                    id={`beam-ext-option-${pos}`}
-                    aria-current={isSelected || undefined}
-                    className={"result ext-row" + (item.completed ? " is-completed" : "")}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => onSelect(item.id)}
-                    onDoubleClick={() => {
-                      const action = item.openAction ?? item.primaryAction ?? item.actions?.[0];
-                      if (action) onAction(action, item.id);
-                    }}
-                  >
-                    <ListIndicator
-                      item={item}
-                      selected={isSelected}
-                      onActivate={() => {
-                        const leading = item.leading;
-                        if (!leading?.actionId) return;
-                        const action =
-                          item.actions?.find(({ id }) => id === leading.actionId) ??
-                          (item.primaryAction?.id === leading.actionId ? item.primaryAction : undefined);
-                        onSelect(item.id);
-                        onAction(
-                          {
-                            ...action,
-                            id: leading.actionId,
-                            label: action?.label ?? leading.label ?? item.title,
-                            payload: leading.payload ?? action?.payload,
-                          },
-                          item.id,
-                        );
-                      }}
-                    />
-
-                    <span className="item-text ext-row-main">
-                      <strong title={item.title}>{item.title}</strong>
-                      {item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
-                    </span>
-
-                    {item.meta && (
-                      <span className={`ext-meta ext-text-${item.metaColor ?? "muted"}`}>{item.meta}</span>
-                    )}
-
-                    {item.accessories && item.accessories.length > 0 && (
-                      <span className="ext-accessories">
-                        {item.accessories.map((acc, idx) => {
-                          const Icon = acc.icon ? resolveIconGlyph(acc.icon) : null;
-                          return (
-                            <span
-                              key={idx}
-                              className={`ext-chip ext-chip-${acc.color ?? "muted"}`}
-                              title={acc.tooltip ?? acc.text}
-                            >
-                              {Icon && <Icon size={11} aria-hidden="true" />}
-                              {acc.text && <span>{acc.text}</span>}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    )}
-                    {item.trailingAction && <InlineAction action={item.trailingAction}
-                      run={action => onAction(action, item.id)} />}
-                  </li>
-                );
-              })}
-            </Fragment>
-          ))}
-        </ul>
-      ) : (
-        <div className="empty-state ext-empty">
-          <p role="status">{view.emptyState?.title ?? "Nothing here yet"}</p>
-          {view.emptyState?.description && (
-            <span className="ext-empty-desc">{view.emptyState.description}</span>
-          )}
-          {view.emptyState?.action && (
-            <button type="button" className="text-button" onClick={() => onAction(view.emptyState!.action!)}>
-              <Plus size={14} /> {view.emptyState.action.label}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+import { formatBytes } from "../../formatBytes";
+import type { ActionItem, FormField, FormView } from "@beam/plugin-sdk";
+import { Link2, Paperclip, Plus, X } from "lucide-react";
+import { IconPicker } from "../../IconPicker";
+import { Choices } from "../../ui/choices";
+import { Select } from "../../ui/controls";
+import { PluginIcon, resolveIconGlyph } from "../../PluginIcon";
+import { useState, type RefObject } from "react";
+import { InlineAction } from "../components/InlineAction";
 
 function ColorField({ label, value, onChange }: {
   label: string;
@@ -263,6 +81,20 @@ export function FormBody({
     const fieldError = view.errors?.[field.id];
     const value = fieldValue(field);
     switch (field.kind) {
+      case "checkbox":
+      case "slider":
+        return <div className="ext-field" key={field.id}>
+          <label className="ext-field-header">
+            {field.label}
+            {field.kind === "checkbox"
+              ? <input type="checkbox" checked={value === "true"}
+                  onChange={e => onFieldChange(field.id, String(e.target.checked))} />
+              : <span className="ext-slider"><input type="range" min={field.min} max={field.max}
+                  value={value} step={field.step} onChange={e => onFieldChange(field.id, e.target.value)} />
+                  <output>{value}</output></span>}
+          </label>
+          {fieldError && <span className="ext-field-error">{fieldError}</span>}
+        </div>;
       case "color":
         return <ColorField key={field.id} label={field.label} value={value}
           onChange={next => onFieldChange(field.id, next)} />;
@@ -339,7 +171,10 @@ export function FormBody({
         return (
           <div key={field.id} className="ext-field">
             <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
-            {field.style === "icons" ? (
+            {field.style === "combobox" || field.style === "radio" ? (
+              <Choices kind={field.style} label={field.label} options={field.options} value={value}
+                onChange={next => onFieldChange(field.id, next)} />
+            ) : field.style === "icons" ? (
               <IconPicker
                 label={field.label}
                 options={field.options}
@@ -397,6 +232,8 @@ export function FormBody({
           </div>
         );
 
+      case "time":
+      case "datetime":
       case "date":
         return (
           <div key={field.id} className="ext-field">
@@ -404,7 +241,7 @@ export function FormBody({
             <div className="ext-date-row">
               <input
                 id={`ext-field-${field.id}`}
-                type="date"
+                type={field.kind === "datetime" ? "datetime-local" : field.kind}
                 className="ext-input ext-date-input"
                 value={value}
                 onChange={(event) => onFieldChange(field.id, event.target.value)}
@@ -595,98 +432,6 @@ export function FormBody({
         {body && <span>{body.label} · {words} {words === 1 ? "word" : "words"}</span>}
       </div>}
     </form>
-  );
-}
-
-export function DetailBody({
-  view,
-  openLink,
-  onAction,
-}: {
-  view: DetailView;
-  openLink?: (url: string) => void;
-  onAction: (action: ActionItem) => void;
-}) {
-  return (
-    <div className="ext-scroll ext-detail">
-      <div className="ext-detail-meta" data-style={view.metadataStyle}>
-        {view.metadata.map((item) => (
-          <div key={item.label} className="ext-detail-meta-item">
-            <span className="ext-detail-meta-label">{item.label}</span>
-            <strong className={item.color ? `ext-text-${item.color}` : undefined}>{item.value}</strong>
-          </div>
-        ))}
-      </div>
-
-      {view.status ? (
-        <p role={view.status.kind === "error" ? "alert" : "status"}>{view.status.message}</p>
-      ) : (
-        view.body &&
-        (view.bodyFormat === "markdown" || view.bodyFormat === "code" ? (
-          view.body.length > 262144 || new TextEncoder().encode(view.body).length > 262144 ? (
-            <p role="alert">Content exceeds 256 KiB. Open a smaller section.</p>
-          ) : (
-            <Suspense fallback={<p role="status">Loading…</p>}>
-              <RichBody view={view} openLink={openLink} />
-            </Suspense>
-          )
-        ) : (
-          <div className="ext-detail-body">{view.body}</div>
-        ))
-      )}
-
-      {view.attachments && view.attachments.length > 0 && (
-        <div className="ext-detail-attachments">
-          <div className="ext-section-label">Attachments ({view.attachments.length})</div>
-          {view.attachments.map((att) => (
-            <div key={att.id} className="ext-detail-attachment-row">
-              {att.kind === "url" ? (
-                <Link2 size={14} aria-hidden="true" />
-              ) : (
-                <Paperclip size={14} aria-hidden="true" />
-              )}
-              <div className="ext-detail-attachment-info">
-                <strong>{att.name}</strong>
-                {att.meta && <span>{att.meta}</span>}
-              </div>
-              <div className="ext-detail-attachment-actions">
-                <button
-                  type="button"
-                  className="toolbar-button"
-                  onClick={() =>
-                    onAction({
-                      id: att.openActionId,
-                      label: "Open",
-                      payload:
-                        att.kind === "url"
-                          ? { attachmentId: att.id, url: att.meta }
-                          : { attachmentId: att.id, fileId: att.id },
-                    })
-                  }
-                >
-                  <ExternalLink size={12} /> Open
-                </button>
-                {att.revealActionId && (
-                  <button
-                    type="button"
-                    className="toolbar-button"
-                    onClick={() =>
-                      onAction({
-                        id: att.revealActionId!,
-                        label: "Reveal",
-                        payload: { attachmentId: att.id, fileId: att.id },
-                      })
-                    }
-                  >
-                    <FolderOpen size={12} /> Reveal
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 
