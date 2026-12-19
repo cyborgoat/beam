@@ -29,9 +29,12 @@ Local file search works offline and matches names and paths. You choose which fo
 
 ## Download
 
-[beam.x21labs.com](https://beam.x21labs.com) lists the latest installers for macOS and Windows.
+Get Beam from the [download page](https://beam.x21labs.com/#download) or [GitHub Releases](https://github.com/x21labs/beam/releases).
 
-[GitHub Releases](https://github.com/x21labs/beam/releases) is where Beam publishes installers. Choose the Apple silicon or Intel `.dmg` for your Mac, or the x64 `.exe` for Windows. Builds are not notarized or publisher-signed, so macOS Gatekeeper and Windows SmartScreen may warn on first open — see the [FAQ](docs/faq.md) for how to allow the app, and the [release guide](docs/releases.md) for signing details.
+- **macOS** — Choose the Apple silicon or Intel `.dmg` for your Mac. Drag Beam into Applications, eject the disk image and open Beam from Applications.
+- **Windows** — Download the x64 `.exe` and run the installer.
+
+The macOS build is signed ad hoc and isn’t notarized. The Windows installer is unsigned. If Gatekeeper or SmartScreen displays a warning, verify the download source before continuing. See the [release guide](docs/releases.md) for signing details.
 
 ## Installation from source
 
@@ -85,7 +88,7 @@ Press **Shift+Space** for the highlighted file, or **Space** after moving the se
 - **Unified expanding launcher with grouped results.** Typing expands the translucent search bar into a single shell and organizes matches by category (`Applications`, `Folders`, `Documents`, `Text & Code`, `Images`, `Audio & Video`, `Archives`) with item counts and native app or file-opener icons.
 - **Searchable Actions panel and quick shortcuts.** Press `Command+K` (`Ctrl+K` on Windows) to open the anchored Actions panel and filter actions by typing, or trigger **Reveal** (`Shift+Command+R` / `Ctrl+Shift+R`) and **Copy Path** (`Shift+Command+C` / `Ctrl+Shift+C`) directly with inline toast confirmation. Every query keeps a pinned **Search Web** row under the scrolling results (Google in your default browser); press `Command+Enter` / `Ctrl+Enter`, or open a typed URL such as `example.com`.
 - **Ready out of the box.** On first launch, Beam indexes installed apps plus Desktop, Documents, Downloads, Pictures, Music and Videos (Movies on macOS) where available. An interactive tip appears so you can practice search and Actions without leaving the launcher.
-- **Custom search scope and file types.** In **Settings → Search Scope**, paste a path or browse for a folder. Edit or remove any file search folder. The same list shows automatic app folders, controlled by **Result Types → Applications**. Use **Result Types** to enable file categories, add extensions such as `.sketch` or `.blend`, or search all file types. See [search folder settings](docs/faq.md#how-do-i-change-search-folders) for Windows app downloads and reset behavior.
+- **Custom search scope and file types.** In **Settings → Search Scope**, paste a path or browse for a folder. Edit or remove any file search folder. The same list shows automatic app folders, controlled by **Result Types → Applications**. Use **Result Types** to enable file categories, add extensions such as `.sketch` or `.blend`, or search all file types.
 - **Keep search results current.** Beam detects apps added to or removed from Applications folders on macOS and Start Menu folders on Windows while it runs. In personal folders, Beam searches names and paths at every depth, respects ignore rules, and watches for additions, moves, renames, and deletions. Use **Refresh** for a full scan on demand.
 - **Make the launcher yours.** Open **Settings…** from the menu bar or tray to click directly on the global hotkey field and record a new shortcut in a live recording dialog, switch between Dark, Light, and System themes, enable **Open at login**, and configure Search Scope. Beam persists all settings across restarts.
 
@@ -133,7 +136,7 @@ For changes, open a pull request and run the frontend build and Rust tests local
 - [Architecture](docs/architecture.md) covers Tauri, search, indexing, and persistence.
 - [Plugin developer guide](docs/plugin-developer-guide.md) covers hot-swappable plugins, the SDK, and [standalone examples](https://github.com/x21labs/beam-plugins/tree/main/examples).
 - [UI and UX](docs/ui-ux.md) records the visual and keyboard conventions.
-- [FAQ](docs/faq.md) covers unsigned installers, Gatekeeper / SmartScreen, and first-run install steps.
+- [FAQ](docs/faq.md) covers platform support, shortcuts, offline use and local search history.
 - [Releases](docs/releases.md) explains how pushing a version tag starts the installer builds and publishes them to GitHub.
 
 ## License

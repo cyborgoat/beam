@@ -4,10 +4,10 @@ Beam is a free, open-source desktop launcher for macOS and Windows. It searches 
 
 ## Start using Beam
 
-1. [Choose an installer](faq.md#download-and-install) for an Apple silicon Mac, Intel Mac or Windows x64 PC.
+1. [Choose an installer](../README.md#download) for an Apple silicon Mac, Intel Mac or Windows x64 PC.
 2. Press **Option+Space** on macOS or **Alt+Space** on Windows. Type an app name and press Enter.
 3. Try the [file search guide](https://beam.x21labs.com/guides/file-search) for filters and previews or check the [shortcut table](../README.md#usage) for Finder, File Explorer and terminal actions.
-4. Explore [Calculator and Quicklinks](../README.md#built-in-plugins), [browse optional plugins](https://beam.x21labs.com/plugins) and [customize plugin shortcuts](faq.md#how-do-i-change-plugin-shortcuts).
+4. Explore [Calculator and Quicklinks](../README.md#built-in-plugins), [browse optional plugins](https://beam.x21labs.com/plugins) and [customize plugin shortcuts](../README.md#downloadable-plugins).
 5. [Build your first plugin](https://beam.x21labs.com/guides/build-a-plugin) with TypeScript and run it in your installed copy of Beam.
 
 Adding commands to an existing plugin? Start with [grouped aliases](plugin-developer-guide.md#grouped-aliases), then follow the [migration checklist](plugin-developer-guide.md#migrate-an-existing-plugin) to keep existing command IDs and test the new shortcuts.
@@ -20,7 +20,7 @@ Adding commands to an existing plugin? Start with [grouped aliases](plugin-devel
 | [Plugin developer guide](plugin-developer-guide.md) | Hot-swappable plugins, manifest, permissions, and SDK examples |
 | [Third-party plugins memo](third-party-plugins.md) | Registry selection, source changes, package installs and signing plans |
 | [UI and UX](ui-ux.md) | Logo, dark theme, component styles, keyboard behavior, and accessibility |
-| [FAQ](faq.md) | Platform support, offline use, installation, search history and troubleshooting |
+| [FAQ](faq.md) | Platform support, shortcuts, offline use, search scope and history |
 | [Releases](releases.md) | Desktop installers, release tags, and GitHub publishing |
 | [Website](website.md) | Site development, deployment tags, and Cloudflare hosting |
 | [Project README](../README.md) | Setup, usage, and build commands |

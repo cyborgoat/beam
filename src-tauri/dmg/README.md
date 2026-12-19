@@ -11,7 +11,7 @@ Tauri wraps Beam in a Finder window when users open the `.dmg`. This folder hold
 
 The background is light on purpose so Finder’s dark icon labels (“Beam”, “Applications”) stay readable. It pairs a drag prompt (with tactile `⌥` + `Space` shortcut keycaps), an elevated stage card with a kinetic drag trail and dashed drop zone around Applications, and a structured Gatekeeper callout card at the bottom. Icon centers must stay aligned with `appPosition` / `applicationFolderPosition` in `tauri.conf.json` (app at `(180, 158)`, Applications at `(480, 158)`), keeping the band under those icons clear for Finder’s labels.
 
-Note that `bundle.macOS.dmg.windowSize` (`660×436`) sets Finder’s outer window bounds, which include Finder’s ~28–32pt title bar. The background image is anchored at `(0, 0)` of the inner content view (~`660×404` visible), so foreground cards must finish by `y ≈ 366` to keep generous bottom margin without clipping. Keep Gatekeeper copy consistent with [docs/faq.md](../../docs/faq.md).
+Note that `bundle.macOS.dmg.windowSize` (`660×436`) sets Finder’s outer window bounds, which include Finder’s ~28–32pt title bar. The background image is anchored at `(0, 0)` of the inner content view (~`660×404` visible), so foreground cards must finish by `y ≈ 366` to keep generous bottom margin without clipping. Keep Gatekeeper copy consistent with [the download instructions](../../README.md#download).
 
 ```sh
 python3 src-tauri/dmg/render-background.py

@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDownToLine, ArrowUpRight } from "lucide-react";
+import { repository } from "@/lib/site";
 import { PlatformIcon, type Platform } from "@/components/platform-icon";
 import { getInstallerUrl, RELEASES_URL, useLatestRelease } from "@/lib/release";
 
@@ -35,7 +36,7 @@ export function Downloads() {
         <span className="font-mono text-xs text-muted-foreground">Latest: {version}</span>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        First time installing? See the <a href="#faq" className="font-medium text-foreground underline-offset-4 hover:underline">installation FAQ</a> below.
+        See the <a href={`${repository}#download`} className="font-medium text-foreground underline-offset-4 hover:underline">installation instructions</a> for macOS and Windows.
       </p>
     </div>
   );

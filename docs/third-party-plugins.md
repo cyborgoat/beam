@@ -5,7 +5,7 @@ Status: Local package install, CDN catalog install, and `beam://` deep-link inst
 ## Current support
 
 - **Built-in Rust modules:** Calculator and Quicklinks remain in-process registry modules with dedicated Settings pages.
-- **Hot-swappable plugins:** TypeScript plugins using `@x21labs/beam-plugin-sdk` load from optional bundled resources or `<app_data_dir>/plugins`, run in a Blob Worker, and render through Beam’s native `PluginView`. Users can install from the registry or a local package, customize [command aliases and subcommands](faq.md#how-do-i-change-plugin-shortcuts), and disable, uninstall, or restore plugins from Settings. Browse packages at [beam.x21labs.com/plugins](https://beam.x21labs.com/plugins). See the [Plugin developer guide](plugin-developer-guide.md) and [architecture](architecture.md#hot-swappable-plugins).
+- **Hot-swappable plugins:** TypeScript plugins using `@x21labs/beam-plugin-sdk` load from optional bundled resources or `<app_data_dir>/plugins`, run in a Blob Worker, and render through Beam’s native `PluginView`. Users can install from the registry or a local package, customize [command aliases and subcommands](../README.md#downloadable-plugins), and disable, uninstall, or restore plugins from Settings. Browse packages at [beam.x21labs.com/plugins](https://beam.x21labs.com/plugins). See the [Plugin developer guide](plugin-developer-guide.md) and [architecture](architecture.md#hot-swappable-plugins).
 
 ## Catalog & install
 
