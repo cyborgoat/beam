@@ -17,7 +17,7 @@ pub struct Changes {
 }
 
 impl Changes {
-    pub fn from_events(roots: &[String], paths: &HashSet<PathBuf>) -> Self {
+    pub fn from_events(roots: &[String], app_roots: &[PathBuf], paths: &HashSet<PathBuf>) -> Self {
         let targets: HashSet<_> = paths
             .iter()
             .cloned()
@@ -34,14 +34,17 @@ impl Changes {
                 }
             })
             .filter(|path| {
-                roots.iter().any(|root| {
-                    Path::new(root).starts_with(path)
-                        || path.strip_prefix(root).is_ok_and(|relative| {
-                            !relative.components().any(|component| {
-                                component.as_os_str().to_str().is_some_and(is_excluded)
+                app_roots
+                    .iter()
+                    .any(|root| path.starts_with(root) || root.starts_with(path))
+                    || roots.iter().any(|root| {
+                        Path::new(root).starts_with(path)
+                            || path.strip_prefix(root).is_ok_and(|relative| {
+                                !relative.components().any(|component| {
+                                    component.as_os_str().to_str().is_some_and(is_excluded)
+                                })
                             })
-                        })
-                })
+                    })
             })
             .collect();
         let parents = targets
@@ -60,7 +63,7 @@ impl Changes {
             .any(|ancestor| self.targets.contains(ancestor))
     }
 
-    fn should_visit(&self, path: &Path) -> bool {
+    pub fn should_visit(&self, path: &Path) -> bool {
         self.parents.contains(path) || self.affects(path)
     }
 }
@@ -69,39 +72,63 @@ fn is_excluded(name: &str) -> bool {
     matches!(name, "node_modules" | "target" | ".git" | ".DS_Store")
 }
 
-pub fn discover(roots: &[String]) -> Vec<ItemRecord> {
-    let mut items = HashMap::new();
-    for root in application_roots() {
-        let mut walker = WalkDir::new(root)
-            .min_depth(1)
-            .max_depth(APP_MAX_DEPTH)
-            .into_iter();
+fn application_entries(root: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
+    let mut walker = WalkDir::new(root)
+        .min_depth(1)
+        .max_depth(APP_MAX_DEPTH)
+        .into_iter();
+    std::iter::from_fn(move || {
         while let Some(entry) = walker.next() {
             let Ok(entry) = entry else { continue };
-            if entry.file_name().to_string_lossy().starts_with('.') {
-                if entry.file_type().is_dir() {
-                    walker.skip_current_dir();
-                }
-                continue;
+            let hidden = entry.file_name().to_string_lossy().starts_with('.');
+            if entry.file_type().is_dir() && (hidden || app_extension(entry.path())) {
+                walker.skip_current_dir();
             }
+            if !hidden && (entry.file_type().is_file() || entry.file_type().is_dir()) {
+                return Some(entry);
+            }
+        }
+        None
+    })
+}
+
+// Watch each directory that can contain an app, without polling entire bundles.
+pub fn application_watch_dirs(root: &Path) -> impl Iterator<Item = PathBuf> {
+    std::iter::once(root.to_path_buf()).chain(
+        application_entries(root)
+            .filter(|entry| {
+                entry.depth() < APP_MAX_DEPTH
+                    && entry.file_type().is_dir()
+                    && !app_extension(entry.path())
+            })
+            .map(walkdir::DirEntry::into_path),
+    )
+}
+
+pub fn discover(
+    roots: &[String],
+    app_roots: &[PathBuf],
+    changes: Option<Arc<Changes>>,
+) -> HashMap<String, ItemRecord> {
+    let mut items = HashMap::new();
+    for root in app_roots {
+        if changes
+            .as_ref()
+            .is_some_and(|changes| !changes.should_visit(root))
+        {
+            continue;
+        }
+        for entry in application_entries(root) {
             if app_extension(entry.path())
-                && (entry.file_type().is_file() || entry.file_type().is_dir())
+                && changes
+                    .as_ref()
+                    .is_none_or(|changes| changes.affects(entry.path()))
             {
                 insert(&mut items, entry.path(), ItemKind::App);
-                if entry.file_type().is_dir() {
-                    walker.skip_current_dir();
-                }
             }
         }
     }
-
-    discover_files(&mut items, roots, None);
-    items.into_values().collect()
-}
-
-pub fn discover_changes(roots: &[String], changes: Arc<Changes>) -> HashMap<String, ItemRecord> {
-    let mut items = HashMap::new();
-    discover_files(&mut items, roots, Some(changes));
+    discover_files(&mut items, roots, changes);
     items
 }
 
@@ -221,7 +248,7 @@ pub fn application_roots() -> Vec<PathBuf> {
             );
         }
     }
-    roots.into_iter().filter(|path| path.is_dir()).collect()
+    roots
 }
 
 #[cfg(test)]
@@ -267,10 +294,10 @@ mod tests {
         let renamed = folder.join("updated.md");
         fs::rename(&file, &renamed).unwrap();
         let paths = HashSet::from([file.clone(), renamed.clone(), excluded.clone()]);
-        let changes = Arc::new(Changes::from_events(&roots, &paths));
+        let changes = Arc::new(Changes::from_events(&roots, &[], &paths));
         assert!(changes.affects(&file));
         assert!(!changes.affects(&excluded));
-        let updated = discover_changes(&roots, changes);
+        let updated = discover(&roots, &[], Some(changes));
         assert_eq!(updated.len(), 1);
         assert!(contains(&updated, &renamed));
     }

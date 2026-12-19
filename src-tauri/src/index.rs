@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU32, Ordering},
         Arc, Mutex, RwLock,
@@ -86,6 +86,7 @@ impl Index {
         }
         let application_roots = indexer::application_roots()
             .into_iter()
+            .filter(|path| path.is_dir())
             .filter_map(|path| path.to_str().map(str::to_owned))
             .collect();
         IndexStatus {
@@ -254,6 +255,7 @@ impl Index {
 
     fn scan(&self, app: &AppHandle, scan: Scan) -> (rusqlite::Result<bool>, bool) {
         let roots = self.roots.read().unwrap().clone();
+        let app_roots = indexer::application_roots();
         let watcher = app.try_state::<FileWatch>();
         let (changes, paths) = match scan {
             Scan::Full => (None, None),
@@ -262,36 +264,43 @@ impl Index {
                     Some(watcher) => watcher.expand_paths(paths),
                     None => paths,
                 };
-                let changes = Changes::from_events(&roots, &expanded);
+                let changes = Changes::from_events(&roots, &app_roots, &expanded);
                 if changes.is_empty() {
                     return (Ok(false), false);
                 }
                 (Some(Arc::new(changes)), Some(expanded))
             }
         };
-        let should_sync = paths.as_ref().is_none_or(|paths| {
+        let rebuild = paths.as_ref().is_none_or(|paths| {
             roots.iter().any(|root| {
                 Path::new(root)
                     .ancestors()
                     .any(|ancestor| paths.contains(ancestor))
             })
         });
-        let watch_changed = watcher.filter(|_| should_sync).is_some_and(|watcher| {
-            let error = watcher.sync(&roots, paths.as_ref());
-            let mut refresh = self.refresh.lock().unwrap();
-            let changed = refresh.watch_error != error;
-            refresh.watch_error = error;
-            changed
-        });
+        let apps_changed = changes
+            .as_ref()
+            .is_some_and(|changes| app_roots.iter().any(|root| changes.should_visit(root)));
+        let watch_changed = watcher
+            .filter(|_| rebuild || apps_changed)
+            .is_some_and(|watcher| {
+                let error = watcher.sync(&roots, &app_roots, paths.as_ref());
+                let mut refresh = self.refresh.lock().unwrap();
+                let changed = refresh.watch_error != error;
+                refresh.watch_error = error;
+                changed
+            });
         let result = match changes {
-            Some(changes) if !should_sync => self.reconcile(&roots, changes),
-            _ => self.rebuild(&roots),
+            Some(changes) if !rebuild => self.reconcile(&roots, &app_roots, changes),
+            _ => self.rebuild(&roots, &app_roots),
         };
         (result, watch_changed)
     }
 
-    fn rebuild(&self, roots: &[String]) -> rusqlite::Result<bool> {
-        let records = indexer::discover(roots);
+    fn rebuild(&self, roots: &[String], app_roots: &[PathBuf]) -> rusqlite::Result<bool> {
+        let records = indexer::discover(roots, app_roots, None)
+            .into_values()
+            .collect::<Vec<_>>();
         let entries = search::prepare(records.clone());
         let mut db = self.db.lock().unwrap();
         if *self.roots.read().unwrap() != roots {
@@ -305,19 +314,17 @@ impl Index {
     pub(crate) fn reconcile(
         &self,
         roots: &[String],
+        app_roots: &[PathBuf],
         changes: Arc<Changes>,
     ) -> rusqlite::Result<bool> {
         let previous = Arc::clone(&self.entries.read().unwrap());
-        let mut discovered = indexer::discover_changes(roots, changes.clone());
+        let mut discovered = indexer::discover(roots, app_roots, Some(changes.clone()));
         let mut entries = Vec::with_capacity(previous.len());
         let mut removed = Vec::new();
         let mut updated = Vec::new();
         for item in previous.iter() {
             let record = &item.record;
-            if record.kind == ItemKind::App {
-                discovered.remove(&record.path);
-                entries.push(item.clone());
-            } else if !changes.affects(Path::new(&record.path)) {
+            if !changes.affects(Path::new(&record.path)) {
                 entries.push(item.clone());
             } else {
                 match discovered.remove(&record.path) {
@@ -369,7 +376,11 @@ fn search_folders_persist_and_limit_cached_results_before_rescan() {
     let scan = |folders: &[String]| {
         let changed = folders.iter().map(std::path::PathBuf::from).collect();
         index
-            .reconcile(folders, Arc::new(Changes::from_events(folders, &changed)))
+            .reconcile(
+                folders,
+                &[],
+                Arc::new(Changes::from_events(folders, &[], &changed)),
+            )
             .unwrap()
     };
     assert!(scan(&roots));

@@ -26,6 +26,10 @@ Beam includes subfolders. If a parent folder remains listed, removing a nested e
 
 **Reset to Defaults** replaces your editable folders with the available first-launch folders after confirmation. Adding or resetting folders keeps your file filters unchanged. If a media file is missing, enable the matching category in **Result Types**.
 
+### Why is a newly installed app missing?
+
+Beam updates app results automatically while it runs. On macOS, check that the app is in Applications or your home folder’s Applications directory. On Windows, check that it has a shortcut or executable under Start Menu → Programs. In **Settings → Search Scope**, make sure **Applications** is enabled under **Result Types**. Select **Refresh** to scan again.
+
 ### How do I find downloads saved by a Windows app?
 
 In **Search Scope → Add Folder**, choose **Browse Roaming** to open the Windows Roaming folder. Select the app’s specific downloads or documents folder, then save the path. You can also paste a path such as `%APPDATA%\MyApp\Downloads` in **Add Folder**. Replace `MyApp` with the folder your app uses. Beam does not add all of Roaming to file search by default.

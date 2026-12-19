@@ -7,7 +7,7 @@ flowchart LR
     OS["Native shortcut, tray, and folder picker"] --> Host["Tauri host"]
     UI["React launcher"] <-->|"Typed commands and events"| Host
     Host --> Index["Rust index and ranking"]
-    FS["Configured folders"] --> Watch["Filesystem watcher"]
+    FS["Application and configured folders"] --> Watch["Filesystem watcher"]
     Watch --> Index
     Index <--> SQLite["Local SQLite database"]
 ```
@@ -30,7 +30,7 @@ The [preferences module](../src-tauri/src/preferences.rs) (internal name; UI say
 - Run `cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib search_latency -- --ignored --nocapture` to compare native p50 and p95 across synthetic indexes of 10,000, 100,000 and 250,000 items. Each query has three warmups and 30 timed samples. Measure launcher IPC and layout separately in a release WebView.
 - [Adaptive ranking](../src-tauri/src/core/ranking.rs) adds bounded bonuses within each match tier before both the per-chunk and final cutoffs. General use contributes up to 48 Nucleo points and query-specific choices up to 80. Each successful open decays the previous weight with a 14-day half-life and adds one. Search applies the same decay to the stored weight at read time. Empty queries use recency, then prefer apps. Search workers share an immutable snapshot and perform no database reads. Writers serialize through the index database mutex and publish changes after commit.
 - React issues a monotonic query ID, keeps prior results visible while the next query is in flight to avoid dropdown height flicker, and accepts the response for the active request. Paths identify indexed items and namespaced IDs identify commands. The highlight survives a refresh that reorders results.
-- The [watcher](../src-tauri/src/watch.rs) batches filesystem events over 250 milliseconds. The indexer reconciles affected paths with the filesystem, commits the changes to SQLite, then publishes the next snapshot and emits `launcher://index-updated`. Indexing falls back to a full scan when changes are too broad to reconcile safely. If the native watcher cannot start, the polling fallback checks every two seconds.
+- The [watcher](../src-tauri/src/watch.rs) batches filesystem events over 250 milliseconds. Beam watches each directory that can contain apps up to the discovery depth, skipping hidden directories and app bundle contents. App watches stay active even when the user removes all file search folders. The indexer checks apps before files so an app in overlapping folders keeps its type. It reconciles affected paths with the filesystem, commits the changes to SQLite, then publishes the next snapshot and emits `launcher://index-updated`. Indexing falls back to a full scan when changes are too broad to reconcile safely. If the native watcher cannot start, the polling fallback checks every two seconds.
 - Result artwork is fetched lazily through the [local icon protocol](../src-tauri/src/icons/mod.rs), which validates each path against the index and current scope. macOS resolves a file’s opener through NSWorkspace. Windows uses Shell associations and resolves Start Menu shortcuts to their target or packaged app identity. Only rendered artwork is cached in memory. Summoning Beam refreshes file association lookups.
 
 ### Filtered search and previews
