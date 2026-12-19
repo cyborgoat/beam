@@ -25,7 +25,7 @@ function stepsFor(shortcut: string | null, actionsShortcut: string): TutorialSte
     },
     {
       title: "Search and open",
-      body: "Try typing an app or file name below. Use the arrow keys to move between results, then press Enter to open.",
+      body: "Try typing an app or file name above. Use the arrow keys to move between results, then press Enter to open.",
       keys: [["↑", "↓"], ["↵"]],
     },
     {

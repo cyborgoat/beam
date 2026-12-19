@@ -85,8 +85,12 @@ button svg { flex: none; }
   transition: box-shadow 180ms ease;
 }
 
-.launcher-shell.has-tutorial .launcher-body:not(.has-actions) {
-  max-height: calc(var(--panel-height) - 128px);
+.launcher-shell.has-tutorial {
+  --panel-height: 256px;
+}
+
+.launcher-shell.has-tutorial .launcher-body.has-actions {
+  --panel-height: 288px;
 }
 
 .launcher-shell:focus-within {
@@ -1162,8 +1166,10 @@ kbd {
 .tutorial-tip {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px 12px;
+  min-height: 276px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 18px;
   border-top: 1px solid var(--divider);
   animation: dialog-in 160ms cubic-bezier(.22, 1, .36, 1) both;
 }
@@ -1171,7 +1177,7 @@ kbd {
 .tutorial-tip-main {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .tutorial-progress {
@@ -1180,15 +1186,15 @@ kbd {
 }
 
 .tutorial-dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 99px;
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
 
 .tutorial-dot.is-active {
-  width: 18px;
+  width: 24px;
   background: var(--accent);
   box-shadow: none;
 }
@@ -1200,29 +1206,37 @@ kbd {
 .tutorial-step-label {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 470;
 }
 
 .tutorial-tip h2 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 22px;
   font-weight: 550;
   letter-spacing: -.015em;
 }
 
 .tutorial-tip #tutorial-desc {
-  margin: 5px 0 0;
+  margin: 8px 0 0;
   color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.4;
+  font-size: 16px;
+  line-height: 1.5;
 }
 
 .tutorial-keys {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 14px;
+}
+
+.tutorial-keys .kbd {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 15px;
+  color: var(--text);
 }
 
 .tutorial-footer {
@@ -1230,6 +1244,12 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.tutorial-footer button {
+  min-height: 38px;
+  padding: 8px 16px;
+  font-size: 14px;
 }
 
 .tutorial-nav {
