@@ -8,6 +8,9 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    {"valid": true, "patch": {"presentation":{"mode":"detachable","window":{"layout":"tabs","width":900,"height":680,"minWidth":480,"minHeight":360},"newTabCommand":"demo","openTabCommand":"demo"}}},
+    {"valid": false, "patch": {"presentation":{"mode":"detachable","window":{"layout":"tabs","width":900,"height":680,"minWidth":480,"minHeight":360},"newTabCommand":"missing","openTabCommand":"demo"}}},
+    {"valid": false, "patch": {"presentation":{"mode":"detachable","window":{"layout":"tabs","width":400,"height":680,"minWidth":480,"minHeight":360},"newTabCommand":"demo","openTabCommand":"demo"}}},
     {"valid": true, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "q_1-A"}]}},
     {"valid": true, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}},
     {"valid": false, "patch": {"commands": [{"id": "demo", "name": "Open", "alias": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}},

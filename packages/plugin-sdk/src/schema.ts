@@ -53,7 +53,21 @@ export interface AliasGroup {
   subcommands: Record<string, string[]>;
 }
 
+export interface PluginPresentation {
+  mode: "detachable";
+  window: { layout: "tabs"; width: number; height: number; minWidth: number; minHeight: number };
+  newTabCommand: string;
+  openTabCommand: string;
+}
+
+export interface TabMetadata {
+  title: string;
+  documentId?: string;
+  dirty: boolean;
+}
+
 export interface PluginManifest {
+  presentation?: PluginPresentation;
   aliasGroup?: AliasGroup;
   showcase?: "showcase.json";
   searchExample?: SearchExampleSpec;
@@ -357,6 +371,8 @@ export interface ViewStatus {
 }
 
 export interface ViewLayout<Control = ViewControl> {
+  /** Supply on editors that support detaching, including their nested screens in a tab. */
+  tab?: TabMetadata;
   controls?: Control[];
   status?: ViewStatus;
   /** Stable identity for focus, selection and scroll restoration. */
@@ -432,6 +448,7 @@ export interface TableView extends Workspace {
 export type PluginView = ListView | FormView | DetailView | ChatView | TransformView | GridView | CalendarView | TableView;
 
 export type PluginEvent =
+  | { type: "tab_save" }
   | { type: "control_change"; controlId: string; value: string }
   | { type: "chat_submit"; value: string }
   | { type: "transform_change"; value: string }
@@ -450,11 +467,16 @@ export type PluginEvent =
 export type HostToWorkerMessage =
   | {
       type: "mount";
+      presentation?: "inline" | "tab" | "picker";
+      documentId?: string;
+      openDocuments?: string[];
+      snapshot?: string;
       capabilities?: string[];
       commandId: string;
       argument?: string | null;
       preferences: Record<string, string>;
     }
+  | { type: "checkpoint"; id: number; exportState: boolean }
   | { type: "event"; event: PluginEvent; eventId?: number }
   | { type: "http_chunk"; requestId: string; text: string }
   | { type: "rpc_result"; id: number; ok: true; value: unknown }
@@ -464,6 +486,7 @@ import type { RpcMethod } from "./protocol.js";
 export type { RpcMethod } from "./protocol.js";
 
 export type WorkerToHostMessage =
+  | { type: "checkpoint"; id: number; snapshot?: string; error?: string }
   | { type: "ready"; protocolVersion?: 1; capabilities?: string[]; acknowledgesEvents?: true }
   | { type: "render"; view: PluginView; eventId?: number }
   | { type: "error"; message: string; eventId?: number }

@@ -54,6 +54,7 @@ pub struct SearchExampleSpec {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    pub presentation: Option<PluginPresentation>,
     #[serde(default, deserialize_with = "aliases::deserialize_group")]
     pub alias_group: Option<AliasGroup>,
     pub showcase: Option<String>,
@@ -75,6 +76,25 @@ pub struct PluginManifest {
     #[serde(default)]
     pub preferences: Vec<PluginFieldSpec>,
     pub commands: Vec<PluginCommandSpec>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginPresentation {
+    pub mode: String,
+    pub window: PluginWindowSpec,
+    pub new_tab_command: String,
+    pub open_tab_command: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginWindowSpec {
+    pub layout: String,
+    pub width: u32,
+    pub height: u32,
+    pub min_width: u32,
+    pub min_height: u32,
 }
 
 fn default_icon() -> String {
@@ -459,6 +479,18 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         }
     }
 
+    if let Some(p) = &manifest.presentation {
+        let w = &p.window;
+        if p.mode != "detachable" || w.layout != "tabs"
+            || !seen_cmds.contains(&p.new_tab_command)
+            || !seen_cmds.contains(&p.open_tab_command)
+            || !(320..=w.width).contains(&w.min_width)
+            || !(240..=w.height).contains(&w.min_height)
+            || w.width > 4096 || w.height > 4096
+        {
+            return Err("Invalid tabbed window presentation.".into());
+        }
+    }
     if let Some(group) = &manifest.alias_group {
         group.validate_manifest(&manifest.commands)?;
     }

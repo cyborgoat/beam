@@ -12,6 +12,10 @@ Beam supports Apple silicon and Intel Macs, and Windows x64 PCs. [Download Beam]
 
 Press **Option+Space** on macOS or **Alt+Space** on Windows. To change the shortcut, open **Settings → General → Hotkeys** from the menu bar or system tray.
 
+## Can I keep an editor open while searching?
+
+Choose **Pop Out** in a supported plugin. Beam opens a separate window that stays visible while you search or switch applications. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting because open tabs and drafts are held in memory.
+
 ## Does Beam work offline?
 
 Yes. You can launch apps, search local files, preview documents and use Calculator offline. Web searches, plugin downloads and update checks need an internet connection.

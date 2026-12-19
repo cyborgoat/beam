@@ -298,6 +298,27 @@ For a writing surface, set `editor: true` and `layout: "document"` on a form. Us
 
 Plugins with the `notes:folder` permission show a **Notes folder** section in Settings. Users can choose, change or disconnect the folder there without deleting files.
 
+## Detachable editors
+
+Beam 0.1.4 adds the optional `standaloneWindow` capability to worker API v1. Declare a top-level presentation in your manifest. Both command IDs must refer to declared commands in the same plugin.
+
+```json
+{
+  "presentation": {
+    "mode": "detachable",
+    "window": { "layout": "tabs", "width": 900, "height": 680, "minWidth": 480, "minHeight": 360 },
+    "newTabCommand": "create",
+    "openTabCommand": "browse"
+  }
+}
+```
+
+- Check `ctx.capabilities.includes("standaloneWindow")` before returning `tab: { title, documentId, dirty }` on an inline editor. Omit the document ID for unsaved drafts. Omit the tab metadata on inline search or preview views. Once the window exists, Beam automatically routes eligible editors to it.
+- Implement `exportState(state)` with a JSON-serializable draft and revision. Implement `restoreState(snapshot, ctx)` to recreate the state and check current permissions. Keep serialized transfers under 4 MiB including the enclosing JSON. Skip transient indexes, credentials and handles. Beam waits for queued edits and restores the cursor separately.
+- In `ctx.presentation === "tab"`, keep tab metadata on every view, including nested ones. The new command starts a blank document. The open command receives `ctx.documentId` for an existing document. The same open command runs in `"picker"` mode to search and display results. Use `ctx.openDocuments` to mark open IDs and `await ctx.tabs.open(id)` to activate a document. Active tabs may also request `ctx.tabs.create()` or `ctx.tabs.close()`.
+- Handle `tab_save` during close. Save the active document, refresh its ID and revision, and render with `dirty: false` only after success. On failure, keep the draft dirty and show an error. Keep normal saves in the editor. Closing a tab goes through Beam’s unsaved-change prompt.
+- Older Beam releases stay inline. Keep existing command initialization, submit and navigation paths available when the capability is missing.
+
 ## Rich views and icons
 
 Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts.

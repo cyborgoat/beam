@@ -125,3 +125,45 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   t.mock.timers.tick(305_000);
   assert.ok(hung.stopped);
 });
+
+test("a detached worker restores the last queued edit and preserves independent tab state", async t => {
+  const server = await createServer({
+    configFile: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => server.close());
+  const { definePlugin } = await server.ssrLoadModule("/packages/plugin-sdk/src/runtime.ts");
+  const messages = [];
+  globalThis.postMessage = message => messages.push(message);
+  t.after(() => { delete globalThis.postMessage; delete globalThis.onmessage; });
+  const start = (presentation, snapshot) => {
+    definePlugin({ commands: { demo: {
+      init: () => ({ text: "" }),
+      render: (s, ctx) => ({ kind: "detail", title: ctx.presentation, metadata: [], body: s.text }),
+      onEvent: async (e, s) => { await Promise.resolve(); s.text = e.value; },
+      exportState: s => s,
+      restoreState: value => value,
+    } } });
+    const handler = globalThis.onmessage;
+    const send = data => handler({ data });
+    send({ type: "mount", commandId: "demo", presentation, snapshot });
+    return send;
+  };
+  const first = start("inline");
+  first({ type: "event", event: { type: "form_change", fieldId: "text", value: "latest" }, eventId: 1 });
+  first({ type: "checkpoint", id: 7, exportState: true });
+  await new Promise(resolve => setImmediate(resolve));
+  const transfer = messages.at(-1);
+  assert.equal(transfer.id, 7);
+  assert.deepEqual(JSON.parse(transfer.snapshot), { text: "latest" });
+  const tab = start("tab", transfer.snapshot);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(messages.at(-1).view.title, "tab");
+  assert.equal(messages.at(-1).view.body, "latest");
+  start("tab");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(messages.at(-1).view.body, "");
+  tab({ type: "checkpoint", id: 8, exportState: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(messages.at(-1).snapshot, transfer.snapshot);
+});

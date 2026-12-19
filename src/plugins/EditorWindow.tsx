@@ -1,0 +1,297 @@
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { Component } from "react";
+import { Plus, Search, X } from "lucide-react";
+import type { TabMetadata } from "@beam/plugin-sdk";
+import { commands, type LauncherShortcuts, type PluginBundle, type PluginNotification, type TabTransfer } from "../bindings";
+import { errorMessage } from "../preferences-client";
+import { matchesShortcut, formatShortcut } from "../shortcuts";
+import { ignoreKey } from "../useLauncherFocus";
+import { Button, ConfirmDialog } from "../ui/controls";
+import PluginView from "./PluginView";
+import type { EditorTab, TransferPayload } from "./editorTransfer";
+import type { PluginSession } from "./runtime";
+import type { ActivePluginTarget } from "./usePluginSession";
+import "./editorWindow.css";
+
+interface Page {
+  key: number;
+  fallback: string;
+  target: ActivePluginTarget;
+  mount: EditorTab;
+  meta?: TabMetadata;
+  session?: PluginSession;
+  stopped?: boolean;
+  pending?: number;
+}
+
+interface State {
+  tabs: Page[];
+  active?: Page;
+  picker?: Page;
+  error?: string;
+  revision: number;
+  closing: boolean;
+  prompt?: { page: Page; decide: (choice: "save" | "discard" | "cancel") => void };
+}
+
+const label = (page: Page) => page.meta?.title.trim() || page.fallback;
+const native = getCurrentWebviewWindow();
+
+export default class EditorWindow extends Component<{ launcherShortcuts: LauncherShortcuts }, State> {
+  state: State = { tabs: [], revision: 0, closing: false };
+  private next = 0;
+  private bundle?: PluginBundle;
+  private listeners: Promise<() => void>[] = [];
+  private closing = false;
+
+  componentDidMount() {
+    window.addEventListener("keydown", this.keyDown, true);
+    this.listeners = [
+      native.listen<boolean>("beam://editor-close", ({ payload }) => {
+        void this.close(payload ? this.state.picker ?? this.state.active : undefined);
+      }),
+      listen<PluginNotification>("beam://plugins-changed", ({ payload }) => {
+        if (payload.id === this.bundle?.plugin_id) this.setState(s => ({ revision: s.revision + 1 }));
+      }),
+      native.listen("beam://tab-ready", this.receive),
+    ];
+    void Promise.all(this.listeners).then(this.receive).catch(this.report);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("keydown", this.keyDown, true);
+    for (const stop of this.listeners) void stop.then(unlisten => unlisten());
+  }
+
+  componentDidUpdate(_: unknown, previous: State) {
+    const { active } = this.state;
+    if (active && previous.active !== active) {
+      document.getElementById("tab-" + active.key)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    const title = active ? (active.meta?.dirty ? "• " : "") + label(active) + " — " + active.target.title : "";
+    if (title && document.title !== title) {
+      document.title = title;
+      void native.setTitle(title).catch(this.report);
+    }
+  }
+
+  private report = (reason: unknown) => this.setState({ error: errorMessage(reason) });
+
+  private receive = async () => {
+    const request = await commands.takePluginTab();
+    if (!request) return;
+    try {
+      if (this.closing) throw new Error("The window is closing.");
+      const payload: TransferPayload = JSON.parse(request.payload);
+      const existing = this.find(payload.tab.documentId);
+      if (existing) {
+        if (payload.tab.dirty) throw new Error("This document already has a tab. Your other draft is still in Beam.");
+        this.activate(existing);
+        await commands.finishPluginTab(request.token, null);
+        return;
+      }
+      this.add("tab", undefined, request, payload);
+    } catch (reason) {
+      await commands.finishPluginTab(request.token, errorMessage(reason)).catch(this.report);
+    }
+  };
+
+  private find(id?: string) {
+    return id ? this.state.tabs.find(page => page.meta?.documentId === id || (!page.meta && page.mount.documentId === id)) : undefined;
+  }
+
+  private nextUntitled() {
+    const titles = new Set(this.state.tabs.map(label));
+    let name = "Untitled";
+    for (let n = 2; titles.has(name); n++) name = "Untitled " + n;
+    return name;
+  }
+
+  private activate(page: Page) {
+    this.setState({ active: page, picker: undefined, error: undefined });
+  }
+
+  private add(kind: "tab" | "picker", documentId?: string, request?: TabTransfer, payload?: TransferPayload) {
+    const bundle = this.bundle;
+    if (!request && !bundle?.presentation) return;
+    if (documentId) {
+      const open = this.find(documentId);
+      if (open) return this.activate(open);
+    }
+    const picker = kind === "picker";
+    const commandId = request?.commandId ?? (picker || documentId
+      ? bundle!.presentation!.openTabCommand : bundle!.presentation!.newTabCommand);
+    const key = ++this.next;
+    const mount: EditorTab = {
+      presentation: kind,
+      revision: request?.revision ?? bundle!.revision,
+      documentId: documentId ?? payload?.tab.documentId,
+      openDocuments: picker ? this.state.tabs.flatMap(t => t.meta?.documentId ? [t.meta.documentId] : []) : undefined,
+      snapshot: payload?.snapshot,
+      position: payload?.position,
+      onAction: (action, id) => {
+        if (this.closing || (this.state.picker ?? this.state.active) !== page) return;
+        if (action === "tabs.close") void this.close(page);
+        else if (action === "tabs.create" || id) this.add("tab", id);
+      },
+      onReady: (session, meta, loaded) => {
+        if (!picker && !meta) return this.fail(page, "The editor did not return a document.");
+        if (!page.session && mount.documentId && meta?.documentId !== mount.documentId) {
+          return this.fail(page, "The document changed while opening.");
+        }
+        this.bundle = loaded;
+        page.target.title = loaded.name;
+        page.target.icon = loaded.icon;
+        page.session = session;
+        if (page.meta?.title.trim() && !meta?.title.trim()) page.fallback = this.nextUntitled();
+        page.meta = meta;
+        const token = page.pending;
+        if (token !== undefined) {
+          page.pending = undefined;
+          void commands.finishPluginTab(token, null).catch(reason => { this.remove(page); this.report(reason); });
+        }
+        this.forceUpdate();
+      },
+      onFailure: message => this.fail(page, message),
+    };
+    const fallback = this.nextUntitled();
+    const page: Page = {
+      key, mount, fallback, pending: request?.token, meta: payload?.tab,
+      target: { pluginId: request?.pluginId ?? bundle!.plugin_id, commandId, argument: null,
+        title: bundle?.name ?? "Editor", icon: bundle?.icon ?? "" },
+    };
+    if (picker) this.setState({ picker: page });
+    else this.setState(s => ({ tabs: [...s.tabs, page], active: page, picker: undefined, error: undefined }));
+  }
+
+  private fail(page: Page, message: string) {
+    if (page.stopped) return;
+    page.stopped = true;
+    if (page.pending !== undefined) {
+      void commands.finishPluginTab(page.pending, message).catch(() => {});
+      page.pending = undefined;
+      this.remove(page);
+    } else if (!page.session) {
+      this.remove(page);
+      this.report(message);
+    } else {
+      // Retain the rendered document for manual copy after a worker or grant change.
+      this.forceUpdate();
+    }
+  }
+
+  private remove(page: Page) {
+    this.setState(s => {
+      const tabs = s.tabs.filter(t => t !== page);
+      const active = page === s.active ? tabs[Math.min(s.tabs.indexOf(page), tabs.length - 1)] : s.active;
+      return { tabs, active, picker: s.picker === page ? undefined : s.picker };
+    });
+  }
+
+  private async close(only?: Page) {
+    if (this.closing) return;
+    if (only && this.state.picker === only) return this.remove(only);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.closing = true;
+    this.setState({ closing: true, picker: undefined, error: undefined });
+    try {
+      // Don't discard any tabs until the entire close has been approved.
+      for (const page of only ? [only] : this.state.tabs) {
+        if (page.pending !== undefined) throw new Error("Wait for this document to finish opening.");
+        if (!page.session) continue;
+        if (!page.stopped) page.meta = (await page.session.checkpoint()).tab;
+        if (!page.meta?.dirty && !page.stopped) continue;
+        this.activate(page);
+        const choice = await new Promise<"cancel" | "save" | "discard">(decide => this.setState({ prompt: { page, decide } }));
+        this.setState({ prompt: undefined });
+        if (choice === "cancel") {
+          await commands.closePluginWindow(true);
+          return;
+        }
+        if (choice === "save") {
+          page.session.dispatch({ type: "tab_save" });
+          const { tab } = await page.session.checkpoint();
+          if (!tab || tab.dirty) throw new Error("Save did not finish. Review this document before closing.");
+        }
+      }
+      if (!only || this.state.tabs.length === 1) await commands.closePluginWindow(false);
+      else this.remove(only);
+    } catch (reason) {
+      this.report(reason);
+      await commands.closePluginWindow(true);
+    } finally {
+      this.closing = false;
+      this.setState({ closing: false });
+    }
+  }
+
+  private keyDown = (event: KeyboardEvent) => {
+    if (ignoreKey(event) || this.closing) return;
+    const { tabs, active, picker } = this.state;
+    if (!active) return;
+    const match = (keys: string) => matchesShortcut(event, keys);
+    let run: () => void;
+    if (picker && event.key === "Escape") run = () => this.remove(picker);
+    else if (match("mod+KeyW")) run = () => void this.close(picker ?? active);
+    else if (match("mod+KeyT") || match("mod+KeyN")) run = () => this.add("tab");
+    else if (match("control+Tab") || match("control+shift+Tab")) {
+      run = () => this.activate(tabs[(tabs.indexOf(active) + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
+    } else if (/^Digit[1-9]$/.test(event.code) && match("mod+" + event.code)) {
+      const index = Number(event.code.slice(-1)) - 1;
+      run = () => { if (tabs[index]) this.activate(tabs[index]); };
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) run();
+  };
+
+  private content(page: Page, active: boolean) {
+    return <PluginView target={page.target} tab={page.mount} active={active} revision={this.state.revision}
+      summonTick={0} launcherShortcuts={this.props.launcherShortcuts} onPop={() => void this.close(page)} />;
+  }
+
+  render() {
+    const { tabs, active, picker, prompt, closing, error } = this.state;
+    return <main className="editor-window">
+      <div className="editor-strip" inert={closing || !!picker}>
+        <div role="tablist" aria-label="Documents" className="editor-tabs">
+          {tabs.map((page, index) => <div key={page.key} className="editor-tab" data-active={active === page || undefined}>
+            <button role="tab" id={"tab-" + page.key} aria-selected={page === active} aria-controls={"page-" + page.key}
+              title={label(page)} tabIndex={active === page ? 0 : -1} onClick={() => this.activate(page)}
+              onKeyDown={event => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                const next = tabs[(index + (event.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length];
+                this.activate(next);
+                requestAnimationFrame(() => document.getElementById("tab-" + next.key)?.focus());
+              }}>
+              <span>{label(page)}</span>
+              {page.meta?.dirty && <i aria-label="Unsaved changes" role="img" />}
+            </button>
+            <button className="icon-button" aria-label={"Close " + label(page)} onClick={() => void this.close(page)}><X size={14}/></button>
+          </div>)}
+        </div>
+        <button className="icon-button" aria-label="New tab" title={"New tab · " + formatShortcut("mod+KeyT")}
+          onClick={() => this.add("tab")}><Plus size={17}/></button>
+        <button className="icon-button" aria-label="Open document" title="Open document"
+          onClick={() => this.add("picker")}><Search size={16}/></button>
+      </div>
+      {error && <div role="alert" className="notice">{error}<button onClick={() => this.setState({error: undefined})}>Dismiss</button></div>}
+      {tabs.map(page => <section key={page.key} role="tabpanel" id={"page-" + page.key} aria-labelledby={"tab-" + page.key}
+        className="editor-page" hidden={page !== active} inert={closing || !!picker}>
+        {this.content(page, page === active && !picker && !closing)}
+      </section>)}
+      {picker && <div className="editor-shade" onMouseDown={e => { if (e.target === e.currentTarget) this.remove(picker); }}>
+        <section role="dialog" aria-modal aria-label="Open document" className="editor-picker">
+          {this.content(picker, true)}
+        </section>
+      </div>}
+      {prompt && <ConfirmDialog title={"Close “" + label(prompt.page) + "”?"}
+        description={prompt.page.stopped ? "The editor stopped. Cancel to copy your work, or discard this tab." : "Save your changes before closing?"}
+        confirmLabel="Discard" onCancel={() => prompt.decide("cancel")} onConfirm={() => prompt.decide("discard")}>
+        {!prompt.page.stopped && <Button onClick={() => prompt.decide("save")}>Save</Button>}
+      </ConfirmDialog>}
+    </main>;
+  }
+}

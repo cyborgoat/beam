@@ -58,6 +58,8 @@ mod package;
 use package::*;
 #[derive(Serialize, Type)]
 pub struct PluginBundle {
+    pub window_open: bool,
+    pub presentation: Option<PluginPresentation>,
     pub plugin_id: String,
     pub name: String,
     pub icon: String,
@@ -110,6 +112,9 @@ pub fn plugin_load_bundle(
         .cloned()
         .unwrap_or_default();
     Ok(PluginBundle {
+        window_open: plugin.manifest.presentation.is_some()
+            && app.get_webview_window(&format!("{}{plugin_id}", crate::editor_windows::PREFIX)).is_some(),
+        presentation: plugin.manifest.presentation.clone(),
         plugin_id: plugin.manifest.id.clone(),
         name: plugin.manifest.name.clone(),
         icon: plugin.manifest.icon.clone(),

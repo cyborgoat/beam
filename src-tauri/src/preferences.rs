@@ -388,6 +388,7 @@ pub async fn set_preferred_terminal(
 pub(crate) fn set_settings_presence(app: &AppHandle, visible: bool) {
     #[cfg(target_os = "macos")]
     {
+        let visible = visible || crate::editor_windows::has_editor(app);
         let policy = if visible {
             tauri::ActivationPolicy::Regular
         } else {

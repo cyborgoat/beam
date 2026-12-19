@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "editor",
+  "description": "Set the native title of a standalone plugin window",
+  "windows": ["editor-*"],
+  "permissions": ["core:window:allow-set-title"]
+}

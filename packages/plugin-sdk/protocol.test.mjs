@@ -101,3 +101,14 @@ test("form controls keep string values", () => {
   assert.equal(render({ ...form, fields: [{ ...fields[2], value: true }] }), false);
   assert.equal(render({ ...form, fields: [{ ...fields[3], step: 0 }] }), false);
 });
+
+test("tab metadata and state transfer messages are bounded and typed", () => {
+  const view = { kind: "detail", title: "Fixture", metadata: [], body: "Text" };
+  const tab = { title: "Draft", documentId: "doc-a", dirty: true };
+  assert.ok(render({ ...view, tab }));
+  for (const patch of [{ dirty: 1 }, { title: {} }, { documentId: "" }, { documentId: "x".repeat(1025) }]) {
+    assert.equal(render({ ...view, tab: { ...tab, ...patch } }), false);
+  }
+  assert.ok(validMessage({ type: "checkpoint", id: 1, snapshot: "{}" }));
+  assert.equal(validMessage({ type: "checkpoint", id: 1, snapshot: {} }), false);
+});

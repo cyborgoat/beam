@@ -104,6 +104,8 @@ Try the examples from Calculator’s Overview in Beam, or edit a calculation in 
 
 Try the [interactive starter](https://beam.x21labs.com/guides/build-a-plugin), then create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
 
+In a supported editor, choose **Pop Out** or press **⌘⇧Enter** (Windows **Ctrl+Shift+Enter**) to move your draft into a resizable window. Use **+** to start another tab or the magnifying glass to open a document. Beam keeps the launcher available while you work.
+
 If a command crashes or stops responding, use **Restart Plugin** to reopen it. Check whether the last action took effect before repeating it. **Plugin Settings** opens its configuration.
 
 For plugins that use online services, open **Settings → Plugins**, select the installed plugin and allow each domain you trust. **Disconnect** removes that connection. See the [view and connection guide](docs/plugin-developer-guide.md#workspace-views-and-controls) for SDK capabilities.

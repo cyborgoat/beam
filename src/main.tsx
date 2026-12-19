@@ -9,9 +9,11 @@ import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";
 import "./styles.css";
 
 const PreferencesPanel = lazy(() => import("./Preferences").then(module => ({ default: module.PreferencesPanel })));
-const preferencesWindow = isTauri() && getCurrentWebviewWindow().label === "preferences";
+const EditorWindow = lazy(() => import("./plugins/EditorWindow"));
+const label = isTauri() ? getCurrentWebviewWindow().label : "main";
+const preferencesWindow = label === "preferences";
 
-if (import.meta.hot && isTauri() && !preferencesWindow) {
+if (import.meta.hot && isTauri() && label === "main") {
   const hot = import.meta.hot;
   hot.on("beam:install", async ({ id, token }) => {
     const { emit } = await import("@tauri-apps/api/event");
@@ -22,6 +24,9 @@ if (import.meta.hot && isTauri() && !preferencesWindow) {
 
 function Beam() {
   const { settings, setSettings, error } = usePreferences();
+  if (label.startsWith("editor-")) {
+    return <Suspense fallback={null}><EditorWindow launcherShortcuts={settings?.launcher_shortcuts ?? defaultLauncherShortcuts} /></Suspense>;
+  }
   if (preferencesWindow) {
     const loading = <p className="preferences-loading" role="status">{error || "Loading settings…"}</p>;
     return settings ? <Suspense fallback={loading}>

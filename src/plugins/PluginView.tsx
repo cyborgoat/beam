@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
-import { Check, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
+import { ExternalLink, Check, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
@@ -18,6 +18,7 @@ import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
 import { useTablePage } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
 import "./views.css";
+import { capturePosition, restorePosition, useDetach, type EditorTab } from "./editorTransfer";
 import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
 
@@ -29,6 +30,8 @@ const GridBody = lazy(() => import("./views/GridView"));
 const CalendarBody = lazy(() => import("./views/CalendarView"));
 
 type Props = {
+  tab?: EditorTab;
+  active?: boolean;
   target: ActivePluginTarget;
   revision: number;
   summonTick: number;
@@ -86,7 +89,7 @@ export default function PluginView(props: Props) {
   );
 }
 
-function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop }: Props) {
+function PluginContent({ tab, active = true, target, revision, summonTick, launcherShortcuts, onPop }: Props) {
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -113,9 +116,15 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
 
   useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
-  const { sessionRef, view, bundle, error, setError, generation, acknowledgedEvent } =
-    usePluginSession(target, revision, onPop, showToast);
-  const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, view?.preferredHeight);
+  const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent } =
+    usePluginSession(target, revision, onPop, showToast, tab);
+  const detachable = !!(!tab && bundle?.presentation && view?.tab);
+  const { detach, moving, lastField } = useDetach(detachable, bundle, sessionRef, contentRef, onPop, setError);
+  useLayoutEffect(() => {
+    if (tab && stopped) tab.onFailure(error);
+    else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
+  }, [tab, stopped, error, view, bundle, sessionRef]);
+  const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, tab ? undefined : view?.preferredHeight);
   const dispatch = useCallback<Dispatch>(event => sessionRef.current?.dispatch(event), [sessionRef]);
   const thumbnail = useCallback((fileId: string) => sessionRef.current?.thumbnail(fileId), [sessionRef]);
   const openLink = bundle?.permissions.includes("open_url")
@@ -169,14 +178,29 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   // The active layer owns focus. Do not refocus the editor on every worker render.
   const overlay = pendingConfirmation ? "confirmation" : actionsOpen ? "actions" : filterOpen ? "filter" : null;
   useLayoutEffect(() => {
+    if (!active || moving) return;
+    if (tab?.position && view?.kind === "form" && view.editor && contentRef.current && !overlay) {
+      restorePosition(contentRef.current, tab.position);
+      tab.position = undefined;
+      return;
+    }
     if (overlay === "filter") filterInputRef.current?.focus();
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
-  }, [view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, focusTarget, overlay, filterId]);
+  }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, focusTarget, overlay, filterId]);
   useFocusRecovery(
-    overlay === "filter" || (!overlay && view?.kind !== "form"),
+    active && !moving && (overlay === "filter" || (!overlay && view?.kind !== "form")),
     () => overlay === "filter" ? filterInputRef.current : focusTarget(),
     overlay === "filter" ? handleFilterKeyDown : handleKeyDown,
   );
+
+  useLayoutEffect(() => {
+    if (!active) {
+      setActionsOpen(false);
+      setFilterId(undefined);
+      setConfirmation(null);
+      pendingOpen.cancel();
+    }
+  }, [active, pendingOpen]);
 
   // Close filter popover on outside click.
   useEffect(() => {
@@ -242,7 +266,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }, [selectedIndex, selectedItem?.id]);
   useEffect(() => {
     if (returning && history.has(screen)) return;
-    document.getElementById(`beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
+    contentRef.current?.querySelector(`#beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex, selectedItem?.id, height, screen]);
 
   useLayoutEffect(() => {
@@ -354,6 +378,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
     const entries = availableActions.map(({ action, itemId }) =>
       toPanelEntry(action, () => dispatchAction(action, itemId)),
     );
+    if (detachable) entries.push({
+      id: "__beam_pop_out", label: "Pop Out", group: 98, icon: ExternalLink, keybinding: "mod+shift+Enter",
+      run: () => { setActionsOpen(false); void detach(false); },
+    });
     entries.push({
       id: "__beam_configure_plugin",
       label: "Configure Plugin…",
@@ -367,7 +395,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       },
     });
     return entries;
-  }, [availableActions, dispatchAction, setError, target.pluginId]);
+  }, [availableActions, dispatchAction, setError, target.pluginId, detachable, detach]);
 
   function toggleFilter(id: string, button: HTMLButtonElement) {
     filterTriggerRef.current = button;
@@ -434,7 +462,12 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   }
 
   function handleKeyDown(event: LauncherKey) {
-    if (ignoreKey(event) || pendingConfirmation) return;
+    if (!active || moving || ignoreKey(event) || pendingConfirmation) return;
+    if (detachable && matchesShortcut(event, "mod+shift+Enter")) {
+      event.preventDefault();
+      if (!event.repeat) void detach(false);
+      return;
+    }
 
     if (event.target instanceof Element && event.target.closest(".icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
@@ -453,6 +486,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
       if (filterOpen || actionsOpen) {
         setFilterId(undefined);
         setActionsOpen(false);
+      } else if (tab?.presentation === "picker") {
+        onPop();
+      } else if (tab && view?.kind === "form" && view.editor) {
+        return;
       } else if (searchable && searchValue.length > 0) {
         changeSearch("");
         searchInputRef.current?.focus();
@@ -567,14 +604,23 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
   );
 
   return (
-    <div ref={contentRef} data-view={view?.kind} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
+    <div ref={contentRef} inert={moving || !active} aria-busy={moving}
+      onFocusCapture={event => {
+        if (event.target.matches(".ext-form input,.ext-form textarea")) lastField.current = event.target;
+      }}
+      onBlurCapture={event => {
+        if (tab && contentRef.current && event.target.matches(".ext-form input,.ext-form textarea")) {
+          tab.position = capturePosition(contentRef.current, event.target);
+        }
+      }}
+      data-view={view?.kind} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
       onScrollCapture={event => {
         if (screen === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains("ext-scroll")) return;
         history.set(screen, { id: selectedItem?.id, scroll: event.target.scrollTop });
       }}
-      data-resizable={style ? true : undefined} data-document={documentForm || undefined} style={style}>
+      data-resizable={style || tab ? true : undefined} data-document={documentForm || undefined} style={style}>
       {!paired && <div className="ext-topbar">
-        {back}
+        {!(tab && view?.kind === "form" && view.editor) && back}
         {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}
 
         {view?.kind === "list" || view?.kind === "grid" ? (
@@ -630,6 +676,10 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
           </div>
         )}
         {headerTools && tools}
+        {detachable && <button className="icon-button" title={"Pop Out · " + formatShortcut("mod+shift+Enter")}
+          aria-label="Pop Out" disabled={moving} onMouseDown={e => e.preventDefault()} onClick={() => void detach(false)}>
+          <ExternalLink size={16} />
+        </button>}
         {chat && activePrimaryAction && <button className="toolbar-button" onClick={activatePrimary}>
           {activePrimaryAction.action.label}
         </button>}
@@ -735,7 +785,13 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
             <ListBody
               view={view}
               selectedIndex={selectedIndex}
-              onSelect={selectItem}
+              onSelect={id => {
+                selectItem(id);
+                if (tab?.presentation === "picker") {
+                  const action = primaryAction(view, flatListItems.find(item => item.id === id));
+                  if (action) dispatchAction(action.action, id);
+                }
+              }}
               onAction={dispatchAction}
             />
             {previewId && <aside key={previewId} aria-label="Preview">
@@ -780,7 +836,7 @@ function PluginContent({ target, revision, summonTick, launcherShortcuts, onPop 
             select={selectItem} run={dispatchAction} />}
         </Suspense>
 
-        {error && (view
+        {error && (view || stopped
           ? <div className="notice ext-notice" role="alert">{error}</div>
           : <PluginRecovery target={target} message={error} back={onPop}
               retry={() => void sessionRef.current?.refresh(true)} />)}

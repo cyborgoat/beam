@@ -26,6 +26,9 @@ export const rpcContract = {
   "clipboard.copy": action({ text: "string", hide: "optionalBoolean" }, "clipboard"),
   "url.open": action({ url: "string" }, "open_url"),
   "toast.show": action({ message: "string" }),
+  "tabs.open": action({ documentId: "string" }),
+  "tabs.create": action({}),
+  "tabs.close": action({}),
   "nav.pop": action({}),
   "nav.close": action({}),
 };
@@ -162,6 +165,8 @@ function view(v: unknown): boolean {
     !object(v) ||
     !actions(v) ||
     !optional(v.preferredHeight, validHeight) ||
+    !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&
+      optional(t.documentId, id => typeof id === "string" && !!id && id.length <= 1024)) ||
     !strings(v, "title", "subtitle", "navigationKey") ||
     !optional(v.controls, a => array(a, c => tool(c) ||
       (v.kind === "list" && object(c) && c.kind === "filter" && validFilter(c.filter)))) ||
@@ -269,6 +274,8 @@ export function validMessage(v: unknown): v is WorkerToHostMessage {
   )
     return false;
   switch (v.type) {
+    case "checkpoint":
+      return Number.isSafeInteger(v.id) && strings(v, "snapshot", "error");
     case "ready":
       return (
         (v.protocolVersion === undefined || v.protocolVersion === 1) &&

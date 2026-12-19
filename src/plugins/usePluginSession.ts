@@ -1,7 +1,7 @@
 import type { PluginView } from "@beam/plugin-sdk";
 import { useEffect, useRef, useState } from "react";
 import type { PluginBundle } from "../bindings";
-import { PluginSession } from "./runtime";
+import { PluginSession, type TabMount } from "./runtime";
 
 export interface ActivePluginTarget {
   pluginId: string;
@@ -11,7 +11,7 @@ export interface ActivePluginTarget {
   argument: string | null;
 }
 
-export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void) {
+export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount) {
   const { pluginId, commandId, argument } = target;
   const sessionRef = useRef<PluginSession | null>(null);
   const onPopRef = useRef(onPop);
@@ -19,6 +19,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
 
   const [view, setView] = useState<PluginView | null>(null);
   const [bundle, setBundle] = useState<PluginBundle | null>(null);
+  const [stopped, setStopped] = useState(false);
   const [error, setError] = useState("");
   const [generation, setGeneration] = useState(0);
   const [acknowledgedEvent, setAcknowledgedEvent] = useState(0);
@@ -30,6 +31,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
     setAcknowledgedEvent(0);
     const session = new PluginSession(pluginId, commandId, argument, {
       onLoading() {
+        setStopped(false);
         setView(null);
         setError("");
         setAcknowledgedEvent(0);
@@ -44,24 +46,26 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       onError(message, fatal, eventId) {
         if (eventId !== undefined) setAcknowledgedEvent(eventId);
         setError(message);
-        if (fatal) {
+        if (fatal && tab) {
+          setStopped(true);
+        } else if (fatal) {
           setView(null);
           setGeneration((value) => value + 1);
         }
       },
       onToast,
       onPop: () => onPopRef.current(),
-    });
+    }, tab);
     sessionRef.current = session;
     return () => {
       session.terminate();
       sessionRef.current = null;
     };
-  }, [pluginId, commandId, argument, onToast]);
+  }, [pluginId, commandId, argument, onToast, tab]);
 
   useEffect(() => {
     void sessionRef.current?.refresh();
   }, [pluginId, commandId, argument, revision, onToast]);
 
-  return { sessionRef, view, bundle, error, setError, generation, acknowledgedEvent };
+  return { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent };
 }

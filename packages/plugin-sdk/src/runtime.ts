@@ -50,7 +50,18 @@ export function createNavigation<T>(root: T) {
   };
 }
 
-export interface CommandContext {
+interface PresentationContext {
+  presentation: "inline" | "tab" | "picker";
+  documentId?: string;
+  openDocuments: readonly string[];
+}
+
+export interface CommandContext extends PresentationContext {
+  tabs: {
+    open(documentId: string): Promise<void>;
+    create(): Promise<void>;
+    close(): Promise<void>;
+  };
   http(url: string, options?: HttpOptions): Promise<{ status: number; body: string }>;
   readCalendar(fileId: string): Promise<string>;
   commandId: string;
@@ -68,7 +79,7 @@ export interface CommandContext {
   rerender(): void;
 }
 
-export interface RenderContext {
+export interface RenderContext extends PresentationContext {
   commandId: string;
   preferences: Record<string, string>;
   capabilities: readonly string[];
@@ -76,6 +87,9 @@ export interface RenderContext {
 
 export interface CommandHandler<State> {
   init(ctx: CommandContext): Promise<State> | State;
+  /** Called on the event queue after all prior edits. Return JSON-serializable data. */
+  exportState?(state: State): unknown;
+  restoreState?(snapshot: unknown, ctx: CommandContext): Promise<State> | State;
   render(state: State, ctx: RenderContext): PluginView;
   onEvent(
     event: PluginEvent,
@@ -110,6 +124,7 @@ export function definePlugin(definition: PluginDefinition): void {
 
   let activeHandler: CommandHandler<unknown> | null = null;
   let activeState: unknown = undefined;
+  let surface: PresentationContext = { presentation: "inline", openDocuments: [] };
   let activeCommandId = "";
   let activeArgument: string | null = null;
   let capabilities: readonly string[] = [];
@@ -136,6 +151,7 @@ export function definePlugin(definition: PluginDefinition): void {
     if (!activeHandler) return;
     try {
       const view = activeHandler.render(activeState, {
+        ...surface,
         commandId: activeCommandId,
         preferences: activePreferences,
         capabilities,
@@ -153,6 +169,12 @@ export function definePlugin(definition: PluginDefinition): void {
 
   function buildContext(): CommandContext {
     return {
+      ...surface,
+      tabs: {
+        open: documentId => rpc("tabs.open", { documentId }),
+        create: () => rpc("tabs.create"),
+        close: () => rpc("tabs.close"),
+      },
       commandId: activeCommandId,
       argument: activeArgument,
       preferences: activePreferences,
@@ -228,6 +250,16 @@ export function definePlugin(definition: PluginDefinition): void {
 
     eventChain = eventChain
       .then(async () => {
+        if (message.type === "checkpoint") {
+          try {
+            const snapshot = message.exportState ? JSON.stringify(activeHandler?.exportState?.(activeState)) : undefined;
+            if (message.exportState && snapshot === undefined) throw new Error("This editor cannot transfer its current state.");
+            scope.postMessage({ type: "checkpoint", id: message.id, snapshot });
+          } catch (error) {
+            scope.postMessage({ type: "checkpoint", id: message.id, error: String(error) });
+          }
+          return;
+        }
         if (message.type === "mount") {
           const handler = definition.commands[message.commandId];
           if (!handler) {
@@ -237,7 +269,14 @@ export function definePlugin(definition: PluginDefinition): void {
           activeArgument = message.argument ?? null;
           capabilities = message.capabilities ?? [];
           activePreferences = message.preferences ?? {};
-          activeState = await handler.init(buildContext());
+          surface = { presentation: message.presentation ?? "inline", documentId: message.documentId,
+            openDocuments: message.openDocuments ?? [] };
+          if (message.snapshot !== undefined) {
+            if (!handler.restoreState) throw new Error("This editor cannot restore drafts.");
+            activeState = await handler.restoreState(JSON.parse(message.snapshot), buildContext());
+          } else {
+            activeState = await handler.init(buildContext());
+          }
           activeHandler = handler;
           emitRender();
           return;
@@ -267,5 +306,5 @@ export function definePlugin(definition: PluginDefinition): void {
       });
   };
 
-  scope.postMessage({ type: "ready", protocolVersion: 1, capabilities: ["eventAck"], acknowledgesEvents: true });
+  scope.postMessage({ type: "ready", protocolVersion: 1, capabilities: ["eventAck", "standaloneWindow"], acknowledgesEvents: true });
 }

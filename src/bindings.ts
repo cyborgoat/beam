@@ -40,7 +40,7 @@ export const commands = {
 	previewCalculation: (expression: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_calculation", { expression }, options),
 	previewQuicklink: (url: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_quicklink", { url, query }, options),
 	updatePlugins: (change: PluginChange, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
-	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle>("plugin_load_bundle", { pluginId, commandId }, options),
+	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	pluginHttp: (pluginId: string, session: number, requestId: string, request: HttpRequest_Deserialize, onChunk: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_http", { pluginId, session, requestId, request, onChunk }, options),
 	pluginCancelHttp: (pluginId: string, session: number, requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("plugin_cancel_http", { pluginId, session, requestId }, options),
 	pluginNetworkGrant: (pluginId: string, session: number, domain: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, operation, token }, options),
@@ -64,6 +64,10 @@ export const commands = {
 	fetchPluginCatalog: (options?: InvokeOptions) => __TAURI_INVOKE<PluginCatalog_Serialize>("fetch_plugin_catalog", undefined, options),
 	pluginShowcase: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginShowcase_Serialize | null>("plugin_showcase", { pluginId }, options),
 	uninstallPlugin: (pluginId: string, purgeData: boolean, hideBundled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("uninstall_plugin", { pluginId, purgeData, hideBundled }, options),
+	openPluginTab: (pluginId: string, commandId: string, revision: number, payload: string, onlyExisting: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_plugin_tab", { pluginId, commandId, revision, payload, onlyExisting }, options),
+	takePluginTab: (options?: InvokeOptions) => __TAURI_INVOKE<TabTransfer | null>("take_plugin_tab", undefined, options),
+	finishPluginTab: (token: number, error: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_plugin_tab", { token, error }, options),
+	closePluginWindow: (cancel: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_plugin_window", { cancel }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	resizeLauncher: (height: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height }, options),
 	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
@@ -417,7 +421,24 @@ export type Outcome_Serialize = { kind: "done" } | { kind: "copy"; value: {
 	argument: string | null,
 } };
 
-export type PluginBundle = {
+export type PluginBundle = PluginBundle_Serialize | PluginBundle_Deserialize;
+
+export type PluginBundle_Deserialize = {
+	window_open: boolean,
+	presentation?: PluginPresentation | null,
+	plugin_id: string,
+	name: string,
+	icon: string,
+	version: string,
+	revision: number,
+	permissions: PluginPermission[],
+	preferences: { [key in string]: string },
+	code: string,
+};
+
+export type PluginBundle_Serialize = {
+	window_open: boolean,
+	presentation: PluginPresentation | null,
 	plugin_id: string,
 	name: string,
 	icon: string,
@@ -454,6 +475,13 @@ export type PluginNotification = {
 };
 
 export type PluginPermission = "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read";
+
+export type PluginPresentation = {
+	mode: string,
+	window: PluginWindowSpec,
+	newTabCommand: string,
+	openTabCommand: string,
+};
 
 export type PluginPreview = {
 	label: string,
@@ -526,6 +554,14 @@ export type PluginUpdateReport_Serialize = {
 export type PluginUpdateTarget = {
 	id: string,
 	version: string,
+};
+
+export type PluginWindowSpec = {
+	layout: string,
+	width: number,
+	height: number,
+	minWidth: number,
+	minHeight: number,
 };
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
@@ -607,6 +643,14 @@ export type StoredFile = {
 	name: string,
 	sizeBytes: number,
 	createdAt: number | null,
+};
+
+export type TabTransfer = {
+	token: number,
+	pluginId: string,
+	commandId: string,
+	revision: number,
+	payload: string,
 };
 
 export type TerminalId = "automatic" | "apple_terminal" | "windows_terminal" | "command_prompt" | "alacritty" | "warp";

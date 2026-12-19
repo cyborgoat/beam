@@ -1,5 +1,6 @@
 mod core;
 mod db;
+mod editor_windows;
 mod icons;
 mod index;
 mod launcher;
@@ -916,6 +917,10 @@ pub fn run() {
             plugins::dynamic::fetch_plugin_catalog,
             plugins::dynamic::plugin_showcase,
             plugins::dynamic::uninstall_plugin,
+            editor_windows::open_plugin_tab,
+            editor_windows::take_plugin_tab,
+            editor_windows::finish_plugin_tab,
+            editor_windows::close_plugin_window,
             hide_window,
             resize_launcher,
             launcher_ready
@@ -932,6 +937,7 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .manage(editor_windows::Windows::default())
         .register_asynchronous_uri_scheme_protocol("beam-icon", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -970,7 +976,10 @@ pub fn run() {
         .invoke_handler(bindings.invoke_handler())
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                editor_windows::install_quit_guard(app.handle())?;
+            }
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
             let mut db = Database::open(&data.join("beam.sqlite"))?;
@@ -1018,6 +1027,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label().starts_with(editor_windows::PREFIX) {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    editor_windows::close_requested(window);
+                }
+                return;
+            }
             if window.label() == preferences::WINDOW_LABEL {
                 if matches!(
                     event,
@@ -1060,6 +1076,18 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Could not start Beam")
         .run(|_app, _event| {
+            if let tauri::RunEvent::WindowEvent {
+                ref label, event: WindowEvent::Destroyed, ..
+            } = _event {
+                if label.starts_with(editor_windows::PREFIX) {
+                    editor_windows::destroyed(_app, label);
+                }
+            }
+            if let tauri::RunEvent::ExitRequested { ref api, .. } = _event {
+                if editor_windows::request_quit(_app) {
+                    api.prevent_exit();
+                }
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 show_launcher(_app, false);

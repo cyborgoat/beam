@@ -6,7 +6,7 @@ import { IconPicker } from "../../IconPicker";
 import { Choices } from "../../ui/choices";
 import { Select } from "../../ui/controls";
 import { PluginIcon, resolveIconGlyph } from "../../PluginIcon";
-import { useState, type RefObject } from "react";
+import { useId, useState, type RefObject } from "react";
 import { InlineAction } from "../components/InlineAction";
 
 function ColorField({ label, value, onChange }: {
@@ -58,6 +58,7 @@ export function FormBody({
   onAction: (action: ActionItem) => void;
   onSubmit: () => void;
 }) {
+  const prefix = useId();
   let boundAutoFocus = false;
   const [edits, setEdits] = useState<Record<string, { eventId: number; value: string }>>({});
 
@@ -106,14 +107,14 @@ export function FormBody({
         if (useRefForFocus) boundAutoFocus = true;
         return (
           <div key={field.id} className="ext-field" data-title={field === title || undefined}>
-            <label className={field === title ? "sr-only" : undefined} htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <label className={field === title ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <input
               ref={useRefForFocus ? firstInputRef : undefined}
-              id={`ext-field-${field.id}`}
+              id={`${prefix}-ext-field-${field.id}`}
               type="text"
               className="ext-input"
               required={field.required}
-              list={field.suggestions?.length ? `ext-suggestions-${field.id}` : undefined}
+              list={field.suggestions?.length ? `${prefix}-ext-suggestions-${field.id}` : undefined}
               onKeyDown={event => {
                 if (field !== title || !body || event.key !== "Enter" || event.nativeEvent.isComposing ||
                     event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
@@ -125,7 +126,7 @@ export function FormBody({
               value={value}
               onChange={(event) => onFieldChange(field.id, event.target.value)}
             />
-            {!!field.suggestions?.length && <datalist id={`ext-suggestions-${field.id}`}>
+            {!!field.suggestions?.length && <datalist id={`${prefix}-ext-suggestions-${field.id}`}>
               {field.suggestions.map(item => <option key={item} value={item}/>)}
             </datalist>}
             {fieldError && <span className="ext-field-error">{fieldError}</span>}
@@ -136,9 +137,9 @@ export function FormBody({
       case "textarea":
         return (
           <div key={field.id} className="ext-field" data-body={field === body || undefined}>
-            <label className={field === body ? "sr-only" : undefined} htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <label className={field === body ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <textarea
-              id={`ext-field-${field.id}`}
+              id={`${prefix}-ext-field-${field.id}`}
               className="ext-textarea"
               rows={field.rows ?? 3}
               maxLength={field.maxLength}
@@ -170,7 +171,7 @@ export function FormBody({
         }
         return (
           <div key={field.id} className="ext-field">
-            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <label htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             {field.style === "combobox" || field.style === "radio" ? (
               <Choices kind={field.style} label={field.label} options={field.options} value={value}
                 onChange={next => onFieldChange(field.id, next)} />
@@ -216,7 +217,7 @@ export function FormBody({
               />
             ) : (
               <select
-                id={`ext-field-${field.id}`}
+                id={`${prefix}-ext-field-${field.id}`}
                 className="ext-select"
                 value={value}
                 onChange={(event) => onFieldChange(field.id, event.target.value)}
@@ -237,10 +238,10 @@ export function FormBody({
       case "date":
         return (
           <div key={field.id} className="ext-field">
-            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <label htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <div className="ext-date-row">
               <input
-                id={`ext-field-${field.id}`}
+                id={`${prefix}-ext-field-${field.id}`}
                 type={field.kind === "datetime" ? "datetime-local" : field.kind}
                 className="ext-input ext-date-input"
                 value={value}
@@ -330,10 +331,10 @@ export function FormBody({
         };
         return (
           <div key={field.id} className="ext-field">
-            <label htmlFor={`ext-field-${field.id}`}>{field.label}</label>
+            <label htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <div className="ext-url-input-row">
               <input
-                id={`ext-field-${field.id}`}
+                id={`${prefix}-ext-field-${field.id}`}
                 type="text"
                 className="ext-input"
                 placeholder={field.placeholder ?? "https://example.com"}
@@ -456,7 +457,7 @@ function TagField({ field, value, onChange, error }: {
   function commit(input: string) {
     update(parseTags([...tags, input].join(",")));
   }
-  const id = "ext-field-" + field.id;
+  const id = useId() + "-ext-field-" + field.id;
   return (
     <div className="ext-tags">
       <label htmlFor={id}>{field.label}</label>

@@ -94,6 +94,12 @@ For plugins that declare an alias group, **Main alias** and **Subcommands** appe
 
 Parameterized Quicklinks accept an inline argument after the alias, or switch the search field into argument entry when prompting is enabled. Enter opens the encoded URL and Escape restores the previous query and selection. A changed or unavailable link requires reopening the command.
 
+### Tabbed plugin windows
+
+**Pop Out** moves a supported editor into a standard window. Keep the native title bar and place the horizontal tab strip, new tab button and document picker above the content. Label unnamed drafts **Untitled** and number additional unnamed drafts. A dot marks unsaved changes. Keep inactive editors mounted and restore focus, selection and scroll when switching. The standalone editor fills its window without a launcher resize grip.
+
+Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to create, S to save, W to close the active tab and 1–9 to select a tab. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs on both platforms. Escape dismisses the picker or nested view. Closing the last tab closes the window. Save, Discard and Cancel resolve pending edits before a tab, window or Beam itself closes.
+
 ## Favorites and file previews
 
 The empty launcher shows Favorites when pins are available. Pin or unpin from Actions. Active searches keep their regular ranking and show a pin beside saved items. Filters such as `ext:pdf`, `in:downloads`, `type:folder` and `modified:today` work alongside search words.

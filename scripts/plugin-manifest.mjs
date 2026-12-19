@@ -54,6 +54,17 @@ export function validateManifest(manifest, folder) {
     );
     aliases.add(alias.toLowerCase());
   }
+  const p = manifest.presentation;
+  if (p != null) {
+    const w = p.window;
+    check(p.mode === "detachable" && w?.layout === "tabs" &&
+      Object.keys(p).every(k => ["mode", "window", "newTabCommand", "openTabCommand"].includes(k)) &&
+      Object.keys(w).every(k => ["layout", "width", "height", "minWidth", "minHeight"].includes(k)) &&
+      ids.has(p.newTabCommand) && ids.has(p.openTabCommand) &&
+      [w.width, w.height, w.minWidth, w.minHeight].every(Number.isInteger) &&
+      320 <= w.minWidth && w.minWidth <= w.width && w.width <= 4096 &&
+      240 <= w.minHeight && w.minHeight <= w.height && w.height <= 4096, "presentation");
+  }
   if (manifest.aliasGroup !== undefined) {
     const group = manifest.aliasGroup;
     check(group && Object.keys(group).every(key => ["alias", "subcommands"].includes(key)), "aliasGroup");

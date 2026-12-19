@@ -563,18 +563,23 @@ pub async fn plugin_notes(
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let search = matches!(request, NoteRequest::Search { .. });
+        let writing = !matches!(
+            request,
+            NoteRequest::Search { .. }
+                | NoteRequest::Read { .. }
+                | NoteRequest::ReadDocument { .. }
+                | NoteRequest::Open { .. }
+        );
         let result = with_notebook(&app, &plugin_id, session, |book| {
-            if !matches!(
-                request,
-                NoteRequest::Search { .. }
-                    | NoteRequest::Read { .. }
-                    | NoteRequest::ReadDocument { .. }
-                    | NoteRequest::Open { .. }
-            ) {
+            if writing {
                 book.stale.store(true, Ordering::Release);
             }
             book.handle(request, Some(&app))
         })?;
+        // Other WebViews also need invalidation if filesystem watching isn't available.
+        if writing && result.is_some() {
+            let _ = app.emit("beam://notes-changed", ());
+        }
         match result {
             Some(value) => Ok(value.to_string()),
             None if search => Ok("null".to_owned()),

@@ -37,6 +37,15 @@ const SANDBOX_BOOTSTRAP = `"use strict";
 })();
 `;
 
+export interface TabMount {
+  presentation: "tab" | "picker";
+  revision: number;
+  documentId?: string;
+  openDocuments?: string[];
+  snapshot?: string;
+  onAction: (action: "tabs.open" | "tabs.create" | "tabs.close", documentId?: string) => void;
+}
+
 export interface PluginSessionCallbacks {
   onRender: (view: PluginView, eventId?: number) => void;
   onToast: (message: string) => void;
@@ -54,6 +63,9 @@ function samePreferences(left: Record<string, string>, right: Record<string, str
 }
 
 export class PluginSession {
+  private checkpointId = 0;
+  private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
+  private latest?: PluginView;
   private worker: Worker | null = null;
   private blobUrl: string | null = null;
   private bundle: PluginBundle | null = null;
@@ -81,6 +93,7 @@ export class PluginSession {
     public readonly commandId: string,
     private readonly argument: string | null,
     private readonly callbacks: PluginSessionCallbacks,
+    private readonly tab?: TabMount,
   ) {}
 
   async refresh(force = false): Promise<void> {
@@ -89,6 +102,9 @@ export class PluginSession {
       const bundle = await commands.pluginLoadBundle(this.pluginId, this.commandId);
       if (this.disposed || request !== this.request) return;
 
+      if (this.tab && (!bundle.presentation || bundle.revision !== this.tab.revision)) {
+        throw new Error("This plugin changed. Copy any unsaved work before closing this tab.");
+      }
       const previous = this.bundle;
       const sameWorker = this.worker && previous && previous.revision === bundle.revision && previous.code === bundle.code &&
         this.permissions.size === bundle.permissions.length && bundle.permissions.every((permission) => this.permissions.has(permission));
@@ -142,6 +158,24 @@ export class PluginSession {
     return eventId;
   }
 
+  // The SDK processes this after preceding events, including async saves.
+  async checkpoint(exportState = false) {
+    if (!this.worker || !this.rendered) throw new Error("The editor is unavailable.");
+    const id = ++this.checkpointId;
+    const snapshot = await new Promise<string | undefined>((resolve, reject) => {
+      const timer = window.setTimeout(() => this.checkpoints.get(id)?.(undefined, "The editor is busy. Try again."), 35000);
+      this.checkpoints.set(id, (value, error) => {
+        window.clearTimeout(timer);
+        this.checkpoints.delete(id);
+        if (error || (exportState && value === undefined)) reject(new Error(error || "Missing editor state."));
+        else resolve(value);
+      });
+      this.post({ type: "checkpoint", id, exportState });
+    });
+    await Promise.all(pendingWrites.get(this.pluginId) ?? []);
+    return { snapshot, tab: this.latest?.tab };
+  }
+
   private awaitAction(method?: RpcMethod) {
     const timeout = rpcTimeoutMs(method) + 5_000;
     const deadline = Date.now() + timeout;
@@ -174,6 +208,8 @@ export class PluginSession {
       void commands.pluginCancelHttp(this.pluginId, revision, id).catch(() => {});
     }
     this.requests.clear();
+    for (const finish of this.checkpoints.values()) finish(undefined, "The editor was interrupted.");
+    this.latest = undefined;
     this.clearActionTimer();
     this.eventId = this.lastResponse = 0;
     this.mounted = false;
@@ -201,6 +237,10 @@ export class PluginSession {
       this.fail(diagnostic ? viewError(diagnostic) : "Plugin sent an unreadable message.");
       return;
     }
+    if (message.type === "checkpoint") {
+      this.checkpoints.get(message.id)?.(message.snapshot, message.error);
+      return;
+    }
     if (message.type === "ready" && !this.mounted) {
       this.acknowledgesEvents = message.acknowledgesEvents === true || !!message.capabilities?.includes("eventAck");
       if (this.blobUrl) {
@@ -212,9 +252,13 @@ export class PluginSession {
       this.awaitStartup(rpcTimeoutMs() + 5_000, "Plugin did not finish initializing.");
       this.post({
         type: "mount",
+        presentation: this.tab?.presentation ?? "inline",
+        documentId: this.tab?.documentId,
+        openDocuments: this.tab?.openDocuments,
+        snapshot: this.tab?.snapshot,
         capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
-          "navigation", "http", "calendarRead", "managedImages"],
+          "navigation", "http", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow"] : [])],
         commandId: this.commandId,
         argument: this.argument,
         preferences: this.bundle?.preferences ?? {},
@@ -236,6 +280,8 @@ export class PluginSession {
         return;
       }
       this.rendered = true;
+      this.latest = message.view;
+      if (this.tab) this.tab.snapshot = undefined;
       window.clearTimeout(this.startupTimer);
       this.callbacks.onRender(message.view, message.eventId);
       return;
@@ -364,7 +410,7 @@ export class PluginSession {
             throw new Error("Plugin does not declare the “clipboard” permission.");
           }
           await navigator.clipboard.writeText(String(args.text ?? ""));
-          if (args.hide && this.worker === worker) {
+          if (!this.tab && args.hide && this.worker === worker) {
             await commands.hideWindow();
           }
           break;
@@ -374,11 +420,17 @@ export class PluginSession {
         case "toast.show":
           this.callbacks.onToast(String(args.message ?? ""));
           break;
+        case "tabs.open":
+        case "tabs.create":
+        case "tabs.close":
+          if (!this.tab || !this.rendered) throw new Error("No active tabbed window.");
+          this.tab.onAction(method, method === "tabs.open" ? String(args.documentId) : undefined);
+          break;
         case "nav.pop":
           if (this.worker === worker) this.callbacks.onPop();
           break;
         case "nav.close":
-          await commands.hideWindow();
+          if (!this.tab) await commands.hideWindow();
           if (this.worker === worker) this.callbacks.onPop();
           break;
         default:
