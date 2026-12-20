@@ -8,8 +8,8 @@ import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   Eye, Pin, PinOff, ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Copy,
-  CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe,
-  LoaderCircle, Settings, SlidersHorizontal, Terminal, X,
+  CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe, Info,
+  LoaderCircle, Monitor, Puzzle, Settings, Settings2, SlidersHorizontal, Terminal, X,
 } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -74,11 +74,29 @@ function canOpenInTerminal(item: Row) {
   return "path" in item && item.category !== "app";
 }
 
+function coreResultGlyph(item: CommandRow) {
+  if (item.kind === "web") return Globe;
+  switch (item.id) {
+    case "beam.core/settings": return Settings2;
+    case "beam.core/appearance": return Monitor;
+    case "beam.core/scope": return FolderOpen;
+    case "beam.core/plugins": return Puzzle;
+    case "beam.core/about": return Info;
+    default: return Settings;
+  }
+}
+
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("actions" in item) {
     if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={item.plugin} custom={item.plugin === "quicklinks"} /> : <span aria-hidden="true" />;
-    const Glyph = item.kind === "web" ? Globe : Settings;
+    const configurePluginId = item.id.startsWith("beam.core/configure/")
+      ? item.id.slice("beam.core/configure/".length)
+      : undefined;
+    if (configurePluginId && item.icon) {
+      return <PluginIcon icon={item.icon} pluginId={configurePluginId} />;
+    }
+    const Glyph = coreResultGlyph(item);
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">
         <Glyph size={16} />

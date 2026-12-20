@@ -163,16 +163,22 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 .hero-video-stage {
+  display: block;
+  position: relative;
   min-height: 0;
   padding: 0;
+  width: 100%;
   aspect-ratio: 1200 / 760;
+  background: #11161f;
 }
 
 .hero-video {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .hero-video-toggle {
@@ -303,6 +309,26 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   padding: 2rem 1rem;
   height: calc(clamp(20rem, 39vw, 27rem) + 4rem);
   grid-template-rows: minmax(0, 1fr);
+}
+
+.example-video-stage {
+  display: block;
+  position: relative;
+  padding: 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 640;
+  max-height: none;
+  background: #11161f;
+}
+
+.example-video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .example-stage picture {

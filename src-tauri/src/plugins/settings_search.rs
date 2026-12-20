@@ -132,6 +132,7 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
                 },
                 "Open",
             );
+            row.icon = plugin.icon().into();
             row.match_tier = crate::core::title::Title::new(&row.name)
                 .classify(title_query).unwrap_or(MatchTier::Path);
             rows.push(row);
@@ -188,5 +189,12 @@ mod tests {
         assert!(results("plugins", SearchScope::Files).is_empty());
         assert!(results("ray", SearchScope::All).is_empty());
         assert!(results("calculator", SearchScope::All).is_empty());
+
+        let mut rows = Vec::new();
+        Core.search("configure calculator", SearchScope::All, &Config::default(), &mut rows);
+        assert_eq!(rows[0].icon, "calculator");
+        rows.clear();
+        Core.search("quicklinks settings", SearchScope::All, &Config::default(), &mut rows);
+        assert_eq!(rows[0].icon, "link");
     }
 }

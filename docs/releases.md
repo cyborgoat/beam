@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.4` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.5` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.4` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.4`, the tag is `v0.1.4`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.5`, the tag is `v0.1.5`.
 
 ```sh
-git tag -a v0.1.4 -m "Beam v0.1.4"
-git push upstream v0.1.4
+git tag -a v0.1.5 -m "Beam v0.1.5"
+git push upstream v0.1.5
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -32,6 +32,8 @@ After a successful desktop release, [Publish Beam plugin SDK](../.github/workflo
 The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts the GitHub Actions workflow `x21labs/beam` / `publish-sdk.yml` for direct publishing through OIDC. Keep that trust configuration in sync if the workflow moves. No npm token is needed in GitHub. Retry a failed release by rerunning its workflow. A manual run on `main` performs the same checks without publishing.
 
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
+
+Beam 0.1.5 refines Dark and Light appearances with calm slate neutrals and a soft blue accent, removes redundant launcher shell outlines, keeps the search bar logo muted, uses soft-tinted plugin icon tiles, and shows matching section or plugin icons for Beam Settings search results.
 
 Beam 0.1.4 adds opt-in tabbed plugin windows. Check the desktop release first, then confirm the matching SDK was published before upgrading dependent plugins. Before publishing a plugin built against a local SDK, remove any development links and verify the archive against the pinned npm package. Check native window placement, tab switching and canceling a quit with a dirty tab on macOS and Windows.
 
