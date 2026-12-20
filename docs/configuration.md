@@ -8,7 +8,7 @@ Type `beam settings` in the launcher or open **Settings** from the menu bar or s
 2. Press the combination you want to use. Choose a different combination if another app already uses it.
 3. Close Settings and try the shortcut twice. Beam should appear and then hide.
 
-You can also change shortcuts for Actions, web search, revealing a file, copying a path and opening a terminal. **Reset** in the Hotkeys header restores the defaults. See the [keyboard reference](shortcuts.md).
+You can also change shortcuts for Actions, web search, revealing a file, copying a path and opening a terminal. **Reset Hotkeys** in the General header restores the defaults. See the [keyboard reference](shortcuts.md).
 
 ## Start at login
 

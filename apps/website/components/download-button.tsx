@@ -27,10 +27,10 @@ function detectMacArchFromWebGL(): MacArch | undefined {
     const renderer = String(
       (ext ? context.getParameter(ext.UNMASKED_RENDERER_WEBGL) : context.getParameter(context.RENDERER)) ?? "",
     );
-    if (/apple/i.test(renderer)) return "arm64";
+    if (/apple m\d+/i.test(renderer)) return "arm64";
     if (/intel/i.test(renderer)) return "x64";
   } catch {
-    // Ignore WebGL unavailability and default to Apple silicon.
+    // Leave the choice to the visitor when WebGL is unavailable.
   }
   return undefined;
 }
@@ -41,33 +41,20 @@ const serverPlatform = () => undefined;
 export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
   const platform = useSyncExternalStore(subscribe, detectPlatform, serverPlatform);
   const { release } = useLatestRelease();
-  const [macArch, setMacArch] = useState<MacArch>("arm64");
+  const [macArch, setMacArch] = useState<MacArch>();
 
   useEffect(() => {
     if (platform !== "macOS") return;
     let active = true;
 
     const uaData = (navigator as Navigator & { userAgentData?: NavigatorUAData }).userAgentData;
-    if (uaData?.getHighEntropyValues) {
-      void uaData
-        .getHighEntropyValues(["architecture"])
-        .then(({ architecture }) => {
-          if (!active) return;
-          if (architecture === "x86") {
-            setMacArch("x64");
-          } else if (architecture === "arm") {
-            setMacArch("arm64");
-          }
-        })
-        .catch(() => {
-          if (!active) return;
-          const fallback = detectMacArchFromWebGL();
-          if (fallback) setMacArch(fallback);
-        });
-    } else {
-      const fallback = detectMacArchFromWebGL();
-      if (fallback) setMacArch(fallback);
-    }
+    void (async () => {
+      const hints = await uaData?.getHighEntropyValues?.(["architecture"]).catch(() => undefined);
+      if (!active) return;
+      if (hints?.architecture === "x86") setMacArch("x64");
+      else if (hints?.architecture === "arm") setMacArch("arm64");
+      else setMacArch(detectMacArchFromWebGL());
+    })();
 
     return () => {
       active = false;
@@ -76,7 +63,7 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
 
   const label = platform ? `Download for ${platform}` : "Download Beam";
   const suffix =
-    platform === "Windows" ? "windows-x64.exe" : platform === "macOS" ? `macos-${macArch}.dmg` : undefined;
+    platform === "Windows" ? "windows-x64.exe" : platform === "macOS" && macArch ? `macos-${macArch}.dmg` : undefined;
   const href = suffix ? getInstallerUrl(release, suffix, true).href : "/#download";
   const appearance = navbar
     ? "min-h-10 border border-border bg-background px-4 hover:bg-muted"

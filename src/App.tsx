@@ -9,7 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   Eye, Pin, PinOff, ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Copy,
   CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe, Info,
-  LoaderCircle, Monitor, Puzzle, Settings, Settings2, SlidersHorizontal, Terminal, TriangleAlert, X,
+  LoaderCircle, Monitor, Puzzle, Settings, Settings2, SlidersHorizontal, Terminal, X,
 } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -33,7 +33,6 @@ import { Tutorial } from "./Tutorial";
 const PluginView = lazy(() => import("./plugins/PluginView"));
 
 const native = isTauri();
-const developmentNoticeKey = "beam.developmentNoticeDismissed";
 const scopeLabels: Record<SearchScope, string> = {
   all: "All",
   apps: "Apps",
@@ -150,9 +149,6 @@ export function App({
   const [summonTick, setSummonTick] = useState(0);
   const [webStuck, setWebStuck] = useState(false);
   const [toast, setToast] = useState("");
-  const [showDevelopmentNotice, setShowDevelopmentNotice] = useState(
-    () => localStorage.getItem(developmentNoticeKey) !== "true",
-  );
   const [error, setError] = useState("");
 
   const launcher = useRef<HTMLElement>(null);
@@ -738,20 +734,6 @@ export function App({
           <FilePreview file={preview} back={backToSearch} open={() => { backToSearch(); void execute("open", preview); }} />
         ) : (
           <>
-        {showDevelopmentNotice && (
-          <aside className="development-notice" aria-label="Development notice">
-            <TriangleAlert size={15} aria-hidden="true" />
-            <span>Beam is under development. {mac ? "Apple hasn’t notarized this app yet." : "The Windows installer is unsigned."}</span>
-            <button type="button" className="icon-button" aria-label="Dismiss development notice"
-              onClick={() => {
-                setShowDevelopmentNotice(false);
-                input.current?.focus();
-                localStorage.setItem(developmentNoticeKey, "true");
-              }}>
-              <X size={14} aria-hidden="true" />
-            </button>
-          </aside>
-        )}
         <div className="search-field">
           <span className="search-logo" aria-hidden="true">
             <span className="search-logo-glyph" />

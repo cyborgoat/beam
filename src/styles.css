@@ -150,21 +150,6 @@ button svg { flex: none; }
   background: var(--raised);
 }
 
-.development-notice {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 4px 14px 4px 22px;
-  border-radius: 16px 16px 0 0;
-  border-bottom: 1px solid var(--divider);
-  background: rgb(245 158 11 / 10%);
-  font-size: 12px;
-}
-
-.development-notice > svg { color: #fbbf24; }
-:root[data-theme="light"] .development-notice > svg { color: #92400e; }
-.development-notice .icon-button { margin-left: auto; }
-
 .search-field {
   display: flex;
   height: 60px;
@@ -390,16 +375,6 @@ kbd {
 
 .result[aria-selected="true"] {
   background: var(--selected);
-}
-
-.item-icon {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: var(--radius-control);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--raised));
 }
 
 .result-icon {
@@ -1069,25 +1044,12 @@ kbd {
   pointer-events: none;
 }
 
-.hotkey-row-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .hotkey-row-title {
   color: var(--text);
   font-size: 13px;
   font-weight: 400;
   line-height: 1.3;
   letter-spacing: -.01em;
-}
-
-.hotkey-row-subtitle {
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.35;
 }
 
 .terminal-select {
@@ -2202,7 +2164,6 @@ kbd {
   align-items: center;
   gap: 6px;
 }
-.plugin-version { color: var(--muted); font-size: 11px; }
 
 .plugin-actions {
   display: flex;

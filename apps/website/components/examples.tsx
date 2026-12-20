@@ -48,10 +48,18 @@ export function Examples() {
 
   useEffect(() => {
     if (hovered || focused || paused || reducedMotion) return;
-    const timer = window.setTimeout(() => {
-      if (document.visibilityState === "visible") setSelected(examples[(index + 1) % examples.length].id);
-    }, AUTO_ADVANCE_MS);
-    return () => window.clearTimeout(timer);
+    let timer: number | undefined;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      timer = window.setTimeout(() => setSelected(examples[(index + 1) % examples.length].id), AUTO_ADVANCE_MS);
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
   }, [index, hovered, focused, paused, reducedMotion]);
 
   return (

@@ -5,27 +5,27 @@ import { useEffect, useRef, useState } from "react";
 
 export function HeroShowcase() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      video.pause();
-      setPlaying(false);
-      return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!media.matches) void video.play().catch(() => {});
+    function onChange() {
+      if (media.matches) video?.pause();
     }
-    void video.play().catch(() => setPlaying(false));
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
   }, []);
 
   function togglePlayback() {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      void video.play().then(() => setPlaying(true)).catch(() => {});
+      void video.play().catch(() => {});
     } else {
       video.pause();
-      setPlaying(false);
     }
   }
 
@@ -34,7 +34,8 @@ export function HeroShowcase() {
       <video
         ref={videoRef}
         className="hero-video"
-        autoPlay
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
         loop
         muted
         playsInline

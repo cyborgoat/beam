@@ -19,7 +19,7 @@ export const examples = [
     id: "documents",
     icon: Eye,
     title: "Preview PDFs and Markdown",
-    description: "Press Shift+Space to page through a PDF. In a notes plugin, choose Preview to see your Markdown as a formatted checklist.",
+    description: "Press Shift+Space to preview a PDF, then use the page arrows to navigate. In a notes plugin, choose Preview to see your Markdown as a formatted checklist.",
     alt: "A two-page PDF preview is followed by a Markdown note switching from source text to a formatted checklist.",
   },
   {
