@@ -90,7 +90,7 @@ function detectShortcutPlatform(): ShortcutPlatform {
 const subscribe = () => () => {};
 const serverPlatform = (): ShortcutPlatform => "macOS";
 
-export function ShortcutsSection() {
+export function ShortcutsSection({ compact = false }: { compact?: boolean } = {}) {
   const detected = useSyncExternalStore(subscribe, detectShortcutPlatform, serverPlatform);
   const [override, setOverride] = useState<ShortcutPlatform | null>(null);
   const platform = override ?? detected;
@@ -98,13 +98,13 @@ export function ShortcutsSection() {
   return (
     <div className="shortcuts-layout">
       <div className="shortcuts-header">
-        <div>
+        {!compact && <div>
           <h2 id="shortcuts-title" className="section-title">Beam keyboard shortcuts</h2>
           <p className="mt-2 max-w-[46ch] text-muted-foreground">
             Open Beam with Option+Space on macOS or Alt+Space on Windows. You can change the shortcuts in{" "}
             <span className="font-medium text-foreground">Settings → General → Hotkeys</span>.
           </p>
-        </div>
+        </div>}
         <div className="platform-toggle" role="group" aria-label="Shortcut platform">
           {(["macOS", "Windows"] as const).map((option) => (
             <button

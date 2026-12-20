@@ -25,7 +25,7 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start 
 | Search a website | On a fresh install, type `wiki lunar eclipse` to search Wikipedia with Quicklinks. |
 | Keep a command close at hand | Choose **Pin to Favorites** in Actions. Clear the search field to see it. |
 
-Local file search works offline and matches names and paths. You choose which folders and file types Beam indexes. See the [file search guide](https://beam.x21labs.com/guides/file-search), [keyboard shortcuts](#usage) and [plugin directory](https://beam.x21labs.com/plugins).
+Local file search works offline and matches names and paths. You choose which folders and file types Beam indexes. See the [file search guide](https://beam.x21labs.com/docs/file-search), [keyboard shortcuts](#usage) and [plugin directory](https://beam.x21labs.com/plugins).
 
 ## Download
 
@@ -34,7 +34,7 @@ Get Beam from the [download page](https://beam.x21labs.com/#download) or [GitHub
 - **macOS** — Choose the Apple silicon or Intel `.dmg` for your Mac. Drag Beam into Applications, eject the disk image and open Beam from Applications.
 - **Windows** — Download the x64 `.exe` and run the installer.
 
-Beam is under development. The macOS build is signed ad hoc and isn’t notarized. The Windows installer is unsigned. See the [installation guide](https://beam.x21labs.com/guides/install) for help with Gatekeeper, SmartScreen and your first search.
+Beam is under development. The macOS build is signed ad hoc and isn’t notarized. The Windows installer is unsigned. See the [installation guide](https://beam.x21labs.com/docs/install) for help with Gatekeeper, SmartScreen and your first search.
 
 ## Installation from source
 
@@ -102,7 +102,7 @@ Try the examples from Calculator’s Overview in Beam, or edit a calculation in 
 
 ## Downloadable plugins
 
-Try the [interactive starter](https://beam.x21labs.com/guides/build-a-plugin), then create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
+Try the [interactive starter](https://beam.x21labs.com/docs/build-a-plugin), then create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
 
 In a supported editor, choose **Pop Out** or press **⌘⇧Enter** (Windows **Ctrl+Shift+Enter**) to move your draft into a resizable window. Use **+** to start another tab or the magnifying glass to open a document. Beam keeps the launcher available while you work.
 
@@ -134,6 +134,8 @@ Run these commands from the repository root.
 For changes, open a pull request and run the frontend build and Rust tests locally. To report a bug, [open an issue](https://github.com/x21labs/beam/issues) with your OS and steps to reproduce.
 
 ## Project documentation
+
+Browse the [Beam documentation](https://beam.x21labs.com/docs) or start with the [Quickstart](docs/quickstart.md), [configuration guide](docs/configuration.md), [SDK guide](docs/sdk.md) or [contributor guide](docs/development.md).
 
 - [Architecture](docs/architecture.md) covers Tauri, search, indexing, and persistence.
 - [Plugin developer guide](docs/plugin-developer-guide.md) covers hot-swappable plugins, the SDK, and [standalone examples](https://github.com/x21labs/beam-plugins/tree/main/examples).

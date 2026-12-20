@@ -164,7 +164,7 @@ export default function Home() {
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <a href={guidePath} className="hover:underline">File search guide</a>
             <a href={pluginGuidePath} className="hover:underline">Build a plugin</a>
-            <a href={`${repository}/tree/main/docs`} className="hover:underline">Documentation</a>
+            <a href="/docs" className="hover:underline">Documentation</a>
             <a href="#faq" className="hover:underline">FAQ</a>
             <a href={`${repository}/releases`} className="hover:underline">Releases</a>
             <a href={repository} className="hover:underline">Source</a>

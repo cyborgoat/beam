@@ -2,13 +2,19 @@
 
 Beam is a free, open-source desktop launcher for macOS and Windows. It searches a local index of apps, files and folders. You can preview files, run calculations, open a terminal and search websites from the same search bar.
 
+[Search the documentation](https://beam.x21labs.com/docs) or read the guides here.
+
 ## Start using Beam
 
-1. [Choose an installer](../README.md#download) for an Apple silicon Mac, Intel Mac or Windows x64 PC.
-2. Press **Option+Space** on macOS or **Alt+Space** on Windows. Type an app name and press Enter.
-3. Try the [file search guide](https://beam.x21labs.com/guides/file-search) for filters and previews or check the [shortcut table](../README.md#usage) for Finder, File Explorer and terminal actions.
-4. Explore [Calculator and Quicklinks](../README.md#built-in-plugins), [browse optional plugins](https://beam.x21labs.com/plugins) and [customize plugin shortcuts](../README.md#downloadable-plugins).
-5. [Build your first plugin](https://beam.x21labs.com/guides/build-a-plugin) with TypeScript and run it in your installed copy of Beam.
+1. [Install Beam](install.md) and try the [Quickstart](quickstart.md).
+2. Explore [the launcher](using-beam.md), [file search and previews](file-search.md) and [keyboard shortcuts](shortcuts.md).
+3. [Configure Beam](configuration.md) and [manage plugins and commands](plugins.md).
+4. Find answers in [FAQ and troubleshooting](faq.md).
+
+## Build and contribute
+
+- [Build your first plugin](build-a-plugin.md) and extend it with the [SDK guide](sdk.md).
+- [Develop Beam](development.md) to run the desktop app, work on the website and contribute changes.
 
 Adding commands to an existing plugin? Start with [grouped aliases](plugin-developer-guide.md#grouped-aliases), then follow the [migration checklist](plugin-developer-guide.md#migrate-an-existing-plugin) to keep existing command IDs and test the new shortcuts.
 

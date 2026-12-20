@@ -77,7 +77,7 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
   const label = platform ? `Download for ${platform}` : "Download Beam";
   const suffix =
     platform === "Windows" ? "windows-x64.exe" : platform === "macOS" ? `macos-${macArch}.dmg` : undefined;
-  const href = suffix ? getInstallerUrl(release, suffix, true).href : "#download";
+  const href = suffix ? getInstallerUrl(release, suffix, true).href : "/#download";
   const appearance = navbar
     ? "min-h-10 border border-border bg-background px-4 hover:bg-muted"
     : "min-h-12 bg-primary px-5 text-primary-foreground hover:bg-neutral-800";

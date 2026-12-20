@@ -59,7 +59,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   color: var(--foreground);
 }
 
-@media (min-width: 640px) {
+@media (min-width: 760px) {
   .nav-link { display: inline-flex; }
 }
 
@@ -661,25 +661,4 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
     padding: .75rem .4rem;
   }
 
-}
-
-.plugin-guide section {
-  max-width: 46rem;
-  margin: 3rem auto 0;
-  border-top: 1px solid var(--border);
-  padding-top: 2rem;
-}
-.plugin-guide h2 { font-size: 1.5rem; font-weight: 600; letter-spacing: -.03em; }
-.plugin-guide section p { margin-top: .875rem; line-height: 1.75; color: var(--muted-foreground); }
-.plugin-guide section a { color: var(--foreground); font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
-.plugin-guide section code { font-size: .9em; }
-.plugin-guide p code { color: var(--foreground); overflow-wrap: anywhere; }
-.plugin-guide pre {
-  margin-block: 1.25rem;
-  padding: 1.25rem;
-  overflow-x: auto;
-  border-radius: .75rem;
-  background: var(--stage);
-  color: white;
-  line-height: 1.7;
 }

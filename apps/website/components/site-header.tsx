@@ -30,10 +30,11 @@ function Navigation() {
         </a>
         <nav aria-label="Main navigation" className="flex items-center gap-1.5 text-sm font-medium sm:gap-2">
           <a href="/#features" className="nav-link">Features</a>
-          <a href="/plugins" className="text-sm font-medium hover:underline">Plugins</a>
+          <a href="/plugins" className="text-sm font-medium hover:underline max-[359px]:hidden">Plugins</a>
+          <a href="/docs" className="px-1.5 py-2 hover:underline">Docs</a>
           <a href="/#shortcuts" className="nav-link">Shortcuts</a>
           <a href="/#faq" className="nav-link">FAQ</a>
-          <a aria-label="Beam repository on GitHub" className="hidden size-10 shrink-0 place-items-center rounded-md hover:bg-muted min-[370px]:grid" href={repository}>
+          <a aria-label="Beam repository on GitHub" className="hidden size-10 shrink-0 place-items-center rounded-md hover:bg-muted min-[460px]:grid" href={repository}>
             <Github size={19} aria-hidden="true" />
           </a>
           <DownloadButton navbar />

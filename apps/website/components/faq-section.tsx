@@ -1,5 +1,5 @@
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { guidePath, installGuidePath, pluginGuidePath, repository, site } from "@/lib/site";
+import { guidePath, installGuidePath, pluginGuidePath, site } from "@/lib/site";
 import { StructuredData } from "@/components/structured-data";
 
 const faqs = [
@@ -49,10 +49,10 @@ export function FaqSection() {
         </p>
         <p className="mt-4 text-sm">
           <a
-            href={`${repository}/tree/main/docs`}
+            href="/docs"
             className="inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline"
           >
-            Read the docs on GitHub <ArrowUpRight size={14} aria-hidden="true" />
+            Browse documentation <ArrowUpRight size={14} aria-hidden="true" />
           </a>
         </p>
       </div>

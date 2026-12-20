@@ -6,17 +6,23 @@ Platform detection updates the hero download button’s label, icon, and direct 
 
 ## Product pages and search visibility
 
-The shared header links to the [installation guide](https://beam.x21labs.com/guides/install) above the navigation. Downloads and the installation FAQ link to the same guide. Keep its security warnings aligned with the signing status of each release.
+The shared header links to the [installation guide](https://beam.x21labs.com/docs/install) above the navigation. Downloads and the installation FAQ link to the same guide. Keep its security warnings aligned with the signing status of each release.
 
-The [homepage](https://beam.x21labs.com/) explains Beam’s desktop search, supported platforms, default shortcuts, built-in commands and offline behavior. Lead with a recognizable moment, such as looking up a figure while writing. Keep the platform and product category visible next to the headline. Use precise, descriptive titles for search results and keep examples specific to released features. Check installer targets against the desktop workflow and query examples against the [filter parser](../src-tauri/src/core/filters.rs). The [file search guide](https://beam.x21labs.com/guides/file-search) covers practical searches and troubleshooting. Plugin details come from each published package.
+The [homepage](https://beam.x21labs.com/) explains Beam’s desktop search, supported platforms, default shortcuts, built-in commands and offline behavior. Lead with a recognizable moment, such as looking up a figure while writing. Keep the platform and product category visible next to the headline. Use precise, descriptive titles for search results and keep examples specific to released features. Check installer targets against the desktop workflow and query examples against the [filter parser](../src-tauri/src/core/filters.rs). The [file search guide](https://beam.x21labs.com/docs/file-search) covers practical searches and troubleshooting. Plugin details come from each published package.
 
 Use the [shared page metadata](../apps/website/lib/site.ts) for the title, description, canonical URL and link previews on each page. The homepage describes Beam as a software application in JSON-LD. Its feature list and FAQ answers come from the same data as the visible text.
 
 After adding a page, link to it from related content and include it in [sitemap.ts](../apps/website/app/sitemap.ts). Plugin pages enter and leave the sitemap automatically with the catalog. After a static build, check `out/robots.txt`, `out/sitemap.xml` and the canonical URL in each exported HTML file. The sitemap lists public pages only.
 
+## Documentation
+
+The [documentation hub](https://beam.x21labs.com/docs) uses Markdown from this directory. To add a guide, register its slug, title, description and group in [documentation.ts](../apps/website/lib/documentation.ts). Use a single page title, descriptive second-level headings and relative Markdown links so the same article works on GitHub. The static build generates the sidebar, page outlines, previous and next links, sitemap entries and the section search index at `/docs/search.json`.
+
+The original `/guides/install`, `/guides/file-search` and `/guides/build-a-plugin` routes render the same articles with canonical URLs under `/docs`. Keep shared section anchors stable for bookmarks. Check the interactive greeting and platform shortcuts when updating those guides.
+
 ## Visual design
 
-Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with `Features`, `Plugins`, `Shortcuts`, and `FAQ` links on `>= 640px`), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), responsive searchable Settings overview (`SettingsOverview`), downloads, and product FAQ (`FaqSection` covering pricing, platforms, offline use, search scope and history) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
+Use the shared off-white canvas, near-black text, and thin gray rules across the site. Keep the muted blue lighting inside the charcoal launcher frames. Align the header (with Docs available at every width and extra homepage links from 760 px), hero, examples, 6-card highlights, interactive keyboard shortcuts (`ShortcutsSection` with macOS/Windows toggle), responsive searchable Settings overview (`SettingsOverview`), downloads, and product FAQ (`FaqSection` covering pricing, platforms, offline use, search scope and history) to the same content width. The hero pairs one primary action with a 60fps live-typing showcase video (`HeroShowcase`, with play/pause control and reduced-motion poster fallback).
 
 Capture the current launcher on a simple dark gradient without a menu bar or background windows as smooth 60 fps videos (`webm` + `mp4`) paired with full-frame WebP posters. The hero recording is `1200×760`. The five example videos are `1200×640`. Pair a vertical list of tasks with a single video on the right in a 35/65 split. Expand the selected description under its title. Below 900 px, place the video above the list. Use the up and down arrows to switch tasks or swipe across the video. Hover and focus pause automatic switching. Pause stops both playback and automatic switching. Reduced motion starts on a static poster and allows manual playback.
 
@@ -24,7 +30,7 @@ The [walkthrough](../apps/website/lib/examples.ts) covers app search and calcula
 
 Use the same two-column layout as Downloads for the homepage Plugins section. Pair a short introduction and **Browse plugins** link with up to three catalog entries using their catalog artwork or manifest glyphs. Keep screenshots on the detail pages. The [directory](https://beam.x21labs.com/plugins) lists all downloadable plugins alphabetically and filters them locally by name, description or command name. Each row links to a detail page where visitors can install the plugin in Beam or download its versioned archive. Update screenshots, examples and captions in the plugin package.
 
-The [first plugin walkthrough](https://beam.x21labs.com/guides/build-a-plugin) includes an interactive illustration of the generator’s greeting command. It runs locally in the page. When the [generator template](https://github.com/x21labs/beam-plugins/tree/main/tools/create-beam-plugin/template) changes, check the walkthrough, demo and [developer reference](plugin-developer-guide.md) together.
+The [first plugin walkthrough](https://beam.x21labs.com/docs/build-a-plugin) includes an interactive illustration of the generator’s greeting command. It runs locally in the page. When the [generator template](https://github.com/x21labs/beam-plugins/tree/main/tools/create-beam-plugin/template) changes, check the walkthrough, demo and [developer reference](plugin-developer-guide.md) together.
 
 ## Local development
 
