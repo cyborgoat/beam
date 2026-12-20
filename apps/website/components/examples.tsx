@@ -1,46 +1,9 @@
 "use client";
 
 import * as Tabs from "@radix-ui/react-tabs";
-import { AppWindow, Eye, FolderSearch, Pause, Play, SlidersHorizontal, Star } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-
-const examples = [
-  {
-    id: "apps",
-    icon: AppWindow,
-    title: "Launch apps instantly",
-    description: "Type “vsc” to open VS Code. The same search bar handles calculations and web shortcuts.",
-    alt: "Beam finds VS Code, calculates 2400 × 3.85 and looks up a lunar eclipse on Wikipedia.",
-  },
-  {
-    id: "files",
-    icon: FolderSearch,
-    title: "Search and filter files",
-    description: "Type “brief ext:pdf in:documents” to find matching PDFs in your Documents folder.",
-    alt: "Adding file type and folder filters narrows the results to two PDF files.",
-  },
-  {
-    id: "preview",
-    icon: Eye,
-    title: "Preview documents",
-    description: "Press Shift+Space to flip through a PDF in Beam. Press Esc to return to your results.",
-    alt: "Beam previews a trail guide with a route map on the first page and an elevation chart on the second.",
-  },
-  {
-    id: "actions",
-    icon: Star,
-    title: "Pin your favorites",
-    description: "Press Command+K on Mac or Ctrl+K on Windows and choose Pin to Favorites to keep a file handy.",
-    alt: "Project Brief.pdf is pinned from Actions and appears in Favorites when the search field clears.",
-  },
-  {
-    id: "settings",
-    icon: SlidersHorizontal,
-    title: "Customize Beam",
-    description: "Change your shortcuts, adjust the launcher’s appearance or choose which plugins to use.",
-    alt: "Beam Settings shows keyboard shortcuts, theme and opacity controls, and installed plugins.",
-  },
-];
+import { examples } from "@/lib/examples";
 
 const AUTO_ADVANCE_MS = 6000;
 

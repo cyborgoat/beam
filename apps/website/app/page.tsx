@@ -1,5 +1,6 @@
-import { Calculator, ChevronRight, FileText, Link2, PanelsTopLeft, Puzzle, Terminal } from "lucide-react";
+import { ChevronRight, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
 import { PluginIcon } from "@/components/plugin-icon";
+import { examples } from "@/lib/examples";
 import { listSitePlugins } from "@/lib/plugins";
 import { DownloadButton } from "@/components/download-button";
 import { Downloads } from "@/components/downloads";
@@ -17,14 +18,14 @@ export const metadata = pageMetadata("/", "Beam | Desktop launcher for macOS and
 
 const highlights = [
   {
-    icon: FileText,
-    title: "Read Markdown",
-    description: <>Select a <code>.md</code> file and press Shift+Space to read its source. Some plugins also show formatted Markdown with headings and lists.</>,
+    icon: Star,
+    title: "Pin your favorites",
+    description: "Choose Pin to Favorites in Actions. Clear the search field to see your pinned apps, files, folders and commands.",
   },
   {
-    icon: PanelsTopLeft,
-    title: "Keep an editor open",
-    description: "Choose Pop Out in a supported plugin to edit documents in tabs while you keep using the launcher.",
+    icon: SlidersHorizontal,
+    title: "Customize Beam",
+    description: "Change the launcher shortcut in Settings → General. Under Appearance, choose a theme and adjust the launcher’s opacity.",
   },
   {
     icon: Puzzle,
@@ -37,9 +38,9 @@ const highlights = [
     description: "Select a project folder and choose Open in Terminal. If you select a file, Beam starts the terminal in its parent folder.",
   },
   {
-    icon: Calculator,
-    title: "Calculate as you type",
-    description: <>Type <code>2 * (3 + 4)</code> to see 14 in the launcher. Press Enter to copy the answer with the built-in Calculator.</>,
+    icon: FileText,
+    title: "Check a file’s source",
+    description: <>Select a <code>.md</code> file or a source file and press Shift+Space to read the text. Press Enter to open it in your usual app.</>,
   },
   {
     icon: Link2,
@@ -72,9 +73,9 @@ export default function Home() {
             sameAs: repository,
             publisher: { "@type": "Organization", name: "x21labs", url: "https://www.x21labs.com" },
             image: site + "/beam-icon.png",
-            screenshot: ["brief", "preview", "reveal", "settings"].map(name => site + "/examples/" + name + ".webp"),
+            screenshot: examples.map(({ id }) => site + "/examples/" + id + "-poster.webp"),
             downloadUrl: site + "/#download",
-            featureList: ["Launch apps", "Search files by name and path", "Preview documents", "Pin favorites", ...highlights.map(feature => feature.title)],
+            featureList: [...examples, ...highlights].map(feature => feature.title),
           },
         ],
       }} />
