@@ -1,4 +1,4 @@
-import { Calculator, ChevronRight, FileSearch, FolderSearch, Link2, Star, Terminal } from "lucide-react";
+import { Calculator, ChevronRight, FileText, Link2, PanelsTopLeft, Puzzle, Terminal } from "lucide-react";
 import { PluginIcon } from "@/components/plugin-icon";
 import { listSitePlugins } from "@/lib/plugins";
 import { DownloadButton } from "@/components/download-button";
@@ -17,19 +17,19 @@ export const metadata = pageMetadata("/", "Beam | Desktop launcher for macOS and
 
 const highlights = [
   {
-    icon: FolderSearch,
-    title: "Search by name and path",
-    description: <>Remember downloading a receipt? Try <code>receipt ext:pdf in:downloads</code> to look for it in Downloads.</>,
+    icon: FileText,
+    title: "Read Markdown",
+    description: <>Select a <code>.md</code> file and press Shift+Space to read its source. Some plugins also show formatted Markdown with headings and lists.</>,
   },
   {
-    icon: FileSearch,
-    title: "Preview files",
-    description: "Press Shift+Space to preview a PDF, image, text file or source code. Press Enter to open the file in its usual app.",
+    icon: PanelsTopLeft,
+    title: "Keep an editor open",
+    description: "Choose Pop Out in a supported plugin to edit documents in tabs while you keep using the launcher.",
   },
   {
-    icon: Star,
-    title: "Pin favorites",
-    description: "Choose Pin to Favorites in Actions. Clear the search field to see your pinned apps, folders, files and commands.",
+    icon: Puzzle,
+    title: "Shorten a plugin command",
+    description: "Set a short alias in a plugin’s Commands tab. Type the alias in Beam and press Enter to run the command.",
   },
   {
     icon: Terminal,
@@ -74,7 +74,7 @@ export default function Home() {
             image: site + "/beam-icon.png",
             screenshot: ["brief", "preview", "reveal", "settings"].map(name => site + "/examples/" + name + ".webp"),
             downloadUrl: site + "/#download",
-            featureList: [...highlights.map(feature => feature.title), "Install plugins and customize command aliases"],
+            featureList: ["Launch apps", "Search files by name and path", "Preview documents", "Pin favorites", ...highlights.map(feature => feature.title)],
           },
         ],
       }} />
