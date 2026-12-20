@@ -89,7 +89,7 @@ button svg { flex: none; }
   background: var(--search-bg);
   -webkit-backdrop-filter: blur(22px) saturate(0.55);
   backdrop-filter: blur(22px) saturate(0.55);
-  box-shadow: 0 5px 12px rgb(0 0 0 / 28%), 0 1px 3px rgb(0 0 0 / 18%), inset 0 0 0 1px var(--search-border);
+  box-shadow: 0 5px 12px rgb(0 0 0 / 28%), 0 1px 3px rgb(0 0 0 / 18%);
   transition: box-shadow 180ms ease;
 }
 
@@ -102,7 +102,7 @@ button svg { flex: none; }
 }
 
 .launcher-shell:focus-within {
-  box-shadow: 0 5px 12px rgb(0 0 0 / 30%), 0 1px 3px rgb(0 0 0 / 20%), inset 0 0 0 1px var(--search-outline);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 32%), 0 1px 3px rgb(0 0 0 / 20%);
 }
 
 .launcher-body {
@@ -174,11 +174,6 @@ button svg { flex: none; }
   background: var(--muted);
   -webkit-mask: url("../src-tauri/icons/trayTemplate@2x.png") center / contain no-repeat;
   mask: url("../src-tauri/icons/trayTemplate@2x.png") center / contain no-repeat;
-  transition: background 180ms ease;
-}
-
-.launcher-shell:focus-within .search-logo-glyph {
-  background: color-mix(in srgb, var(--accent) 82%, var(--muted));
 }
 
 .search-field input {
@@ -524,13 +519,13 @@ kbd {
   background: rgb(var(--panel-rgb) / var(--panel-opacity));
   -webkit-backdrop-filter: blur(22px) saturate(0.55);
   backdrop-filter: blur(22px) saturate(0.55);
-  box-shadow: 0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 28%), inset 0 0 0 1px var(--search-border);
+  box-shadow: 0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 28%);
   transform-origin: bottom right;
   animation: action-panel-in 130ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
 :root[data-theme="light"] .action-panel {
-  box-shadow: 0 14px 34px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 9%), inset 0 0 0 1px var(--search-border);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 9%);
 }
 
 @keyframes action-panel-in {
@@ -1534,17 +1529,17 @@ kbd {
 
 .theme-preview-dark .theme-preview-bar {
   background: rgb(14 19 26 / 90%);
-  box-shadow: inset 0 0 0 1px rgb(126 168 248 / 22%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 28%);
 }
 
 .theme-preview-light .theme-preview-bar {
   background: rgb(255 255 255 / 94%);
-  box-shadow: inset 0 0 0 1px rgb(49 96 186 / 18%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 10%);
 }
 
 .theme-preview-system .theme-preview-bar {
   background: linear-gradient(115deg, rgb(14 19 26 / 92%) 50%, rgb(255 255 255 / 94%) 50%);
-  box-shadow: inset 0 0 0 1px rgb(120 140 175 / 30%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
 }
 
 .theme-preview-dot {
@@ -1656,7 +1651,7 @@ kbd {
   background: var(--search-bg);
   -webkit-backdrop-filter: blur(18px) saturate(0.55);
   backdrop-filter: blur(18px) saturate(0.55);
-  box-shadow: 0 6px 16px rgb(0 0 0 / 26%), inset 0 0 0 1px var(--search-border);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 26%);
 }
 
 .opacity-preview-text {
@@ -2389,12 +2384,12 @@ kbd {
   background: rgb(var(--panel-rgb) / var(--panel-opacity));
   -webkit-backdrop-filter: blur(22px) saturate(0.55);
   backdrop-filter: blur(22px) saturate(0.55);
-  box-shadow: 0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 28%), inset 0 0 0 1px var(--search-border);
+  box-shadow: 0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 28%);
   animation: action-panel-in 130ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
 :root[data-theme="light"] .ext-filter-popover {
-  box-shadow: 0 14px 34px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 9%), inset 0 0 0 1px var(--search-border);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 9%);
 }
 
 @media (prefers-reduced-motion: reduce) {
