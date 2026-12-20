@@ -302,7 +302,8 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 
 .example-video-stage {
   display: block;
-  width: 100%;
+  width: min(100%, 900px);
+  margin-inline: auto;
   aspect-ratio: 1200 / 640;
   background: #11161f;
 }
@@ -318,9 +319,8 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 
 .example-caption {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: .3rem .85rem;
+  flex-direction: column;
+  gap: .3rem;
   padding-top: .95rem;
   font-size: .9rem;
   line-height: 1.5;

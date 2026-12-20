@@ -156,7 +156,6 @@ export function Examples() {
 
   return (
     <Tabs.Root
-      className="mx-auto max-w-[900px]"
       value={selected}
       onValueChange={scrollToTab}
       orientation="horizontal"
