@@ -66,8 +66,8 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
     platform === "Windows" ? "windows-x64.exe" : platform === "macOS" && macArch ? `macos-${macArch}.dmg` : undefined;
   const href = suffix ? getInstallerUrl(release, suffix, true).href : "/#download";
   const appearance = navbar
-    ? "min-h-10 border border-border bg-background px-4 hover:bg-muted"
-    : "min-h-12 bg-primary px-5 text-primary-foreground hover:bg-neutral-800";
+    ? "nav-download min-h-10 border border-border bg-background px-4 hover:bg-muted"
+    : "hero-download min-h-12 bg-primary px-5 text-primary-foreground hover:bg-neutral-800";
 
   return (
     <a

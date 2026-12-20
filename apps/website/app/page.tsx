@@ -1,4 +1,4 @@
-import { ChevronRight, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
+import { ChevronRight, CirclePlay, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
 import { PluginIcon } from "@/components/plugin-icon";
 import { examples } from "@/lib/examples";
 import { listSitePlugins } from "@/lib/plugins";
@@ -89,6 +89,9 @@ export default function Home() {
               Beam puts your apps, files and commands one shortcut away. Peek at a PDF for that one number, then finish your sentence.
             </p>
             <DownloadButton />
+            <a href="#features" className="hero-tour min-h-12 items-center gap-2 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-neutral-800">
+              <CirclePlay size={17} aria-hidden="true" /> See Beam in action
+            </a>
             <p className="hero-availability">
               <VersionBadge /> <span aria-hidden="true">·</span> Free and open source
             </p>
