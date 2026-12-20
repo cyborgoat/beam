@@ -268,12 +268,11 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 .example-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: .875rem 1.5rem;
   margin-bottom: 1.125rem;
+}
+
+.example-header [role="tablist"] {
+  margin: .875rem auto 0;
 }
 
 @supports selector(:has(:focus-visible)) {
@@ -612,7 +611,6 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
     padding: .75rem .4rem;
   }
 
-  .example-header { align-items: start; flex-direction: column; }
 }
 
 .plugin-guide section {
