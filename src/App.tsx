@@ -1,3 +1,4 @@
+import { previewShortcut } from "./shortcuts";
 import { PendingOpen } from "./launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { FilePreview } from "./FilePreview";
@@ -559,7 +560,7 @@ export function App({
       run: () => void runCommand(actionItem, action.id),
     }));
     if (canPreview(actionItem)) {
-      actions.push({ id: "preview", label: "Preview", group: 0, shortcut: ["⇧", "Space"], icon: Eye,
+      actions.push({ id: "preview", label: "Preview", group: 0, keybinding: previewShortcut, icon: Eye,
         run: () => { closeMenu(); setPreview(actionItem); } });
     }
     if (isLocal || actionItem.kind === "command") {
@@ -715,6 +716,7 @@ export function App({
   const showAddFolder = native && !resultsPending && index.roots.length === 0;
   const displayError = error || index.error;
   const notice = displayError && <div className="notice" role="alert">{displayError}</div>;
+  const feedback = toast && <span className="launcher-toast" role="status"><Check size={12} aria-hidden="true" /> {toast}</span>;
   let optionCursor = 0;
 
   return (
@@ -757,7 +759,8 @@ export function App({
             <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
               <X size={16} />
             </button>
-          ) : shortcut && <kbd className="shortcut">{formatShortcut(shortcut)}</kbd>}
+          ) : shortcut && !toast && <kbd className="shortcut">{formatShortcut(shortcut)}</kbd>}
+          {!hasQuery && !prompt && feedback}
           {!hasQuery && displayError && (
             <span className="compact-error" role="alert" title={displayError} aria-label={displayError}>
               <CircleAlert size={16} aria-hidden="true" />
@@ -789,9 +792,7 @@ export function App({
                     ))}
                   </div>
                   {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> Indexing</span>}
-                  {!index.indexing && toast && (
-                    <span className="launcher-toast" role="status"><Check size={12} aria-hidden="true" /> {toast}</span>
-                  )}
+                  {!index.indexing && feedback}
                 </div>}
 
                 <ul

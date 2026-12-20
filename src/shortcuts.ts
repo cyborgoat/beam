@@ -1,4 +1,5 @@
 export const mac = /Mac/.test(navigator.platform);
+export const previewShortcut = "shift+Space";
 
 export function actionKeys(action: { keybinding?: string; shortcut?: string[] }) {
   return action.keybinding ? formatShortcutParts(action.keybinding) : action.shortcut;

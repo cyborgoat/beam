@@ -6,7 +6,7 @@ for (const platform of ["MacIntel", "Win32"]) {
     const mac = platform === "MacIntel";
     t.mock.getter(navigator, "platform", () => platform);
     const { shortcuts } = await import(`../packages/plugin-sdk/src/shortcuts.ts?${platform}`);
-    const { canRunActionShortcut, formatShortcutParts, isEmptyBackspace, matchesShortcut } =
+    const { canRunActionShortcut, formatShortcutParts, isEmptyBackspace, matchesShortcut, previewShortcut } =
       await import(`../src/shortcuts.ts?${platform}`);
     const key = (code, mod = false) => ({
       code, key: code.replace(/^Key/, ""), repeat: false,
@@ -14,6 +14,9 @@ for (const platform of ["MacIntel", "Win32"]) {
     });
     const empty = { value: "", selectionStart: 0, selectionEnd: 0 };
     const filter = { ...empty, value: "text" };
+    assert.deepEqual(formatShortcutParts(previewShortcut), [mac ? "⇧" : "Shift", "Space"]);
+    assert.ok(matchesShortcut({ ...key("Space"), shiftKey: true }, previewShortcut));
+    assert.equal(matchesShortcut(key("Space"), previewShortcut), false);
     const remove = mac ? key("Backspace", true) : key("Delete");
     assert.deepEqual(formatShortcutParts(shortcuts.delete), mac ? ["⌘", "⌫"] : ["Delete"]);
     assert.ok(matchesShortcut(remove, shortcuts.delete));

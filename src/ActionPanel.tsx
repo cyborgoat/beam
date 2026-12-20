@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import type { ArrowUpRight } from "lucide-react";
-import { actionKeys, canRunActionShortcut, isEmptyBackspace, matchesShortcut } from "./shortcuts";
+import { actionKeys, canRunActionShortcut, isEmptyBackspace, matchesShortcut, previewShortcut } from "./shortcuts";
 
 export interface ActionPanelEntry {
   id: string;
@@ -31,6 +31,7 @@ export function ActionPanel({
   const [index, setIndex] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const activeItemRef = useRef<HTMLButtonElement>(null);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -43,6 +44,10 @@ export function ActionPanel({
   useLayoutEffect(() => {
     inputRef.current?.focus({ preventScroll: true });
   }, []);
+
+  useLayoutEffect(() => {
+    activeItemRef.current?.scrollIntoView({ block: "nearest" });
+  }, [safeIndex, filter, filtered.length]);
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {
@@ -73,7 +78,7 @@ export function ActionPanel({
       return;
     }
     const modified = event.ctrlKey || event.metaKey || event.altKey;
-    if (canRunActionShortcut(event, inputRef.current)) {
+    if (matchesShortcut(event, previewShortcut) || canRunActionShortcut(event, inputRef.current)) {
       const action = actions.find(({ keybinding }) => matchesShortcut(event, keybinding));
       if (action) {
         event.preventDefault();
@@ -124,6 +129,7 @@ export function ActionPanel({
               <Fragment key={`${action.id}-${idx}`}>
                 {showDivider && <div className="action-panel-divider" role="separator" />}
                 <button
+                  ref={active ? activeItemRef : undefined}
                   type="button"
                   role="menuitem"
                   className={
@@ -132,7 +138,7 @@ export function ActionPanel({
                     (action.destructive ? " is-destructive" : "")
                   }
                   onFocus={() => setIndex(idx)}
-                  onMouseEnter={() => setIndex(idx)}
+                  onMouseMove={() => setIndex(idx)}
                   onClick={() => action.run()}
                 >
                   <Icon size={15} aria-hidden="true" />

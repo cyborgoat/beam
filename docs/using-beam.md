@@ -12,7 +12,7 @@ Search matches file names and paths. To search a particular folder or extension,
 
 ## Open Actions
 
-Select a result and press **Command+K** on Mac or **Ctrl+K** on Windows. You can also right-click a result. Type part of an action name to filter the menu.
+Select a result and press **Command+K** on Mac or **Ctrl+K** on Windows. You can also right-click a result. Type part of an action name to filter the menu. Use the arrow keys to move through the list and press **Enter** to run the highlighted action. For files, **Shift+Space** opens Preview directly from Actions.
 
 | To do this | Choose |
 | --- | --- |
