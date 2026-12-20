@@ -14,8 +14,9 @@
 }
 
 .ui-button[data-variant="ghost"] { background: transparent; }
-.ui-button[data-variant="destructive"] { background: var(--text); color: var(--window); font-weight: 600; }
-.ui-button:not(:disabled):hover,
+.ui-button[data-variant="destructive"] { background: var(--danger-bg); color: var(--on-danger); font-weight: 600; }
+.ui-button[data-variant="destructive"]:not(:disabled):hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%); filter: brightness(1.06); }
+.ui-button:not([data-variant="destructive"]):not(:disabled):hover,
 .ui-select-trigger:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 
 .ui-input,
