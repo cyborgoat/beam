@@ -170,16 +170,24 @@ export function Examples() {
     >
       <div className="example-header">
         <h2 id="features-title" className="section-title">Inside the launcher</h2>
-        <Tabs.List aria-label="Beam examples" className="flex w-full flex-wrap justify-between border-b border-border sm:w-auto">
+        <Tabs.List aria-label="Beam examples" className="relative flex w-full max-w-[27rem] border-b border-border">
           {examples.map(({ id, label }) => (
             <Tabs.Trigger
               key={id}
               value={id}
-              className="-mb-px inline-flex min-h-11 cursor-pointer items-center border-b-2 border-transparent px-0.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground sm:px-4 sm:text-sm"
+              className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-full text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500 data-[state=active]:text-foreground motion-safe:transition-colors max-[359px]:text-xs sm:text-sm"
             >
               {label}
             </Tabs.Trigger>
           ))}
+          <span
+            aria-hidden="true"
+            className="example-indicator pointer-events-none absolute -bottom-px left-0 h-0.5 rounded-full bg-foreground motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+            style={{
+              width: `${100 / examples.length}%`,
+              transform: `translateX(${examples.findIndex(example => example.id === selected) * 100}%)`,
+            }}
+          />
         </Tabs.List>
       </div>
       <div className="example-track" ref={track} tabIndex={-1}>
