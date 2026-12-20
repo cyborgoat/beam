@@ -156,6 +156,7 @@ export function Examples() {
 
   return (
     <Tabs.Root
+      className="mx-auto max-w-[900px]"
       value={selected}
       onValueChange={scrollToTab}
       orientation="horizontal"
@@ -188,7 +189,7 @@ export function Examples() {
           return (
             <Tabs.Content key={id} value={id} forceMount inert={!active} aria-hidden={!active} tabIndex={active ? 0 : -1} className="example-panel">
               <figure>
-                <div className="launcher-stage example-stage example-video-stage">
+                <div className="launcher-stage example-video-stage">
                   <video
                     ref={(el) => { videoRefs.current[id] = el; }}
                     className="example-video"
