@@ -1,6 +1,7 @@
 "use client";
 
 import * as Tabs from "@radix-ui/react-tabs";
+import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const examples = [
@@ -10,8 +11,8 @@ const examples = [
     title: "Apps, math and web shortcuts",
     description: "Type “vsc” to launch VS Code, “2400 * 3.85” for an instant answer you can copy, or “wiki lunar eclipse” to search Wikipedia with Quicklinks.",
     video: "/examples/apps",
-    poster: "/examples/calendar.webp",
-    alt: "Beam launching Visual Studio Code by initials, computing 2400 * 3.85 = 9,240 inline, and searching Wikipedia with Quicklinks",
+    poster: "/examples/apps-poster.webp",
+    alt: "Beam floating on the desktop launching Visual Studio Code by initials, computing 2400 * 3.85 = 9,240 inline, and searching Wikipedia with Quicklinks",
   },
   {
     id: "files",
@@ -19,7 +20,7 @@ const examples = [
     title: "Narrow results as you type",
     description: "Combine keywords with ext:pdf and in:documents to filter straight to Project Brief.pdf inside Field Notes.",
     video: "/examples/files",
-    poster: "/examples/brief.webp",
+    poster: "/examples/files-poster.webp",
     alt: "Filtering brief with ext:pdf and in:documents narrows results to Project Brief.pdf and Field Notes Proof.pdf",
   },
   {
@@ -28,8 +29,8 @@ const examples = [
     title: "Read the brief before opening",
     description: "Press Shift+Space to preview a multi-page PDF with route maps and specs, flip pages right inside Beam, then press Esc to return.",
     video: "/examples/preview",
-    poster: "/examples/preview.webp",
-    alt: "Two-page Field Notes Lakewood Trail Guide PDF preview showing a topographic route map, 2,400 print run spec, and page 2 elevation chart",
+    poster: "/examples/preview-poster.webp",
+    alt: "Two-page Field Notes Lakewood Trail Guide PDF preview floating over the desktop showing a topographic route map, 2,400 print run spec, and page 2 elevation chart",
   },
   {
     id: "actions",
@@ -37,7 +38,7 @@ const examples = [
     title: "Keep key items one shortcut away",
     description: "Press Command+K on Mac or Ctrl+K on Windows to filter Actions and pin Project Brief.pdf to your empty-bar Favorites view.",
     video: "/examples/actions",
-    poster: "/examples/reveal.webp",
+    poster: "/examples/actions-poster.webp",
     alt: "Filtering Actions to Pin to Favorites and clearing the search bar to reveal pinned apps, files, folders and Quicklinks",
   },
   {
@@ -46,8 +47,8 @@ const examples = [
     title: "Calm by default, easy to tune",
     description: "Search General hotkeys, adjust Dark, Light, System appearance and launcher opacity, or manage built-in and catalog plugins.",
     video: "/examples/settings",
-    poster: "/examples/settings.webp",
-    alt: "Beam Settings touring General hotkeys and Search Ranking, Appearance theme cards with opacity slider, and Installed plugins",
+    poster: "/examples/settings-poster.webp",
+    alt: "Beam Settings floating over the desktop touring General hotkeys and Search Ranking, Appearance theme cards with opacity slider, and Installed plugins",
   },
 ];
 
@@ -59,20 +60,26 @@ export function Examples() {
   const [selected, setSelected] = useState(examples[0].id);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const paused = hovered || focused;
+  const [videoPaused, setVideoPaused] = useState(false);
+  const autoAdvancePaused = hovered || focused;
 
   useEffect(() => {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      setVideoPaused(true);
+      for (const example of examples) videoRefs.current[example.id]?.pause();
+      return;
+    }
     for (const example of examples) {
       const video = videoRefs.current[example.id];
       if (!video) continue;
-      if (example.id === selected && !reducedMotion && !paused) {
+      if (example.id === selected && !videoPaused) {
         void video.play().catch(() => {});
       } else {
         video.pause();
       }
     }
-  }, [selected, paused]);
+  }, [selected, videoPaused]);
 
   useEffect(() => {
     const rail = track.current;
@@ -115,13 +122,26 @@ export function Examples() {
       behavior: reducedMotion ? "auto" : "smooth",
     });
     const nextVideo = videoRefs.current[id];
-    if (nextVideo && !reducedMotion) {
-      nextVideo.currentTime = 0;
+    if (nextVideo && !reducedMotion && !videoPaused) {
+      if (nextVideo.readyState >= 1) nextVideo.currentTime = 0;
+      void nextVideo.play().catch(() => {});
+    }
+  }
+
+  function togglePlayback() {
+    const activeVideo = videoRefs.current[selected];
+    if (!activeVideo) return;
+    if (videoPaused || activeVideo.paused) {
+      setVideoPaused(false);
+      void activeVideo.play().catch(() => {});
+    } else {
+      setVideoPaused(true);
+      activeVideo.pause();
     }
   }
 
   useEffect(() => {
-    if (paused) return;
+    if (autoAdvancePaused) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const timer = window.setTimeout(() => {
@@ -132,7 +152,7 @@ export function Examples() {
     }, AUTO_SCROLL_MS);
 
     return () => window.clearTimeout(timer);
-  }, [selected, paused]);
+  }, [selected, autoAdvancePaused]);
 
   return (
     <Tabs.Root
@@ -172,16 +192,30 @@ export function Examples() {
                   <video
                     ref={(el) => { videoRefs.current[id] = el; }}
                     className="example-video"
+                    autoPlay={active}
                     loop
                     muted
                     playsInline
-                    preload={id === examples[0].id ? "metadata" : "none"}
+                    preload="auto"
                     poster={poster}
                     aria-label={alt}
+                    onCanPlay={(event) => {
+                      if (active && !videoPaused && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                        void event.currentTarget.play().catch(() => {});
+                      }
+                    }}
                   >
                     <source src={`${video}.webm`} type="video/webm" />
                     <source src={`${video}.mp4`} type="video/mp4" />
                   </video>
+                  <button
+                    type="button"
+                    className="hero-video-toggle"
+                    aria-label={videoPaused ? "Play preview video" : "Pause preview video"}
+                    onClick={togglePlayback}
+                  >
+                    {videoPaused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
+                  </button>
                 </div>
                 <figcaption className="example-caption">
                   <span className="font-semibold">{title}</span>
