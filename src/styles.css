@@ -150,6 +150,21 @@ button svg { flex: none; }
   background: var(--raised);
 }
 
+.development-notice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 14px 4px 22px;
+  border-radius: 16px 16px 0 0;
+  border-bottom: 1px solid var(--divider);
+  background: rgb(245 158 11 / 10%);
+  font-size: 12px;
+}
+
+.development-notice > svg { color: #fbbf24; }
+:root[data-theme="light"] .development-notice > svg { color: #92400e; }
+.development-notice .icon-button { margin-left: auto; }
+
 .search-field {
   display: flex;
   height: 60px;

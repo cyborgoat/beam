@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownToLine, ArrowUpRight } from "lucide-react";
-import { repository } from "@/lib/site";
+import { installGuidePath } from "@/lib/site";
 import { PlatformIcon, type Platform } from "@/components/platform-icon";
 import { getInstallerUrl, RELEASES_URL, useLatestRelease } from "@/lib/release";
 
@@ -35,8 +35,8 @@ export function Downloads() {
         <a href={RELEASES_URL} className="inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline">All releases on GitHub <ArrowUpRight aria-hidden="true" size={14} /></a>
         <span className="font-mono text-xs text-muted-foreground">Latest: {version}</span>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">
-        See the <a href={`${repository}#download`} className="font-medium text-foreground underline-offset-4 hover:underline">installation instructions</a> for macOS and Windows.
+      <p className="mt-3 text-sm text-muted-foreground">
+        Seeing a security warning? <a href={installGuidePath} className="font-medium text-foreground underline underline-offset-4">Read the installation guide</a>.
       </p>
     </div>
   );

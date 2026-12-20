@@ -12,7 +12,7 @@ const examples = [
     description: "Type “vsc” to launch VS Code, “2400 * 3.85” for an instant answer you can copy, or “wiki lunar eclipse” to search Wikipedia with Quicklinks.",
     video: "/examples/apps",
     poster: "/examples/apps-poster.webp",
-    alt: "Beam floating on the desktop launching Visual Studio Code by initials, computing 2400 * 3.85 = 9,240 inline, and searching Wikipedia with Quicklinks",
+    alt: "Beam launching Visual Studio Code by initials, computing 2400 * 3.85 = 9,240 inline, and searching Wikipedia with Quicklinks",
   },
   {
     id: "files",
@@ -30,7 +30,7 @@ const examples = [
     description: "Press Shift+Space to preview a multi-page PDF with route maps and specs, flip pages right inside Beam, then press Esc to return.",
     video: "/examples/preview",
     poster: "/examples/preview-poster.webp",
-    alt: "Two-page Field Notes Lakewood Trail Guide PDF preview floating over the desktop showing a topographic route map, 2,400 print run spec, and page 2 elevation chart",
+    alt: "Two-page Field Notes Lakewood Trail Guide PDF preview showing a topographic route map, 2,400 print run spec, and page 2 elevation chart",
   },
   {
     id: "actions",
@@ -48,7 +48,7 @@ const examples = [
     description: "Search General hotkeys, adjust Dark, Light, System appearance and launcher opacity, or manage built-in and catalog plugins.",
     video: "/examples/settings",
     poster: "/examples/settings-poster.webp",
-    alt: "Beam Settings floating over the desktop touring General hotkeys and Search Ranking, Appearance theme cards with opacity slider, and Installed plugins",
+    alt: "Beam Settings touring General hotkeys and Search Ranking, Appearance theme cards with opacity slider, and Installed plugins",
   },
 ];
 

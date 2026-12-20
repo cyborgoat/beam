@@ -1,5 +1,5 @@
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { guidePath, pluginGuidePath, repository, site } from "@/lib/site";
+import { guidePath, installGuidePath, pluginGuidePath, repository, site } from "@/lib/site";
 import { StructuredData } from "@/components/structured-data";
 
 const faqs = [
@@ -10,6 +10,11 @@ const faqs = [
   {
     question: "Which computers can run Beam?",
     answer: "Beam supports Apple silicon and Intel Macs, and Windows x64 PCs.",
+  },
+  {
+    question: "Why do I see a security warning when installing Beam?",
+    answer: "Beam is still in development. Apple hasn’t notarized the Mac app, and the Windows installer is unsigned. Only continue if you trust the download source. Stop if the warning mentions malware or a damaged file.",
+    guide: installGuidePath,
   },
   {
     question: "Does Beam work offline?",
@@ -52,13 +57,16 @@ export function FaqSection() {
         </p>
       </div>
       <div className="faq-list">
-        {faqs.map(({ question, answer }) => (
+        {faqs.map(({ question, answer, guide }) => (
           <details key={question} className="faq-item">
             <summary className="faq-summary">
               <span>{question}</span>
               <ChevronDown size={16} aria-hidden="true" className="faq-chevron" />
             </summary>
-            <p className="faq-answer">{answer}</p>
+            <p className="faq-answer">
+              {answer}
+              {guide && <> <a href={guide} className="underline underline-offset-4">See the installation steps for macOS and Windows</a>.</>}
+            </p>
           </details>
         ))}
       </div>

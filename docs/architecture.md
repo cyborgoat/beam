@@ -12,6 +12,8 @@ flowchart LR
     Index <--> SQLite["Local SQLite database"]
 ```
 
+The launcher stores dismissal of its development notice in WebView local storage under `beam.developmentNoticeDismissed`. No native preference or permission is needed.
+
 ## Native host
 
 [The Tauri host](../src-tauri/src/lib.rs) creates a hidden, prewarmed transparent launcher and a reusable, resizable Settings window (`840×640`, minimum `740×540`). On a normal launch the host shows the launcher once the UI signals ready (with a short main-thread fallback), unless the process was started with `--background` or `--hidden`. The shortcut, **Open Beam** menu item, single-instance re-open, and macOS Dock/Finder reopen also show the launcher on the display containing the mouse cursor and emit `launcher://summoned`. On macOS, the launcher window is promoted to a non-activating `NSPanel` (`CanJoinAllSpaces | FullScreenAuxiliary`, `NSStatusWindowLevel`) so it can appear over any Space or full-screen app without stealing activation or switching Spaces. React measures its visible content so the host resizes the window in a single step while keeping the search bar in place. Closing or losing focus hides the launcher until the user summons it again. Settings stays open when focus moves away and owns the native folder picker. Opening Settings switches macOS from accessory to a regular activation policy (Dock icon) and clears Windows `skipTaskbar` so Settings appears on the taskbar; closing the last Settings or plugin window restores tray-only presence.

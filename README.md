@@ -34,7 +34,7 @@ Get Beam from the [download page](https://beam.x21labs.com/#download) or [GitHub
 - **macOS** — Choose the Apple silicon or Intel `.dmg` for your Mac. Drag Beam into Applications, eject the disk image and open Beam from Applications.
 - **Windows** — Download the x64 `.exe` and run the installer.
 
-The macOS build is signed ad hoc and isn’t notarized. The Windows installer is unsigned. If Gatekeeper or SmartScreen displays a warning, verify the download source before continuing. See the [release guide](docs/releases.md) for signing details.
+Beam is under development. The macOS build is signed ad hoc and isn’t notarized. The Windows installer is unsigned. See the [installation guide](https://beam.x21labs.com/guides/install) for help with Gatekeeper, SmartScreen and your first search.
 
 ## Installation from source
 

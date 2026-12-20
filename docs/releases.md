@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.5` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.6` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,16 +10,16 @@ Pushing a version tag such as `v0.1.5` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.5`, the tag is `v0.1.5`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.6`, the tag is `v0.1.6`.
 
 ```sh
-git tag -a v0.1.5 -m "Beam v0.1.5"
-git push upstream v0.1.5
+git tag -a v0.1.6 -m "Beam v0.1.6"
+git push upstream v0.1.6
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
 
-macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. See the [installation instructions](../README.md#download). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
+macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. When signing changes, update the launcher and website notices, FAQ and [installation guide](https://beam.x21labs.com/guides/install). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
 
 ## macOS DMG window
 
@@ -33,7 +33,7 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
-Beam 0.1.5 refines Dark and Light appearances with calm slate neutrals and a soft blue accent, removes redundant launcher shell outlines, keeps the search bar logo muted, uses soft-tinted plugin icon tiles, and shows matching section or plugin icons for Beam Settings search results.
+Beam 0.1.6 refines Dark and Light appearances with calm slate neutrals and a soft blue accent, removes redundant launcher shell outlines, keeps the search bar logo muted, uses soft-tinted plugin icon tiles, and shows matching section or plugin icons for Beam Settings search results.
 
 Beam 0.1.4 adds opt-in tabbed plugin windows. Check the desktop release first, then confirm the matching SDK was published before upgrading dependent plugins. Before publishing a plugin built against a local SDK, remove any development links and verify the archive against the pinned npm package. Check native window placement, tab switching and canceling a quit with a dirty tab on macOS and Windows.
 
