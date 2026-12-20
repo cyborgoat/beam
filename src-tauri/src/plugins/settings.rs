@@ -9,6 +9,15 @@ pub enum Control {
     Select { options: Vec<String> },
     Number { min: u8, max: u8 },
     Text,
+    Endpoint,
+    Proxy,
+    Profiles {
+        options: Vec<profiles::ProfileSummary>,
+        id: String,
+        api_key_label: String,
+        summary_preference: String,
+        endpoint_suffix: String,
+    },
 }
 #[derive(Serialize, Type)]
 pub struct Field {
@@ -42,15 +51,21 @@ impl Field {
             options[0],
         )
     }
-    fn valid(&self, value: &str) -> bool {
-        match &self.control {
+    fn validate(&self, value: &str) -> Result<(), String> {
+        let valid = match &self.control {
             Control::Toggle => matches!(value, "true" | "false"),
             Control::Select { options } => options.iter().any(|s| s == value),
             Control::Number { min, max } => value
                 .parse::<u8>()
                 .is_ok_and(|n| (*min..=*max).contains(&n)),
+            Control::Endpoint => return dynamic::configured_url(value).map(|_| ()),
+            Control::Proxy => return dynamic::proxy_url(value).map(|_| ()),
+            Control::Profiles { .. } => false,
             Control::Text => !value.is_empty() && value.len() <= 64,
-        }
+        };
+        valid
+            .then_some(())
+            .ok_or_else(|| format!("Invalid value for {}", self.label))
     }
 }
 
@@ -112,7 +127,8 @@ pub struct CommandSetting {
 
 #[derive(Default)]
 pub struct Options {
-    values: HashMap<String, HashMap<String, String>>,
+    pub(super) values: HashMap<String, HashMap<String, String>>,
+    pub(super) profiles: HashMap<String, Vec<profiles::Profile>>,
     pub commands: HashMap<String, CommandOptions>,
 }
 impl Options {
@@ -125,6 +141,14 @@ impl Options {
         for module in modules {
             let mut fields = HashMap::new();
             for field in module.fields() {
+                if matches!(field.control, Control::Endpoint) {
+                    let profiles = if field.value.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![profiles::Profile::default()]
+                    };
+                    options.profiles.insert(module.id().into(), profiles);
+                }
                 fields.insert(field.key, field.value);
             }
             options.values.insert(module.id().into(), fields);
@@ -135,13 +159,7 @@ impl Options {
                 options.commands.insert(command.id, command.options);
             }
         }
-        let mut stmt = db.prepare("SELECT module,key,value FROM plugin_preferences")?;
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            if let Some(fields) = options.values.get_mut(row.get::<_, String>(0)?.as_str()) {
-                fields.insert(row.get(1)?, row.get(2)?);
-            }
-        }
+        options.read_fields(db)?;
         let mut stmt = db.prepare("SELECT id,alias,enabled FROM command_preferences")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
@@ -261,6 +279,7 @@ impl Registry {
 pub fn set_field(
     db: &Connection,
     module: &dyn Plugin,
+    profile: Option<&profiles::Profile>,
     key: &str,
     value: &str,
 ) -> Result<(), String> {
@@ -269,13 +288,15 @@ pub fn set_field(
         .into_iter()
         .find(|f| f.key == key)
         .ok_or("Unknown setting")?;
-    if !field.valid(value) {
-        return Err(format!("Invalid value for {}", field.label));
-    }
+    field.validate(value)?;
     module.validate(key, value)?;
     db.execute(
         "INSERT OR REPLACE INTO plugin_preferences(module,key,value) VALUES(?1,?2,?3)",
-        params![module.id(), key, value],
+        params![
+            module.id(),
+            profile.map(|p| p.prefix()).unwrap_or_default() + key,
+            value
+        ],
     )
     .map_err(crate::error_message)?;
     Ok(())

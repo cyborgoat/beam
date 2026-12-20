@@ -16,17 +16,47 @@ export function validateManifest(manifest, folder) {
     check(manifest[key] === undefined || typeof manifest[key] === "string", key);
   }
   check(label(manifest.version, 32) && /^[\w-][\w.+-]*$/.test(manifest.version), "version");
+  check(manifest.iconFile === undefined || manifest.iconFile === "icon.webp", "iconFile");
   check(manifest.showcase === undefined || manifest.showcase === "showcase.json", "showcase");
   check(manifest.entry === "dist/index.js", "entry");
   const { commands, preferences = [], permissions: requested = [] } = manifest;
   check(Array.isArray(requested) && requested.every((p) => permissions.has(p)), "permissions");
-  const { networkDomains = [], oauth } = manifest;
+  const { networkDomains = [], networkEndpointPreference, oauth } = manifest;
   const domain = d => typeof d === "string" && d.length <= 253 && d.includes(".") && !/^[\d.]+$/.test(d) &&
     d.split(".").every(part => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) &&
     URL.canParse("https://" + d) && new URL("https://" + d).hostname === d;
   check(Array.isArray(networkDomains) && networkDomains.length <= 16 &&
     new Set(networkDomains).size === networkDomains.length && networkDomains.every(domain) &&
-    requested.includes("network") === (networkDomains.length > 0), "networkDomains");
+    requested.includes("network") === (networkDomains.length > 0 || networkEndpointPreference !== undefined), "networkDomains");
+  let defaultEndpoint;
+  if (networkEndpointPreference !== undefined) {
+    const field = Array.isArray(preferences) && preferences.find(f => f?.key === networkEndpointPreference);
+    check(!oauth && field?.type === "text", "networkEndpointPreference");
+    defaultEndpoint = field.default ?? "";
+    if (defaultEndpoint !== "") {
+      const raw = defaultEndpoint;
+      check(typeof raw === "string" && raw.length <= 1024 && URL.canParse(raw), "networkEndpointPreference");
+      const url = new URL(raw);
+      const local = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+      check(raw === url.href && !url.username && !url.password && !/[?#]/.test(raw) &&
+        (url.protocol === "https:" && domain(url.hostname) ||
+          url.protocol === "http:" && local && Number(url.port) > 0), "networkEndpointPreference");
+    }
+  }
+  const profiles = manifest.networkProfiles;
+  if (profiles !== undefined) {
+    check(networkEndpointPreference && profiles && typeof profiles === "object" && !Array.isArray(profiles) &&
+      Object.keys(profiles).every(key => ["label", "apiKeyLabel", "summaryPreference", "endpointSuffix"].includes(key)) &&
+      [profiles.label, profiles.apiKeyLabel].every(value => value === undefined ||
+        (label(value, 48) && !/[\x00-\x1f\x7f]/.test(value))), "networkProfiles");
+    const suffix = profiles.endpointSuffix;
+    check(suffix === undefined || (typeof suffix === "string" && suffix.length <= 128 &&
+      /^(\/[a-zA-Z0-9_-]+)+$/.test(suffix) &&
+      (!defaultEndpoint || defaultEndpoint.endsWith(suffix))), "networkProfiles.endpointSuffix");
+    const summary = profiles.summaryPreference;
+    check(summary === undefined || (summary !== networkEndpointPreference &&
+      preferences.some(field => field?.key === summary && field.type === "text")), "networkProfiles.summaryPreference");
+  }
   if (oauth !== undefined) {
     const endpoint = raw => {
       if (typeof raw !== "string" || !URL.canParse(raw)) return false;
@@ -42,9 +72,10 @@ export function validateManifest(manifest, folder) {
   check(Array.isArray(commands) && commands.length && commands.length <= 32, "commands");
   const ids = new Set();
   const aliases = new Set();
-  for (const { id, name, alias = "", subtitle = "", label: action = "", keywords = [] } of commands) {
+  for (const { id, name, panelId, alias = "", subtitle = "", label: action = "", keywords = [] } of commands) {
     check(typeof subtitle === "string" && typeof action === "string" &&
       Array.isArray(keywords) && keywords.every(word => typeof word === "string"), "command metadata");
+    check(panelId === undefined || (manifest.presentation != null && slug(panelId)), "command panelId");
     check(slug(id) && !ids.has(id) && label(name, 80), "command");
     ids.add(id);
     if (alias === "") continue;
@@ -129,6 +160,7 @@ export function validateManifest(manifest, folder) {
 // The website and standalone packagers use this same allowlist.
 export function packageFiles(manifest, showcase) {
   const files = ["manifest.json", manifest.entry];
+  if (manifest.iconFile === "icon.webp") files.push(manifest.iconFile);
   if (manifest.showcase) {
     if (!showcase || typeof showcase !== "object" || Array.isArray(showcase) ||
         (showcase.about !== undefined && typeof showcase.about !== "string")) {

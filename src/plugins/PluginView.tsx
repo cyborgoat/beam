@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
-import { ExternalLink, Check, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
+import { ExternalLink, Check, ListTree, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
@@ -9,11 +9,12 @@ import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
 import { errorMessage } from "../preferences-client";
 import { actionKeys, canRunActionShortcut, formatShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
-import { Button, ConfirmDialog } from "../ui/controls";
+import { Button, ConfirmDialog, Select } from "../ui/controls";
 import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
 import { ListBody } from "./views/ListView";
 import { FormBody } from "./views/FormView";
 import { DetailBody } from "./views/DetailView";
+import { ChatPrompt } from "./components/ChatPrompt";
 import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
 import { useTablePage } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
@@ -118,8 +119,12 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
 
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent } =
     usePluginSession(target, revision, onPop, showToast, tab);
-  const detachable = !!(!tab && bundle?.presentation && view?.tab);
-  const { detach, moving, lastField } = useDetach(detachable, bundle, sessionRef, contentRef, onPop, setError);
+  const panel = view?.kind === "chat" && !!view.tab?.panel;
+  const setupRequired = view?.kind === "chat" && view.setupRequired;
+  const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
+  const popOutLabel = panel && bundle ? "Open in " + bundle.name : "Pop Out";
+  const detachable = showPopOut && !(panel && view.stopAction);
+  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onPop, setError);
   useLayoutEffect(() => {
     if (tab && stopped) tab.onFailure(error);
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
@@ -374,12 +379,17 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
 
   const closeActions = useCallback(() => setActionsOpen(false), []);
 
+  const configurePlugin = useCallback(() => {
+    setActionsOpen(false);
+    void commands.openPreferences({ plugin: target.pluginId }).catch(reason => setError(errorMessage(reason)));
+  }, [target.pluginId, setError]);
+
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
     const entries = availableActions.map(({ action, itemId }) =>
       toPanelEntry(action, () => dispatchAction(action, itemId)),
     );
     if (detachable) entries.push({
-      id: "__beam_pop_out", label: "Pop Out", group: 98, icon: ExternalLink, keybinding: "mod+shift+Enter",
+      id: "__beam_pop_out", label: popOutLabel, group: 98, icon: ExternalLink, keybinding: "mod+shift+Enter",
       run: () => { setActionsOpen(false); void detach(false); },
     });
     entries.push({
@@ -387,15 +397,10 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
       label: "Configure Plugin…",
       group: 99,
       icon: Settings,
-      run: () => {
-        setActionsOpen(false);
-        void commands
-          .openPreferences({ plugin: target.pluginId })
-          .catch((reason) => setError(errorMessage(reason)));
-      },
+      run: configurePlugin,
     });
     return entries;
-  }, [availableActions, dispatchAction, setError, target.pluginId, detachable, detach]);
+  }, [availableActions, dispatchAction, configurePlugin, detachable, detach, popOutLabel]);
 
   function toggleFilter(id: string, button: HTMLButtonElement) {
     filterTriggerRef.current = button;
@@ -469,7 +474,7 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
       return;
     }
 
-    if (event.target instanceof Element && event.target.closest(".icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
+    if (event.target instanceof Element && event.target.closest(".ext-chat-history, .ext-history-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
       event.preventDefault();
       if (event.repeat) return;
@@ -488,7 +493,7 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
         setActionsOpen(false);
       } else if (tab?.presentation === "picker") {
         onPop();
-      } else if (tab && view?.kind === "form" && view.editor) {
+      } else if (tab && (panel || (view?.kind === "form" && view.editor))) {
         return;
       } else if (searchable && searchValue.length > 0) {
         changeSearch("");
@@ -594,7 +599,7 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
         setActionsOpen((open) => !open);
       }}
     >
-      {chat ? <Ellipsis size={19} /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
+      {chat && view.sessions ? <ListTree size={17} /> : chat ? <Ellipsis size={19} /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
     </button>
   );
   const feedback = toast && (
@@ -620,7 +625,7 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
       }}
       data-resizable={style || tab ? true : undefined} data-document={documentForm || undefined} style={style}>
       {!paired && <div className="ext-topbar">
-        {!(tab && view?.kind === "form" && view.editor) && back}
+        {!(tab && (panel || (view?.kind === "form" && view.editor))) && back}
         {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}
 
         {view?.kind === "list" || view?.kind === "grid" ? (
@@ -668,6 +673,8 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
               </button>
             )}
           </>
+        ) : panel && !tab && !setupRequired ? (
+          <ChatPrompt key={view.navigationKey} view={view} run={dispatchAction} dispatch={dispatch} actionsTrigger={actionsTrigger} />
         ) : (
           <div className="ext-topbar-title">
             <strong>{view?.title ?? target.title}</strong>
@@ -675,10 +682,17 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
             {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
+        {chat && bundle && bundle.connection_profiles.length > 1 &&
+          <Select label="Connection profile" options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
+            disabled={!!view.stopAction}
+            onChange={name => void commands.updatePlugins({ kind: "profile", id: bundle.plugin_id, operation: "select", name })
+              .catch(reason => showToast(errorMessage(reason)))} />}
         {headerTools && tools}
-        {detachable && <button className="icon-button" title={"Pop Out · " + formatShortcut("mod+shift+Enter")}
-          aria-label="Pop Out" disabled={moving} onMouseDown={e => e.preventDefault()} onClick={() => void detach(false)}>
-          <ExternalLink size={16} />
+        {showPopOut && <button className={panel ? "toolbar-button" : "icon-button"}
+          title={!detachable ? "Finish or stop the reply to continue in a separate window"
+            : panel ? "Continue this conversation in a separate window." : popOutLabel + " · " + formatShortcut("mod+shift+Enter")}
+          aria-label={popOutLabel} disabled={moving || !detachable} onMouseDown={e => e.preventDefault()} onClick={() => void detach(false)}>
+          <ExternalLink size={16} />{panel && popOutLabel}
         </button>}
         {chat && activePrimaryAction && <button className="toolbar-button" onClick={activatePrimary}>
           {activePrimaryAction.action.label}
@@ -822,9 +836,15 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
           <DetailBody key={screen} view={view} onAction={dispatchAction} openLink={openLink} />
         )}
 
-        <Suspense key={screen} fallback={<Status status={{ kind: "loading", message: "Loading…" }} />}>
-          {chat && <ChatBody view={view} dispatch={dispatch} run={dispatchAction} openLink={openLink}
-            actionsTrigger={actionsTrigger} feedback={feedback} grip={grip} />}
+        <Suspense key={chat && view.sessions ? "chat-sessions" : screen} fallback={<Status status={{ kind: "loading", message: "Loading…" }} />}>
+          {chat && (setupRequired ? <div className="ext-chat ext-chat-setup">
+            <div className="ext-welcome">
+              <Settings size={25} aria-hidden="true" />
+              <strong>{view.status?.message ?? "Set up a connection"}</strong>
+              <Button onClick={configurePlugin}>Open Settings</Button>
+            </div>
+          </div> : <ChatBody view={view} tab={tab} dispatch={dispatch} run={dispatchAction} openLink={openLink}
+            actionsTrigger={actionsTrigger} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
             panes={paired} back={back} onControlChange={changeControl}
             acknowledgedEvent={acknowledgedEvent} run={dispatchAction} openLink={openLink} />}

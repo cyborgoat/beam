@@ -37,7 +37,19 @@ impl Config {
             .chain(plugins.iter().map(|p| p as &dyn Plugin))
             .collect();
         let alias_groups = dynamic::AliasGroup::load(db, &plugins)?;
-        let options = Options::load(db, all_plugins, &alias_groups)?;
+        let mut options = Options::load(db, all_plugins, &alias_groups)?;
+        for plugin in &plugins {
+            if let Some(key) = plugin
+                .manifest
+                .network_profiles
+                .as_ref()
+                .and_then(|p| p.summary_preference.as_deref())
+            {
+                if let Some(field) = plugin.fields().into_iter().find(|field| field.key == key) {
+                    options.load_summaries(db, plugin.id(), key, &field.value)?;
+                }
+            }
+        }
         let mut disabled = db.prepare("SELECT id FROM disabled_plugins")?;
         let mut links = db.prepare(
             "SELECT q.id,name,url,version,COALESCE(d.icon,'link'),COALESCE(d.prompt,'') FROM quicklinks q LEFT JOIN quicklink_details d USING(id) ORDER BY name COLLATE NOCASE,id",
@@ -288,7 +300,9 @@ impl Registry {
     ) -> ModuleInfo {
         let plugin = config.plugins.iter().find(|p| p.id() == module.id());
         ModuleInfo {
-            network_domains: plugin.map(|p| p.manifest.network_domains.clone()).unwrap_or_default(),
+            network_domains: plugin
+                .map(|p| p.network_targets(config))
+                .unwrap_or_default(),
             oauth: plugin.and_then(|p| p.manifest.oauth.clone()),
             plugin_revision: plugin.map_or(0, |p| p.fingerprint),
             search_example: module.search_example(config),
@@ -302,13 +316,17 @@ impl Registry {
             version,
             overriding_bundled,
             permissions,
-            fields: module
-                .fields()
+            fields: config
+                .options
+                .profile_field(
+                    module.id(),
+                    plugin.and_then(|p| p.manifest.network_profiles.as_ref()),
+                )
                 .into_iter()
-                .map(|mut field| {
+                .chain(module.fields().into_iter().map(|mut field| {
                     field.value = config.options.get(module.id(), &field.key).to_owned();
                     field
-                })
+                }))
                 .collect(),
             commands: module
                 .commands()

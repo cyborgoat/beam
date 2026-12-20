@@ -69,7 +69,8 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     if (active && previous.active !== active) {
       document.getElementById("tab-" + active.key)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
-    const title = active ? (active.meta?.dirty ? "• " : "") + label(active) + " — " + active.target.title : "";
+    const title = active?.meta?.panel ? active.target.title
+      : active ? (active.meta?.dirty ? "• " : "") + label(active) + " — " + active.target.title : "";
     if (title && document.title !== title) {
       document.title = title;
       void native.setTitle(title).catch(this.report);
@@ -86,6 +87,18 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       const payload: TransferPayload = JSON.parse(request.payload);
       const existing = this.find(payload.tab.documentId);
       if (existing) {
+        if (payload.tab.panel) {
+          if (!existing.meta?.panel || !existing.session || existing.stopped || existing.mount.revision !== request.revision) {
+            throw new Error("Reopen the chat window to continue.");
+          }
+          existing.mount.draft = payload.draft;
+          try {
+            await existing.session.openPanel(payload.snapshot);
+          } catch (error) {
+            existing.mount.draft = undefined;
+            throw error;
+          }
+        }
         if (payload.tab.dirty) throw new Error("This document already has a tab. Your other draft is still in Beam.");
         this.activate(existing);
         await commands.finishPluginTab(request.token, null);
@@ -130,12 +143,14 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       openDocuments: picker ? this.state.tabs.flatMap(t => t.meta?.documentId ? [t.meta.documentId] : []) : undefined,
       snapshot: payload?.snapshot,
       position: payload?.position,
+      draft: payload?.draft,
       onAction: (action, id) => {
         if (this.closing || (this.state.picker ?? this.state.active) !== page) return;
         if (action === "tabs.close") void this.close(page);
         else if (action === "tabs.create" || id) this.add("tab", id);
       },
       onReady: (session, meta, loaded) => {
+        if (payload?.tab.panel && !meta?.panel) return this.fail(page, "The command did not return a chat panel.");
         if (!picker && !meta) return this.fail(page, "The editor did not return a document.");
         if (!page.session && mount.documentId && meta?.documentId !== mount.documentId) {
           return this.fail(page, "The document changed while opening.");
@@ -200,6 +215,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       for (const page of only ? [only] : this.state.tabs) {
         if (page.pending !== undefined) throw new Error("Wait for this document to finish opening.");
         if (!page.session) continue;
+        if (!page.stopped && page.meta?.panel) page.session.dispatch({ type: "panel_close" });
         if (!page.stopped) page.meta = (await page.session.checkpoint()).tab;
         if (!page.meta?.dirty && !page.stopped) continue;
         this.activate(page);
@@ -232,6 +248,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     if (!active) return;
     const match = (keys: string) => matchesShortcut(event, keys);
     let run: () => void;
+    if (active.meta?.panel && !match("mod+KeyW")) return;
     if (picker && event.key === "Escape") run = () => this.remove(picker);
     else if (match("mod+KeyW")) run = () => void this.close(picker ?? active);
     else if (match("mod+KeyT") || match("mod+KeyN")) run = () => this.add("tab");
@@ -254,7 +271,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   render() {
     const { tabs, active, picker, prompt, closing, error } = this.state;
     return <main className="editor-window">
-      <div className="editor-strip" inert={closing || !!picker}>
+      {!active?.meta?.panel && <div className="editor-strip" inert={closing || !!picker}>
         <div role="tablist" aria-label="Documents" className="editor-tabs">
           {tabs.map((page, index) => <div key={page.key} className="editor-tab" data-active={active === page || undefined}>
             <button role="tab" id={"tab-" + page.key} aria-selected={page === active} aria-controls={"page-" + page.key}
@@ -276,9 +293,10 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           onClick={() => this.add("tab")}><Plus size={17}/></button>
         <button className="icon-button" aria-label="Open document" title="Open document"
           onClick={() => this.add("picker")}><Search size={16}/></button>
-      </div>
+      </div>}
       {error && <div role="alert" className="notice">{error}<button onClick={() => this.setState({error: undefined})}>Dismiss</button></div>}
-      {tabs.map(page => <section key={page.key} role="tabpanel" id={"page-" + page.key} aria-labelledby={"tab-" + page.key}
+      {tabs.map(page => <section key={page.key} role={page.meta?.panel ? "region" : "tabpanel"} id={"page-" + page.key}
+        aria-label={page.meta?.panel ? label(page) : undefined} aria-labelledby={page.meta?.panel ? undefined : "tab-" + page.key}
         className="editor-page" hidden={page !== active} inert={closing || !!picker}>
         {this.content(page, page === active && !picker && !closing)}
       </section>)}

@@ -86,3 +86,13 @@ test("dev mirrors published archives and reuses matching files", async t => {
   entry.sha256 = "0".repeat(64);
   await assert.rejects(publishedPlugins(dir, request), /does not match/);
 });
+
+test("declared package artwork is validated and used for the catalog", async () => {
+  const icon = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#061939" } }).webp().toBuffer();
+  const spec = { iconFile: "icon.webp" };
+  const { entry } = await inspectArchive(archive(spec, { "icon.webp": icon }), "fixture");
+  assert.equal(entry.iconWebp, icon.toString("base64"));
+  await assert.rejects(inspectArchive(archive(spec), "fixture"), /contents/);
+  await assert.rejects(inspectArchive(archive({ iconFile: "../other.webp" }), "fixture"), /iconFile/);
+  await assert.rejects(inspectArchive(archive(spec, { "icon.webp": strToU8("invalid") }), "fixture"));
+});

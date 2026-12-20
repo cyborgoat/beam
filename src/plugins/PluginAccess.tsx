@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import { FolderOpen, FolderInput, Unplug } from "lucide-react";
+import { Eye, EyeOff, FolderOpen, FolderInput, Unplug } from "lucide-react";
 import { commands, type ModuleInfo } from "../bindings";
 import { displayPath } from "../displayPath";
 import { errorMessage } from "../preferences-client";
@@ -9,7 +9,7 @@ import { Alert, Button, Input } from "../ui/controls";
 function permissionLabel(permission: string): string {
   switch (permission) {
     case "network":
-      return "Connect to domains you allow in Settings";
+      return "Connect to the configured endpoint or approved domains";
     case "calendar:read":
       return "Read attached iCalendar files";
     case "notes:folder":
@@ -41,23 +41,45 @@ export function Permissions({ permissions, update }: { permissions: string[]; up
   </section>;
 }
 
-export function PluginAccess({ module }: { module: ModuleInfo }) {
+export function PluginAccess({ module, notify }: { module: ModuleInfo; notify: (message: string) => void }) {
+  const profile = module.fields.find(field => field.control.kind === "profiles")?.control;
+  const profileId = profile?.kind === "profiles" ? profile.id : "";
+  const keyLabel = profile?.kind === "profiles" ? profile.api_key_label : "";
   return <>
     {!!module.network_domains.length && <section className="plugin-section">
-      <h2 className="preferences-section-label">Network access</h2>
-      <p className="plugin-section-hint">{module.enabled
+      <h2 className="preferences-section-label">{profileId ? <>{keyLabel} <span className="key-optional">Optional</span></> : "Network access"}</h2>
+      {(!module.enabled || !profileId) && <p className="plugin-section-hint">{module.enabled
         ? "Allow each domain separately. Updating the plugin requires a new approval."
-        : "Enable the plugin to manage connections."}</p>
+        : "Enable the plugin to manage connections."}</p>}
       {module.enabled && <div className="preference-card">
         {module.network_domains.map(domain =>
-          <NetworkGrant key={module.plugin_revision + ":" + domain} module={module} domain={domain}/>)}
+          <NetworkGrant key={module.id + ":" + module.plugin_revision + ":" + profileId + ":" + domain} module={module} domain={domain}
+            profileId={profileId} keyLabel={keyLabel} notify={notify}/>)}
       </div>}
     </section>}
     {module.permissions.includes("notes:folder") && <NotesFolder key={module.id} id={module.id} />}
   </>;
 }
 
-function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }) {
+export function ApiKeyInput({ label, value, onChange, disabled, connected }: {
+  label: string; value: string; onChange: (value: string) => void; disabled: boolean; connected?: boolean;
+}) {
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => { if (!value) setRevealed(false); }, [value]);
+  return <div className="profile-key">
+    <Input type={revealed ? "text" : "password"} autoComplete="off" autoCapitalize="off" spellCheck={false}
+      aria-label={label} disabled={disabled} maxLength={2048} placeholder={connected ? "Enter replacement key" : "Enter API key"}
+      value={value} onChange={event => onChange(event.target.value)} />
+    <button type="button" className="icon-button" aria-label={revealed ? "Hide API key" : "Show API key"}
+      disabled={disabled || !value} onClick={() => setRevealed(!revealed)}>
+      {revealed ? <EyeOff size={14}/> : <Eye size={14}/>}
+    </button>
+  </div>;
+}
+
+function NetworkGrant({ module, domain, profileId, keyLabel, notify }: {
+  module: ModuleInfo; domain: string; profileId: string; keyLabel: string; notify: (message: string) => void;
+}) {
   const [connected, setConnected] = useState<boolean>();
   const [token, setToken] = useState("");
   const [editing, setEditing] = useState(false);
@@ -69,10 +91,12 @@ function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }
     setBusy(true);
     setError("");
     try {
-      setConnected(await commands.pluginNetworkGrant(module.id, module.plugin_revision, domain,
+      setConnected(await commands.pluginNetworkGrant(module.id, module.plugin_revision, domain, profileId,
         operation, operation === "save" ? token.trim() : ""));
       setToken("");
       setEditing(false);
+      if (profileId && operation === "save") notify("API key saved");
+      if (profileId && operation === "remove") notify("API key removed");
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -80,6 +104,21 @@ function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }
     }
   }
   useEffect(() => { void change("status"); }, []);
+
+  if (profileId) return <div className="network-grant">
+    <form className="plugin-row" onSubmit={event => {
+      event.preventDefault();
+      if (!busy && token.trim()) void change("save");
+    }}>
+      <ApiKeyInput label={keyLabel} value={token} onChange={setToken} disabled={busy} connected={connected}/>
+      <div className="grant-actions">
+        {connected && <Button type="button" variant="ghost" disabled={busy}
+          onClick={() => void change("remove")}>Remove</Button>}
+        <Button type="submit" disabled={busy || !token.trim()}>{connected ? "Replace" : "Save"}</Button>
+      </div>
+    </form>
+    {error && <Alert>{error}</Alert>}
+  </div>;
 
   return <div className="network-grant">
     <div className="plugin-row">
@@ -104,7 +143,7 @@ function NetworkGrant({ module, domain }: { module: ModuleInfo; domain: string }
         setToken(""); setEditing(false); setError("");
       }}>Cancel</Button>
       <Button type="submit" disabled={busy || !token.trim()}>Save and allow</Button>
-      <small>Saved in your system credential store for this domain. Disconnect to remove it.</small>
+      <small>Saved in your system credential store for this destination. Disconnect to remove it.</small>
     </form>}
     {oauth && connected === false && !editing && <div className="plugin-row">
       <span>Sign in via {new URL(oauth.authorizeUrl).hostname}

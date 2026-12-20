@@ -36,7 +36,7 @@ export async function publishedPlugins(cache, request = fetch) {
     if (plugin.entry.id !== id || plugin.entry.version !== version || plugin.entry.sha256 !== sha256) {
       throw new Error("Published archive does not match catalog for " + id);
     }
-    if (iconWebp) plugin.entry.iconWebp = await catalogIcon(Buffer.from(iconWebp, "base64"));
+    if (!plugin.entry.iconWebp && iconWebp) plugin.entry.iconWebp = await catalogIcon(Buffer.from(iconWebp, "base64"));
     return plugin;
   }));
   return { plugins, revision: catalog.revision };

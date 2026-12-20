@@ -13,12 +13,14 @@ export interface EditorPosition {
 }
 
 export interface TransferPayload {
+  draft?: { sessionId: string; text: string };
   tab: TabMetadata;
-  snapshot: string;
+  snapshot?: string;
   position?: EditorPosition;
 }
 
 export interface EditorTab extends TabMount {
+  draft?: TransferPayload["draft"];
   position?: EditorPosition;
   onReady(session: PluginSession, tab: TabMetadata | undefined, bundle: PluginBundle): void;
   onFailure(error: string): void;
@@ -45,7 +47,7 @@ export function restorePosition(root: HTMLElement, position: EditorPosition) {
 }
 
 export function useDetach(
-  enabled: boolean, bundle: PluginBundle | null, session: RefObject<PluginSession | null>,
+  enabled: boolean, panel: boolean, bundle: PluginBundle | null, session: RefObject<PluginSession | null>,
   root: RefObject<HTMLDivElement | null>, onPop: () => void, setError: (message: string) => void,
 ) {
   const attempted = useRef(false);
@@ -56,14 +58,17 @@ export function useDetach(
     const source = session.current;
     if (!enabled || !source || !bundle || busy.current || !root.current) return;
     busy.current = true;
-    const position = automatic ? undefined : capturePosition(root.current, lastField.current);
+    const position = automatic || panel ? undefined : capturePosition(root.current, lastField.current);
+    const input = root.current.querySelector<HTMLTextAreaElement>(".ext-prompt textarea");
+    const draft = panel && input?.value && input.dataset.sessionId
+      ? { sessionId: input.dataset.sessionId, text: input.value } : undefined;
     root.current.querySelector<HTMLElement>(":focus")?.blur();
     setMoving(true);
     try {
       const { snapshot, tab } = await source.checkpoint(true);
       if (!tab || snapshot === undefined || source !== session.current) throw new Error("This editor has changed.");
       const moved = await commands.openPluginTab(source.pluginId, source.commandId, bundle.revision,
-        JSON.stringify({ snapshot, tab, position } satisfies TransferPayload), automatic);
+        JSON.stringify({ snapshot, tab, position, draft } satisfies TransferPayload), automatic);
       if (moved && source === session.current) {
         onPop();
         return;
@@ -78,14 +83,14 @@ export function useDetach(
       if (root.current && position) restorePosition(root.current, position);
       else root.current?.querySelector<HTMLElement>("textarea,input")?.focus();
     });
-  }, [enabled, bundle, session, root, onPop, setError]);
+  }, [enabled, panel, bundle, session, root, onPop, setError]);
 
   useLayoutEffect(() => {
     if (!enabled) attempted.current = false;
     else if (!attempted.current) {
       attempted.current = true;
-      if (bundle?.window_open) void detach(true);
+      if (!panel && bundle?.window_open) void detach(true);
     }
-  }, [enabled, bundle, detach]);
+  }, [enabled, panel, bundle, detach]);
   return { moving, detach, lastField };
 }

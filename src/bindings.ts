@@ -37,13 +37,14 @@ export const commands = {
 	executeAction: (path: string, action: ItemAction, query: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("execute_action", { path, action, query }, options),
 	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("run_command", { request }, options),
 	pluginSettings: (options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("plugin_settings", undefined, options),
+	installedPluginArtwork: (options?: InvokeOptions) => __TAURI_INVOKE<PluginArtwork[]>("installed_plugin_artwork", undefined, options),
 	previewCalculation: (expression: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_calculation", { expression }, options),
 	previewQuicklink: (url: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_quicklink", { url, query }, options),
-	updatePlugins: (change: PluginChange, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
+	updatePlugins: (change: PluginChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	pluginHttp: (pluginId: string, session: number, requestId: string, request: HttpRequest_Deserialize, onChunk: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_http", { pluginId, session, requestId, request, onChunk }, options),
 	pluginCancelHttp: (pluginId: string, session: number, requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("plugin_cancel_http", { pluginId, session, requestId }, options),
-	pluginNetworkGrant: (pluginId: string, session: number, domain: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, operation, token }, options),
+	pluginNetworkGrant: (pluginId: string, session: number, domain: string, profileId: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, profileId, operation, token }, options),
 	pluginResource: (pluginId: string, session: number, fileId: string, kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_resource", { pluginId, session, fileId, kind }, options),
 	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
@@ -185,7 +186,7 @@ export type CommandSetting = {
 	options: CommandOptions,
 };
 
-export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" };
+export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" } | { kind: "endpoint" } | { kind: "proxy" } | { kind: "profiles"; options: ProfileSummary[]; id: string; api_key_label: string; summary_preference: string; endpoint_suffix: string };
 
 export type ExamplePreview = { kind: "value"; text: string } | { kind: "task"; text: string } | { kind: "excerpt"; text: string };
 
@@ -214,6 +215,7 @@ export type FileCategory = "app" | "folder" | "document" | "text" | "image" | "a
 export type HttpRequest = HttpRequest_Serialize | HttpRequest_Deserialize;
 
 export type HttpRequest_Deserialize = {
+	profile_id?: string | null,
 	url: string,
 	method: string,
 	body?: string | null,
@@ -222,6 +224,7 @@ export type HttpRequest_Deserialize = {
 };
 
 export type HttpRequest_Serialize = {
+	profile_id: string | null,
 	url: string,
 	method: string,
 	body: string | null,
@@ -421,6 +424,12 @@ export type Outcome_Serialize = { kind: "done" } | { kind: "copy"; value: {
 	argument: string | null,
 } };
 
+export type PluginArtwork = {
+	id: string,
+	icon: string,
+	iconWebp: string,
+};
+
 export type PluginBundle = PluginBundle_Serialize | PluginBundle_Deserialize;
 
 export type PluginBundle_Deserialize = {
@@ -433,6 +442,8 @@ export type PluginBundle_Deserialize = {
 	revision: number,
 	permissions: PluginPermission[],
 	preferences: { [key in string]: string },
+	connection_profiles: string[],
+	profile_id?: string | null,
 	code: string,
 };
 
@@ -446,6 +457,8 @@ export type PluginBundle_Serialize = {
 	revision: number,
 	permissions: PluginPermission[],
 	preferences: { [key in string]: string },
+	connection_profiles: string[],
+	profile_id: string | null,
 	code: string,
 };
 
@@ -461,7 +474,11 @@ export type PluginCatalog_Serialize = {
 	plugins: CatalogPlugin_Serialize[],
 };
 
-export type PluginChange = { kind: "set"; id: string; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
+export type PluginChange = PluginChange_Serialize | PluginChange_Deserialize;
+
+export type PluginChange_Deserialize = { kind: "create_profile"; id: string; revision: number; name: string; values: { [key in string]: string }; api_key: string } | { kind: "profile"; id: string; profile_id?: string | null; operation: string; name: string } | { kind: "set"; id: string; profile_id?: string | null; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
+
+export type PluginChange_Serialize = { kind: "create_profile"; id: string; revision: number; name: string; values: { [key in string]: string }; api_key: string } | { kind: "profile"; id: string; profile_id: string | null; operation: string; name: string } | { kind: "set"; id: string; profile_id: string | null; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
 
 export type PluginLoadError = {
 	folder: string,
@@ -599,6 +616,12 @@ export type Preferences_Serialize = {
 };
 
 export type Preview = { kind: "text"; text: string; truncated: boolean } | { kind: "image"; url: string } | { kind: "pdf"; data: string };
+
+export type ProfileSummary = {
+	id: string,
+	name: string,
+	summary: string,
+};
 
 export type Quicklink = {
 	id: number,

@@ -6,7 +6,7 @@ Beam includes Calculator and Quicklinks. Install additional commands from the [p
 
 1. Open **Settings → Plugins → Registry**.
 2. Search for a plugin and open its overview. Review the examples, screenshots and access it requests.
-3. Choose **Install**. Review the permissions and confirm if you want to proceed.
+3. Choose **Install**. Beam checks the package and installs it if validation succeeds.
 4. Find the plugin under **Installed**. Try a command from its overview in the launcher.
 
 For a local build, choose **Install from File…** and select the generated `.beam-plugin` archive. To build one yourself, follow [Build your first plugin](build-a-plugin.md).
@@ -33,7 +33,7 @@ For plugins that use online services, select the installed plugin in Settings. A
 
 ## Update a plugin
 
-Open **Settings → Plugins** and choose **Check for Updates**. Update one plugin or select **Update All**. Beam asks you to review new permissions or domains. You can decline one update and continue the rest.
+Open **Settings → Plugins** and choose **Check for Updates**. Update one plugin or select **Update All**. Review new permissions in the plugin overview before updating. Beam reports any failures and continues with the remaining updates.
 
 ## Resolve a problem
 

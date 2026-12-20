@@ -26,6 +26,7 @@ pub struct PluginFieldSpec {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginCommandSpec {
+    pub panel_id: Option<String>,
     #[serde(skip)]
     title: crate::core::title::Title,
     #[serde(skip)]
@@ -67,11 +68,14 @@ pub struct PluginManifest {
     pub description: String,
     #[serde(default = "default_icon")]
     pub icon: String,
+    pub icon_file: Option<String>,
     pub entry: String,
     #[serde(default)]
     pub permissions: Vec<PluginPermission>,
     #[serde(default)]
     pub network_domains: Vec<String>,
+    pub network_endpoint_preference: Option<String>,
+    pub network_profiles: Option<NetworkProfiles>,
     pub oauth: Option<OAuthConfig>,
     #[serde(default)]
     pub preferences: Vec<PluginFieldSpec>,
@@ -167,6 +171,7 @@ pub struct DynamicPlugin {
     pub manifest: PluginManifest,
     pub root_dir: PathBuf,
     pub entry_path: PathBuf,
+    pub icon_webp: Option<std::sync::Arc<str>>,
     pub source: PluginSource,
     pub overriding_bundled: bool,
     pub fingerprint: u32,
@@ -185,6 +190,14 @@ impl DynamicPlugin {
         }
         fs::read_to_string(&self.entry_path)
             .map_err(|err| format!("Could not read plugin bundle: {err}"))
+    }
+
+    // A panel title can start with a sibling command's alias.
+    fn named_panel(&self, query: &str, config: &Config) -> Option<&str> {
+        self.manifest.commands.iter().find(|cmd| {
+            cmd.panel_id.is_some() && query.eq_ignore_ascii_case(&cmd.name)
+                && config.options.commands.get(&self.command_full_id(&cmd.id)).is_some_and(|o| o.enabled)
+        }).map(|cmd| cmd.id.as_str())
     }
 
     pub(super) fn command_full_id(&self, command_id: &str) -> String {
@@ -210,11 +223,28 @@ impl Plugin for DynamicPlugin {
     }
 
     fn fields(&self) -> Vec<Field> {
-        self.manifest
+        let mut fields: Vec<_> = self.manifest
             .preferences
             .iter()
-            .filter_map(spec_to_field)
-            .collect()
+            .filter_map(|spec| {
+                let mut field = spec_to_field(spec)?;
+                if self.manifest.network_endpoint_preference.is_some() && spec.field_type == "text" {
+                    field.value = spec.default.trim().to_owned();
+                }
+                if self.manifest.network_endpoint_preference.as_ref() == Some(&spec.key) {
+                    field.control = Control::Endpoint;
+                }
+                Some(field)
+            })
+            .collect();
+        if self.manifest.network_endpoint_preference.is_some() {
+            fields.extend([
+                Field::new("HTTP requests", "network.timeout", "Timeout (seconds)", Control::Number { min: 1, max: 90 }, "90"),
+                Field::select("HTTP requests", "network.proxy", "Proxy", &["Automatic", "Direct", "Custom"]),
+                Field::new("HTTP requests", "network.proxyUrl", "Proxy URL", Control::Proxy, ""),
+            ]);
+        }
+        fields
     }
 
     fn search_example(&self, config: &Config) -> Option<UsageExample> {
@@ -276,6 +306,7 @@ impl Plugin for DynamicPlugin {
         }
         let normalized = query.to_lowercase();
         let group = self.group_match(config, query);
+        let panel = self.named_panel(query, config);
         for cmd in &self.manifest.commands {
             let full_id = self.command_full_id(&cmd.id);
             let options = config
@@ -288,7 +319,10 @@ impl Plugin for DynamicPlugin {
                 continue;
             }
             let exact = group.as_ref().map_or_else(
-                || options.named_argument(query, &cmd.name).is_some(),
+                || match panel {
+                    Some(id) => id == cmd.id,
+                    None => options.named_argument(query, &cmd.name).is_some(),
+                },
                 |matched| matched.target == Some(cmd.id.as_str()),
             );
             let hint = group.as_ref().and_then(|matched| matched.hint(&cmd.id));
@@ -331,7 +365,17 @@ impl Plugin for DynamicPlugin {
             .iter()
             .find(|c| c.id == cmd_key)
             .ok_or("Plugin command unavailable")?;
+        if let Some(panel_id) = &cmd.panel_id {
+            return Ok(Effect::OpenPanel {
+                plugin_id: self.manifest.id.clone(),
+                command_id: cmd.id.clone(),
+                revision: self.fingerprint,
+                panel_id: panel_id.clone(),
+                title: cmd.name.clone(),
+            });
+        }
         let inline = match self.group_match(config, &request.query) {
+            None if self.named_panel(&request.query, config).is_some() => None,
             Some(matched) => (matched.target == Some(cmd.id.as_str())).then_some(matched.argument),
             None => config.options.commands.get(&self.command_full_id(&cmd.id))
                 .and_then(|opts| opts.named_argument(&request.query, &cmd.name)),
@@ -418,6 +462,48 @@ pub fn valid_slug(value: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
+fn load_icon(root: &Path, manifest: &PluginManifest) -> Result<Option<std::sync::Arc<str>>, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Read;
+    let Some(name) = &manifest.icon_file else { return Ok(None) };
+    if name != "icon.webp" {
+        return Err("Expected iconFile to be icon.webp.".into());
+    }
+    let path = root.join(name);
+    let invalid = "Expected icon.webp to be a static 128×128 WebP up to 24 KiB.";
+    if !path.symlink_metadata().is_ok_and(|info| info.is_file() && info.len() <= 24 * 1024) {
+        return Err(invalid.into());
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path).map_err(crate::error_message)?
+        .take(24 * 1024 + 1).read_to_end(&mut bytes).map_err(crate::error_message)?;
+    if !valid_plugin_icon(&bytes) {
+        return Err(invalid.into());
+    }
+    Ok(Some(STANDARD.encode(bytes).into()))
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginArtwork {
+    id: String,
+    icon: String,
+    icon_webp: String,
+}
+
+// Keep image bytes out of search results and worker preferences.
+#[tauri::command]
+#[specta::specta]
+pub fn installed_plugin_artwork(registry: tauri::State<Registry>) -> Vec<PluginArtwork> {
+    registry.config.read().unwrap().plugins.iter().filter_map(|plugin| {
+        Some(PluginArtwork {
+            id: plugin.manifest.id.clone(),
+            icon: plugin.manifest.icon.clone(),
+            icon_webp: plugin.icon_webp.as_ref()?.to_string(),
+        })
+    }).collect()
+}
+
 pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin, String> {
     let root_dir =
         fs::canonicalize(dir).map_err(|err| format!("Could not access plugin directory: {err}"))?;
@@ -464,6 +550,11 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         CommandOptions::validate_alias(&cmd.alias)?;
         if !cmd.alias.is_empty() && !seen_aliases.insert(cmd.alias.to_ascii_lowercase()) {
             return Err(format!("Duplicate alias “{}”.", cmd.alias));
+        }
+        if let Some(panel) = &cmd.panel_id {
+            if manifest.presentation.is_none() || !valid_slug(panel) {
+                return Err("A panel command requires a valid panelId and detachable presentation.".into());
+            }
         }
         if !valid_slug(&cmd.id) {
             return Err(format!("Invalid command id “{}”.", cmd.id));
@@ -551,7 +642,9 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         return Err("Plugin entry exceeds the 4 MB bundle limit.".into());
     }
 
+    let icon_webp = load_icon(&root_dir, &manifest)?;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    if let Some(icon) = &icon_webp { icon.hash(&mut hasher); }
     raw_manifest.hash(&mut hasher);
     entry_meta.len().hash(&mut hasher);
     if let Ok(modified) = entry_meta.modified() {
@@ -562,6 +655,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     let fingerprint = (hasher.finish() as u32).max(1);
 
     Ok(DynamicPlugin {
+        icon_webp,
         root_dir,
         manifest,
         entry_path,

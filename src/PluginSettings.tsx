@@ -8,7 +8,10 @@ import { activationConflict, localCommands, localExample } from "./plugins/alias
 import { CommandAliases } from "./plugins/CommandAliases";
 import { presentations } from "./plugins/native";
 import { formatBytes } from "./formatBytes";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { NewProfile } from "./plugins/NewProfile";
+import { ConnectionProfiles } from "./plugins/ConnectionProfiles";
+import { endpointBase, resolveEndpoint } from "./plugins/endpoint";
 import { PluginAccess, Permissions } from "./plugins/PluginAccess";
 import { Check, LoaderCircle, ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
@@ -54,17 +57,53 @@ function Editable({ label, value, save, range, placeholder, disabled }: {
     }} />;
 }
 
+function BaseUrl({ field, suffix, save, disabled }: {
+  field: Field; suffix: string; save: (value: string) => void; disabled: boolean;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const [rejected, setRejected] = useState(false);
+  const value = endpointBase(field.value, suffix);
+  return <div className="plugin-row" data-endpoint>
+    <label>{field.label}
+      <Input aria-label={field.label} value={draft ?? value} disabled={disabled} type="url"
+        autoCapitalize="off" autoComplete="off" spellCheck={false}
+        placeholder="https://example.com/v1" onChange={event => {
+          setRejected(false);
+          setDraft(event.target.value);
+        }}
+        onBlur={() => {
+          if (draft === undefined) return;
+          const request = draft.trim() === value ? field.value : resolveEndpoint(draft, suffix);
+          setRejected(!request);
+          if (request && request !== field.value) save(request);
+          setDraft(undefined);
+        }}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") { event.preventDefault(); setDraft(undefined); }
+        }}/>
+    </label>
+    {rejected && <small role="alert">Invalid URL. Beam kept the previous address.</small>}
+  </div>;
+}
+
 function Setting({ field, save, disabled }: { field: Field; save: (value: string) => void; disabled: boolean }) {
   const { label, value, control } = field;
   return (
-    <div className="plugin-row">
-      <span>{label}</span>
+    <div className="plugin-row" data-endpoint={control.kind === "endpoint" || control.kind === "proxy" || undefined}>
+      <span>{label}
+        {control.kind === "endpoint" && <small>Use the complete URL. HTTP sends messages and API keys without encryption.</small>}
+        {control.kind === "proxy" && <small>Use HTTP or HTTPS without credentials. Local loopback requests always connect directly.</small>}
+        {field.key === "network.proxy" && <small>Automatic uses system settings. Direct bypasses proxies.</small>}
+      </span>
       {control.kind === "toggle" ?
         <Switch aria-label={label} checked={value === "true"} disabled={disabled}
           onCheckedChange={(checked) => save(String(checked))} /> :
         control.kind === "select" ?
           <Select label={label} options={control.options} value={value} onChange={save} disabled={disabled} /> :
           <Editable label={label} value={value} save={save} disabled={disabled}
+            placeholder={control.kind === "proxy" ? "http://127.0.0.1:8080" : undefined}
             range={control.kind === "number" ? control : undefined} />}
     </div>
   );
@@ -216,7 +255,8 @@ function InstalledRow({ item, state, update, open, ask }: {
   </div>;
 }
 
-export function PluginBrowser({ state, module, browse, onBrowse }: {
+export function PluginBrowser({ state, module, browse, onBrowse, showToast }: {
+  showToast: (message: string) => void;
   state: State;
   module?: ModuleInfo;
   browse: boolean;
@@ -333,7 +373,7 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   const detail = module ?? selected;
   if (detail) {
     const local = state.settings?.modules.find(item => item.id === detail.id);
-    return <PluginDetails key={detail.id} state={state} fallback={detail} module={local}
+    return <PluginDetails showToast={showToast} key={detail.id} state={state} fallback={detail} module={local}
       entry={local?.source === "builtin" ? undefined : catalog?.find(item => item.id === detail.id)}
       configure={!browse || configure} back={() => { setSelected(undefined); if (!browse) onBrowse(); }}
       retain={() => setSelected(detail)} />;
@@ -435,7 +475,8 @@ export function PluginBrowser({ state, module, browse, onBrowse }: {
   </div>;
 }
 
-function PluginDetails({ state, fallback, module, entry, configure, back, retain }: {
+function PluginDetails({ state, fallback, module, entry, configure, back, retain, showToast }: {
+  showToast: (message: string) => void;
   state: State;
   fallback: Entry | ModuleInfo;
   module?: ModuleInfo;
@@ -459,8 +500,32 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const fields = module?.fields ?? [];
   const native = module?.source === "builtin" ? presentations[id] : undefined;
   const [template, setTemplate] = useState<Quicklink | undefined>(configure ? conflict?.link : undefined);
-  const visible = fields.filter(field => !native?.hidden?.(field, fields));
-  const groups = Array.from(new Set(visible.map(field => field.group)));
+  const profileField = fields.find(field => field.control.kind === "profiles");
+  const profile = profileField?.control.kind === "profiles" ? profileField.control : undefined;
+  const profileId = profile?.id;
+  const firstProfile = profile?.options.length === 0;
+  const [creating, setCreating] = useState(false);
+  useEffect(() => { setCreating(false); }, [tab, module?.plugin_revision]);
+  const toastTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [profileId]);
+  function notify(message: string) {
+    window.clearTimeout(toastTimer.current);
+    showToast(message);
+  }
+  async function saveField(field: Field, value: string) {
+    if (profileId && field.value === value.trim()) return;
+    const saved = await update({ kind: "set", id, profile_id: profileId, key: field.key, value });
+    if (saved && profileId) {
+      window.clearTimeout(toastTimer.current);
+      toastTimer.current = window.setTimeout(() => showToast("Profile updated"), 350);
+    }
+  }
+  const customProxy = fields.some(field => field.key === "network.proxy" && field.value === "Custom");
+  const visible = fields.filter(field => !native?.hidden?.(field, fields) && (field.control.kind !== "proxy" || customProxy));
+  const settings = visible.filter(field => field !== profileField);
+  const groups = Array.from(new Set(settings.map(field => field.group)));
+  const keyGroup = settings.find(field => field.key === profile?.summary_preference)?.group
+    ?? settings.find(field => field.control.kind === "endpoint")?.group;
   const [local, setLocal] = useState<PluginShowcase_Serialize | null>();
   useEffect(() => {
     if (!module || module.source === "builtin" || !showOverview) return;
@@ -506,7 +571,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     </header>
     <DownloadStatus transfer={state.transfer}/>
     {notice && <p role="status">{notice}</p>}
-    {!action && <PluginIssue state={state}/>}
+    {!action && !creating && !firstProfile && <PluginIssue state={state}/>}
     {conflict && tab !== "commands" && <Alert>{conflict.issue}
       {!conflict.link && <Button variant="ghost" onClick={() => setTab("commands")}>Edit alias</Button>}
     </Alert>}
@@ -526,7 +591,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {!native && (module && !module.enabled
         ? <p className="plugin-about">Enable {name} in Settings to try it in Beam.</p>
         : <CommandHints examples={examples} installed={!!module} />)}
-      {!native && module && visible.length > 0 && <section className="plugin-section">
+      {!native && module && !firstProfile && visible.length > 0 && <section className="plugin-section">
         <div className="scope-section-header">
           <h2 className="preferences-section-label">Customization</h2>
           <button className="text-button" onClick={event => {
@@ -537,7 +602,8 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         <div className="preference-card">{visible.map(({ key, label, value, control }) =>
           <div className="plugin-row" key={key}>
             <span>{label}</span>
-            <span className="plugin-setting-value">{control.kind === "toggle" ? (value === "true" ? "On" : "Off") : value}</span>
+            <span className="plugin-setting-value">{control.kind === "toggle" ? (value === "true" ? "On" : "Off")
+              : control.kind === "endpoint" && profile ? endpointBase(value, profile.endpoint_suffix) : value}</span>
           </div>
         )}</div>
       </section>}
@@ -559,22 +625,36 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       <Permissions permissions={permissions} update={module && canInstall ? entry?.permissions : undefined}/>
     </> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
       <div className="preference-card"><div className="plugin-row"><span>Enable {name}</span>
-        <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || !!conflict}
+        <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || creating || !!conflict}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
-      <PluginAccess module={module} />
       {native && <native.Settings key={resetVersion} module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
-      {groups.map((group) => (
-        <section key={group} className="plugin-section">
-          <h2 className="preferences-section-label">{group}</h2>
-          <div className="preference-card">
-            {visible.filter(field => field.group === group).map((field) => (
-              <Setting key={field.key} field={field} disabled={busy}
-                save={(value) => void update({ kind: "set", id, key: field.key, value })} />
-            ))}
-          </div>
-        </section>
+      {profileField && profile && !firstProfile && <ConnectionProfiles id={id} state={state} label={profileField.group} profile={profile} notify={notify}
+        creating={creating} onAdd={() => { state.setError(""); setCreating(true); }}/>}
+      {(creating || firstProfile) && profile ? <NewProfile module={module} profile={profile} state={state} onClose={saved => {
+        setCreating(false);
+        state.setError("");
+        if (saved) notify("Profile created");
+      }}/> : <>
+      {groups.map(group => (
+        <Fragment key={group}>
+          <section className="plugin-section">
+            <h2 className="preferences-section-label">{group}</h2>
+            <div className="preference-card">
+              {settings.filter(field => field.group === group).map(field => {
+                const key = profileId + ":" + field.key;
+                const save = (value: string) => void saveField(field, value);
+                return field.control.kind === "endpoint" && profile?.endpoint_suffix
+                  ? <BaseUrl key={key} field={field} suffix={profile.endpoint_suffix} disabled={busy} save={save}/>
+                  : <Setting key={key} field={field} disabled={busy} save={save}/>;
+              })}
+            </div>
+          </section>
+          {group === keyGroup && <PluginAccess module={module} notify={notify}/>}
+        </Fragment>
       ))}
+      {keyGroup === undefined && <PluginAccess module={module} notify={notify}/>}
+      </>}
       <section className="plugin-section">
         <h2 className="preferences-section-label">Management</h2>
         <div className="preference-card plugin-management">

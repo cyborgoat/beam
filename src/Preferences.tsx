@@ -764,7 +764,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
         )}
 
         {(section === "browse_plugins" || moduleId) && (sectionVisible || !navQuery.trim()) && (
-          <PluginBrowser key={moduleId ?? "browse:" + browseVisit} state={plugins} module={activeModule}
+          <PluginBrowser showToast={showToast} key={moduleId ?? "browse:" + browseVisit} state={plugins} module={activeModule}
             browse={section === "browse_plugins"} onBrowse={() => {
               setNavQuery("");
               selectSection("browse_plugins");

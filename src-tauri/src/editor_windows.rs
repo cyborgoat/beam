@@ -159,7 +159,26 @@ pub async fn open_plugin_tab(
     if window.label() != "main" || payload.len() > 4 * 1024 * 1024 {
         return Err("Invalid or oversized tab transfer.".into());
     }
-    let app = window.app_handle();
+    open_tab(
+        window.app_handle(),
+        plugin_id,
+        command_id,
+        revision,
+        payload,
+        only_existing,
+    )
+    .await
+}
+
+// Direct panel commands enter here without loading a worker in the launcher.
+pub(crate) async fn open_tab(
+    app: &AppHandle,
+    plugin_id: String,
+    command_id: String,
+    revision: u32,
+    payload: String,
+    only_existing: bool,
+) -> Result<bool, String> {
     let label = format!("{PREFIX}{plugin_id}");
     let existing = app.get_webview_window(&label);
     if only_existing && existing.is_none() {

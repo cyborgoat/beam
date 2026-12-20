@@ -16,10 +16,10 @@ export async function inspectArchive(bytes, folder) {
   let remaining = 32 * MiB;
   const files = unzipSync(bytes, {
     filter({ name, originalSize }) {
-      if (names.has(name) || names.size >= 11) throw new Error("Duplicate or excess file " + name);
+      if (names.has(name) || names.size >= 12) throw new Error("Duplicate or excess file " + name);
       names.add(name);
       const limit = name === "dist/index.js" ? 4 * MiB :
-        name === "showcase.json" ? 65536 : name.startsWith("previews/") ? MiB : remaining;
+        name === "icon.webp" ? 24 * 1024 : name === "showcase.json" ? 65536 : name.startsWith("previews/") ? MiB : remaining;
       remaining -= originalSize;
       if (remaining < 0 || originalSize > limit) throw new Error("Package size limit exceeded for " + name);
       return true;
@@ -35,6 +35,7 @@ export async function inspectArchive(bytes, folder) {
     throw new Error("Archive contents do not match the manifest for " + id);
   }
   if (!decoder.decode(files[spec.entry]).trim()) throw new Error("Empty worker for " + id);
+  const iconWebp = spec.iconFile ? await catalogIcon(files[spec.iconFile]) : undefined;
   const previews = [];
   for (const { file, label, alt } of showcase.previews ?? []) {
     const image = sharp(files["previews/" + file], { limitInputPixels: 3072 * 3072 });
@@ -53,7 +54,7 @@ export async function inspectArchive(bytes, folder) {
   return {
     bytes, files,
     entry: {
-      id, name, description, icon, version, permissions, detailPath, sha256,
+      id, name, description, icon, iconWebp, version, permissions, detailPath, sha256,
       downloadUrl: download.href,
       about: showcase.about ?? "",
       examples: showcase.examples ?? [],
@@ -82,7 +83,7 @@ export async function catalogIcon(bytes) {
     throw new Error("Expected a static 128×128 WebP catalog icon");
   }
   await image.raw().toBuffer();
-  return bytes.toString("base64");
+  return Buffer.from(bytes).toString("base64");
 }
 
 export async function* discoverPlugins(beamRoot) {
@@ -100,7 +101,7 @@ export async function* discoverPlugins(beamRoot) {
     const { id } = plugin.entry;
     if (archives[0] !== id + ".beam-plugin" || ids.has(id)) throw new Error("Mismatched or duplicate plugin ID " + id);
     const icon = path.join(source, "icon.webp");
-    if (existsSync(icon)) {
+    if (!plugin.entry.iconWebp && existsSync(icon)) {
       if (statSync(icon).size > 24 * 1024) throw new Error("Catalog icon too large for " + id);
       plugin.entry.iconWebp = await catalogIcon(readFileSync(icon));
     }

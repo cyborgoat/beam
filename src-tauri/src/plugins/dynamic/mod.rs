@@ -14,8 +14,8 @@ use std::{
 use notify::{Config as NotifyConfig, Event, PollWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{async_runtime::channel, AppHandle, Emitter, Manager, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use super::{
@@ -67,6 +67,8 @@ pub struct PluginBundle {
     pub revision: u32,
     pub permissions: Vec<PluginPermission>,
     pub preferences: HashMap<String, String>,
+    pub connection_profiles: Vec<String>,
+    pub profile_id: Option<String>,
     pub code: String,
 }
 
@@ -106,12 +108,13 @@ pub fn plugin_load_bundle(
         }
     }
     let code = plugin.read_bundle_code()?;
-    let preferences = config
-        .options
-        .values_for(&plugin_id)
-        .cloned()
-        .unwrap_or_default();
+    let preferences = plugin.manifest.preferences.iter()
+        .map(|spec| (spec.key.clone(), config.options.get(&plugin_id, &spec.key).to_owned()))
+        .collect();
+    let profiles = config.options.profiles.get(&plugin_id);
     Ok(PluginBundle {
+        connection_profiles: profiles.into_iter().flatten().map(|p| p.name.clone()).collect(),
+        profile_id: config.options.profile(&plugin_id).map(|p| p.id.clone()),
         window_open: plugin.manifest.presentation.is_some()
             && app.get_webview_window(&format!("{}{plugin_id}", crate::editor_windows::PREFIX)).is_some(),
         presentation: plugin.manifest.presentation.clone(),
@@ -289,6 +292,7 @@ mod tests {
             &registry,
             &mut db,
             PluginChange::Set {
+                profile_id: None,
                 id: "fixture".into(),
                 key: "default_list".into(),
                 value: "Personal".into(),

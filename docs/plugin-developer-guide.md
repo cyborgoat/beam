@@ -54,7 +54,7 @@ For your next command, add an entry to `manifest.json` and a matching `defineCom
 | Installation fails | Select the generated archive. Check **Settings → Plugins → Plugin Load Issues** and resolve conflicting aliases or missing files. |
 | The command opens but fails | Match the manifest command ID to the handler key. Check the displayed error and reload the plugin. |
 | An action seems unresponsive | Check `event.type` and `event.actionId`. Inside an async action handler, temporarily use `await ctx.showToast(event.actionId)` to see which action fired. Remove the diagnostic before sharing. |
-| An API call is denied | Declare the [required permission](#permissions), rebuild, and reinstall to review the new access request. |
+| An API call is denied | Declare the [required permission](#permissions), rebuild, and reinstall the package. |
 | You still see old behavior | Check the path printed by the build. Beam runs the installed copy, so editing the project alone does not update it. |
 
 ### Share your plugin
@@ -164,7 +164,7 @@ Declare only what you need. The host rejects undeclared calls.
 | `files:pick` | Native file picker; copies into `plugin-data/<id>/files/` |
 | `files:open` | Open or reveal managed files and show image thumbnails in grids |
 | `calendar:read` | Read a managed UTF-8 iCalendar attachment with `ctx.readCalendar(fileId)` |
-| `network` | Make HTTPS requests to declared domains after the user allows access |
+| `network` | Connect to approved HTTPS domains or POST to the configured endpoint |
 | `clipboard` | Copy text to the clipboard |
 | `open_url` | Open `http://` or `https://` URLs |
 
@@ -251,7 +251,7 @@ The plugin’s manifest version controls catalog updates. The SDK version identi
 - Plugin JS runs in a Blob Worker with network globals shadowed (`fetch`, `WebSocket`, …)
 - Treat network restrictions as best effort. Install only packages you trust. The host validates RPC permissions. Deleting a managed file requires `files:pick` or `storage`.
 - Storage and files are isolated by `plugin_id`
-- Release builds require HTTPS and same-origin registry assets. Beam prompts before switching sources because the replacement can reuse saved data.
+- Release builds require HTTPS and same-origin registry assets. A replacement with the same plugin ID can reuse saved data, even when switching sources.
 - CSP allows `worker-src 'self' blob:` only for this host path
 
 ## Reference
@@ -262,9 +262,11 @@ The plugin’s manifest version controls catalog updates. The SDK version identi
 
 ## Publishing previews and configuring a registry
 
+To include artwork in file installs, declare `"iconFile": "icon.webp"` and place a static 128×128 WebP up to 24 KiB beside the manifest. Beam uses this artwork before the cached catalog image and falls back to the `icon` glyph when artwork is unavailable. Publishing a change to a packaged icon requires a new plugin version.
+
 The catalog builder discovers `plugins/<folder>/manifest.json`. The website uses the manifest and declared files inside the resulting archive. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Set `"showcase": "showcase.json"` in the manifest to include the showcase and its listed images in the archive. The host supports up to eight examples and eight static WebP previews, up to 1 MiB and 3072 × 3072 pixels each. Keep the JSON file within 64 KiB. Use filenames containing only letters, numbers, hyphens and underscores before the `.webp` extension. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. Publication rejects invalid previews. The desktop skips unreadable images in existing installations. Commands and default aliases come from the manifest.
 
-Include a lowercase hexadecimal SHA-256 digest of the archive in each catalog entry’s `sha256` field. Beam checks this value before extraction. The official registry requires it. A permission or domain addition triggers an access review during installation or update. Each domain still needs a separate grant in the plugin’s Settings.
+Include a lowercase hexadecimal SHA-256 digest of the archive in each catalog entry’s `sha256` field. Beam checks this value before extraction. The official registry requires it. Beam installs validated packages directly. The plugin overview identifies newly requested permissions. Each static domain still needs a separate grant in the plugin’s Settings.
 
 In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
 
@@ -332,7 +334,9 @@ Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader
 
 Workspace views use manifest API v1. Every new view requires a title. The [SDK types](../packages/plugin-sdk/src/schema.ts) define the complete payloads.
 
-- **Chat** takes `messages` with stable IDs, roles and rich bodies. Enter sends `chat_submit` with `value`. Shift+Enter inserts a line break. Set `stopAction` during a response and handle its action ID to abort the request. Update the same message ID for each partial response. Message actions carry the message ID as `itemId`. Sources use `open_url`.
+- **Chat** takes `messages` with stable IDs, roles and rich bodies. Enter sends `chat_submit` with `value`. Shift+Enter inserts a line break. Set `stopAction` during a response and handle its action ID to abort the request. Update the same message ID for each partial response. Keep `navigationKey` stable during a conversation and change it when starting a new one to reset the draft and scroll position. Message actions carry the message ID as `itemId`. Sources use `open_url`. When `chatActivity` is available, attach `activity` entries to a message for collapsible thinking text or tool inputs, status and output. Tool entries are display-only. Set `active` to false when thinking ends or a stream stops.
+- **Standalone chat** is available with detachable presentation metadata and the `chatPanel` capability. Return `tab` with `panel: true`, a stable `documentId`, a title and `dirty: false`. Set the dedicated command’s `panelId` to that same document ID (a valid slug). Beam mounts it directly in the window through `init`. Leave `panelId` off the inline command so it stays in the launcher with or without an argument. Implement `exportState` and `restoreState` to move an inline conversation through the **Open in** action once streaming stops. Return `setupRequired: true` with an empty status message to display the setup prompt and a shortcut to plugin settings. An existing panel receives `panel_open` with a serialized `snapshot` for a transfer or without one for a direct launch. Await pending saves on `panel_close`. Keep session tabs in the chat view.
+- **Chat sessions** are optional on hosts advertising `chatSessions`. Supply `sessions.activeId`, an array of `sessions.items` with distinct IDs, titles, update times in Unix milliseconds and an `open`, `closed` or `archived` state. Keep the active item open. Set `updatedAt` to zero for empty drafts. The host renders open tabs and a history menu. Its `select`, `close`, `archive`, `restore` and `delete` actions pass the session ID as `itemId`. Use an action confirmation for permanent deletion. The plugin owns persistence through `ctx.storage`. Beam keeps unsent drafts in memory for open tabs.
 - **Transform** takes `value` and a `result` with a text, Markdown or code body. Echo `transform_change.value` into state. Run or Command/Ctrl+Enter sends `transform_submit` with the current input. Set `debounceMs` for automatic submission and `layout: "split"` for side-by-side panes. Cancel obsolete work when input changes.
 - **Grid** takes 1–12 `columns` and `sections` of list items. Handle `search_change` as in a list. Items support `emoji`, six-digit hex `swatch`, a leading icon or `imageFileId` from the managed file picker. Beam generates thumbnails from static PNG, JPEG or WebP files up to 512 KiB and 2048 × 2048 pixels.
 - **Calendar** takes a local `date` in YYYY-MM-DD format and `events` with list item fields, a date and an optional display time. Convert timestamps into the desired timezone before rendering. Handle `date_change.value` to update the selected date. With `calendarRead`, use `files:pick` and `calendar:read` to import a managed .ics file up to 2 MiB. The worker parses its contents. Beam does not request system calendar access.
@@ -348,13 +352,19 @@ For nested screens, keep `createNavigation(root)` in command state. Call `push(n
 
 ### HTTP and connections
 
-Declare `network` and 1–16 unique lowercase DNS names in `networkDomains`. Each domain requires approval in the installed plugin’s Settings. Only exact HTTPS hosts on port 443 are supported. Redirects are disabled.
+For a fixed allowlist, declare `network` and 1–16 unique lowercase DNS names in `networkDomains`. Each domain requires approval in the installed plugin’s Settings. Only exact HTTPS hosts on port 443 are supported. Redirects are disabled.
+
+For a user-configured service, declare `network` and set `networkEndpointPreference` to the key of a text preference. An empty default starts with no profile or network destination and requires the user to save a profile in Settings. Check the configured preferences before sending a request. A nonempty default must be a canonical HTTPS URL with a DNS name or HTTP with an explicit non-default port on `127.0.0.1`, `localhost` or `[::1]`. Omit credentials, query strings and fragments. Users may also enter HTTP or HTTPS URLs for other hosts in Settings. Use HTTPS for remote services because HTTP exposes request contents and tokens.
+
+With `networkEndpointPreference`, the optional `networkProfiles` object customizes Settings. Its `label` and `apiKeyLabel` are display labels of 1–48 characters. Set `summaryPreference` to the key of a separate text preference to display its saved value under each profile name. Choose a non-sensitive field. Set `endpointSuffix` to a fixed path such as `/query` to accept a base URL in Settings. The suffix must end any nonempty default URL and contain at most 128 characters, with slash-prefixed segments of letters, digits, underscores or hyphens. Beam adds the suffix once and passes the full URL to the worker.
+
+On hosts advertising `networkEndpoint`, Beam allows POST only to the active profile’s exact URL without a separate grant. This replaces any static domains declared for older hosts. Beam attaches a saved token automatically. Use `authenticated: true` only to require a token. OAuth is unavailable in endpoint mode. Each profile has its own plugin preferences, 1–90 second timeout, proxy policy and optional token. Loopback requests always bypass proxies. Workers receive declared preferences and an opaque `ctx.preferences["network.profileId"]` for separating local state. Handle `preferences_change` by cancelling pending requests and clearing provider-specific state. Chat views include a profile selector when more than one profile exists.
 
 After the first render, check for `http` and call `ctx.http(url, options)`. It returns the numeric `status` and UTF-8 `body`. GET is the default. POST accepts a JSON string up to 1 MiB. Responses are limited to 4 MiB and 90 seconds. Handle non-success HTTP statuses explicitly.
 
 Pass an AbortSignal as `signal` and receive incremental text through `onChunk`. Chunks can split lines or JSON records. For cancellable work, start the request in the event handler and return promptly. Awaiting it inside the handler queues subsequent events behind it. Catch failures, ignore stale results and call `ctx.rerender()` after updating the active state. The host cancels pending requests on worker teardown.
 
-Users can save a bearer token in Settings. Set `authenticated: true` to have Beam send it to that domain. The worker has no credential lookup method. For OAuth, declare `oauth` with `domain`, `authorizeUrl`, `tokenUrl`, `clientId` and a string array of `scopes`. Both endpoints must use declared domains and have no query or fragment. The client must support authorization code with PKCE and a loopback redirect at `http://127.0.0.1:<dynamic-port>/callback`. Only the access token is saved. Disconnect and sign in again after expiry.
+For static domains, users can save a bearer token in Settings. Set `authenticated: true` to have Beam send it to that domain. The worker has no credential lookup method. For OAuth, declare `oauth` with `domain`, `authorizeUrl`, `tokenUrl`, `clientId` and a string array of `scopes`. Both endpoints must use declared domains and have no query or fragment. The client must support authorization code with PKCE and a loopback redirect at `http://127.0.0.1:<dynamic-port>/callback`. Only the access token is saved. Disconnect and sign in again after expiry.
 
 
 ### Searchable libraries and note editing

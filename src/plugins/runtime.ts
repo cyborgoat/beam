@@ -57,6 +57,11 @@ export interface PluginSessionCallbacks {
 
 const pendingWrites = new Map<string, Set<Promise<unknown>>>();
 
+// A stable opaque id lets a worker separate local state even for identical endpoints.
+function workerPreferences(bundle: PluginBundle) {
+  return bundle.profile_id ? { ...bundle.preferences, "network.profileId": bundle.profile_id } : bundle.preferences;
+}
+
 function samePreferences(left: Record<string, string>, right: Record<string, string>) {
   const keys = Object.keys(left);
   return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
@@ -75,6 +80,7 @@ export class PluginSession {
   private acknowledgesEvents = false;
   private eventId = 0;
   private lastResponse = 0;
+  private panelError?: string;
   private request = 0;
   private startupTimer: number | undefined;
   private extendedForPicker = false;
@@ -111,8 +117,8 @@ export class PluginSession {
       this.bundle = bundle;
       if (!force && sameWorker) {
         this.callbacks.onLoaded(bundle);
-        if (this.mounted && !samePreferences(previous.preferences, bundle.preferences)) {
-          this.post({ type: "event", event: { type: "preferences_change", preferences: bundle.preferences } });
+        if (this.mounted && (previous.profile_id !== bundle.profile_id || !samePreferences(previous.preferences, bundle.preferences))) {
+          this.post({ type: "event", event: { type: "preferences_change", preferences: workerPreferences(bundle) } });
         }
         return;
       }
@@ -156,6 +162,13 @@ export class PluginSession {
     if (eventId !== undefined && this.actionTimer === undefined) this.awaitAction();
     this.post({ type: "event", event, eventId });
     return eventId;
+  }
+
+  async openPanel(snapshot?: string) {
+    this.panelError = undefined;
+    this.dispatch({ type: "panel_open", snapshot });
+    await this.checkpoint();
+    if (this.panelError) throw new Error(this.panelError);
   }
 
   // The SDK processes this after preceding events, including async saves.
@@ -258,10 +271,10 @@ export class PluginSession {
         snapshot: this.tab?.snapshot,
         capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
-          "navigation", "http", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow"] : [])],
+          "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,
         argument: this.argument,
-        preferences: this.bundle?.preferences ?? {},
+        preferences: this.bundle ? workerPreferences(this.bundle) : {},
       });
       return;
     }
@@ -289,6 +302,7 @@ export class PluginSession {
 
     if (message.type === "error") {
       const error = typeof message.message === "string" ? message.message : "Plugin failed.";
+      if (this.latest?.tab?.panel) this.panelError = error;
       if (this.rendered) this.callbacks.onError(error, false, message.eventId);
       else this.fail(error);
       return;
@@ -359,6 +373,7 @@ export class PluginSession {
           chunks.onmessage = stream;
           try {
             const request = JSON.parse(String(args.request));
+            request.profile_id = this.bundle.profile_id;
             const response = JSON.parse(await commands.pluginHttp(this.pluginId, revision, entry.id, request, chunks));
             // Large IPC channel messages can arrive after the invoke response.
             if (request.stream && received < response.body.length) stream(response.body.slice(received));

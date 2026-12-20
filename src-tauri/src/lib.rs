@@ -890,6 +890,7 @@ pub fn run() {
             execute_action,
             plugins::run_command,
             plugins::plugin_settings,
+            plugins::dynamic::installed_plugin_artwork,
             plugins::calculator::preview_calculation,
             plugins::quicklinks::preview_quicklink,
             plugins::update_plugins,

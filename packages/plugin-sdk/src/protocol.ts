@@ -155,10 +155,30 @@ const rich = (v: unknown) => object(v) && strings(v, "body", "language") &&
   optional(v.lineNumbers, b => typeof b === "boolean");
 const attachment = (v: unknown) => object(v) && text(v.id) && text(v.name) &&
   text(v.openActionId) && strings(v, "meta", "removeActionId", "revealActionId");
+const activity = (v: unknown) => object(v) && (v.kind === "thinking"
+  ? text(v.text) && typeof v.active === "boolean"
+  : v.kind === "tool" && text(v.name) && text(v.input) && strings(v, "output") &&
+    (v.state === "pending" || v.state === "unavailable" || v.state === "success" || v.state === "error"));
 const tool = (v: unknown) => object(v) && (v.kind === "action"
   ? validAction(v.action) && optional(v.disabled, b => typeof b === "boolean")
   : (v.kind === "combobox" || v.kind === "tabs" || v.kind === "segmented") &&
     text(v.id) && option(v) && array(v.options, option));
+
+function chatSessions(value: unknown): boolean {
+  if (!object(value) || !text(value.activeId) || !Array.isArray(value.items) ||
+      ![value.select, value.close, value.archive, value.restore, value.delete].every(validAction)) return false;
+  const ids = new Set<string>();
+  let active = false;
+  for (const item of value.items) {
+    if (!object(item) || typeof item.id !== "string" || !item.id || ids.has(item.id) ||
+        !text(item.title) || !range(item.updatedAt, 0, 8.64e15) ||
+        !optional(item.busy, b => typeof b === "boolean") ||
+        (item.state !== "open" && item.state !== "closed" && item.state !== "archived")) return false;
+    ids.add(item.id);
+    if (item.id === value.activeId && item.state === "open") active = true;
+  }
+  return active;
+}
 
 function view(v: unknown): boolean {
   if (
@@ -166,6 +186,7 @@ function view(v: unknown): boolean {
     !actions(v) ||
     !optional(v.preferredHeight, validHeight) ||
     !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&
+      optional(t.panel, flag => typeof flag === "boolean" && (!flag || (v.kind === "chat" && !!t.documentId))) &&
       optional(t.documentId, id => typeof id === "string" && !!id && id.length <= 1024)) ||
     !strings(v, "title", "subtitle", "navigationKey") ||
     !optional(v.controls, a => array(a, c => tool(c) ||
@@ -178,10 +199,11 @@ function view(v: unknown): boolean {
     return false;
   switch (v.kind) {
     case "chat":
-      return text(v.title) && strings(v, "placeholder") &&
-        optional(v.stopAction, validAction) && optional(v.attachAction, validAction) &&
+      return text(v.title) && strings(v, "placeholder") && optional(v.setupRequired, flag => typeof flag === "boolean") &&
+        optional(v.sessions, chatSessions) && optional(v.stopAction, validAction) && optional(v.attachAction, validAction) &&
         array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author") &&
           (m.role === "user" || m.role === "assistant" || m.role === "system") &&
+          optional(m.activity, a => array(a, activity)) &&
           optional(m.actions, a => array(a, validAction)) &&
           optional(m.attachments, a => array(a, attachment)) &&
           optional(m.sources, a => array(a, s => object(s) && text(s.label) && text(s.url))));

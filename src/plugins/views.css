@@ -41,13 +41,40 @@
   border-top: none;
 }
 .ext-view[data-view=chat] .ext-topbar { border: 0; }
+.ext-view[data-view=chat] .ext-topbar > .ui-select-trigger { max-width: 30%; }
 .ext-topbar > .ext-tools { max-width: 50%; border: 0; padding: 3px; }
+.ext-topbar:has(> .ext-compose-row) { min-height: 60px; }
+.ext-topbar > .ext-compose-row { flex: 1; min-width: 0; padding: 0; align-items: center; }
+.ext-topbar > .ext-compose-row .ext-prompt { background: transparent; border: none; padding: 0; }
+.ext-topbar > .ext-compose-row textarea { font-size: 18px; letter-spacing: -.02em; padding-block: 0; }
+.ext-topbar > .ext-compose-row .actions-trigger { min-width: 28px; height: 28px; border: 0; background: transparent; }
+.ext-topbar > .ext-compose-row .actions-trigger:hover { background: var(--selected); }
+.ext-view[data-view=chat] .ext-topbar:has(> .ext-compose-row) { border-bottom: 1px solid var(--divider); }
 .ext-chat { position: relative; }
+.ext-chat-setup { align-items: center; justify-content: center; padding: 22px; }
+.ext-chat-setup .ui-button { margin-top: 8px; }
 .ext-chat > .launcher-toast { align-self: center; max-width: 90%; }
 .ext-chat .ext-status, .ext-transform .ext-status { border: 0; }
 .ext-chat .ext-resize { position: absolute; left: calc(50% - 21px); bottom: 0; height: 16px; width: 42px; }
-.ext-messages { display: flex; flex-direction: column; gap: 18px; padding: 16px 22px; }
+.ext-thread { position: relative; flex: 1; min-height: 0; }
+.ext-thread > .ext-scroll { height: 100%; overflow-anchor: none; overscroll-behavior: contain; }
+.ext-thread > [data-pending-scroll] { visibility: hidden; }
+.ext-thread .ext-jump {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 1px solid var(--search-border);
+  padding: 7px;
+  box-shadow: 0 2px 10px #0002;
+}
+.ext-thread .ext-jump[data-active=false] { display: none; }
+.ext-messages { padding: 12px 22px; }
+.ext-messages > [data-message-id] + [data-message-id] { margin-top: 18px; }
+.ext-messages .ext-status { padding: 12px 0 0; }
 .ext-messages[data-empty] {
+  display: flex;
   min-height: 100%;
   justify-content: center;
   align-items: center;
@@ -58,15 +85,32 @@
 .ext-welcome strong { font-size: 22px; font-weight: 580; letter-spacing: -.025em; color: var(--text); overflow-wrap: anywhere; }
 .ext-messages article { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .ext-messages article > strong { font-size: 12px; color: var(--muted); text-transform: capitalize; }
-.ext-messages [data-role=user] {
-  align-self: flex-end;
-  max-width: 86%;
+.ext-messages [data-role=user] article {
+  margin-inline-start: auto;
+  width: fit-content;
+  max-width: 82%;
   background: var(--selected);
-  border-radius: 12px;
-  padding: 10px 14px;
+  border-radius: 16px;
+  padding: 8px 14px;
 }
-.ext-messages [data-role=user] > strong { color: var(--accent); }
+.ext-messages [data-role=user] article > strong { color: var(--accent); }
+.ext-messages .ext-detail-body { font-size: 14px; unicode-bidi: plaintext; }
+.ext-messages :is(.rich-body,.ext-detail-body) { min-width: 0; }
+.ext-messages .rich-body :is(ol,ul) { padding-inline-start: 1.5em; }
+.ext-messages .rich-body li + li { margin-block-start: 4px; }
 .ext-messages .rich-body > :last-child { margin-bottom: 0; }
+.ext-activity { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ext-activity summary { display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content; max-width: 100%; }
+.ext-activity summary::-webkit-details-marker { display: none; }
+.ext-activity summary:hover { color: var(--text); }
+.ext-activity summary svg { flex: none; }
+.ext-activity[open] summary svg:last-child { transform: rotate(90deg); }
+.ext-activity[open] summary { margin-bottom: 8px; }
+.ext-activity div, .ext-activity pre { white-space: pre-wrap; user-select: text; max-height: 160px; overflow: auto; }
+.ext-activity div { padding-inline-start: 12px; border-inline-start: 2px solid var(--divider); }
+.ext-activity[data-kind=tool] { border: 1px solid var(--divider); border-radius: 10px; padding: 10px; }
+.ext-activity small { padding: 2px 6px; background: var(--selected); border-radius: 6px; }
+.ext-activity pre { margin: 4px 0; font-size: 12px; color: var(--text); }
 .ext-compose-row {
   position: relative;
   display: flex;
@@ -90,9 +134,10 @@
   background: var(--raised);
 }
 .ext-compose-row > button:hover, .ext-compose-row .actions-trigger.is-open { background: var(--selected); }
-.ext-compose-row > .ext-jump { position: absolute; right: 62px; bottom: 100%; box-shadow: 0 2px 10px #0002; }
 .ext-prompt {
   flex: 1;
+  margin: 0;
+  align-items: flex-end;
   min-width: 0;
   border: 1px solid var(--line-strong);
   border-radius: 20px;
@@ -114,8 +159,8 @@
   resize: none;
   user-select: text;
 }
-.ext-prompt textarea { min-height: 26px; max-height: 88px; field-sizing: content; padding-block: 2px; }
-.ext-prompt .ui-button { color: var(--on-accent); background: var(--accent); padding: 6px; width: 28px; border-radius: 50%; }
+.ext-prompt textarea { min-height: 28px; max-height: 112px; field-sizing: content; padding-block: 3px; font-size: 14px; }
+.ext-prompt .ui-button { color: var(--on-accent); background: var(--accent); padding: 5px; width: 28px; border-radius: 50%; }
 .ext-prompt .ui-button:disabled { background: var(--selected); color: var(--muted); opacity: 1; }
 
 .ext-view[data-view=transform] .ext-body:has(> .ext-transform[data-paired=true]) {
@@ -233,3 +278,47 @@
 .ext-table th button { padding: 0; font: inherit; color: inherit; }
 .ext-table tbody tr { scroll-margin-top: 36px; }
 .ext-pagination { padding: 6px 14px; border-top: 1px solid var(--divider); justify-content: flex-end; font-size: 12px; }
+
+.ext-session-bar, .ext-session-tabs, .ext-session-tab, .ext-session-tab button,
+.ext-history-filters, .ext-history-row { display: flex; align-items: center; }
+.ext-session-bar {
+  flex: none;
+  gap: 8px;
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--divider);
+}
+.ext-session-tabs { flex: 1; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.ext-session-tabs::-webkit-scrollbar { display: none; }
+.ext-session-tab { flex: none; max-width: 172px; color: var(--muted); border-radius: 8px; }
+.ext-session-tab:hover, .ext-history-row:hover { background: var(--raised); }
+.ext-session-tab[data-current], .ext-history-filters [aria-pressed=true] {
+  color: var(--text);
+  background: var(--selected);
+  font-weight: 550;
+}
+.ext-session-tab button, .ext-history-filters button, .ext-history-open {
+  border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.ext-session-tab button { gap: 6px; padding: 0 10px; min-width: 0; height: 28px; font-size: 12px; }
+.ext-session-tab button + button { flex: none; padding: 4px; height: 20px; border-radius: 5px; margin-right: 4px; color: var(--muted); }
+.ext-session-tab button + button:hover { color: var(--text); background: var(--divider); }
+.ext-session-tab svg { flex: none; }
+.ext-session-tab span, .ext-history-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-history-position { z-index: 100; }
+.ext-chat-history {
+  display: flex; flex-direction: column; width: min(330px, var(--available-width));
+  max-height: min(370px, var(--available-height)); padding: 10px; border-radius: 14px;
+  background: var(--panel); color: var(--text); font-size: 13px;
+  box-shadow: 0 8px 28px #0003, 0 0 0 1px var(--border-subtle);
+}
+.ext-chat-history h2 { font-size: 14px; margin: 3px 6px 10px; }
+.ext-history-filters { gap: 4px; margin-bottom: 6px; color: var(--muted); }
+.ext-history-filters button { flex: 1; border-radius: 7px; padding: 6px; font-size: 12px; }
+.ext-history-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ext-history-list p { text-align: center; padding: 16px; color: var(--muted); }
+.ext-history-row { gap: 3px; border-radius: 8px; padding-right: 4px; }
+.ext-history-row:focus-within { background: var(--selected); }
+.ext-history-open { flex: 1; min-width: 0; text-align: left; padding: 8px; }
+.ext-history-open span, .ext-history-open small { display: block; }
+.ext-history-open small { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.ext-history-delete:hover { color: var(--error-text); }

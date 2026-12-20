@@ -15,7 +15,7 @@ export function LocalInstall({ id }: { id: string }) {
         signal: AbortSignal.timeout(5000),
       });
       if (!result.ok) throw new Error();
-      setMessage("Check Beam for the install prompt.");
+      setMessage("Check Beam for the installation result.");
     } catch {
       setMessage("Start pnpm tauri dev and open this site on localhost:3000, then retry.");
     } finally {

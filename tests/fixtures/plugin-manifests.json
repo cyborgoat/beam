@@ -8,6 +8,40 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": {
+      "permissions":["network"], "networkEndpointPreference":"url",
+      "preferences":[{"key":"url","label":"Base URL","group":"Connection","type":"text","default":""}],
+      "networkProfiles":{"endpointSuffix":"/query"}
+    }},
+    { "valid": false, "patch": {
+      "permissions":["network"], "networkEndpointPreference":"url",
+      "preferences":[{"key":"url","label":"Base URL","group":"Connection","type":"text","default":""}],
+      "networkProfiles":{"endpointSuffix":"/../query"}
+    }},
+    {"valid": false, "patch": {"commands":[{"id":"demo","name":"Demo","panelId":"workspace"}]}},
+    {"valid": true, "patch": {
+      "commands":[{"id":"demo","name":"Demo","panelId":"workspace"}],
+      "presentation":{"mode":"detachable","window":{"layout":"tabs","width":900,"height":680,"minWidth":480,"minHeight":360},"newTabCommand":"demo","openTabCommand":"demo"}
+    }},
+    { "valid": true, "patch": {
+      "permissions": ["network"], "networkEndpointPreference": "url",
+      "preferences": [
+        {"key":"url","label":"Base URL","group":"Connection","type":"text","default":"https://example.org/v1/query"},
+        {"key":"region","label":"Region","group":"Connection","type":"text","default":"Local"}
+      ],
+      "networkProfiles":{"label":"Profiles","apiKeyLabel":"API Key","summaryPreference":"region","endpointSuffix":"/query"}
+    }},
+    { "valid": false, "patch": {"networkProfiles":{"label":"Profiles"}}},
+    { "valid": false, "patch": {
+      "permissions":["network"], "networkEndpointPreference":"url",
+      "preferences":[{"key":"url","label":"URL","group":"Connection","type":"text","default":"https://example.org/v1/query"}],
+      "networkProfiles":{"summaryPreference":"url"}
+    }},
+    { "valid": false, "patch": {
+      "permissions":["network"], "networkEndpointPreference":"url",
+      "preferences":[{"key":"url","label":"URL","group":"Connection","type":"text","default":"https://example.org/v1/query"}],
+      "networkProfiles":{"endpointSuffix":"/other"}
+    }},
     {"valid": true, "patch": {"presentation":{"mode":"detachable","window":{"layout":"tabs","width":900,"height":680,"minWidth":480,"minHeight":360},"newTabCommand":"demo","openTabCommand":"demo"}}},
     {"valid": false, "patch": {"presentation":{"mode":"detachable","window":{"layout":"tabs","width":900,"height":680,"minWidth":480,"minHeight":360},"newTabCommand":"missing","openTabCommand":"demo"}}},
     {"valid": false, "patch": {"presentation":{"mode":"detachable","window":{"layout":"tabs","width":400,"height":680,"minWidth":480,"minHeight":360},"newTabCommand":"demo","openTabCommand":"demo"}}},

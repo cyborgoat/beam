@@ -29,6 +29,8 @@ export interface PluginFieldSpec {
 }
 
 export interface PluginCommandSpec {
+  /** Open this panel directly in a detachable window, skipping the launcher view. */
+  panelId?: string;
   id: string;
   name: string;
   subtitle?: string;
@@ -61,6 +63,8 @@ export interface PluginPresentation {
 }
 
 export interface TabMetadata {
+  /** A single detached chat panel owns its own sessions. Requires a stable documentId. */
+  panel?: boolean;
   title: string;
   documentId?: string;
   dirty: boolean;
@@ -77,9 +81,20 @@ export interface PluginManifest {
   version: string;
   description?: string;
   icon?: string;
+  iconFile?: "icon.webp";
   entry: string;
   permissions?: PluginPermission[];
   networkDomains?: string[];
+  /** One exact POST URL from a text preference replaces domain access. Leave its default empty to require setup. */
+  networkEndpointPreference?: string;
+  /** Customize the host's connection settings. The summary must reference a text preference. */
+  networkProfiles?: {
+    label?: string;
+    apiKeyLabel?: string;
+    summaryPreference?: string;
+    /** Fixed path appended to a base URL in Settings. The stored preference remains the full URL. */
+    endpointSuffix?: string;
+  };
   oauth?: { domain: string; authorizeUrl: string; tokenUrl: string; clientId: string; scopes: string[] };
   preferences?: PluginFieldSpec[];
   commands: PluginCommandSpec[];
@@ -390,16 +405,42 @@ interface Workspace extends ViewLayout {
 
 export type RichContent = Pick<DetailView, "body" | "bodyFormat" | "language" | "lineNumbers">;
 
+export type ChatActivity =
+  | { kind: "thinking"; text: string; active: boolean }
+  | { kind: "tool"; name: string; input: string; state: "pending" | "unavailable" | "success" | "error"; output?: string };
+
 export interface ChatMessage extends RichContent {
   id: string;
   role: "user" | "assistant" | "system";
   author?: string;
+  activity?: ChatActivity[];
   actions?: ActionItem[];
   attachments?: DetailAttachment[];
   sources?: { label: string; url: string }[];
 }
 
+/** Session actions receive the session id as the action event's itemId. */
+export interface ChatSessions {
+  activeId: string;
+  items: {
+    id: string;
+    title: string;
+    /** Unix milliseconds, or zero for an empty draft. */
+    updatedAt: number;
+    state: "open" | "closed" | "archived";
+    busy?: boolean;
+  }[];
+  select: ActionItem;
+  close: ActionItem;
+  archive: ActionItem;
+  restore: ActionItem;
+  delete: ActionItem;
+}
+
 export interface ChatView extends Workspace {
+  /** Show a link to this plugin’s settings instead of the composer. */
+  setupRequired?: boolean;
+  sessions?: ChatSessions;
   kind: "chat";
   messages: ChatMessage[];
   placeholder?: string;
@@ -448,6 +489,8 @@ export interface TableView extends Workspace {
 export type PluginView = ListView | FormView | DetailView | ChatView | TransformView | GridView | CalendarView | TableView;
 
 export type PluginEvent =
+  | { type: "panel_open"; snapshot?: string }
+  | { type: "panel_close" }
   | { type: "tab_save" }
   | { type: "control_change"; controlId: string; value: string }
   | { type: "chat_submit"; value: string }

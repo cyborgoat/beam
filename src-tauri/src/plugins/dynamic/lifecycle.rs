@@ -40,7 +40,7 @@ pub async fn install_plugin_from_file(window: WebviewWindow) -> Result<PluginSet
     .map_err(crate::error_message)?;
     let (package, manifest) = prepare_package(&app, bytes).await?;
     let id = manifest.id.clone();
-    let Some(settings) = activate(&app, package, manifest, "file", InstallMode::Prompt).await? else {
+    let Some(settings) = activate(&app, package, manifest, "file", InstallMode::Direct)? else {
         return Ok(current());
     };
     let _ = crate::preferences::open_preferences(
@@ -153,9 +153,18 @@ fn transition(
     hide: bool,
 ) -> Result<PluginSettings, String> {
     let paths = registry.paths();
-    let old_domains = registry.config.read().unwrap().plugins.iter()
-        .find(|p| p.manifest.id == id)
-        .map(|p| p.manifest.network_domains.clone()).unwrap_or_default();
+    let old_domains = {
+        let config = registry.config.read().unwrap();
+        config
+            .plugins
+            .iter()
+            .find(|p| p.manifest.id == id)
+            .map(|p| match config.options.profiles.get(id) {
+                Some(profiles) => profiles.iter().map(|p| p.slot()).collect(),
+                None => p.network_targets(&config),
+            })
+            .unwrap_or_default()
+    };
     recover_operations(db, paths)?;
     let target = paths.user_dir.join(id);
     let had_user = target.try_exists().map_err(crate::error_message)?;
@@ -216,6 +225,8 @@ fn transition(
         }
         .map_err(crate::error_message)?;
         let mut next = Config::load(&tx, &registry.modules, paths).map_err(crate::error_message)?;
+        // A new bundle invalidates every key for this installation.
+        next.options.mark_profile_keys(&tx, id, false, false)?;
         let active = next.plugins.iter().find(|p| p.manifest.id == id);
         if active.is_some() == hide
             || install.is_some() && !active.is_some_and(|p| p.source == PluginSource::User)
@@ -270,7 +281,6 @@ pub(super) fn installation_source(
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InstallMode {
-    Prompt,
     Direct,
     UpdateOnly,
 }
@@ -285,8 +295,8 @@ impl InstallMode {
     }
 }
 
-// None means the user declined or a queued update is no longer eligible.
-async fn activate(
+// None means a queued update is no longer eligible.
+fn activate(
     app: &AppHandle,
     package: tempfile::TempDir,
     manifest: PluginManifest,
@@ -296,40 +306,13 @@ async fn activate(
     let registry = app.state::<Registry>();
     let index = app.state::<Index>();
     let id = &manifest.id;
-    let (previous, switching, revision, access) = {
-        let db = index.db.lock().unwrap();
-        let previous = installation_source(&db, id)?;
+    // Keep the database lock from the final eligibility check through activation.
+    let mut db = index.db.lock().unwrap();
+    if source != "file" {
         let config = registry.config.read().unwrap();
-        if source != "file" && !mode.accepts(catalog_action(&config, id, &manifest.version)) {
+        if !mode.accepts(catalog_action(&config, id, &manifest.version)) {
             return Ok((mode != InstallMode::UpdateOnly).then(|| registry.settings(&config)));
         }
-        let switching = match &previous {
-            // Local packages have no verifiable publisher identity.
-            Some(old) => old!=source || source=="file",
-            None => config.plugins.iter().any(|p|p.manifest.id==*id) || registry.paths().data_dir.join(id).exists() ||
-                db.0.query_row("SELECT EXISTS(
-                    SELECT 1 FROM plugin_kv WHERE plugin_id=?1
-                    UNION ALL SELECT 1 FROM plugin_files WHERE plugin_id=?1
-                    UNION ALL SELECT 1 FROM plugin_preferences WHERE module=?1
-                    UNION ALL SELECT 1 FROM command_subaliases WHERE plugin=?1
-                    UNION ALL SELECT 1 FROM command_preferences WHERE instr(id, 'beam.' || ?1 || '/')=1
-                )",[id],|row|row.get::<_,bool>(0)).map_err(crate::error_message)?,
-        };
-        let installed = config.plugins.iter().find(|p| p.manifest.id == *id);
-        let previous_manifest = installed.map(|p| &p.manifest);
-        let access = requested_access(&manifest, previous_manifest.filter(|_| !switching));
-        (previous, switching, config.revision, access)
-    };
-    if (mode == InstallMode::Prompt || switching || !access.is_empty())
-        && !confirm_plugin_install(app, &manifest, switching, source == "file", &access).await
-    {
-        return Ok(None);
-    }
-    let mut db = index.db.lock().unwrap();
-    if revision != registry.config.read().unwrap().revision
-        || installation_source(&db, id)? != previous
-    {
-        return Err("Plugin settings changed. Try again.".into());
     }
     let settings = transition(
         &registry,
@@ -376,7 +359,7 @@ async fn install_package(
         return Err("Package ID, version or permissions differ from the catalog. Refresh the registry or contact the publisher.".into());
     }
     report(InstallProgress::Installing);
-    activate(&app, package, manifest, registry.as_str(), mode).await
+    activate(&app, package, manifest, registry.as_str(), mode)
 }
 
 #[tauri::command]
@@ -558,7 +541,15 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
             return;
         };
 
-        match install_package(app_handle.clone(), &registry, &entry, InstallMode::Prompt, |_| {}).await {
+        match install_package(
+            app_handle.clone(),
+            &registry,
+            &entry,
+            InstallMode::Direct,
+            |_| {},
+        )
+        .await
+        {
             Ok(None) => return,
             Ok(Some(_)) => {
                 let _ = crate::preferences::open_preferences(
@@ -577,81 +568,6 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
     });
 }
 
-fn requested_access(manifest: &PluginManifest, previous: Option<&PluginManifest>) -> Vec<String> {
-    let mut access = Vec::new();
-    for permission in &manifest.permissions {
-        if previous.is_some_and(|old| old.permissions.contains(permission)) {
-            continue;
-        }
-        let label = match permission {
-            PluginPermission::Storage => "Store data locally",
-            PluginPermission::FilesPick => "Import files you choose",
-            PluginPermission::FilesOpen => "Open managed files and show thumbnails",
-            PluginPermission::NotesFolder => "Read, edit, move and trash Markdown notes in a folder you choose",
-            PluginPermission::Clipboard => "Copy text to the clipboard",
-            PluginPermission::Network => "Request network access after approval in Settings",
-            PluginPermission::CalendarRead => "Read attached calendar files",
-            PluginPermission::OpenUrl => "Open URLs",
-        };
-        access.push(label.to_owned());
-    }
-    for domain in &manifest.network_domains {
-        if !previous.is_some_and(|old| old.network_domains.contains(domain)) {
-            access.push(format!("Request access to {domain}"));
-        }
-    }
-    access
-}
-
-async fn confirm_plugin_install(
-    app: &AppHandle,
-    manifest: &PluginManifest,
-    switching: bool,
-    manual: bool,
-    access: &[String],
-) -> bool {
-    let id = &manifest.id;
-    let action = if manual {
-        "Install from File"
-    } else if app.state::<Registry>().is_plugin_installed(id) {
-        "Update"
-    } else {
-        "Install"
-    };
-    let Some(_guard) = crate::acquire_dialog_guard(app) else {
-        return false;
-    };
-    let parent = app
-        .get_webview_window("preferences")
-        .filter(|window| window.is_visible().unwrap_or(false));
-    let mut message = format!("{action} “{}” v{} ({id})?", manifest.name, manifest.version);
-    if switching {
-        message.push_str("\n\nThis package can access existing plugin data. Continue only if you trust its source.");
-    }
-    if !access.is_empty() {
-        message.push_str("\n\nRequested access\n• ");
-        message.push_str(&access.join("\n• "));
-    }
-    let mut dialog = app
-        .dialog()
-        .message(message)
-        .title("Beam")
-        .kind(MessageDialogKind::Info)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            action.to_owned(),
-            "Cancel".into(),
-        ));
-    if let Some(window) = &parent {
-        dialog = dialog.parent(window);
-    }
-
-    let (reply, mut response) = channel(1);
-    dialog.show(move |accepted| {
-        let _ = reply.try_send(accepted);
-    });
-    response.recv().await.unwrap_or(false)
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::tests::write_sample_plugin;
@@ -659,29 +575,55 @@ mod tests {
     use crate::db::Database;
 
     #[test]
-    fn access_review_highlights_only_new_permissions_and_hosts() {
-        let dir = tempfile::tempdir().unwrap();
-        write_sample_plugin(dir.path(), "fixture", "Fixture", "dist/index.js");
-        let mut old = load_plugin_dir(dir.path(), PluginSource::User).unwrap().manifest;
-        old.permissions = vec![PluginPermission::Network];
-        old.network_domains = vec!["old.example".into()];
-        let mut next = old.clone();
-        assert!(requested_access(&next, Some(&old)).is_empty());
-        next.permissions.push(PluginPermission::Clipboard);
-        next.network_domains.push("new.example".into());
-        let changes = requested_access(&next, Some(&old));
-        assert_eq!(changes.len(), 2);
-        assert!(changes[0].contains("clipboard"));
-        assert!(changes[1].contains("new.example"));
-        assert_eq!(requested_access(&next, None).len(), 4);
-    }
-
-    #[test]
     fn update_only_never_installs_removed_or_current_plugins() {
         assert!(InstallMode::UpdateOnly.accepts(Some(CatalogAction::Update)));
         assert!(!InstallMode::UpdateOnly.accepts(Some(CatalogAction::Install)));
         assert!(!InstallMode::UpdateOnly.accepts(None));
         assert!(InstallMode::Direct.accepts(Some(CatalogAction::Install)));
+    }
+
+    #[test]
+    fn same_version_reinstall_replaces_artwork_and_rejects_bad_icons() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            bundled_dir: dir.path().join("bundled"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
+        fs::create_dir_all(&paths.user_dir).unwrap();
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        let staged = dir.path().join("staged");
+        for color in [[15, 30, 45], [90, 60, 30]] {
+            write_sample_plugin(&staged, "fixture", "Fixture", "dist/index.js");
+            let path = staged.join("manifest.json");
+            let mut manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            manifest["iconFile"] = "icon.webp".into();
+            fs::write(path, manifest.to_string()).unwrap();
+            let icon = staged.join("icon.webp");
+            fs::write(&icon, b"invalid").unwrap();
+            assert!(load_plugin_dir(&staged, PluginSource::User).is_err());
+            image::RgbImage::from_pixel(128, 128, image::Rgb(color))
+                .save(&icon)
+                .unwrap();
+            let expected = STANDARD.encode(fs::read(icon).unwrap());
+            transition(
+                &registry,
+                &mut db,
+                "fixture",
+                Some((&staged, "file", "1.0.0")),
+                false,
+                false,
+            )
+            .unwrap();
+            let config = registry.config.read().unwrap();
+            assert_eq!(
+                config.plugins[0].icon_webp.as_deref(),
+                Some(expected.as_str())
+            );
+        }
     }
 
     #[test]

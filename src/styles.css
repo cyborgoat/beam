@@ -2096,6 +2096,31 @@ kbd {
 
 .plugin-permissions { padding-left: 26px; font-size: 13px; line-height: 1.65; }
 .plugin-section-hint + .preference-card { margin-top: 8px; }
+.profile-save { justify-content: flex-end; margin-top: 12px; }
+.profile-add { display: flex; align-items: center; gap: 3px; }
+.plugin-row.profile-editor, .plugin-row.profile-row { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; }
+.plugin-row.profile-row { gap: 6px; padding-block: 0; }
+.profile-row:has(.profile-select:enabled:hover) { background: var(--selected); }
+.profile-select {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  text-align: left;
+}
+.profile-select > span:first-child { display: flex; color: var(--accent); }
+.profile-select > span:nth-child(2), .profile-select small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.profile-select[aria-pressed=true] > span:nth-child(2) { font-weight: 600; }
+.plugin-page .profile-select small { font-weight: 400; margin-top: 1px; }
+.plugin-page .plugin-row small[role=alert] { grid-column: 1 / -1; color: var(--error-text); }
+.manager-menu [role=menuitem][data-disabled] { color: var(--muted); cursor: default; opacity: .55; }
+.key-optional { color: var(--muted); font-size: 11px; font-weight: 400; margin-left: 4px; }
+.profile-key { position: relative; }
+.profile-key .ui-input { padding-right: 32px; }
+.profile-key .icon-button { position: absolute; top: 50%; right: 1px; transform: translateY(-50%); height: 26px; }
+.plugin-row[data-endpoint] label .ui-input { margin-top: 7px; }
+.plugin-row[data-endpoint] label { min-width: 0; overflow-wrap: anywhere; }
 .network-grant + .network-grant { border-top: 1px solid var(--divider); }
 .network-grant .plugin-row { grid-template-columns: minmax(0, 1fr) auto; }
 .grant-actions { display: flex; gap: 6px; align-items: center; }
@@ -2104,6 +2129,8 @@ kbd {
 .grant-token small { width: 100%; }
 
 .plugin-row:has(> .ui-switch) { grid-template-columns: minmax(0, 1fr) auto; }
+.plugin-row[data-endpoint] { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 10px; }
+.plugin-row[data-endpoint] .ui-input { width: 100%; }
 .plugin-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .plugin-row + .plugin-row,
 .quicklink-row + .quicklink-row { position: relative; }

@@ -92,6 +92,14 @@ test("workspace views validate data and controls before rendering", () => {
   }
 });
 
+test("chat activity accepts only typed display data", () => {
+  const chat = activity => render({ kind: "chat", title: "Fixture", messages: [{ role: "assistant", id: "1", body: "", activity }] });
+  assert.ok(chat([{ kind: "thinking", active: true, text: "Checking" },
+    { kind: "tool", name: "preview", input: "{}", state: "unavailable" }]));
+  assert.equal(chat([{ kind: "thinking", active: 1, text: "" }]), false);
+  assert.equal(chat([{ kind: "tool", name: "preview", input: {}, state: "run" }]), false);
+});
+
 test("form controls keep string values", () => {
   const fields = ["time", "datetime", "checkbox", "slider"].map((kind, i) => ({
     kind, id: kind, label: kind, value: ["10:30", "2026-12-18T10:30", "false", "3"][i], min: 0, max: 5,
@@ -106,9 +114,28 @@ test("tab metadata and state transfer messages are bounded and typed", () => {
   const view = { kind: "detail", title: "Fixture", metadata: [], body: "Text" };
   const tab = { title: "Draft", documentId: "doc-a", dirty: true };
   assert.ok(render({ ...view, tab }));
+  const panel = { kind: "chat", title: "Chat", messages: [], tab: { ...tab, panel: true } };
+  assert.ok(render(panel));
+  assert.ok(render({ ...panel, setupRequired: true }));
+  assert.equal(render({ ...panel, setupRequired: "yes" }), false);
+  assert.equal(render({ ...panel, tab: { ...panel.tab, documentId: undefined } }), false);
+  assert.equal(render({ ...view, tab: panel.tab }), false);
   for (const patch of [{ dirty: 1 }, { title: {} }, { documentId: "" }, { documentId: "x".repeat(1025) }]) {
     assert.equal(render({ ...view, tab: { ...tab, ...patch } }), false);
   }
   assert.ok(validMessage({ type: "checkpoint", id: 1, snapshot: "{}" }));
   assert.equal(validMessage({ type: "checkpoint", id: 1, snapshot: {} }), false);
+});
+
+test("chat sessions require distinct ids, an open active tab and valid actions", () => {
+  const action = { id: "open", label: "Open" };
+  const item = { id: "a", title: "Example", updatedAt: 10, state: "open" };
+  const check = changes => render({ kind: "chat", title: "Fixture", messages: [], sessions: {
+    activeId: "a", items: [item], select: action, close: action, archive: action, restore: action, delete: action, ...changes,
+  } });
+  assert.ok(check({}));
+  assert.equal(check({ items: [item, item] }), false);
+  assert.equal(check({ items: [{ ...item, state: "archived" }] }), false);
+  assert.equal(check({ activeId: "missing" }), false);
+  assert.equal(check({ delete: {} }), false);
 });

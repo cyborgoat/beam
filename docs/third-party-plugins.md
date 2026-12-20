@@ -11,7 +11,7 @@ Status: Local package install, CDN catalog install, and `beam://` deep-link inst
 
 - Catalog: `https://beam.x21labs.com/plugins/catalog.json`
 - Packages: `https://beam.x21labs.com/plugins/<id>/<version>/<id>.beam-plugin`
-- Deep link: `beam://plugin/install?id=<id>` (uses the configured HTTPS registry, defaulting to `beam.x21labs.com`). Beam stages and checks the package before asking for confirmation. Updates require a newer semantic version regardless of source. Beam asks before a different source can reuse saved data. Manual file installs prompt separately and allow same-version builds.
+- Deep link: `beam://plugin/install?id=<id>` (uses the configured HTTPS registry, defaulting to `beam.x21labs.com`). Beam installs validated packages directly. Registry and deep-link updates require a newer semantic version. Manual file installs allow same-version builds. A replacement with the same ID can reuse saved data across sources.
 
 ## Future direction
 

@@ -1,3 +1,4 @@
+mod profiles;
 mod settings;
 use settings::*;
 mod registry;
@@ -108,6 +109,13 @@ pub enum Outcome {
     },
 }
 enum Effect {
+    OpenPanel {
+        plugin_id: String,
+        command_id: String,
+        revision: u32,
+        panel_id: String,
+        title: String,
+    },
     Settings(PreferencesSection),
     Url(String),
     Copy {
@@ -225,6 +233,26 @@ pub use registry::{PluginNotification, Registry};
 #[specta::specta]
 pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome, String> {
     match app.state::<Registry>().resolve(&request)? {
+        Effect::OpenPanel {
+            plugin_id,
+            command_id,
+            revision,
+            panel_id,
+            title,
+        } => {
+            let payload = serde_json::json!({
+                "tab": { "panel": true, "documentId": panel_id, "title": title, "dirty": false }
+            });
+            crate::editor_windows::open_tab(
+                &app,
+                plugin_id,
+                command_id,
+                revision,
+                payload.to_string(),
+                false,
+            )
+            .await?;
+        }
         Effect::Settings(section) => crate::preferences::open_preferences(app.clone(), section)?,
         Effect::Url(url) => crate::open_browser(app.clone(), url).await?,
         Effect::Copy { text, hide } => return Ok(Outcome::Copy { text, hide }),
@@ -277,8 +305,22 @@ pub struct PluginSettings {
 #[derive(Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PluginChange {
+    CreateProfile {
+        id: String,
+        revision: u32,
+        name: String,
+        values: std::collections::HashMap<String, String>,
+        api_key: String,
+    },
+    Profile {
+        id: String,
+        profile_id: Option<String>,
+        operation: String,
+        name: String,
+    },
     Set {
         id: String,
+        profile_id: Option<String>,
         key: String,
         value: String,
     },
@@ -321,11 +363,18 @@ pub fn plugin_settings(registry: tauri::State<Registry>) -> PluginSettings {
 #[specta::specta]
 pub async fn update_plugins(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     change: PluginChange,
 ) -> Result<PluginSettings, String> {
     let index = app.state::<Index>();
     let registry = app.state::<Registry>();
     let id = match &change {
+        PluginChange::CreateProfile { id, .. } => {
+            if window.label() != "preferences" {
+                return Err("Open plugin settings to create a profile.".into());
+            }
+            id.clone()
+        }
         PluginChange::Command { id, .. } => id
             .trim_start_matches("beam.")
             .split('/')
@@ -333,6 +382,7 @@ pub async fn update_plugins(
             .unwrap_or("")
             .to_owned(),
         PluginChange::Toggle { id, .. }
+        | PluginChange::Profile { id, .. }
         | PluginChange::Set { id, .. }
         | PluginChange::GroupAlias { id, .. }
         | PluginChange::Subcommands { id, .. }
@@ -359,10 +409,107 @@ fn apply_change(
             .find(|m| m.optional() && m.id() == id)
     };
     let transaction = db.0.transaction().map_err(crate::error_message)?;
+    let mut cleanup = None;
+    let mut new_key = None;
     match change {
-        PluginChange::Set { id, key, value } => {
+        PluginChange::CreateProfile {
+            id,
+            revision,
+            name,
+            values,
+            api_key,
+        } => {
+            let config = registry.config.read().unwrap();
+            let plugin = config
+                .plugins
+                .iter()
+                .find(|p| p.id() == id && p.fingerprint == revision)
+                .ok_or("Plugin changed. Reopen Settings and try again.")?;
+            let endpoint = plugin
+                .manifest
+                .network_endpoint_preference
+                .as_ref()
+                .ok_or("Profiles unavailable.")?;
+            if !values.contains_key(endpoint) {
+                return Err("Enter a connection URL.".into());
+            }
+            for field in &plugin.manifest.preferences {
+                if field.field_type == "text"
+                    && field.default.is_empty()
+                    && !values.contains_key(&field.key)
+                {
+                    return Err(format!("Enter a value for {}.", field.label));
+                }
+            }
+            if values
+                .get("network.proxy")
+                .is_some_and(|v| v.trim() == "Custom")
+                && !values.contains_key("network.proxyUrl")
+            {
+                return Err("Enter a proxy URL.".into());
+            }
+            let profile = config
+                .options
+                .change_profile(&transaction, &id, "create", None, &name)?
+                .ok_or("Could not create profile.")?;
+            for (key, value) in values {
+                settings::set_field(&transaction, plugin, Some(&profile), &key, value.trim())?;
+            }
+            if !api_key.trim().is_empty() {
+                new_key = Some((id, revision, profile.slot(), api_key));
+            }
+        }
+        PluginChange::Profile {
+            id,
+            profile_id,
+            operation,
+            name,
+        } => {
+            if operation == "create" {
+                return Err("Save the new profile with its connection settings.".into());
+            }
+            let config = registry.config.read().unwrap();
+            if let Some(removed) = config.options.change_profile(
+                &transaction,
+                &id,
+                &operation,
+                profile_id.as_deref(),
+                &name,
+            )? {
+                cleanup = Some((id, vec![removed.slot()]));
+            }
+        }
+        PluginChange::Set {
+            id,
+            key,
+            value,
+            profile_id,
+        } => {
             let module = find_optional(&id).ok_or("Unknown plugin")?;
-            settings::set_field(&transaction, module, &key, value.trim())?;
+            let config = registry.config.read().unwrap();
+            if config.options.profiles.get(&id).is_some_and(Vec::is_empty) {
+                return Err("Create a connection profile first.".into());
+            }
+            if config.options.profile(&id).map(|p| &p.id) != profile_id.as_ref() {
+                return Err("The active profile changed. Try again.".into());
+            }
+            settings::set_field(
+                &transaction,
+                module,
+                config.options.profile(&id),
+                &key,
+                value.trim(),
+            )?;
+            if config.options.get(&id, &key) != value.trim()
+                && module
+                    .fields()
+                    .iter()
+                    .any(|f| f.key == key && matches!(f.control, Control::Endpoint))
+            {
+                if let Some(profile) = config.options.profile(&id) {
+                    cleanup = Some((id, vec![profile.slot()]));
+                }
+            }
         }
         PluginChange::Command { id, options } => {
             let exists = registry
@@ -400,6 +547,9 @@ fn apply_change(
             ).map_err(crate::error_message)?;
         }
         PluginChange::Reset { id } => {
+            if let Some(profiles) = registry.config.read().unwrap().options.profiles.get(&id) {
+                cleanup = Some((id.clone(), profiles.iter().map(|p| p.slot()).collect()));
+            }
             if find_optional(&id).is_none() {
                 return Err("Unknown plugin".into());
             }
@@ -475,12 +625,40 @@ fn apply_change(
     let errors = registry.config.read().unwrap().plugin_errors.clone();
     let mut next = Config::from_snapshot(&transaction, &registry.modules, plugins_snapshot, errors)
         .map_err(crate::error_message)?;
+    if let Some((id, _, _, _)) = &new_key {
+        next.options
+            .mark_profile_keys(&transaction, id, true, true)?;
+    }
+    if let Some((id, slots)) = &cleanup {
+        if next
+            .options
+            .profile(id)
+            .is_some_and(|p| slots.contains(&p.slot()))
+        {
+            next.options
+                .mark_profile_keys(&transaction, id, true, false)?;
+        }
+    }
     let settings = registry.settings(&next);
     settings.alias_owners()?;
+    // Only write the new, unique credential slot once the complete draft validates.
+    if let Some((id, revision, slot, key)) = &new_key {
+        dynamic::save_profile_key(&next, id, *revision, slot, key.trim())?;
+    }
     let mut config = registry.config.write().unwrap();
-    transaction.commit().map_err(crate::error_message)?;
+    if let Err(err) = transaction.commit() {
+        drop(config);
+        if let Some((id, _, slot, _)) = new_key {
+            dynamic::clear_connections(&id, &[slot]);
+        }
+        return Err(crate::error_message(err));
+    }
     next.revision = config.revision.wrapping_add(1);
     *config = next;
+    drop(config);
+    if let Some((id, slots)) = cleanup {
+        dynamic::clear_connections(&id, &slots);
+    }
 
     Ok(settings)
 }
@@ -626,6 +804,7 @@ fn plugin_settings_round_trip_and_alias_conflicts_roll_back() {
             &registry,
             &mut db,
             PluginChange::Set {
+                profile_id: None,
                 id: "calculator".into(),
                 key: key.into(),
                 value: value.into(),
@@ -689,7 +868,12 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
           "icon": "check-square",
           "entry": "dist/index.js",
           "permissions": ["storage"],
+          "presentation": {
+            "mode":"detachable", "window":{"layout":"tabs","width":800,"height":640,"minWidth":480,"minHeight":320},
+            "newTabCommand":"panel", "openTabCommand":"panel"
+          },
           "commands": [
+            { "id": "panel", "name": "Rec Workspace", "panelId": "workspace" },
             { "id": "list", "name": "My Records", "subtitle": "View tasks", "keywords": ["fixture"] },
             { "id": "add", "name": "Rec Entry", "subtitle": "Create task", "alias": "rec", "keywords": ["fixture"] }
           ]
@@ -752,6 +936,22 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
             ..
         } if plugin_id == "fixture" && command_id == "add" && arg == "Example entry"
     ));
+
+    // A full panel name must beat a sibling alias and must never mount an inline view.
+    let workspace = registry.search(
+        "rec workspace",
+        SearchScope::All,
+        SearchResponse {
+            query_id: 2,
+            items: Vec::new(),
+        },
+    );
+    let first = &workspace.commands[0];
+    assert_eq!(first.id, "beam.fixture/panel");
+    assert!(matches!(registry.resolve(&Invocation {
+        id: first.id.clone(), version: first.version, action: "run".into(),
+        query: "rec workspace".into(), scope: SearchScope::All, argument: None,
+    }), Ok(Effect::OpenPanel { panel_id, .. }) if panel_id == "workspace"));
 
     // A pinned command name beginning with its alias must not become an inline argument.
     let favorites = registry.favorites(vec![(add_row.id.clone(), add_row.name.clone())], vec![]);

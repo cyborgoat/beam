@@ -297,17 +297,27 @@ pub async fn fetch_plugin_catalog(app: AppHandle) -> Result<PluginCatalog, Strin
 // Optional artwork is display-only. A bad icon must not block installs or updates.
 fn valid_catalog_icon(encoded: &str) -> bool {
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use image::{codecs::webp::WebPDecoder, ImageDecoder};
-    use std::io::Cursor;
-
     if encoded.len() > 32 * 1024 {
         return false;
     }
     let Ok(bytes) = STANDARD.decode(encoded) else {
         return false;
     };
-    WebPDecoder::new(Cursor::new(bytes))
-        .is_ok_and(|image| !image.has_animation() && image.dimensions() == (128, 128))
+    valid_plugin_icon(&bytes)
+}
+
+pub(super) fn valid_plugin_icon(bytes: &[u8]) -> bool {
+    use image::{codecs::webp::WebPDecoder, ImageDecoder};
+    use std::io::Cursor;
+    if bytes.len() > 24 * 1024 {
+        return false;
+    }
+    let Ok(image) = WebPDecoder::new(Cursor::new(bytes)) else {
+        return false;
+    };
+    !image.has_animation()
+        && image.dimensions() == (128, 128)
+        && image::DynamicImage::from_decoder(image).is_ok()
 }
 
 #[test]
