@@ -27,7 +27,7 @@ const faqs = [
   },
   {
     question: "What can AI Chat see or change?",
-    answer: "Your provider receives conversation text. Tools start off. When you enable them, Beam sends tool definitions and command names. Beam asks before sharing plugin results, previews private text and lets you choose which changes to apply. Destructive actions need separate confirmation.",
+    answer: "Your provider receives conversation text. Tools start off. When you enable them, Beam sends tool definitions and command names. Enabled integrations can share results, including private text, with the active model in any chat or profile. You choose which changes to apply. Destructive actions need separate confirmation.",
     guide: "/docs/ai-chat#what-your-provider-receives",
   },
   {

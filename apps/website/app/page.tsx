@@ -1,5 +1,6 @@
 import { ChevronRight, CirclePlay, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
-import { ChatDemo } from "@/components/chat-demo";
+import { AiShowcase } from "@/components/ai-showcase";
+import { aiDemos } from "@/lib/ai-demos";
 import { PluginIcon } from "@/components/plugin-icon";
 import { examples } from "@/lib/examples";
 import { listSitePlugins } from "@/lib/plugins";
@@ -74,9 +75,16 @@ export default function Home() {
             sameAs: repository,
             publisher: { "@type": "Organization", name: "x21labs", url: "https://www.x21labs.com" },
             image: site + "/beam-icon.png",
-            screenshot: examples.map(({ id }) => site + "/examples/" + id + "-poster.webp"),
+            screenshot: [
+              ...examples.map(({ id }) => site + "/examples/" + id + "-poster.webp"),
+              ...aiDemos.map(({ id }) => site + "/ai/" + id + "-poster.webp"),
+            ],
             downloadUrl: site + "/#download",
-            featureList: [...examples, ...highlights].map(feature => feature.title).concat("Built-in AI Chat"),
+            featureList: [
+              ...examples.map(example => example.title),
+              ...aiDemos.map(demo => "AI Chat · " + demo.title),
+              ...highlights.map(feature => feature.title),
+            ],
           },
         ],
       }} />
@@ -89,16 +97,19 @@ export default function Home() {
             <p className="hero-description">
               Launch an app, find a file or run a command without leaving the keyboard. Add plugins for the tasks you repeat every day.
             </p>
-            <DownloadButton />
-            <a href="#features" className="hero-tour min-h-12 items-center gap-2 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-neutral-800">
-              <CirclePlay size={17} aria-hidden="true" /> See Beam in action
-            </a>
+            <div className="flex flex-wrap items-center gap-3">
+              <DownloadButton />
+              <a href="#ai" className="hero-tour inline-flex min-h-12 items-center gap-2 rounded-md border border-border px-4 text-sm font-medium hover:bg-muted">
+                <CirclePlay size={17} aria-hidden="true" /> Watch AI Chat
+              </a>
+            </div>
             <p className="hero-availability">
               <VersionBadge /> <span aria-hidden="true">·</span> Free and open source
             </p>
           </div>
           <HeroShowcase />
         </section>
+        <AiShowcase />
         <section id="features" aria-labelledby="features-title" className="examples-section">
           <Examples />
         </section>
@@ -114,20 +125,6 @@ export default function Home() {
             ))}
           </div>
           <a href={guidePath} className="mt-7 inline-block text-sm font-medium underline underline-offset-4">Explore the file search guide →</a>
-        </section>
-        <section id="ai" aria-labelledby="ai-title" className="plugin-section">
-          <div className="self-center">
-            <p className="hero-kicker">Built-in AI Chat</p>
-            <h2 id="ai-title" className="section-title">Ask a question.<br />Review each edit.</h2>
-            <p className="mt-4 max-w-[44ch] leading-7 text-muted-foreground">
-              Type <code>ai</code> in the launcher for a quick answer. Open the full chat window to keep working with your own local or hosted model.
-            </p>
-            <p className="mt-3 max-w-[44ch] leading-7 text-muted-foreground">
-              Enable tools to work with plugins. Choose what to share and which edits to apply. Try it with sample tasks.
-            </p>
-            <a className="mt-6 inline-block text-sm font-medium underline underline-offset-4" href="/docs/ai-chat">Set up AI Chat →</a>
-          </div>
-          <ChatDemo />
         </section>
         <section aria-labelledby="plugins-title" className="plugin-section">
           <div>

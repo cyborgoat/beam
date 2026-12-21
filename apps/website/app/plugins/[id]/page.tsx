@@ -95,7 +95,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
             <div className="border-t border-border pt-5">
               <h3 className="font-medium"><a className="underline underline-offset-4" href="/docs/ai-chat">AI Chat</a> · {plugin.tools ? "AI tools" : "Open in Beam"}</h3>
               <p className="mt-2 leading-6 text-muted-foreground">{plugin.tools
-                ? "Enable agent tool calls and approve access to let chat look up items and propose edits. You review changes before they apply."
+                ? "Enable agent tool calls and this integration in Settings to let chat look up items and propose edits. You review changes before they apply."
                 : "Chat can suggest a command. Select Open to finish the task yourself in Beam."}</p>
             </div>
             <h3 className="border-t border-border pt-5 font-medium">Permissions</h3>
