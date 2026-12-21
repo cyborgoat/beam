@@ -1,4 +1,4 @@
-import { Puzzle, FolderTree, Palette, Settings2 } from "lucide-react";
+import { Sparkles, Puzzle, FolderTree, Palette, Settings2 } from "lucide-react";
 
 const sections = [
   {
@@ -39,6 +39,16 @@ const sections = [
       "See search folders and automatic app locations in one list",
       "Toggle preset file categories or add custom extensions like .sketch and .blend",
       "Add, edit or remove folders, or restore the defaults",
+    ],
+  },
+  {
+    icon: Sparkles,
+    title: "AI",
+    summary: "Connect a model or disable AI Chat.",
+    items: [
+      "Switch between local and hosted model profiles",
+      "Turn on agent tool calls and choose which plugins to include",
+      "Revoke access to a plugin or clear local chat history",
     ],
   },
 ];

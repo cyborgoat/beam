@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { catalogIcon, inspectArchive } from "../lib/catalog.mjs";
+import { catalogIcon, inspectArchive, versionDirectory } from "../lib/catalog.mjs";
 
 const origin = "https://beam.x21labs.com";
 
@@ -23,10 +23,12 @@ export async function publishedPlugins(cache, request = fetch) {
     }
     ids.add(id);
     const url = new URL(downloadUrl, origin);
-    if (url.origin !== origin || url.pathname !== `/plugins/${id}/${version}/${id}.beam-plugin`) {
+    const directory = versionDirectory(version);
+    const validPath = [directory, version].some(dir => url.pathname === "/plugins/" + id + "/" + dir + "/" + id + ".beam-plugin");
+    if (url.origin !== origin || !validPath) {
       throw new Error("Unexpected download URL for " + id);
     }
-    const file = path.join(cache, id, version, id + ".beam-plugin");
+    const file = path.join(cache, id, directory, id + ".beam-plugin");
     let bytes = await readFile(file).catch(() => null);
     if (!bytes || createHash("sha256").update(bytes).digest("hex") !== sha256) {
       const response = await get(url.href);

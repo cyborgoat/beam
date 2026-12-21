@@ -18,7 +18,17 @@ const faqs = [
   },
   {
     question: "Does Beam work offline?",
-    answer: "Yes. You can launch apps, search local files, preview documents and use Calculator offline. Web searches, plugin downloads and update checks need an internet connection.",
+    answer: "Yes. You can launch apps, search local files, preview documents and use Calculator offline. Web searches, hosted models, plugin downloads and update checks need an internet connection.",
+  },
+  {
+    question: "Do I need an AI account to use Beam?",
+    answer: "No. AI Chat comes with Beam and sends no model requests until you connect a provider. Use a local or hosted OpenAI-compatible model, or disable chat in Settings → AI. Your provider may charge for usage.",
+    guide: "/docs/ai-chat",
+  },
+  {
+    question: "What can AI Chat see or change?",
+    answer: "Your provider receives conversation text. Tools start off. When you enable them, Beam sends tool definitions and command names. Beam asks before sharing plugin results, previews private text and lets you choose which changes to apply. Destructive actions need separate confirmation.",
+    guide: "/docs/ai-chat#what-your-provider-receives",
   },
   {
     question: "What does Beam search on my computer?",
@@ -65,7 +75,7 @@ export function FaqSection() {
             </summary>
             <p className="faq-answer">
               {answer}
-              {guide && <> <a href={guide} className="underline underline-offset-4">See the installation steps for macOS and Windows</a>.</>}
+              {guide && <> <a href={guide} className="underline underline-offset-4">{guide === installGuidePath ? "See installation steps" : "Read the AI Chat guide"}</a>.</>}
             </p>
           </details>
         ))}

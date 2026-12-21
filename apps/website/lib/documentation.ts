@@ -15,6 +15,7 @@ export const docGroups: {title: string; pages: Topic[]}[] = [
       { slug: "file-search", title: "File search and previews", description: "Filter by folder, date or file type and preview a result before opening it." },
       { slug: "shortcuts", title: "Keyboard shortcuts", description: "Look up default shortcuts on macOS and Windows." },
       { slug: "configuration", title: "Configuration", description: "Set hotkeys, choose folders, adjust appearance and manage search history." },
+      { slug: "ai-chat", title: "AI Chat", description: "Connect a model, ask a quick question and control what plugins share or change." },
       { slug: "plugins", title: "Plugins and commands", description: "Install and update plugins, set aliases and pop out an editor." },
       { slug: "faq", title: "FAQ and troubleshooting", description: "Resolve shortcut, search and installation issues and learn what works offline." },
     ],

@@ -10,6 +10,11 @@ import { pluginSources } from "../../../scripts/plugin-sources.mjs";
 const MiB = 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
+// Keep immutable downloads separate from the original development catalog.
+export function versionDirectory(version) {
+  return "v" + version;
+}
+
 export async function inspectArchive(bytes, folder) {
   if (bytes.length > 25 * MiB) throw new Error("Archive exceeds the website's 25 MiB limit");
   const names = new Set();
@@ -49,13 +54,14 @@ export async function inspectArchive(bytes, folder) {
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const group = spec.aliasGroup;
   const detailPath = "/plugins/" + id;
-  const download = new URL(detailPath + "/" + version + "/" + id + ".beam-plugin", "https://beam.x21labs.com");
+  const download = new URL(detailPath + "/" + versionDirectory(version) + "/" + id + ".beam-plugin", "https://beam.x21labs.com");
   download.searchParams.set("rev", sha256);
   return {
     bytes, files,
     entry: {
       id, name, description, icon, iconWebp, version, permissions, detailPath, sha256,
       downloadUrl: download.href,
+      tools: spec.tools === true,
       about: showcase.about ?? "",
       examples: showcase.examples ?? [],
       previews,

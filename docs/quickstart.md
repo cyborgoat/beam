@@ -24,6 +24,10 @@ Try `ext:pdf in:downloads` if you have a PDF in Downloads. You can also type par
 
 [File search and previews](file-search.md) explains filters, watched folders and missing results.
 
+## Ask a quick question
+
+[Connect a local or hosted model](ai-chat.md), then type `ai How can I shorten this meeting?` and press **Enter**. Chat is optional. Plugin tools stay off until you enable them.
+
 ## Make it yours
 
 Type `beam settings` and press **Enter**. Choose [which folders to search](configuration.md#choose-folders-and-file-types), set a theme, or [install a plugin](plugins.md). To revisit the first-run tour, open **Settings → General → Help → Tutorial**.

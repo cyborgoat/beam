@@ -701,3 +701,14 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   }
 
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-example { animation: chat-arrive 180ms ease-out; }
+  @keyframes chat-arrive {
+    from { opacity: .4; transform: translateY(4px); }
+  }
+}
+
+@media (min-width: 900px) {
+  .settings-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

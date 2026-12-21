@@ -13,6 +13,7 @@ export interface SitePlugin {
   previews: { label: string; alt: string; url: string }[];
   commands: { name: string; subtitle: string; alias: string; shortcuts?: string[] }[];
   version: string;
+  tools: boolean;
   downloadUrl: string;
   installUrl: string;
 }

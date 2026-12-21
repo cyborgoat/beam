@@ -6,7 +6,7 @@ export const guidePath = "/docs/file-search";
 export const installGuidePath = "/docs/install";
 export const pluginGuidePath = "/docs/build-a-plugin";
 export const description =
-  "Beam is a free, open-source desktop launcher for macOS and Windows. Search local files, launch apps, preview PDFs and run commands from your keyboard.";
+  "Beam is a free, open-source desktop launcher for macOS and Windows. Find files, launch apps, run plugin commands and chat with your own AI model.";
 
 export function pageMetadata(path: string, title: string, description: string): Metadata {
   return {

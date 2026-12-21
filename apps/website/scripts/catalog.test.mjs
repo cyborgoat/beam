@@ -26,6 +26,13 @@ test("catalog groups shortcuts by their destination command", async () => {
   assert.deepEqual(entry.commands.map(command => command.shortcuts), [["rec new"], ["rec all", "rec browse"]]);
 });
 
+test("catalog distinguishes AI tools from commands and uses fresh versioned paths", async () => {
+  const { entry } = await inspectArchive(archive({ tools: true, version: "0.0.1" }), "fixture");
+  assert.equal(entry.tools, true);
+  assert.equal(new URL(entry.downloadUrl).pathname, "/plugins/fixture/v0.0.1/fixture.beam-plugin");
+  assert.equal((await inspectArchive(archive(), "fixture")).entry.tools, false);
+});
+
 test("published versions are semantic and immutable", async () => {
   const { entry } = await inspectArchive(archive(), "fixture");
   assert.match(entry.sha256, /^[0-9a-f]{64}$/);
@@ -78,7 +85,7 @@ test("dev mirrors published archives and reuses matching files", async t => {
   const result = await publishedPlugins(dir, request);
   assert.equal(result.plugins[0].entry.sha256, entry.sha256);
   assert.equal(result.revision, "fixture");
-  const cached = path.join(dir, entry.id, entry.version);
+  const cached = path.join(dir, entry.id, "v" + entry.version);
   await mkdir(cached, { recursive: true });
   await writeFile(path.join(cached, entry.id + ".beam-plugin"), bytes);
   await publishedPlugins(dir, request);

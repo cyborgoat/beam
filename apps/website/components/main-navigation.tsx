@@ -43,6 +43,7 @@ export function MainNavigation() {
       </button>
       <div id="main-links" className="nav-links" data-open={open} onClick={() => setOpen(false)}>
         <a href="/#features" className="nav-link">Features</a>
+        <a href="/#ai" className="nav-link">AI Chat</a>
         <a href="/plugins" className="nav-link">Plugins</a>
         <a href="/docs" className="nav-link">Docs</a>
         <a href="/#shortcuts" className="nav-link">Shortcuts</a>

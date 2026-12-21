@@ -1,4 +1,5 @@
 import { ChevronRight, CirclePlay, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
+import { ChatDemo } from "@/components/chat-demo";
 import { PluginIcon } from "@/components/plugin-icon";
 import { examples } from "@/lib/examples";
 import { listSitePlugins } from "@/lib/plugins";
@@ -50,7 +51,7 @@ const highlights = [
 ];
 
 export default function Home() {
-  const plugins = listSitePlugins().slice(0, 3);
+  const plugins = listSitePlugins().sort((a, b) => Number(b.tools) - Number(a.tools)).slice(0, 3);
 
   return (
     <>
@@ -75,7 +76,7 @@ export default function Home() {
             image: site + "/beam-icon.png",
             screenshot: examples.map(({ id }) => site + "/examples/" + id + "-poster.webp"),
             downloadUrl: site + "/#download",
-            featureList: [...examples, ...highlights].map(feature => feature.title),
+            featureList: [...examples, ...highlights].map(feature => feature.title).concat("Built-in AI Chat"),
           },
         ],
       }} />
@@ -84,9 +85,9 @@ export default function Home() {
         <section aria-labelledby="hero-title" className="hero">
           <div className="hero-intro">
             <p className="hero-kicker">A desktop launcher for macOS and Windows</p>
-            <h1 id="hero-title">Find the file.<br /> <span>Keep the thought.</span></h1>
+            <h1 id="hero-title">One shortcut.<br /> <span>Right to work.</span></h1>
             <p className="hero-description">
-              Beam puts your apps, files and commands one shortcut away. Peek at a PDF for that one number, then finish your sentence.
+              Launch an app, find a file or run a command without leaving the keyboard. Add plugins for the tasks you repeat every day.
             </p>
             <DownloadButton />
             <a href="#features" className="hero-tour min-h-12 items-center gap-2 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-neutral-800">
@@ -114,10 +115,24 @@ export default function Home() {
           </div>
           <a href={guidePath} className="mt-7 inline-block text-sm font-medium underline underline-offset-4">Explore the file search guide →</a>
         </section>
+        <section id="ai" aria-labelledby="ai-title" className="plugin-section">
+          <div className="self-center">
+            <p className="hero-kicker">Built-in AI Chat</p>
+            <h2 id="ai-title" className="section-title">Ask a question.<br />Review each edit.</h2>
+            <p className="mt-4 max-w-[44ch] leading-7 text-muted-foreground">
+              Type <code>ai</code> in the launcher for a quick answer. Open the full chat window to keep working with your own local or hosted model.
+            </p>
+            <p className="mt-3 max-w-[44ch] leading-7 text-muted-foreground">
+              Enable tools to work with plugins. Choose what to share and which edits to apply. Try it with sample tasks.
+            </p>
+            <a className="mt-6 inline-block text-sm font-medium underline underline-offset-4" href="/docs/ai-chat">Set up AI Chat →</a>
+          </div>
+          <ChatDemo />
+        </section>
         <section aria-labelledby="plugins-title" className="plugin-section">
           <div>
             <h2 id="plugins-title" className="section-title">Plugins</h2>
-            <p className="mt-2 max-w-[42ch] text-muted-foreground">Add commands for everyday tasks and give each one a short name you’ll remember.</p>
+            <p className="mt-2 max-w-[42ch] text-muted-foreground">Give commands short aliases, then choose which plugins AI Chat can use.</p>
             <a className="mt-6 inline-block text-sm font-medium underline underline-offset-4" href="/plugins">Browse plugins →</a>
           </div>
           {plugins.length > 0 && (
@@ -127,7 +142,7 @@ export default function Home() {
                   <a href={plugin.detailPath} className="group flex items-center gap-3.5 px-1 py-4">
                     <PluginIcon icon={plugin.icon} src={plugin.iconSrc} small />
                     <div className="min-w-0 flex-1 wrap-anywhere">
-                      <h3 className="font-semibold tracking-tight group-hover:underline underline-offset-4">{plugin.name}</h3>
+                      <h3 className="font-semibold tracking-tight group-hover:underline underline-offset-4">{plugin.name}{plugin.tools && <span className="ml-2 text-xs font-medium tracking-normal text-muted-foreground">AI tools</span>}</h3>
                       {plugin.description && <p className="mt-1 text-sm text-muted-foreground">{plugin.description}</p>}
                     </div>
                     <ChevronRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />

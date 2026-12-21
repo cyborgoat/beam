@@ -1,6 +1,6 @@
 # Plugins and commands
 
-Beam includes Calculator and Quicklinks. Install additional commands from the [plugin directory](https://beam.x21labs.com/plugins) or from a package you trust.
+Beam includes Calculator, Quicklinks and [AI Chat](ai-chat.md). Install additional commands from the [plugin directory](https://beam.x21labs.com/plugins) or from a package you trust.
 
 ## Install a plugin
 
@@ -10,6 +10,8 @@ Beam includes Calculator and Quicklinks. Install additional commands from the [p
 4. Find the plugin under **Installed**. Try a command from its overview in the launcher.
 
 For a local build, choose **Install from File…** and select the generated `.beam-plugin` archive. To build one yourself, follow [Build your first plugin](build-a-plugin.md).
+
+The catalog restarted at version 0.0.1 with Beam 0.1.10. If you have a higher development version, download the package from its directory page and use **Install from File…** over the existing copy. Reconnect any notes folder when prompted. Automatic updates resume when the registry version exceeds the installed version.
 
 ## Customize command aliases
 

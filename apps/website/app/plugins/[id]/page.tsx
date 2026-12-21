@@ -92,12 +92,18 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
             <h2 className="text-lg font-semibold">Plugin information</h2>
             <p>Version {plugin.version}</p>
             <p>Requires <a href="/" className="underline">Beam for macOS or Windows</a></p>
+            <div className="border-t border-border pt-5">
+              <h3 className="font-medium"><a className="underline underline-offset-4" href="/docs/ai-chat">AI Chat</a> · {plugin.tools ? "AI tools" : "Open in Beam"}</h3>
+              <p className="mt-2 leading-6 text-muted-foreground">{plugin.tools
+                ? "Enable agent tool calls and approve access to let chat look up items and propose edits. You review changes before they apply."
+                : "Chat can suggest a command. Select Open to finish the task yourself in Beam."}</p>
+            </div>
             <h3 className="border-t border-border pt-5 font-medium">Permissions</h3>
             {plugin.permissions.length ? <ul className="space-y-2 text-muted-foreground">
               {plugin.permissions.map(permission => <li key={permission}>{access[permission] ?? permission}</li>)}
             </ul> : <p>None required</p>}
             <div className="border-t border-border pt-5 leading-6 text-muted-foreground">
-              <p>Using the download? In Beam, open Settings → Plugins → Install from File… and select the <code>.beam-plugin</code> file.</p>
+              <p>To install a download, open Settings → Plugins → Install from File… and select the <code>.beam-plugin</code> file. This also works over a higher development version.</p>
               <a className="mt-4 inline-block font-medium text-foreground hover:underline" href={pluginGuidePath}>Build your own plugin →</a>
             </div>
           </aside>
