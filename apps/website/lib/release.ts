@@ -9,7 +9,7 @@ const GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/x21labs/beam/rel
 
 interface Release {
   tag_name: string;
-  assets: { name: string }[];
+  assets: { name: string; id?: number }[];
   source: "cdn" | "github";
 }
 
@@ -19,13 +19,12 @@ export function getInstallerUrl(release: Release | undefined, suffix: string, fa
 } {
   if (release) {
     const name = `Beam-${release.tag_name.slice(1)}-${suffix}`;
-    const hasInstaller = release.assets.some((asset) => asset?.name === name);
-    if (hasInstaller) {
-      const href =
-        release.source === "cdn"
-          ? `/downloads/${release.tag_name}/${name}`
-          : `${RELEASES_URL}/download/${release.tag_name}/${name}`;
-      return { href, hasInstaller: true };
+    const asset = release.assets.find((item) => item?.name === name);
+    if (asset) {
+      const base = release.source === "cdn" ? "/downloads" : `${RELEASES_URL}/download`;
+      // Older cached manifests omit the GitHub asset ID.
+      const revision = Number.isSafeInteger(asset.id) ? `?rev=${asset.id}` : "";
+      return { href: `${base}/${release.tag_name}/${name}${revision}`, hasInstaller: true };
     }
   }
   if (!release && fallbackToDirect) {

@@ -35,6 +35,8 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+The refreshed Beam 0.1.10 installers keep open plugins and Quick AI visible when you switch apps. Use the launcher shortcut to refocus the plugin or hide it while focused. The chat loading indicator no longer causes a second scrollbar. If you installed the first 0.1.10 build, [download and reinstall Beam](https://beam.x21labs.com/#download) to get these fixes. The update check only detects higher versions.
+
 Beam 0.1.10 includes AI Chat in the launcher and a dedicated window. Connect an OpenAI-compatible model in **Settings → AI**. Your existing chats and profiles carry over. Re-enter any saved API keys once.
 
 Turn on **Allow agent tool calls** in **Settings → AI → Tools** to work with compatible plugins. Choose which plugins can participate, review private content before sharing it and select individual changes to apply. Other plugins can offer an Open button for steps you complete yourself.

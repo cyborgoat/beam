@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -87,7 +88,8 @@ async function main() {
 
     const destination = path.join(tagDir, expectedName);
     console.log(`Downloading ${expectedName} (${(asset.size / 1048576).toFixed(2)} MB)...`);
-    await downloadAsset(asset.browser_download_url, destination);
+    const revision = `?rev=${asset.id}`;
+    await downloadAsset(asset.browser_download_url + revision, destination);
 
     const fileStat = await stat(destination);
     if (fileStat.size === 0) {
@@ -99,8 +101,14 @@ async function main() {
       );
     }
 
-    stagedAssets.push({ name: expectedName, size: fileStat.size });
-    redirectLines.push(`/downloads/latest/${suffix} /downloads/${tag}/${expectedName} 302`);
+    if (asset.digest) {
+      const digest = createHash("sha256").update(await readFile(destination)).digest("hex");
+      if (asset.digest !== "sha256:" + digest) {
+        throw new Error(`Downloaded installer does not match the published digest for ${expectedName}.`);
+      }
+    }
+    stagedAssets.push({ id: asset.id, name: expectedName, size: fileStat.size });
+    redirectLines.push(`/downloads/latest/${suffix} /downloads/${tag}/${expectedName}${revision} 302`);
   }
 
   if (stagedAssets.length === 0) {
