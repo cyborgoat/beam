@@ -3,7 +3,7 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import {
   ArrowLeft, ArrowUpRight, CheckSquare, Maximize, MessageSquare, Minimize,
-  MousePointerClick, Pause, Play, Sparkles, StickyNote,
+  MousePointerClick, Pause, Play, StickyNote,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { aiDemos } from "@/lib/ai-demos";
@@ -144,12 +144,10 @@ export function AiShowcase() {
     <section id="ai" aria-labelledby="ai-title" className="ai-section">
       <div className="ai-intro">
         <div>
-          <p className="mb-3 flex items-center gap-2 text-sm font-medium text-muted-foreground">
-            <Sparkles size={16} aria-hidden="true" /> Built-in AI Chat
-          </p>
+          <p className="hero-kicker">Built-in AI Chat</p>
           <h2 id="ai-title" className="section-title">Ask a question.<br />Get things done.</h2>
         </div>
-        <p className="max-w-[45ch] text-pretty leading-relaxed text-muted-foreground">
+        <p className="max-w-[54ch] self-end text-pretty leading-relaxed text-muted-foreground">
           Type <code>ai</code> in Beam to ask your local or hosted model a question. Enable tools to work with plugins. You choose which plugins can share data and which edits to apply.
         </p>
       </div>
