@@ -71,7 +71,7 @@ export function ListBody({
           {(view.header.secondaryTitle || view.header.secondarySubtitle) && (
             <div className="ext-summary-secondary">
               {view.header.secondaryTitle && <span>{view.header.secondaryTitle}</span>}
-              {view.header.secondarySubtitle && <p>{view.header.secondarySubtitle}</p>}
+              {view.header.secondarySubtitle && <p title={view.header.secondarySubtitle}>{view.header.secondarySubtitle}</p>}
             </div>
           )}
         </div>

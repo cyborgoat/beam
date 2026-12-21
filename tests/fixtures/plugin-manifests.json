@@ -8,6 +8,12 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": { "commands": [{ "id": "demo", "name": "Open", "acceptsArgument": false }] } },
+    { "valid": false, "patch": { "commands": [{ "id": "demo", "name": "Open", "acceptsArgument": "false" }] } },
+    { "valid": false, "patch": {
+      "commands": [{ "id": "demo", "name": "Open", "acceptsArgument": false }],
+      "searchExample": { "commandId": "demo", "argument": "example", "description": "Open the tool" }
+    } },
     { "valid": true, "patch": {
       "permissions":["network"], "networkEndpointPreference":"url",
       "preferences":[{"key":"url","label":"Base URL","group":"Connection","type":"text","default":""}],

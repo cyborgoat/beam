@@ -38,6 +38,8 @@ export interface PluginCommandSpec {
   keywords?: string[];
   /** Single-command shortcut for plugins without an aliasGroup. */
   alias?: string;
+  /** Set false to open without launcher text, including after a grouped shortcut. Defaults to true. */
+  acceptsArgument?: boolean;
 }
 
 /** A static launcher example shown in the installed plugin's Overview. */

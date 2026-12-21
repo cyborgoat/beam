@@ -2,7 +2,7 @@
 
 Beam’s identity centers on a dotless five-ray scattered light beam: full-color on a dark squircle for the [app icon](../src-tauri/icons/icon.png), a pure-alpha template glyph for the macOS menu bar ([trayTemplate@2x.png](../src-tauri/icons/trayTemplate@2x.png)), and a quiet, background-free muted mask inside the launcher search bar.
 
-Beam defaults to System and follows the OS appearance. Both Dark and Light pair calm slate neutrals with a restrained blue accent that echoes the app icon. Primary actions and checked switches use the accent fill; active search scope pills use a soft tinted accent. Errors and destructive actions use a muted rose tint. Index status pairs a label with a checkmark, spinner or alert icon.
+Beam defaults to System and follows the OS appearance. Dark uses charcoal surfaces, fog-gray text and silver controls. Light keeps the blue accent. Primary actions and checked switches use the accent fill. Active search scope pills use a soft tint. Errors and destructive actions use a muted rose tint. Index status pairs a label with a checkmark, spinner or alert icon.
 
 ## Design tokens
 
@@ -10,15 +10,15 @@ The [stylesheet](../src/styles.css) defines the palette. The [native launcher wi
 
 | Role | Dark | Light |
 | --- | --- | --- |
-| Window | `#0D1117` | `#F7F9FC` |
-| Launcher base | `#0E131A` | `#FFFFFF` |
-| Sidebar | `#11161E` | `#F0F4F9` |
-| Panel | `#151B24` | `#FFFFFF` |
-| Raised surface | `#1E2633` | `#EDF1F7` |
-| Primary text | `#E6EDF6` | `#17202E` |
-| Secondary text | `#98A4B5` | `#556377` |
-| Selected row | `#283344` | `#E1E8F3` |
-| Accent | `#7EA8F8` | `#3160BA` |
+| Window | `#151515` | `#F7F9FC` |
+| Launcher base | `#1A1A1B` | `#FFFFFF` |
+| Sidebar | `#19191A` | `#F0F4F9` |
+| Panel | `#202021` | `#FFFFFF` |
+| Raised surface | `#29292B` | `#EDF1F7` |
+| Primary text | `#F2F2F3` | `#17202E` |
+| Secondary text | `#A1A1A6` | `#556377` |
+| Selected row | `#363638` | `#E1E8F3` |
+| Accent | `#D4D4D8` | `#3160BA` |
 | Error text | `#F07178` | `#B83B45` |
 
 Use Geist Sans (self-hosted via the `geist` package) with a light weight scale and Lucide icons. Use 6 px radii for keycaps, 9 px for controls and icon tiles, 10 px for rows, and 14 px for panels and the search field. The 696 px-wide window fits the visible content up to 472 px tall. Let long result and folder lists scroll within their panels. Truncate long paths visually and keep the full path available in the tooltip.
@@ -35,8 +35,8 @@ Use Geist Sans (self-hosted via the `geist` package) with a light weight scale a
 - **General → Search Ranking** lets users pause learning from opened items and remembering search preferences independently. Both start enabled. A confirmation dialog protects **Clear search history**. Learning can decide which equally strong indexed result in a group becomes Best Match.
 - **Tutorial** appears in a panel docked under the search field on first install (and when replayed from **Settings… → General → Help → Tutorial**). The panel reserves at least 276px of height for a 22px heading, 16px instructions, shortcut keys, and navigation. The search bar and results stay interactive so users can practice typing, navigating, and opening Actions while the tip advances (auto-advance on a typed query or when Actions opens). The final step points to **Settings…** in the menu bar or tray and to the folder button on the right of the search bar for Search Scope. **Skip** or **Done** marks the tour complete; `Esc` keeps normal launcher behavior. Hiding Beam mid-tour shows the tip again on the next summon.
 - **Actions** is a searchable non-modal panel anchored above the footer (shared by root search and plugin views). It shows the selected item’s name, grouped actions with icons and shortcut keycaps (`Open`, `Reveal in Finder`/`File Explorer`, `Open in Terminal` for files and folders, `Copy Path`, `Copy Name`, and `Search Scope…`), and a live `Search for actions…` filter input. Arrow keys keep the highlighted action in view and Enter runs it. Shift+Space opens Preview for a file while plain Space types in the filter. Copy and favorite confirmations appear in the subbar during a search and in the search field when the query is empty, even after the last favorite is removed. A reindex that removes the item from the results dismisses the panel.
-- **Plugin views** replace the root search field when a plugin command returns `OpenView`. The top bar keeps a back control (`Esc` pops), an in-view filter input, and an optional right-side filter popover anchored inside the 696px shell. List rows can show priority rings, date meta, and accessory chips; forms and detail screens reuse Beam tokens. The footer shows a command pill on the left and the primary action and Actions trigger on the right. When a list declares the standard creation shortcut as its primary action, that shortcut stays visible beside the selected row’s Enter action.
-- **Document editors** keep the title and body on one writing surface. Preview actions appear in the header. An optional tag field accepts Enter or comma to complete chips and suggests existing values. The destination and word count sit above the footer. Detail views can show compact metadata above the body. Enter moves from the title to the body, and ⌘S or Ctrl+S saves.
+- **Plugin views** replace the root search field when a plugin command returns `OpenView`. The top bar keeps a back control (`Esc` pops), an in-view filter input, and an optional right-side filter popover anchored inside the 696px shell. List rows can show priority rings, date meta, and accessory chips; forms and detail screens reuse Beam tokens. The footer shows the command name on the left and the primary action and Actions trigger on the right. When a list declares the standard creation shortcut as its primary action, that shortcut stays visible beside the selected row’s Enter action.
+- **Document editors** keep the title and body on one writing surface. Preview actions appear in the header. An optional tag field accepts Enter or comma to complete chips and suggests existing values. The destination and word count sit above the footer. Compact forms pair 32 px controls and give dates and tags a full row. Empty dates show **Choose date** until the native editor receives focus. Detail views can show compact metadata above the body. Enter moves from the title to the body, and ⌘S or Ctrl+S saves.
 - **Resizable plugin views** grow with the content until they reach their height limit. Longer content scrolls above the fixed footer. Drag the center grip vertically or focus it and use the arrow keys. Double-click or press Enter to restore automatic sizing. Beam remembers the height separately for each plugin.
 - **Feedback** distinguishes indexing, searching, empty results, and errors. Show errors above the footer in panels or as a compact alert in the collapsed bar. Give disabled controls a distinct style and respect reduced motion for progress indicators.
 
@@ -71,9 +71,9 @@ Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics
 
 ## Plugins
 
-The plugin shell owns Back, Actions, confirmation and focus restoration. Shared Base UI controls use Beam theme tokens. A single selector in Chat or Transform sits in the header.
+The plugin shell owns Back, Actions, confirmation and focus restoration. In launcher forms, Esc still checks for unsaved changes after a click moves focus off a field. Confirmation dialogs dim only the rounded launcher surface, leaving the surrounding desktop visible. Shared Base UI controls use Beam theme tokens. A single selector in Chat or Transform sits in the header.
 
-Chat plugins can offer separate commands for the launcher and a standalone panel. The launcher shows the conversation below the search bar, even when the panel is open. A dedicated panel command opens or focuses the window directly. After the reply finishes or stops, use the **Open in** action named for the plugin to continue in its window. Chats that require setup offer **Open Settings** before showing the composer.
+Chat plugins can offer separate commands for the launcher and a standalone panel. In the launcher, the search field moves down to become the composer beneath the conversation. Back or Esc returns it to the top. Reduced motion skips the transition. A dedicated panel command opens or focuses the window directly. After the reply finishes or stops, use the **Open in** action named for the plugin to continue in its window. Chats that require setup offer **Open Settings** before showing the composer.
 
 Chat keeps Actions beside the multiline composer. Empty conversations show a welcome message and keyboard hints. Enter sends and Shift+Enter adds a line. Each new question anchors the conversation while the reply streams beneath it. Scroll up to pause automatic scrolling and choose **Latest message** to resume. Chat views can show open conversations in a horizontal tab strip. Switching tabs keeps each unsent draft in memory. Closing a tab clears its draft. Use **…** on the right to open recent or archived chats, archive a chat, restore it or delete it. Expand thinking or tool rows to inspect details supplied by the plugin. Opening a row never executes a tool.
 

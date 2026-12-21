@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.8` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.9` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.8` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.8`, the tag is `v0.1.8`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.9`, the tag is `v0.1.9`.
 
 ```sh
-git tag -a v0.1.8 -m "Beam v0.1.8"
-git push upstream v0.1.8
+git tag -a v0.1.9 -m "Beam v0.1.9"
+git push upstream v0.1.9
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -34,6 +34,8 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+Beam 0.1.9 makes plugin lists and forms more compact and moves the quick chat input to the bottom of the launcher. Pressing **Esc** in an edited form now keeps the discard prompt open until you choose. Plugin commands can opt out of receiving launcher text so partial command names leave their input blank.
 
 Beam 0.1.8 lets chat plugins open in the launcher or a dedicated window with tabs and saved history. You can switch connection profiles and configure a model, API key, timeout and proxy for each one. Beam stores keys in the system credential store. Plugin packages can include their own icons. Beam installs selected packages after validation without a second confirmation, so review permissions before installing.
 

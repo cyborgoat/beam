@@ -874,6 +874,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
           },
           "commands": [
             { "id": "panel", "name": "Rec Workspace", "panelId": "workspace" },
+            { "id": "tool", "name": "Shape Picker", "alias": "shape", "acceptsArgument": false },
             { "id": "list", "name": "My Records", "subtitle": "View tasks", "keywords": ["fixture"] },
             { "id": "add", "name": "Rec Entry", "subtitle": "Create task", "alias": "rec", "keywords": ["fixture"] }
           ]
@@ -936,6 +937,28 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
             ..
         } if plugin_id == "fixture" && command_id == "add" && arg == "Example entry"
     ));
+
+    // An open-only command still matches the alias and partial name.
+    for query in ["shape", "shape pi", "shape picker", "shape #fff"] {
+        let rows = registry.search(
+            query,
+            SearchScope::All,
+            SearchResponse { query_id: 1, items: Vec::new() },
+        );
+        let row = rows.commands.iter().find(|r| r.id == "beam.fixture/tool").unwrap();
+        let invocation = Invocation {
+            id: row.id.clone(),
+            action: "run".into(),
+            version: row.version,
+            query: query.into(),
+            scope: SearchScope::All,
+            argument: Some("explicit".into()),
+        };
+        assert!(matches!(
+            registry.resolve(&invocation),
+            Ok(Effect::OpenView { argument: None, .. })
+        ), "{query}");
+    }
 
     // A full panel name must beat a sibling alias and must never mount an inline view.
     let workspace = registry.search(

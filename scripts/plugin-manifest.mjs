@@ -72,9 +72,10 @@ export function validateManifest(manifest, folder) {
   check(Array.isArray(commands) && commands.length && commands.length <= 32, "commands");
   const ids = new Set();
   const aliases = new Set();
-  for (const { id, name, panelId, alias = "", subtitle = "", label: action = "", keywords = [] } of commands) {
+  for (const { id, name, panelId, acceptsArgument = true, alias = "", subtitle = "", label: action = "", keywords = [] } of commands) {
     check(typeof subtitle === "string" && typeof action === "string" &&
       Array.isArray(keywords) && keywords.every(word => typeof word === "string"), "command metadata");
+    check(typeof acceptsArgument === "boolean", "command acceptsArgument");
     check(panelId === undefined || (manifest.presentation != null && slug(panelId)), "command panelId");
     check(slug(id) && !ids.has(id) && label(name, 80), "command");
     ids.add(id);
@@ -122,6 +123,7 @@ export function validateManifest(manifest, folder) {
     }
     // Reserve room for a 32-character alias and one space in the 256-unit launcher input.
     if (example.argument !== undefined) {
+      check(commands.find(cmd => cmd.id === example.commandId).acceptsArgument !== false, "searchExample.argument");
       check(label(example.argument, 223) && example.argument.length <= 223 &&
         !/[\r\n]/.test(example.argument), "searchExample.argument");
     }

@@ -1,7 +1,7 @@
 import { parseTags } from "@beam/plugin-sdk";
 import { formatBytes } from "../../formatBytes";
 import type { ActionItem, FormField, FormView } from "@beam/plugin-sdk";
-import { Link2, Paperclip, Plus, X } from "lucide-react";
+import { CalendarDays, Link2, Paperclip, Plus, X } from "lucide-react";
 import { IconPicker } from "../../IconPicker";
 import { Choices } from "../../ui/choices";
 import { Select } from "../../ui/controls";
@@ -199,8 +199,9 @@ export function FormBody({
                   </button>
                 ))}
               </div>
-            ) : field.options.some((opt) => opt.icon) ? (
+            ) : field.style === "dropdown" || field.options.some(opt => opt.icon) ? (
               <Select
+                id={`${prefix}-ext-field-${field.id}`}
                 label={field.label}
                 options={field.options.map((o) => o.value)}
                 value={value}
@@ -210,7 +211,8 @@ export function FormBody({
                   return (
                     <span className="icon-option">
                       {opt?.icon && <PluginIcon icon={opt.icon} />}
-                      {opt?.label ?? v}
+                      {opt?.color && <span className={`ext-dot ext-color-${opt.color}`} aria-hidden="true" />}
+                      <span>{opt?.label ?? v}</span>
                     </span>
                   );
                 }}
@@ -240,18 +242,26 @@ export function FormBody({
           <div key={field.id} className="ext-field">
             <label htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <div className="ext-date-row">
-              <input
-                id={`${prefix}-ext-field-${field.id}`}
-                type={field.kind === "datetime" ? "datetime-local" : field.kind}
-                className="ext-input ext-date-input"
-                value={value}
-                onChange={(event) => onFieldChange(field.id, event.target.value)}
-              />
+              <div className="ext-date-control">
+                <input
+                  id={`${prefix}-ext-field-${field.id}`}
+                  type={field.kind === "datetime" ? "datetime-local" : field.kind}
+                  className="ext-input ext-date-input"
+                  value={value}
+                  onChange={(event) => onFieldChange(field.id, event.target.value)}
+                />
+                {field.kind === "date" && !value && (
+                  <span className="ext-date-empty" aria-hidden="true">
+                    Choose date <CalendarDays size={14} />
+                  </span>
+                )}
+              </div>
               {field.presets && (
                 <div className="ext-presets">
                   {field.presets.map((preset) => (
                     <button
                       key={preset.label}
+                      aria-pressed={value === preset.value}
                       type="button"
                       className={"ext-preset" + (value === preset.value ? " is-selected" : "")}
                       onClick={() => onFieldChange(field.id, preset.value)}
@@ -458,6 +468,8 @@ function TagField({ field, value, onChange, error }: {
     update(parseTags([...tags, input].join(",")));
   }
   const id = useId() + "-ext-field-" + field.id;
+  const expanded = focused && suggestions.length > 0;
+  const listId = id + "-suggestions";
   return (
     <div className="ext-tags">
       <label htmlFor={id}>{field.label}</label>
@@ -468,9 +480,12 @@ function TagField({ field, value, onChange, error }: {
             <span>{tag}</span><X size={11} />
           </button>)}
         <input id={id} value={draft} data-field-focus={field.autoFocus || undefined}
+          role="combobox" aria-autocomplete="list" aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          aria-activedescendant={expanded && suggestions[active] ? listId + "-" + active : undefined}
           autoComplete="off" placeholder={field.placeholder ?? "Add tag…"}
           onFocus={() => setFocused(true)}
-          onBlur={() => { setFocused(false); if (draft) commit(draft); }}
+          onBlur={() => { setFocused(false); setActive(-1); if (draft) commit(draft); }}
           onChange={e => update(tags, e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -482,12 +497,14 @@ function TagField({ field, value, onChange, error }: {
               update(tags.slice(0, -1));
             } else if (suggestions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
               e.preventDefault();
-              setActive((active + (e.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
+              const next = e.key === "ArrowDown" ? active + 1 : active <= 0 ? suggestions.length - 1 : active - 1;
+              setActive(next % suggestions.length);
             }
           }} />
-        {focused && suggestions.length > 0 && <div className="ext-tag-suggestions">
+        {expanded && <div className="ext-tag-suggestions" role="listbox" id={listId} aria-label={field.label}>
           {suggestions.map((suggestion, i) =>
             <button type="button" className="ext-chip" key={suggestion} data-active={i === active}
+              role="option" tabIndex={-1} id={listId + "-" + i} aria-selected={i === active}
               title={suggestion} onMouseDown={e => e.preventDefault()} onClick={() => commit(suggestion)}>
               <Plus size={11}/><span>{suggestion}</span>
             </button>)}

@@ -6,7 +6,8 @@ import { Button } from "../../ui/controls";
 import { InlineAction } from "./InlineAction";
 import type { Dispatch, Run } from "./ViewTools";
 
-export function ChatPrompt({ view, run, dispatch, actionsTrigger, drafts, initialDraft }: {
+export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, drafts, initialDraft }: {
+  composerRef?: (node: HTMLFormElement | null) => void;
   view: ChatView; run: Run; dispatch: Dispatch; actionsTrigger: ReactNode;
   drafts?: Map<string, string>; initialDraft?: string;
 }) {
@@ -24,7 +25,7 @@ export function ChatPrompt({ view, run, dispatch, actionsTrigger, drafts, initia
 
   return <div className="ext-compose-row">
     {view.attachAction && <InlineAction action={{ ...view.attachAction, icon: view.attachAction.icon ?? "paperclip" }} run={run} />}
-    <form className="ext-prompt" onSubmit={event => {
+    <form ref={composerRef} className="ext-prompt" onSubmit={event => {
       event.preventDefault();
       if (!draft.trim() || stopAction) return;
       dispatch({ type: "chat_submit", value: draft });

@@ -27,6 +27,8 @@ pub struct PluginFieldSpec {
 #[serde(rename_all = "camelCase")]
 pub struct PluginCommandSpec {
     pub panel_id: Option<String>,
+    #[serde(default = "default_accepts_argument")]
+    pub accepts_argument: bool,
     #[serde(skip)]
     title: crate::core::title::Title,
     #[serde(skip)]
@@ -99,6 +101,10 @@ pub struct PluginWindowSpec {
     pub height: u32,
     pub min_width: u32,
     pub min_height: u32,
+}
+
+fn default_accepts_argument() -> bool {
+    true
 }
 
 fn default_icon() -> String {
@@ -382,7 +388,10 @@ impl Plugin for DynamicPlugin {
         }
         .filter(|arg| !arg.is_empty())
         .map(str::to_owned);
-        let argument = inline.or_else(|| request.argument.clone());
+        // Matching a shortcut and accepting its trailing text are independent.
+        let argument = inline
+            .or_else(|| request.argument.clone())
+            .filter(|_| cmd.accepts_argument);
         Ok(Effect::OpenView {
             plugin_id: self.manifest.id.clone(),
             command_id: cmd.id.clone(),
@@ -589,8 +598,11 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         if example.preview.as_ref().is_some_and(|p| !p.valid()) {
             return Err("searchExample.preview.text must be 1–160 characters.".into());
         }
-        if !seen_cmds.contains(&example.command_id) {
+        let Some(command) = manifest.commands.iter().find(|cmd| cmd.id == example.command_id) else {
             return Err("searchExample.commandId must reference a declared command.".into());
+        };
+        if !command.accepts_argument && example.argument.is_some() {
+            return Err("An open-only command cannot use searchExample.argument.".into());
         }
         if example.description.trim().is_empty() || example.description.chars().count() > 240 {
             return Err("searchExample.description must be 1–240 characters.".into());

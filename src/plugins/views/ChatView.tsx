@@ -12,6 +12,7 @@ import { Status, type Dispatch, type Run } from "../components/ViewTools";
 
 type ChatProps = {
   tab?: EditorTab;
+  composerRef?: (node: HTMLFormElement | null) => void;
   actionsTrigger: ReactNode; feedback: ReactNode; grip: ReactNode;
   view: ChatView; run: Run; dispatch: Dispatch; openLink?: (url: string) => void;
 };
@@ -87,9 +88,9 @@ export default function ChatBody(props: ChatProps) {
       </MessageScroller.Root>
     </MessageScroller.Provider>
     {feedback}
-    {(!view.tab?.panel || props.tab) && <ChatPrompt key={"prompt:" + activeId} drafts={drafts}
+    <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
       initialDraft={incoming?.sessionId === activeId ? incoming?.text : undefined}
-      view={view} run={run} dispatch={props.dispatch} actionsTrigger={props.actionsTrigger} />}
+      view={view} run={run} dispatch={props.dispatch} actionsTrigger={props.actionsTrigger} />
     {grip}
   </div>;
 }

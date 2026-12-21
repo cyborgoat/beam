@@ -14,7 +14,6 @@ import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelE
 import { ListBody } from "./views/ListView";
 import { FormBody } from "./views/FormView";
 import { DetailBody } from "./views/DetailView";
-import { ChatPrompt } from "./components/ChatPrompt";
 import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
 import { useTablePage } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
@@ -31,6 +30,7 @@ const GridBody = lazy(() => import("./views/GridView"));
 const CalendarBody = lazy(() => import("./views/CalendarView"));
 
 type Props = {
+  composerRef?: (node: HTMLFormElement | null) => void;
   tab?: EditorTab;
   active?: boolean;
   target: ActivePluginTarget;
@@ -90,7 +90,7 @@ export default function PluginView(props: Props) {
   );
 }
 
-function PluginContent({ tab, active = true, target, revision, summonTick, launcherShortcuts, onPop }: Props) {
+function PluginContent({ composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop }: Props) {
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -121,6 +121,7 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
     usePluginSession(target, revision, onPop, showToast, tab);
   const panel = view?.kind === "chat" && !!view.tab?.panel;
   const setupRequired = view?.kind === "chat" && view.setupRequired;
+  const inlineChat = panel && !tab && !setupRequired;
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
   const popOutLabel = panel && bundle ? "Open in " + bundle.name : "Pop Out";
   const detachable = showPopOut && !(panel && view.stopAction);
@@ -193,9 +194,10 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
   }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, focusTarget, overlay, filterId]);
   useFocusRecovery(
-    active && !moving && (overlay === "filter" || (!overlay && view?.kind !== "form")),
+    active && !moving && (overlay === "filter" || (!overlay && (!tab || view?.kind !== "form"))),
     () => overlay === "filter" ? filterInputRef.current : focusTarget(),
     overlay === "filter" ? handleFilterKeyDown : handleKeyDown,
+    view?.kind === "form" ? "escape" : "all",
   );
 
   useLayoutEffect(() => {
@@ -487,6 +489,8 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
       isEmptyBackspace(event, filterOpen ? filterQuery : searchValue);
     if (event.key === "Escape" || backspace) {
       event.preventDefault();
+      // Keep the opening Escape from also dismissing the new discard dialog.
+      event.stopPropagation();
       if (event.repeat) return;
       if (filterOpen || actionsOpen) {
         setFilterId(undefined);
@@ -618,6 +622,7 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
           tab.position = capturePosition(contentRef.current, event.target);
         }
       }}
+      data-inline-chat={inlineChat || undefined}
       data-view={view?.kind} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
       onScrollCapture={event => {
         if (screen === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains("ext-scroll")) return;
@@ -673,12 +678,10 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
               </button>
             )}
           </>
-        ) : panel && !tab && !setupRequired ? (
-          <ChatPrompt key={view.navigationKey} view={view} run={dispatchAction} dispatch={dispatch} actionsTrigger={actionsTrigger} />
         ) : (
           <div className="ext-topbar-title">
             <strong>{view?.title ?? target.title}</strong>
-            {chat && badgeLabel !== view.title && <span>{badgeLabel}</span>}
+            {chat && badgeLabel !== view.title && (bundle?.connection_profiles.length ?? 0) <= 1 && <span>{badgeLabel}</span>}
             {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
@@ -750,15 +753,17 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
                           <button
                             key={option.value}
                             type="button"
-                            role="menuitemcheckbox"
-                            aria-checked={Boolean(option.checked)}
+                            role={option.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                            aria-checked={option.checked}
                             className={"ext-filter-option" + (active ? " is-active" : "")}
                             onMouseEnter={() => setFilterActiveIndex(idx)}
                             onClick={() => selectFilterOption(option)}
                           >
-                            <span className={"ext-filter-check" + (option.checked ? " is-checked" : "")}>
-                              {option.checked && <Check size={11} strokeWidth={2.5} />}
-                            </span>
+                            {option.checked !== undefined && (
+                              <span className={"ext-filter-check" + (option.checked ? " is-checked" : "")}>
+                                {option.checked && <Check size={11} strokeWidth={2.5} />}
+                              </span>
+                            )}
                             {option.color ? (
                               <span
                                 className={`ext-dot ext-color-${option.color}`}
@@ -844,7 +849,7 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
               <strong>{view.status?.message ?? "Set up a connection"}</strong>
               <Button onClick={configurePlugin}>Open Settings</Button>
             </div>
-          </div> : <ChatBody view={view} tab={tab} dispatch={dispatch} run={dispatchAction} openLink={openLink}
+          </div> : <ChatBody view={view} tab={tab} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
             actionsTrigger={actionsTrigger} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
             panes={paired} back={back} onControlChange={changeControl}

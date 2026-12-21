@@ -1,4 +1,5 @@
 import { previewShortcut } from "./shortcuts";
+import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
 import { PendingOpen } from "./launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { FilePreview } from "./FilePreview";
@@ -153,6 +154,7 @@ export function App({
   const [error, setError] = useState("");
 
   const launcher = useRef<HTMLElement>(null);
+  const transition = useLauncherSurfaceTransition(launcher);
   const resultsListRef = useRef<HTMLUListElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionPending = useRef(false);
@@ -370,6 +372,7 @@ export function App({
   }
 
   function popPluginView() {
+    transition.capture("composer");
     setViewStack((stack) => stack.slice(0, -1));
     setActionRowId(null);
     setError("");
@@ -429,6 +432,7 @@ export function App({
         if (outcome.value.hide) await commands.hideWindow();
         else showToast("Copied");
       } else if (outcome.kind === "open_view") {
+        transition.capture("search");
         setPrompt(undefined);
         setActionRowId(null);
         setViewStack((stack) => [
@@ -725,6 +729,7 @@ export function App({
         {activePlugin ? (
           <Suspense fallback={<div className="empty-state ext-loading" role="status">Loading {activePlugin.title}…</div>}>
             <PluginView
+              composerRef={transition.composerRef}
               target={activePlugin}
               revision={pluginRevisions[activePlugin.pluginId] ?? 0}
               summonTick={summonTick}
@@ -736,7 +741,7 @@ export function App({
           <FilePreview file={preview} back={backToSearch} open={() => { backToSearch(); void execute("open", preview); }} />
         ) : (
           <>
-        <div className="search-field">
+        <div className="search-field" ref={transition.searchRef}>
           <span className="search-logo" aria-hidden="true">
             <span className="search-logo-glyph" />
           </span>

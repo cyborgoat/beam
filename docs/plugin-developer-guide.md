@@ -111,6 +111,12 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 - Set `entry` to `dist/index.js` when using the starter or catalog build.
 - Preferences use the same control kinds as built-in plugins (`text`, `toggle`, `select`, …)
 
+### Open without launcher text
+
+Set `"acceptsArgument": false` on a command to open it in its own initial state. Beam still finds it by name, alias or grouped shortcut. When it opens, `ctx.argument` is empty even if the query contains more words. Omit `searchExample.argument` for that command. For compatibility with older hosts, initialize the view from its defaults without reading `ctx.argument`.
+
+Omitting the flag keeps the default behavior. Commands that accept arguments receive the text after their shortcut.
+
 ### Grouped aliases
 
 Declare `aliasGroup` alongside `commands` to give the plugin a search prefix. Use local command IDs as keys in `subcommands`. Omit individual command aliases when using a group.
