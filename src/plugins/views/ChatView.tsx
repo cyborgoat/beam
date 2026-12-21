@@ -41,9 +41,9 @@ function ChatActivityGroup({message}: {message: ChatMessage}) {
   if (!message.activityLabel) return parts;
   const pending = message.activity?.some(p => p.kind === "tool" && p.state === "pending");
   const issue = message.activity?.some(p => p.kind === "tool" && (p.state === "error" || p.state === "unavailable"));
-  const Icon = pending ? LoaderCircle : issue ? CircleAlert : Check;
+  const Icon = pending ? Wrench : issue ? CircleAlert : Check;
   return <details className="ext-activity ext-activity-group">
-    <summary><Icon size={14} className={pending ? "spin" : undefined} aria-hidden />
+    <summary><Icon size={14} aria-hidden />
       {message.activityLabel}<ChevronRight size={13} aria-hidden />
     </summary>
     {parts}
@@ -97,6 +97,7 @@ export default function ChatBody(props: ChatProps) {
     for (const id of drafts.keys()) if (!open.has(id)) drafts.delete(id);
   }, [drafts, view.sessions]);
   const empty = !view.messages.length;
+  const toolProgress = view.status?.kind === "loading" && view.stopAction && view.messages.at(-1)?.activityLabel;
   const welcome = empty && (!view.status || view.status.kind === "empty");
   return <div className="ext-chat">
     {view.sessions && <SessionTabs sessions={view.sessions} run={run} />}
@@ -110,7 +111,7 @@ export default function ChatBody(props: ChatProps) {
               <span>Enter to send · Shift + Enter for a new line</span>
             </div>}
             {view.messages.map(message => <Message key={message.id} message={message} run={run} openLink={openLink} />)}
-            {view.status && !welcome && <Status status={view.status} />}
+            {view.status && !welcome && !toolProgress && <Status status={view.status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
         <MessageScroller.Button className="ext-jump" aria-label="Latest message" render={<Button />}>
@@ -118,6 +119,7 @@ export default function ChatBody(props: ChatProps) {
         </MessageScroller.Button>
       </MessageScroller.Root>
     </MessageScroller.Provider>
+    {toolProgress && view.status && <Status status={view.status} />}
     {feedback}
     <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
       initialDraft={incoming?.sessionId === activeId ? incoming?.text : undefined}

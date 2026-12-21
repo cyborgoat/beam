@@ -27,6 +27,22 @@ export class Conversation {
     return !!this.request;
   }
 
+  // A tool result finishes an action, but its follow-up model request can
+  // still take seconds. Keep progress local to the active, cancellable turn.
+  get progress() {
+    if (!this.busy) return;
+    const message = this.messages.at(-1);
+    if (message?.role === "user") return "Waiting for reply…";
+    if (!message?.parts.some((part) => part.type === "dynamic-tool")) return;
+    const last = message.parts.at(-1);
+    if (last?.type === "text" && last.text) return;
+    const running = message.parts.some(
+      (part) => part.type === "dynamic-tool" &&
+        (part.state === "input-streaming" || part.state === "input-available"),
+    );
+    return running ? "Running tools…" : "Preparing reply…";
+  }
+
   stop() {
     this.request?.abort();
     this.request = undefined;

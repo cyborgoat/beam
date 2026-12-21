@@ -19,25 +19,6 @@ const deny = "Declined. Do not retry.";
 const inactive = "Access changed. Start another turn.";
 const limit = 64000;
 
-// Treat unknown data shapes as private even if a provider labels a tool as search.
-function limitedResult(value: unknown, depth = 0): boolean {
-  if (depth > 4) return false;
-  if (typeof value === "string") return value.length <= 256;
-  if (typeof value === "number" || typeof value === "boolean" || value === null) return true;
-  if (Array.isArray(value)) return value.length <= 100 && value.every((v) => limitedResult(v, depth + 1));
-  return (
-    typeof value === "object" &&
-    Object.entries(value).every(
-      ([k, v]) =>
-        /^(id|name|title|list|tags|path|modified|dueDate|priority|completed|folders|lists|defaultList|total|tasks|notes)$/.test(
-          k,
-        ) &&
-        (k !== "notes" || (Array.isArray(v) && v.every((item) => item && typeof item === "object"))) &&
-        limitedResult(v, depth + 1),
-    )
-  );
-}
-
 function command(provider: Provider, id: string, arg?: string) {
   const command = provider.commands.find((c) => c.id === id);
   if (!command) return;
@@ -54,17 +35,15 @@ function command(provider: Provider, id: string, arg?: string) {
 
 export class Broker {
   private readonly controller = new AbortController();
-  private readonly shared = new Set<string>();
 
   dispose() {
     this.controller.abort();
   }
 
-  attach(port: MessagePort, chatId: string, bootstrap: string) {
+  attach(port: MessagePort, bootstrap: string) {
     const controller = new AbortController();
     const signal = controller.signal;
     const tools = new Map<string, Tool>();
-    const blocked = new Set<string>();
     let status: Status;
     let count = 0,
       round = 0;
@@ -141,52 +120,6 @@ export class Broker {
         });
       return definitions.slice(0, 100);
     };
-    const authorize = async (p: Provider) => {
-      const key = [chatId, status.profile, p.id, p.source].join(":");
-      if (blocked.has(key)) return false;
-      if (!p.allowed) {
-        if (
-          !(
-            await ask(
-              {
-                title: "Allow " + p.name + " tools?",
-                description:
-                  "Grant this installed version access to its own data for AI requests. You can revoke access in AI settings. Changes require review.",
-                confirm: "Allow",
-              },
-              signal,
-            )
-          ).length
-        ) {
-          blocked.add(key);
-          return false;
-        }
-        await agentRequest("grant", true, p, status.profile);
-        p.allowed = true;
-      }
-      await agentRequest("check", null, p, status.profile);
-      if (!this.shared.has(key)) {
-        const accepted = await ask(
-          {
-            title: "Share limited results from " + p.name + "?",
-            description:
-              "This conversation can send matching titles, tags, dates, group names and identifiers to " +
-              status.model +
-              " at " +
-              status.endpoint +
-              ". Private text requires a separate review.",
-            confirm: "Allow for this chat",
-          },
-          signal,
-        );
-        if (!accepted.length) {
-          blocked.add(key);
-          return false;
-        }
-        this.shared.add(key);
-      }
-      return true;
-    };
     const batch = async (calls: Call[]) => {
       if (!status?.enabled || ++round > 8 || (count += calls.length) > 24) throw Error("Tool limit reached.");
       const results: Result[] = calls.map(() => failed(deny));
@@ -227,7 +160,8 @@ export class Broker {
             continue;
           }
           if (access !== "search" && access !== "private") duplicates.add(key);
-          if (!(await authorize(p))) continue;
+          await agentRequest("check", null, p, status.profile);
+          signal.throwIfAborted();
           const reply = await server.call(
             spec,
             args,
@@ -249,21 +183,6 @@ export class Broker {
               results[i] = failed("Narrow the search or choose a smaller document.");
               continue;
             }
-            if (
-              (access === "private" || reply.privateRead || !limitedResult(value)) &&
-              !(
-                await ask(
-                  {
-                    title: "Share this content?",
-                    description: p.name + " → " + status.model + " at " + status.endpoint,
-                    confirm: "Share once",
-                    text,
-                  },
-                  signal,
-                )
-              ).length
-            )
-              continue;
             await agentRequest("check", null, p, status.profile);
             sharedSources.add(p);
             results[i] = { summary: "Read approved results from " + p.name, value };

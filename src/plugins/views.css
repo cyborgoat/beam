@@ -53,6 +53,7 @@
 .ext-chat-setup .ui-button { margin-top: 8px; }
 .ext-chat > .launcher-toast { align-self: center; max-width: 90%; }
 .ext-chat .ext-status, .ext-transform .ext-status { border: 0; }
+.ext-chat > .ext-status { overflow: visible; padding: 4px 16px 8px; line-height: 20px; }
 .ext-chat .ext-resize { position: absolute; left: calc(50% - 21px); bottom: 0; height: 16px; width: 42px; }
 .ext-thread { position: relative; flex: 1; min-height: 0; }
 .ext-thread > .ext-scroll { height: 100%; overflow-anchor: none; overscroll-behavior: contain; }

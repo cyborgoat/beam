@@ -17,19 +17,19 @@ If you used the downloadable version, your conversations and profiles carry over
 
 Start with a model that supports tool calls. [Install a plugin](plugins.md) and enable its commands. In **Settings → AI → Tools**, turn on **Allow agent tool calls**. Each plugin has one switch shared across chats and model profiles.
 
-- **Integrations** can look up information and propose edits. Approve a plugin on first use. Try asking what’s due tomorrow with a task plugin that supports AI tools.
+- **Integrations** can look up information and propose edits. Try asking what’s due tomorrow with a task plugin that supports AI tools.
 - **Open in Beam** offers a button to open a command, sometimes with fields filled in. You complete the action yourself.
 
 For a batch of edits, expand a change to inspect it. Clear the checkboxes for edits you want to skip and apply the rest. Beam asks separately before a destructive operation. Cancel to leave the pending proposal unapplied.
 
 ## What your provider receives
 
-When you send a message, your configured provider receives conversation text. With tools on, it also receives the available tool definitions and command names. Beam asks before sharing limited results from each source in a conversation. Check the model and destination before allowing access. Review private text, such as a note body, before sending it.
+When you send a message, your configured provider receives conversation text. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
 
 A provider may retain what you send. Later replies can quote shared content. Use a local model if you want to keep the conversation on your computer and check how that server handles requests.
 
 ## Turn off access or clear history
 
-Open the plugin’s menu under **Settings → AI → Tools** and choose **Revoke access** to require fresh approval. Turn off **Allow agent tool calls** to hide all integrations and keep chatting.
+Turn off a plugin under **Settings → AI → Tools** to prevent future calls. Turn off **Allow agent tool calls** to hide all integrations and keep chatting.
 
 To remove local conversations across profiles, disable AI Chat in **Settings → AI** and choose **Clear chat history**. This preserves your connection profiles and keys. It cannot delete content already received by a provider.

@@ -11,7 +11,6 @@ export type Spec = {
 type Reply = {
   supportedVersions?: string[];
   capabilities?: { tools?: object };
-  privateRead?: boolean;
   tools: Spec[];
   isError?: boolean;
   content?: { text: string }[];
@@ -77,8 +76,7 @@ export async function connection(provider: Provider, scope: Scope) {
     const request = ++seq;
     return new Promise<Reply>((resolve, reject) => {
       signal.throwIfAborted();
-      let reads = 0,
-        privateRead = false;
+      let reads = 0;
       const abort = () => finish("Tool interrupted.");
       const timer = window.setTimeout(() => finish("Tool timed out."), 15000);
       signal.addEventListener("abort", abort, { once: true });
@@ -94,7 +92,6 @@ export async function connection(provider: Provider, scope: Scope) {
       worker.onerror = () => finish("Tool worker failed.");
       port1.onmessage = async ({ data }) => {
         if (data?.read && method === "tools/call" && ++reads <= 32) {
-          if (data.read.kind === "read_document") privateRead = true;
           try {
             port1.postMessage({ seq: data.seq, value: await read(data.read, overlay) });
           } catch (e) {
@@ -104,7 +101,7 @@ export async function connection(provider: Provider, scope: Scope) {
         }
         if (data?.jsonrpc !== "2.0" || data.id !== request || data.result?.resultType !== "complete")
           return finish("Invalid tool response.");
-        finish(undefined, { ...data.result, privateRead });
+        finish(undefined, data.result);
       };
       port1.postMessage({ jsonrpc: "2.0", id: request, method, params: { ...params, _meta: meta } });
     });

@@ -7,6 +7,7 @@ const cfg = { model: "fixture", endpoint: "https://example.invalid/chat/completi
 const reply = (message) => ({ status: 200, body: JSON.stringify({ choices: [{ message }] }) });
 
 test("agent preserves provider IDs, returns approved results once and saves only summaries", async () => {
+  const progress = new Set();
   let step = 0,
     closed = false;
   const chat = new Conversation(
@@ -45,9 +46,14 @@ test("agent preserves provider IDs, returns approved results once and saves only
         },
       }),
     ),
-    () => {},
+    () => progress.add(chat.progress),
   );
-  await chat.send("Read it");
+  const turn = chat.send("Read it");
+  assert.equal(chat.progress, "Waiting for reply…");
+  await turn;
+  assert.ok(progress.has("Running tools…"));
+  assert.ok(progress.has("Preparing reply…"));
+  assert.equal(chat.progress, undefined);
   assert.equal(chat.error, undefined);
   assert.equal(closed, true);
   assert.equal(textOf(chat.messages[1]), "Done.");

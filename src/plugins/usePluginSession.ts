@@ -11,11 +11,13 @@ export interface ActivePluginTarget {
   argument: string | null;
 }
 
-export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount) {
+export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount, onHandoff?: () => void) {
   const { pluginId, commandId, argument } = target;
   const sessionRef = useRef<PluginSession | null>(null);
   const onPopRef = useRef(onPop);
   onPopRef.current = onPop;
+  const handoffRef = useRef(onHandoff);
+  handoffRef.current = onHandoff;
 
   const [view, setView] = useState<PluginView | null>(null);
   const [bundle, setBundle] = useState<PluginBundle | null>(null);
@@ -55,6 +57,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       },
       onToast,
       onPop: () => onPopRef.current(),
+      onHandoff: () => handoffRef.current?.(),
     }, tab);
     sessionRef.current = session;
     return () => {

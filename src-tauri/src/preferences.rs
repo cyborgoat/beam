@@ -422,10 +422,10 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
     let state = app.state::<PreferenceState>();
     state.settings.lock().unwrap().data.section = section.clone();
     state.stop_recording(&app);
-    crate::hide_launcher(&app);
     set_settings_presence(&app, true);
     window.show().map_err(error_message)?;
     window.set_focus().map_err(error_message)?;
+    crate::hide_launcher(&app);
     let _ = window.emit("beam://preferences-section", section);
     Ok(())
 }

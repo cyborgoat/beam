@@ -48,7 +48,7 @@ export function restorePosition(root: HTMLElement, position: EditorPosition) {
 
 export function useDetach(
   enabled: boolean, panel: boolean, bundle: PluginBundle | null, session: RefObject<PluginSession | null>,
-  root: RefObject<HTMLDivElement | null>, onPop: () => void, setError: (message: string) => void,
+  root: RefObject<HTMLDivElement | null>, onTransferred: () => void, setError: (message: string) => void,
 ) {
   const attempted = useRef(false);
   const busy = useRef(false);
@@ -70,7 +70,7 @@ export function useDetach(
       const moved = await commands.openPluginTab(source.pluginId, source.commandId, bundle.revision,
         JSON.stringify({ snapshot, tab, position, draft } satisfies TransferPayload), automatic);
       if (moved && source === session.current) {
-        onPop();
+        onTransferred();
         return;
       }
     } catch (reason) {
@@ -83,7 +83,7 @@ export function useDetach(
       if (root.current && position) restorePosition(root.current, position);
       else root.current?.querySelector<HTMLElement>("textarea,input")?.focus();
     });
-  }, [enabled, panel, bundle, session, root, onPop, setError]);
+  }, [enabled, panel, bundle, session, root, onTransferred, setError]);
 
   useLayoutEffect(() => {
     if (!enabled) attempted.current = false;

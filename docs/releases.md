@@ -35,11 +35,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-The refreshed Beam 0.1.10 installers keep open plugins and Quick AI visible when you switch apps. Use the launcher shortcut to refocus the plugin or hide it while focused. The chat loading indicator no longer causes a second scrollbar. If you installed the first 0.1.10 build, [download and reinstall Beam](https://beam.x21labs.com/#download) to get these fixes. The update check only detects higher versions.
+The refreshed Beam 0.1.10 installers keep open plugins and Quick AI visible when you switch apps. Use the launcher shortcut to refocus the plugin or hide it while focused. Opening a terminal or transferring a chat to its own window resets the launcher for your next search. Chat shows progress while tools run and the model prepares a reply. If you installed an earlier 0.1.10 build, [download and reinstall Beam](https://beam.x21labs.com/#download) to get these fixes. The update check only detects higher versions.
 
 Beam 0.1.10 includes AI Chat in the launcher and a dedicated window. Connect an OpenAI-compatible model in **Settings → AI**. Your existing chats and profiles carry over. Re-enter any saved API keys once.
 
-Turn on **Allow agent tool calls** in **Settings → AI → Tools** to work with compatible plugins. Choose which plugins can participate, review private content before sharing it and select individual changes to apply. Other plugins can offer an Open button for steps you complete yourself.
+Turn on **Allow agent tool calls** in **Settings → AI → Tools** to work with compatible plugins. Enabled integrations can send results, including private text, to the active model across chats and profiles without an extra prompt. Turn off any plugin you don’t want to share data from. You still choose which edits to apply and confirm destructive actions separately. Other plugins can offer an Open button for steps you complete yourself.
 
 Beam 0.1.9 makes plugin lists and forms more compact and moves the quick chat input to the bottom of the launcher. Pressing **Esc** in an edited form now keeps the discard prompt open until you choose. Plugin commands can opt out of receiving launcher text so partial command names leave their input blank.
 

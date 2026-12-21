@@ -1,5 +1,3 @@
-import { Menu } from "@base-ui/react/menu";
-import { Ellipsis, Unplug } from "lucide-react";
 import { useState } from "react";
 import { PluginIcon } from "../PluginIcon";
 import { Alert, Button, ConfirmDialog, Switch } from "../ui/controls";
@@ -36,8 +34,8 @@ export function AgentTools({ enabled }: { enabled: boolean }) {
         </div>
         {active && (
           <p className="ai-hint">
-            Your selections apply to every model profile. Beam asks before sharing private text or making
-            changes.
+            Enabled integrations can share private text with the active model across all chats and profiles.
+            New plugins start selected. You still review changes.
           </p>
         )}
       </section>
@@ -61,24 +59,6 @@ export function AgentTools({ enabled }: { enabled: boolean }) {
                       {p.name}
                       <small>{p.description}</small>
                     </div>
-                    {p.allowed && (
-                      <Menu.Root>
-                        <Menu.Trigger className="icon-button" disabled={busy} aria-label={"Manage " + p.name}>
-                          <Ellipsis size={16} />
-                        </Menu.Trigger>
-                        <Menu.Portal>
-                          <Menu.Positioner align="end" sideOffset={4} className="manager-positioner">
-                            <Menu.Popup className="manager-menu">
-                              <Menu.Item
-                                onClick={() => update(agentRequest("grant", false, p, state.profile))}
-                              >
-                                <Unplug size={14} /> Revoke access
-                              </Menu.Item>
-                            </Menu.Popup>
-                          </Menu.Positioner>
-                        </Menu.Portal>
-                      </Menu.Root>
-                    )}
                     <Switch
                       aria-label={p.name}
                       checked={p.selected}
@@ -90,7 +70,7 @@ export function AgentTools({ enabled }: { enabled: boolean }) {
               </div>
               <p className="ai-hint">
                 {tools
-                  ? "Approve access on first use. Use the plugin menu to revoke it. Model providers may retain shared content."
+                  ? "Turn off a plugin to stop sharing its data. Model providers may retain previous results."
                   : "AI can suggest opening these plugins. You complete the action yourself."}
               </p>
             </section>

@@ -85,8 +85,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
   render({ sessions, setupRequired }, ctx) {
     const panel = ctx.capabilities.includes("chatPanel");
     const quick = panel && ctx.presentation === "inline";
-    const { messages, busy, error } = sessions.current;
-    const waiting = busy && messages.at(-1)?.role === "user";
+    const { messages, busy, error, progress } = sessions.current;
     const problem = error ?? sessions.saveError;
     return {
       kind: "chat",
@@ -104,8 +103,8 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
         ? { kind: "empty", message: "Set up an LLM profile to start chatting" }
         : problem
           ? { kind: "error", message: problem }
-          : waiting
-            ? { kind: "loading", message: "Waiting for reply…" }
+          : progress
+            ? { kind: "loading", message: progress }
             : !messages.length
               ? { kind: "empty", message: "How can I help?" }
               : undefined,

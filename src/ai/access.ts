@@ -13,15 +13,12 @@ export type Provider = {
   revision: number;
   source: string;
   tools: boolean;
-  allowed: boolean;
   commands: { id: string; title: string; argument: boolean }[];
 };
 export type Status = {
   profile: string;
   enabled: boolean;
   providers: Provider[];
-  model: string;
-  endpoint: string;
 };
 export async function agentRequest<T = Status>(
   op: string,

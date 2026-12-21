@@ -13,7 +13,7 @@ import {
   CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe, Info,
   LoaderCircle, Monitor, Puzzle, Settings, Settings2, SlidersHorizontal, Terminal, X,
 } from "lucide-react";
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   commands,
   type CommandRow,
@@ -386,6 +386,24 @@ export function App({
     setError("");
   }
 
+  // A completed handoff ends the whole launcher session. A shortcut hide or
+  // focus change only suspends it, and Back still returns to the last result.
+  const resetAfterHandoff = useCallback(() => {
+    pendingOpen.cancel();
+    window.clearTimeout(toastTimer.current);
+    setViewStack([]);
+    setQuery("");
+    setScope("all");
+    setResponse(undefined);
+    setSelection(null);
+    setActionRowId(null);
+    setPrompt(undefined);
+    setArgument("");
+    setPreview(undefined);
+    setToast("");
+    setError("");
+  }, [pendingOpen]);
+
   function popPluginView() {
     transition.capture("composer");
     setViewStack((stack) => stack.slice(0, -1));
@@ -407,7 +425,7 @@ export function App({
     setError("");
     setActionRowId(null);
     if (native) {
-      void commands.openPreferences("indexing").catch((reason: unknown) => setError(errorMessage(reason)));
+      void commands.openPreferences("indexing").then(resetAfterHandoff).catch((reason: unknown) => setError(errorMessage(reason)));
     }
   }
 
@@ -460,8 +478,8 @@ export function App({
             argument: outcome.value.argument,
           },
         ]);
-      } else {
-        setPrompt(undefined);
+      } else if (outcome.kind === "done") {
+        resetAfterHandoff();
       }
     } catch (reason) {
       setError(errorMessage(reason));
@@ -485,6 +503,7 @@ export function App({
     setError("");
     try {
       await commands.executeAction(item.path, action, searchTerm);
+      resetAfterHandoff();
       setRevision((value) => value + 1);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -637,7 +656,7 @@ export function App({
         id: "configure", label: "Configure Plugin…", group: 2, icon: Settings,
         run: () => {
           closeMenu();
-          void commands.openPreferences({ plugin: actionItem.plugin })
+          void commands.openPreferences({ plugin: actionItem.plugin }).then(resetAfterHandoff)
             .catch((reason) => setError(errorMessage(reason)));
         },
       });
@@ -750,10 +769,11 @@ export function App({
               summonTick={summonTick}
               launcherShortcuts={launcherShortcuts}
               onPop={popPluginView}
+              onHandoff={resetAfterHandoff}
             />
           </Suspense>
         ) : preview ? (
-          <FilePreview file={preview} back={backToSearch} open={() => { backToSearch(); void execute("open", preview); }} />
+          <FilePreview file={preview} back={backToSearch} open={() => void execute("open", preview)} />
         ) : (
           <>
         <div className="search-field" ref={transition.searchRef}>

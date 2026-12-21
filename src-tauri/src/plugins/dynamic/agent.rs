@@ -43,11 +43,7 @@ fn context(config: &Config) -> String {
     )
 }
 
-fn grant_key(id: &str) -> String {
-    format!("agent.grant.{id}")
-}
-
-// Bind grants to the loaded worker and the actual data source. Never send
+// Bind each turn to the loaded worker and the actual data source. Never send
 // local folder paths to the webview or the model as part of discovery.
 fn source_id(db: &crate::db::Database, plugin: &DynamicPlugin) -> Result<String, String> {
     use rusqlite::OptionalExtension;
@@ -74,8 +70,7 @@ fn integration_key(id: &str) -> String {
     format!("agent.integration.{id}")
 }
 
-// Absence means selected, including newly discovered plugins. The global
-// policy and grants remain independent of this preference.
+// Newly discovered plugins start selected. The global switch gates all tool access.
 fn selected(db: &crate::db::Database, id: &str) -> Result<bool, String> {
     Ok(db
         .plugin_kv_get("core", &integration_key(id))
@@ -103,6 +98,7 @@ fn check_access(app: &AppHandle, req: &Request) -> Result<(), String> {
         .iter()
         .any(|p| p.id() == AI_ID && config.enabled(p) && p.source == PluginSource::Builtin)
         || context(&config) != req.profile
+        || req.source.is_empty()
         || !config.plugins.iter().any(|p| {
             p.id() == req.id
                 && p.manifest.tools
@@ -111,10 +107,6 @@ fn check_access(app: &AppHandle, req: &Request) -> Result<(), String> {
                 && source_id(&db, p).as_ref() == Ok(&req.source)
         })
         || !permitted(&db, &req.id)?
-        || db
-            .plugin_kv_get("core", &grant_key(&req.id))
-            .map_err(crate::error_message)?
-            != Some(req.source.clone())
     {
         return Err(STALE.into());
     }
@@ -158,7 +150,6 @@ fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
         if commands.is_empty() {
             continue;
         }
-        let key = grant_key(p.id());
         let source = source_id(&db, p)?;
         if req.op == "integration" && req.id == p.id() {
             if req.revision != p.fingerprint {
@@ -172,34 +163,10 @@ fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
             )
             .map_err(crate::error_message)?;
         }
-        if req.op == "grant"
-            && req.id == p.id()
-            && req.revision == p.fingerprint
-            && p.manifest.tools
-            && req.profile == profile
-            && req.source == source
-        {
-            if req.value == true {
-                if !config.enabled(ai) || !permitted(&db, p.id())? {
-                    return Err(STALE.into());
-                }
-                db.plugin_kv_set("core", &key, &source)
-                    .map_err(crate::error_message)?;
-            } else {
-                db.plugin_kv_remove("core", &key)
-                    .map_err(crate::error_message)?;
-            }
-        }
-        let allowed = p.manifest.tools
-            && db
-                .plugin_kv_get("core", &key)
-                .map_err(crate::error_message)?
-                .as_deref()
-                == Some(source.as_str());
         providers.push(json!({
             "id":p.id(), "name":p.name(), "icon":p.manifest.icon, "description":p.manifest.description,
             "tools":p.manifest.tools, "commands":commands, "selected":selected(&db,p.id())?,
-            "revision":p.fingerprint, "source":source, "allowed":allowed
+            "revision":p.fingerprint, "source":source
         }));
     }
     if req.op == "enable" {
@@ -221,7 +188,7 @@ fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
         .map_err(crate::error_message)?;
     }
     if req.op != "status" {
-        if matches!(req.op.as_str(), "integration" | "grant") {
+        if req.op == "integration" {
             if req.value != true {
                 PENDING
                     .lock()
@@ -239,10 +206,7 @@ fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
             .map_err(crate::error_message)?
             .as_deref()
             == Some("true");
-    Ok(
-        json!({"enabled":enabled,"profile":profile,"providers":providers,
-        "model":config.options.get(AI_ID,"model"),"endpoint":config.options.get(AI_ID,"endpoint")}),
-    )
+    Ok(json!({"enabled":enabled,"profile":profile,"providers":providers}))
 }
 
 fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Value, String> {
@@ -338,6 +302,10 @@ pub async fn agent_request(
             },
         )
         .await?;
+        // A command can hand off to another window or push a launcher view.
+        if matches!(outcome, crate::plugins::Outcome::Done) {
+            return Ok(json!({"handoff":true}).to_string());
+        }
         if let crate::plugins::Outcome::OpenView {
             plugin_id,
             command_id,
@@ -360,7 +328,7 @@ pub async fn agent_request(
     let label = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let result = match req.op.as_str() {
-            "status" | "enable" | "integration" | "grant" | "clear" => status(&app, &req)?,
+            "status" | "enable" | "integration" | "clear" => status(&app, &req)?,
             "compareSet" => storage_change(&app, &req, &req.value)?,
             _ => {
                 check_access(&app, &req)?;
@@ -424,13 +392,12 @@ pub async fn agent_request(
 mod tests {
     use super::*;
     #[test]
-    fn plugin_selection_is_global_and_separate_from_grants() {
+    fn tool_access_requires_global_and_plugin_switches() {
         let db = crate::db::Database::open(Path::new(":memory:")).unwrap();
         assert!(selected(&db, "one").unwrap());
         assert!(!permitted(&db, "one").unwrap());
         db.plugin_kv_set("core", POLICY, "true").unwrap();
-        db.plugin_kv_set("core", &grant_key("one"), "approved")
-            .unwrap();
+        assert!(permitted(&db, "one").unwrap());
         db.plugin_kv_set("core", &integration_key("one"), "false")
             .unwrap();
         assert!(!permitted(&db, "one").unwrap());
@@ -438,12 +405,9 @@ mod tests {
         db.plugin_kv_set("core", &integration_key("one"), "true")
             .unwrap();
         assert!(permitted(&db, "one").unwrap());
-        assert_eq!(
-            db.plugin_kv_get("core", &grant_key("one"))
-                .unwrap()
-                .as_deref(),
-            Some("approved")
-        );
+        db.plugin_kv_set("core", POLICY, "false").unwrap();
+        assert!(!permitted(&db, "one").unwrap());
+        assert!(selected(&db, "one").unwrap());
     }
 
     #[test]

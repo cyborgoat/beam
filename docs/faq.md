@@ -50,6 +50,6 @@ Yes. Disable [AI Chat](ai-chat.md) in **Settings → AI** or leave it unconfigur
 
 ## What can an AI model see?
 
-With tools off, chats send conversation text to the configured provider. Turning on tools also sends available tool definitions and command names. Beam asks for permission before sharing limited results from a source for the current conversation. Opening a new session can prompt again. Review each private text preview before sharing. Providers may retain content, and model responses can quote it in later turns.
+With tools off, chats send conversation text to the configured provider. Turning on tools also sends available tool definitions and command names. Enabled integrations can send results, including private text, to the active model across all chats and profiles without another prompt. You still review edits and confirm destructive actions separately. Providers may retain content, and model responses can quote it in later turns.
 
-Under **Settings → AI → Tools**, turn off a plugin to hide its actions and shortcuts from the agent. To require a fresh approval, open its menu and choose **Revoke access**. To clear local chats across profiles, disable AI Chat and choose **Clear chat history**. This keeps your connections and cannot erase data already sent to a provider.
+Under **Settings → AI → Tools**, turn off a plugin to hide its actions and shortcuts from the agent. To clear local chats across profiles, disable AI Chat and choose **Clear chat history**. This keeps your connections and cannot erase data already sent to a provider.

@@ -39,9 +39,11 @@ type Props = {
   summonTick: number;
   launcherShortcuts: LauncherShortcuts;
   onPop: () => void;
+  onHandoff?: () => void;
 };
 
-function PluginRecovery({ target, message, back, retry }: {
+function PluginRecovery({ target, message, back, retry, onHandoff }: {
+  onHandoff?: () => void;
   target: ActivePluginTarget;
   message: string;
   back: () => void;
@@ -57,7 +59,7 @@ function PluginRecovery({ target, message, back, retry }: {
     <div>
       <Button autoFocus onClick={back}>Back to Search</Button>
       <Button onClick={retry}><RotateCw size={12}/> Restart Plugin</Button>
-      <Button variant="ghost" onClick={() => void commands.openPreferences({ plugin: target.pluginId })
+      <Button variant="ghost" onClick={() => void commands.openPreferences({ plugin: target.pluginId }).then(onHandoff)
         .catch(reason => setError(errorMessage(reason)))}><Settings size={12}/> Plugin Settings</Button>
     </div>
   </section>;
@@ -84,14 +86,14 @@ export default function PluginView(props: Props) {
     <PluginRenderBoundary key={`${props.target.pluginId}/${props.target.commandId}:${retry}`}
       fallback={(
         <PluginRecovery target={props.target} message="The plugin could not display this view."
-          back={props.onPop} retry={() => setRetry(attempt => attempt + 1)} />
+          back={props.onPop} onHandoff={props.onHandoff} retry={() => setRetry(attempt => attempt + 1)} />
       )}>
       <PluginContent {...props} />
     </PluginRenderBoundary>
   );
 }
 
-function PluginContent({ composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop }: Props) {
+function PluginContent({ composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop, onHandoff }: Props) {
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -119,7 +121,17 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
   useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent } =
-    usePluginSession(target, revision, onPop, showToast, tab);
+    usePluginSession(target, revision, onPop, showToast, tab, finishExternalOpen);
+
+  // Only a tab transfer carries a draft with it. For other destinations,
+  // keep unsaved work available when the user summons the launcher again.
+  function finishExternalOpen() {
+    if (tab || !contentRef.current || view?.tab?.dirty || (view?.kind === "form" && view.dirty)) return;
+    if (view?.kind === "chat" && (view.stopAction ||
+      contentRef.current.querySelector<HTMLTextAreaElement>(".ext-prompt textarea")?.value)) return;
+    onHandoff?.();
+  }
+
   const panel = view?.kind === "chat" && !!view.tab?.panel;
   const [agentStatus] = useAgentStatus(target.pluginId === AI_CHAT_ID);
   const integrations = agentStatus?.providers.filter(p => p.selected) ?? [];
@@ -128,7 +140,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
   const popOutLabel = panel && bundle ? "Open in " + bundle.name : "Pop Out";
   const detachable = showPopOut && !(panel && view.stopAction);
-  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onPop, setError);
+  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onHandoff ?? onPop, setError);
   useLayoutEffect(() => {
     if (tab && stopped) tab.onFailure(error);
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
@@ -319,6 +331,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
     if (target.pluginId === AI_CHAT_ID && action.id.startsWith("agent.open.") && action.payload) {
       const { id, revision } = action.payload as { id: string; revision: number };
       void commands.agentRequest(JSON.stringify({ id, revision, op: "open", value: action.payload }))
+        .then(result => { if (JSON.parse(result)?.handoff) finishExternalOpen(); })
         .catch(reason => setError(errorMessage(reason)));
       return;
     }
@@ -334,7 +347,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
     if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
-  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError]);
+  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError, tab, onHandoff]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -404,8 +417,8 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
 
   const configurePlugin = useCallback(() => {
     setActionsOpen(false);
-    void commands.openPreferences({ plugin: target.pluginId }).catch(reason => setError(errorMessage(reason)));
-  }, [target.pluginId, setError]);
+    void commands.openPreferences({ plugin: target.pluginId }).then(finishExternalOpen).catch(reason => setError(errorMessage(reason)));
+  }, [target.pluginId, setError, tab, view, onHandoff]);
 
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
     const entries = availableActions.map(({ action, itemId }) =>
@@ -707,7 +720,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
           </div>
         )}
         {chat && !setupRequired && agentStatus && <button type="button" className="toolbar-button"
-          onClick={() => void commands.openPreferences("ai_tools").catch(reason => setError(errorMessage(reason)))}
+          onClick={() => void commands.openPreferences("ai_tools").then(finishExternalOpen).catch(reason => setError(errorMessage(reason)))}
           title={agentStatus.enabled && integrations.length ? "Manage tools · " + integrations.map(p => p.name).join(", ") : "Manage AI tools"}>
           <ListTree size={14}/>{agentStatus.enabled ? "Tools " + integrations.length : "Tools off"}
         </button>}
@@ -890,7 +903,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
 
         {error && (view || stopped
           ? <div className="notice ext-notice" role="alert">{error}</div>
-          : <PluginRecovery target={target} message={error} back={onPop}
+          : <PluginRecovery target={target} message={error} back={onPop} onHandoff={onHandoff}
               retry={() => void sessionRef.current?.refresh(true)} />)}
 
         {!chat && <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
