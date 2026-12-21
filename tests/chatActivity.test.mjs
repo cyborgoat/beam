@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { groupActivity } from "../src/plugins/views/chatActivity.ts";
+
+const search = { kind: "tool", name: "Todo · Search tasks", state: "success", input: "", output: "Read tasks" };
+const thought = { kind: "thinking", text: "Checking dates", active: false };
+
+test("repeated calls keep their count and share a single visible result and thinking row", () => {
+  const parts = [thought, search, search, thought, { ...thought, text: "Checking lists", active: true }];
+  const [thinking, tool, ...rest] = groupActivity(parts);
+  assert.deepEqual(thinking, { ...thought, text: "Checking dates\n\nChecking lists", active: true });
+  assert.equal(tool.count, 2);
+  assert.deepEqual(tool.details, [search]);
+  assert.equal(rest.length, 0);
+  assert.equal(parts.length, 5);
+});
+
+test("different results and failures stay inspectable, even across intervening tools", () => {
+  const failure = { ...search, state: "error", output: "Could not read" };
+  const other = { ...search, name: "Quick Notes · Search notes" };
+  const pending = { ...search, state: "pending", output: undefined };
+  const second = { ...search, input: "Work", output: "Read work tasks" };
+  const [tasks, notes] = groupActivity([search, other, failure, pending, second]);
+  assert.equal(tasks.count, 4);
+  assert.equal(tasks.failed, 1);
+  assert.equal(tasks.pending, 1);
+  assert.deepEqual(tasks.details, [search, failure, pending, second]);
+  assert.deepEqual(notes.details, [other]);
+});

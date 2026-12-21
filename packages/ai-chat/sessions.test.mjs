@@ -17,7 +17,7 @@ function fixture() {
     presentation,
     preferences: { ...preferences, ...overrides }, capabilities: ["chatSessions", "chatPanel"], storage, rerender() {},
   }, createChat().transport({ delayMs: 0, fallback: "Hello there" }));
-  return { load, values };
+  return { load, values, storage };
 }
 
 async function send(sessions, text) {
@@ -105,4 +105,41 @@ test("opening the panel directly imports quick history without selecting it or r
   const draft = await load({}, "inline");
   await panel.openPanel(draft.transfer());
   assert.equal(panel.activeId, draft.activeId);
+});
+
+test("transferring after a history import preserves the follow-up in the open tab and on disk", async () => {
+  const { load } = fixture();
+  const quick = await load({}, "inline");
+  await send(quick, "First");
+  const panel = await load({}, "tab");
+  await panel.openPanel();
+  await panel.action("select", quick.activeId);
+  await send(quick, "Follow-up");
+  await panel.openPanel(quick.transfer());
+  for (const session of [panel, await load({}, "tab")]) {
+    assert.equal(session.current.messages.length, 4);
+    assert.equal(textOf(session.current.messages[2]), "Follow-up");
+  }
+});
+
+test("failed transfer preserves the source and deleting it after recovery is permanent", async () => {
+  const { load, values, storage } = fixture();
+  const quick = await load({}, "inline");
+  await send(quick, "Temporary");
+  const panel = await load({}, "tab");
+  const snapshot = quick.transfer();
+  const set = storage.set;
+  storage.set = async (key, value) => {
+    if (key === snapshot.scope) throw Error("Storage full");
+    return set(key, value);
+  };
+  await assert.rejects(panel.openPanel(snapshot), /save changes/);
+  assert.ok(values.has(snapshot.scope + ":quick:" + quick.activeId));
+  storage.set = set;
+  await panel.action("delete", quick.activeId, true);
+  assert.equal(panel.saveError, undefined);
+  const reopened = await load({}, "tab");
+  await reopened.openPanel();
+  assert.ok(!reopened.view.items.some(item => item.id === quick.activeId));
+  assert.ok(![...values.values()].some(value => value.includes("Temporary")));
 });

@@ -27,6 +27,11 @@ const meta = {
   "io.modelcontextprotocol/clientCapabilities": {},
 };
 
+// Tool inputs are flat fields. Preserve array order, ignore object key order.
+export function toolCallKey(name: string, args: Record<string, unknown>) {
+  return JSON.stringify([name, Object.keys(args).sort().map(key => [key, args[key]])]);
+}
+
 export async function connection(provider: Provider, scope: Scope) {
   const { signal, profile, bootstrap } = scope;
   const { id, revision } = provider;
@@ -42,6 +47,7 @@ export async function connection(provider: Provider, scope: Scope) {
     if (data?.jsonrpc === "2.0" && data.method === "notifications/tools/list_changed") invalid = true;
   });
   function close() {
+    invalid = true;
     signal.removeEventListener("abort", close);
     port1.close();
     worker.terminate();
@@ -72,7 +78,7 @@ export async function connection(provider: Provider, scope: Scope) {
     throw Error("Unsupported tool read.");
   }
   function rpc(method: string, params: object = {}, overlay: Overlay = new Map()) {
-    if (invalid) throw Error("Tool list changed. Start a new turn.");
+    if (invalid) throw Error("Tool unavailable. Start a new turn.");
     const request = ++seq;
     return new Promise<Reply>((resolve, reject) => {
       signal.throwIfAborted();

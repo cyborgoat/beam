@@ -2,7 +2,8 @@ import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
 import { ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, LoaderCircle, MessageSquareText, Wrench } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import type { ChatActivity, ChatMessage, ChatView } from "@beam/plugin-sdk";
+import { groupActivity, type ActivityGroup } from "./chatActivity";
+import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
 import { ChatPrompt } from "../components/ChatPrompt";
 import type { EditorTab } from "../editorTransfer";
 import { SessionTabs } from "./ChatSessions";
@@ -18,35 +19,50 @@ type ChatProps = {
   view: ChatView; run: Run; dispatch: Dispatch; openLink?: (url: string) => void;
 };
 
-function Activity({ part }: { part: ChatActivity }) {
-  const thinking = part.kind === "thinking";
-  const busy = thinking ? part.active : part.state === "pending";
-  const Icon = busy ? LoaderCircle : thinking ? Brain : Wrench;
-  return <details className="ext-activity" data-kind={part.kind}>
-    <summary>
-      <Icon size={14} className={busy ? "spin" : undefined} aria-hidden />
-      {thinking ? busy ? "Thinking…" : "Thinking" : part.name}
-      {!thinking && <small>{{ pending: "Working…", unavailable: "Not executed", success: "Completed", error: "Failed" }[part.state]}</small>}
-      <ChevronRight size={13} aria-hidden />
-    </summary>
-    {thinking ? <div dir="auto">{part.text}</div> : <>
-      {part.input && <><strong>Input</strong><pre>{part.input}</pre></>}
-      {part.output && <><strong>Output</strong><pre>{part.output}</pre></>}
-    </>}
+function Activity({ group }: { group: ActivityGroup }) {
+  const thinking = group.kind === "thinking";
+  const busy = thinking ? group.active : group.pending > 0;
+  const issue = !thinking && group.failed > 0;
+  const Icon = busy ? LoaderCircle : thinking ? Brain : issue ? CircleAlert : Wrench;
+  const label = thinking ? busy ? "Thinking…" : "Thinking" : group.name;
+  const heading = <>
+    <Icon size={13} className={busy ? "spin" : undefined} aria-hidden />
+    <span>{label}</span>
+    {!thinking && group.count > 1 && <small>×{group.count}</small>}
+    {issue && <small className="ext-activity-issue">{group.failed} skipped or failed</small>}
+    {!thinking && busy && <span className="sr-only">Working</span>}
+  </>;
+  if (!thinking && !group.details.some(call => call.input || call.output)) {
+    return <div className="ext-activity-line">{heading}</div>;
+  }
+  return <details className="ext-activity">
+    <summary>{heading}<ChevronRight size={13} aria-hidden /></summary>
+    <div className="ext-activity-detail" dir="auto">
+      {thinking ? group.text : group.details.map((call, index) => (
+        <div key={index}>
+          {call.state !== "success" && <strong>
+            {{ pending: "Working…", unavailable: "Not executed", error: "Failed" }[call.state]}
+          </strong>}
+          {call.input && <><strong>Input</strong><pre>{call.input}</pre></>}
+          {call.output && <>{call.input && <strong>Output</strong>}<pre>{call.output}</pre></>}
+        </div>
+      ))}
+    </div>
   </details>;
 }
 
-function ChatActivityGroup({message}: {message: ChatMessage}) {
-  const parts = message.activity?.map((part, index) => <Activity key={index} part={part} />);
-  if (!message.activityLabel) return parts;
-  const pending = message.activity?.some(p => p.kind === "tool" && p.state === "pending");
-  const issue = message.activity?.some(p => p.kind === "tool" && (p.state === "error" || p.state === "unavailable"));
+function ChatActivityGroup({ message }: { message: ChatMessage }) {
+  const groups = groupActivity(message.activity ?? []);
+  const rows = groups.map(group => <Activity key={group.kind === "thinking" ? "thinking" : "tool:" + group.name} group={group} />);
+  if (!message.activityLabel) return rows;
+  const pending = groups.some(group => group.kind === "tool" && group.pending);
+  const issue = groups.some(group => group.kind === "tool" && group.failed);
   const Icon = pending ? Wrench : issue ? CircleAlert : Check;
   return <details className="ext-activity ext-activity-group">
     <summary><Icon size={14} aria-hidden />
       {message.activityLabel}<ChevronRight size={13} aria-hidden />
     </summary>
-    {parts}
+    <div className="ext-activity-list">{rows}</div>
   </details>;
 }
 

@@ -2,7 +2,7 @@ import { AI_CHAT_ID, useAgentStatus } from "../ai/access";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
 import { ExternalLink, Check, ListTree, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
-import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
@@ -31,6 +31,7 @@ const GridBody = lazy(() => import("./views/GridView"));
 const CalendarBody = lazy(() => import("./views/CalendarView"));
 
 type Props = {
+  guardHandoff?: React.Ref<(open: () => void) => void>;
   composerRef?: (node: HTMLFormElement | null) => void;
   tab?: EditorTab;
   active?: boolean;
@@ -93,7 +94,7 @@ export default function PluginView(props: Props) {
   );
 }
 
-function PluginContent({ composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop, onHandoff }: Props) {
+function PluginContent({ guardHandoff, composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop, onHandoff }: Props) {
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -123,14 +124,17 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent } =
     usePluginSession(target, revision, onPop, showToast, tab, finishExternalOpen);
 
-  // Only a tab transfer carries a draft with it. For other destinations,
-  // keep unsaved work available when the user summons the launcher again.
-  function finishExternalOpen() {
-    if (tab || !contentRef.current || view?.tab?.dirty || (view?.kind === "form" && view.dirty)) return;
-    if (view?.kind === "chat" && (view.stopAction ||
-      contentRef.current.querySelector<HTMLTextAreaElement>(".ext-prompt textarea")?.value)) return;
-    onHandoff?.();
+  function hasUnsavedWork() {
+    return view?.tab?.dirty || (view?.kind === "form" && view.dirty) ||
+      (view?.kind === "chat" && (view.stopAction ||
+        contentRef.current?.querySelector<HTMLTextAreaElement>(".ext-prompt textarea")?.value));
   }
+
+  function finishExternalOpen() {
+    if (!tab && contentRef.current && !hasUnsavedWork()) onHandoff?.();
+  }
+
+  const [pendingHandoff, setPendingHandoff] = useState<() => void>();
 
   const panel = view?.kind === "chat" && !!view.tab?.panel;
   const [agentStatus] = useAgentStatus(target.pluginId === AI_CHAT_ID);
@@ -145,6 +149,14 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
     if (tab && stopped) tab.onFailure(error);
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
   }, [tab, stopped, error, view, bundle, sessionRef]);
+  // An Open card in another window can replace the mounted launcher worker.
+  useImperativeHandle(guardHandoff, () => (open) => {
+    if (moving) return;
+    if (!hasUnsavedWork()) return open();
+    setConfirmation(null);
+    setPendingHandoff(() => open);
+  });
+
   const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, tab ? undefined : view?.preferredHeight);
   const dispatch = useCallback<Dispatch>(event => sessionRef.current?.dispatch(event), [sessionRef]);
   const thumbnail = useCallback((fileId: string) => sessionRef.current?.thumbnail(fileId), [sessionRef]);
@@ -198,7 +210,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
   const hasPairedControls = !!paired;
   const previousSummon = useRef(summonTick);
   // The active layer owns focus. Do not refocus the editor on every worker render.
-  const overlay = pendingConfirmation ? "confirmation" : actionsOpen ? "actions" : filterOpen ? "filter" : null;
+  const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionsOpen ? "actions" : filterOpen ? "filter" : null;
   useLayoutEffect(() => {
     const resuming = previousSummon.current !== summonTick;
     previousSummon.current = summonTick;
@@ -503,7 +515,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
   }
 
   function handleKeyDown(event: LauncherKey) {
-    if (!active || moving || ignoreKey(event) || pendingConfirmation) return;
+    if (!active || moving || ignoreKey(event) || pendingConfirmation || pendingHandoff) return;
     if (detachable && matchesShortcut(event, "mod+shift+Enter")) {
       event.preventDefault();
       if (!event.repeat) void detach(false);
@@ -955,6 +967,13 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
             triggerRef={actionsTriggerRef}
             onClose={closeActions}
           />
+        )}
+        {pendingHandoff && (
+          <ConfirmDialog title={chat ? "Leave Quick AI?" : "Discard changes?"}
+            description={chat ? "Opening this plugin stops any active reply and discards your draft." : "Opening this plugin discards your unsaved changes."}
+            confirmLabel={chat ? "Leave and Open" : "Discard and Open"} returnFocus={focusTarget}
+            onCancel={() => setPendingHandoff(undefined)}
+            onConfirm={pendingHandoff} />
         )}
         {pendingConfirmation?.action.confirmation && (
           <ConfirmDialog {...pendingConfirmation.action.confirmation} returnFocus={focusTarget}

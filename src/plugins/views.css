@@ -130,8 +130,6 @@
 .ext-destination strong { font-weight: 550; }
 .ext-destination small { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .ext-destination > span:last-child { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 550; }
-.ext-activity-group > summary { font-size: 12px; }
-.ext-activity-group > .ext-activity { margin: 5px 0 5px 18px; }
 .ext-activity-footer {
   display: flex;
   align-items: flex-start;
@@ -139,20 +137,39 @@
   width: min(100%, 420px);
   color: var(--muted);
 }
-.ext-activity-footer .ext-activity-group { min-width: 0; flex: 1; }
-.ext-activity-footer .ext-activity-group > summary { min-height: 26px; }
-.ext-activity { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.ext-activity summary { display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content; max-width: 100%; }
+.ext-activity { min-width: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.ext-activity-group { flex: 1; }
+.ext-activity-list {
+  margin: 2px 0 4px 7px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--divider);
+}
+.ext-activity summary, .ext-activity-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 25px;
+  line-height: 1.4;
+}
+.ext-activity summary { cursor: pointer; }
 .ext-activity summary::-webkit-details-marker { display: none; }
 .ext-activity summary:hover { color: var(--text); }
-.ext-activity summary svg { flex: none; }
+.ext-activity svg { flex: none; }
 .ext-activity[open] > summary svg:last-child { transform: rotate(90deg); }
-.ext-activity[open] > summary { margin-bottom: 8px; }
-.ext-activity div, .ext-activity pre { white-space: pre-wrap; user-select: text; max-height: 160px; overflow: auto; }
-.ext-activity div { padding-inline-start: 12px; border-inline-start: 2px solid var(--divider); }
-.ext-activity[data-kind=tool] { border: 1px solid var(--divider); border-radius: 8px; padding: 7px 10px; }
-.ext-activity small { padding: 2px 6px; background: var(--selected); border-radius: 6px; }
-.ext-activity pre { margin: 4px 0; font-size: 12px; color: var(--text); }
+.ext-activity small { font-size: 11px; font-variant-numeric: tabular-nums; }
+.ext-activity-issue { color: var(--error-text); }
+.ext-activity-detail {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  user-select: text;
+  margin: 2px 0 6px 19px;
+  line-height: 1.5;
+}
+.ext-activity-detail > div + div { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--divider); }
+.ext-activity-detail pre { white-space: pre-wrap; margin: 0; font: inherit; color: var(--text); }
 .ext-compose-row {
   position: relative;
   display: flex;

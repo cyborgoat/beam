@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "vite";
 import { resolve } from "node:path";
+import { oneShotArgument } from "../src/launcherActivation.ts";
 
 test("worker startup, dialog deadlines and session isolation", async t => {
   const server = await createServer({
@@ -29,7 +30,8 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   commands.pluginLoadBundle = async () => ({ permissions: ["files:pick", "open_url"], code: "", revision: 1, preferences: {} });
   let finish;
   commands.pluginPickFiles = () => new Promise(resolve => { finish = resolve; });
-  const session = new PluginSession("fixture", "demo", null, {
+  const initialPrompt = oneShotArgument("What’s due tomorrow?");
+  const session = new PluginSession("fixture", "demo", initialPrompt, {
     onHandoff: () => handoffs.push("reset"),
     onLoading() {}, onLoaded() {}, onError: message => errors.push(message), onRender: view => renders.push(view),
   });
@@ -43,11 +45,15 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   assert.match(errors.pop(), /ready/);
   const slow = await reload();
   slow.send(ready);
+  // The stalled worker never mounted, so the first ready worker gets the prompt.
+  assert.equal(slow.messages[0].argument, "What’s due tomorrow?");
   t.mock.timers.tick(35_000);
   assert.match(errors.pop(), /initializing/);
   const worker = await reload();
   worker.send(ready);
   assert.equal(worker.messages[0].type, "mount");
+  assert.equal(worker.messages[0].argument, null);
+  assert.equal(initialPrompt(), null);
   worker.send({ type: "rpc", id: 1, method: "notes.choose" });
   assert.match(worker.messages.at(-1).error, /permission/);
   worker.send({ type: "rpc", id: 2, method: "files.pick" });
@@ -141,6 +147,28 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   hung.send({ type: "rpc", id: 3, method: "files.pick" });
   t.mock.timers.tick(305_000);
   assert.ok(hung.stopped);
+
+  const { connection, toolCallKey } = await server.ssrLoadModule("/src/ai/mcp.ts");
+  const key = toolCallKey("edit", { title: "A", tags: ["one", "two"] });
+  assert.equal(key, toolCallKey("edit", { tags: ["one", "two"], title: "A" }));
+  assert.notEqual(key, toolCallKey("edit", { title: "A", tags: ["two", "one"] }));
+
+  // Answer discovery, then leave the first tool call hanging.
+  globalThis.Worker.prototype.postMessage = (_, [port]) => {
+    port.onmessage = ({ data }) => {
+      if (data.method === "tools/call") return;
+      const result = { resultType: "complete", tools: [], capabilities: { tools: {} },
+        supportedVersions: [data.params._meta["io.modelcontextprotocol/protocolVersion"]] };
+      port.postMessage({ jsonrpc: "2.0", id: data.id, result });
+    };
+  };
+  const tools = await connection({ id: "fixture", revision: 2, commands: [{ id: "demo" }] },
+    { signal: new AbortController().signal, bootstrap: "" });
+  const call = () => tools.call({ name: "edit", inputSchema: { properties: {} } }, {}, new Map());
+  const timeout = call();
+  t.mock.timers.tick(15_000);
+  await assert.rejects(timeout, /timed out/);
+  await assert.rejects(call(), /unavailable/);
 });
 
 test("a detached worker restores the last queued edit and preserves independent tab state", async t => {

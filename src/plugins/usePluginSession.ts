@@ -1,5 +1,6 @@
 import type { PluginView } from "@beam/plugin-sdk";
 import { useEffect, useRef, useState } from "react";
+import type { LaunchArgument } from "../launcherActivation";
 import type { PluginBundle } from "../bindings";
 import { PluginSession, type TabMount } from "./runtime";
 
@@ -8,7 +9,7 @@ export interface ActivePluginTarget {
   commandId: string;
   title: string;
   icon: string;
-  argument: string | null;
+  argument: LaunchArgument;
 }
 
 export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount, onHandoff?: () => void) {

@@ -1,6 +1,6 @@
 import { agentRequest, type Provider, type Status } from "./access";
 import { ask } from "./Review";
-import { connection, type Overlay, type Spec } from "./mcp";
+import { connection, toolCallKey, type Overlay, type Spec } from "./mcp";
 import type { Call, Result } from "../../packages/ai-chat/src/agent";
 
 type Server = Awaited<ReturnType<typeof connection>>;
@@ -154,7 +154,7 @@ export class Broker {
           }
           const { provider: p, spec, server } = tool;
           const access = spec._meta["beam.x21labs.com/access"];
-          const key = JSON.stringify([c.name, args]);
+          const key = toolCallKey(c.name, args);
           if (access !== "search" && duplicates.has(key)) {
             results[i] = failed("Already requested. Do not repeat.");
             continue;

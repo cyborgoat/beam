@@ -41,3 +41,15 @@ test("cancelled actions, empty results and superseded worker events never activa
   pending.queue(3, null);
   assert.equal(pending.take(4, "entry"), false);
 });
+
+test("late command responses cannot reopen cancelled or superseded searches", () => {
+  const pending = new PendingOpen();
+  const first = pending.beginCommand();
+  assert.equal(first(), true);
+  pending.cancel();
+  assert.equal(first(), false);
+  const second = pending.beginCommand();
+  const current = pending.beginCommand();
+  assert.equal(second(), false);
+  assert.equal(current(), true);
+});

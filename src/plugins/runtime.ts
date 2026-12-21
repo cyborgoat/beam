@@ -1,3 +1,4 @@
+import type { LaunchArgument } from "../launcherActivation";
 import { AI_CHAT_ID } from "../ai/access";
 import { Channel } from "@tauri-apps/api/core";
 import { rpcTimeoutMs, viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
@@ -101,7 +102,7 @@ export class PluginSession {
   constructor(
     public readonly pluginId: string,
     public readonly commandId: string,
-    private readonly argument: string | null,
+    private readonly argument: LaunchArgument,
     private readonly callbacks: PluginSessionCallbacks,
     private readonly tab?: TabMount,
   ) {}
@@ -290,7 +291,7 @@ export class PluginSession {
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
           "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,
-        argument: this.argument,
+        argument: typeof this.argument === "function" ? this.argument() : this.argument,
         preferences: this.bundle ? workerPreferences(this.bundle) : {},
       });
       return;

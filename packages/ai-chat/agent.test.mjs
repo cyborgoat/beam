@@ -79,3 +79,24 @@ test("an unsupported model gets one clean chat fallback", async () => {
   assert.deepEqual(seen[1].messages, [{ role: "user", content: "Hello" }]);
   assert.equal(seen[1].tools, undefined);
 });
+
+test("cut-off and filtered calls never reach the broker, even with complete arguments", async () => {
+  for (const finish_reason of ["length", "content_filter"]) {
+    for (const stream of [true, false]) {
+      let runs = 0;
+      const http = async (_, options) => {
+        const message = { tool_calls: [{ id: "a", function: { name: "fixture__edit", arguments: "{}" } }] };
+        const json = JSON.stringify({ choices: [{ [stream ? "delta" : "message"]: message, finish_reason }] });
+        const body = stream ? "data: " + json + "\n\ndata: [DONE]\n\n" : json;
+        if (stream) options.onChunk(body);
+        return { status: 200, body };
+      };
+      const chat = new Conversation(liveTransport(http, cfg, () => ({
+        list: async () => [{}], execute: async () => { runs++; return []; }, close() {},
+      })), () => {});
+      await chat.send("Edit");
+      assert.equal(runs, 0);
+      assert.match(chat.error, /cut off or filtered/);
+    }
+  }
+});

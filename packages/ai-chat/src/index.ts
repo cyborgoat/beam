@@ -14,8 +14,7 @@ function activityLabel(activity: import("@x21labs/beam-plugin-sdk").ChatActivity
   if (pending) return pending.name + "…";
   const failed = calls.filter((c) => c.state === "error" || c.state === "unavailable").length;
   if (failed) return failed + " of " + calls.length + " skipped or failed";
-  if (calls.length === 1) return calls[0].name;
-  return calls.length + " actions completed";
+  return calls.length === 1 ? "1 tool call" : calls.length + " tool calls";
 }
 
 function activityOf(message: UIMessage, busy: boolean) {

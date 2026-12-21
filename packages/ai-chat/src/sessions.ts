@@ -30,6 +30,7 @@ export class Sessions {
   private transport: ChatTransport<UIMessage>;
   private key = "";
   private quick = false;
+  private quickWrites = 0;
   activeId = "";
   saveError?: string;
 
@@ -90,6 +91,7 @@ export class Sessions {
 
   transfer() {
     if (this.current.busy) throw new Error("Finish or stop the reply before opening the chat window.");
+    if (this.quickWrites) throw new Error("Chat is still saving. Try again.");
     if (!this.key || this.saveError) throw new Error(this.saveError ?? "Chat history is unavailable.");
     return { scope: this.key, id: this.activeId, empty: !this.current.messages.length };
   }
@@ -99,15 +101,28 @@ export class Sessions {
     if (!incoming && !this.key) return;
     if (incoming && (!this.key || incoming.scope !== this.key)) throw new Error("The connection changed. Reopen AI Chat.");
     const prefix = this.key + ":quick:";
+    await this.pending;
     const pending = (await this.storage.list()).filter(key => key.startsWith(prefix));
+    const imported: string[] = [];
     for (const key of pending) {
       const record = await this.storage.getJson<QuickChat>(key);
       if (!record || key !== prefix + record.item.id) continue;
       const { item, messages } = record;
-      if (!this.items.some(existing => existing.id === item.id)) {
-        await this.storage.set(this.key + ":" + item.id, JSON.stringify(messages));
+      const existing = this.items.find(other => other.id === item.id);
+      // A previous history import may predate the launcher's final exchange.
+      if (existing && (existing.updatedAt > item.updatedAt || this.conversations.get(item.id)?.busy)) {
+        if (incoming?.id === item.id) throw new Error("This chat changed in the window. Finish there before transferring.");
+        continue;
+      }
+      await this.storage.set(this.key + ":" + item.id, JSON.stringify(messages));
+      if (existing) {
+        existing.updatedAt = item.updatedAt;
+        const chat = this.conversations.get(item.id);
+        if (chat) chat.messages.splice(0, chat.messages.length, ...messages);
+      } else {
         this.items.push({ ...item, state: "closed" });
       }
+      imported.push(key);
     }
     if (incoming?.id && incoming.empty) {
       // Keep the launcher session ID so the host can restore an unsent draft.
@@ -120,9 +135,10 @@ export class Sessions {
       if (!selected) throw new Error("Chat is still saving. Try again.");
       await this.activate(selected);
     }
-    if (pending.length || incoming?.id) {
+    if (imported.length || incoming?.id) {
       await this.save();
-      if (!this.saveError) for (const key of pending) await this.storage.remove(key);
+      if (this.saveError) throw new Error(this.saveError);
+      for (const key of imported) await this.storage.remove(key);
     }
   }
 
@@ -132,9 +148,18 @@ export class Sessions {
     if (this.quick) {
       if (!item) return this.pending;
       const data = JSON.stringify({ item, messages: this.conversations.get(item.id)!.messages });
-      this.pending = this.pending.then(() => this.storage.set(this.key + ":quick:" + item.id, data)).catch(() => {
+      this.quickWrites++;
+      const write = this.pending.then(() => this.storage.set(this.key + ":quick:" + item.id, data));
+      this.pending = write.then(() => {
+        if (this.saveError) {
+          this.saveError = undefined;
+          this.render();
+        }
+      }, () => {
         this.saveError = "Could not save this quick chat.";
         this.render();
+      }).finally(() => {
+        this.quickWrites--;
       });
       return this.pending;
     }
@@ -142,8 +167,13 @@ export class Sessions {
     const messages = item && JSON.stringify(this.conversations.get(item.id)!.messages);
     this.pending = this.pending.then(async () => {
       if (item && messages) await this.storage.set(this.key + ":" + item.id, messages);
+      if (remove) await this.storage.remove(this.key + ":quick:" + remove);
       await this.storage.set(this.key, index);
       if (remove) await this.storage.remove(this.key + ":" + remove);
+      if (this.saveError) {
+        this.saveError = undefined;
+        this.render();
+      }
     }).catch(() => {
       this.saveError = "Could not save changes to chat history. Copy important messages before closing.";
       this.render();

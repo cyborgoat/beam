@@ -1,6 +1,7 @@
 import { previewShortcut } from "./shortcuts";
 import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
-import { PendingOpen } from "./launcherActivation";
+import { oneShotArgument, PendingOpen } from "./launcherActivation";
+import { AI_CHAT_ID } from "./ai/access";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { FilePreview } from "./FilePreview";
 import { displayParent, displayPath } from "./displayPath";
@@ -158,6 +159,7 @@ export function App({
   const resultsListRef = useRef<HTMLUListElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionPending = useRef(false);
+  const guardHandoff = useRef<((open: () => void) => void) | null>(null);
   const [pendingOpen] = useState(() => new PendingOpen<Search>());
   const readySignaled = useRef(false);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -235,9 +237,15 @@ export function App({
 
     const onAgentOpen = listen<ActivePluginTarget>("beam://agent-open", ({ payload }) => {
       if (!active) return;
-      setPreview(undefined);
-      setPrompt(undefined);
-      setViewStack(stack => [...stack, payload]);
+      pendingOpen.cancel();
+      const open = () => {
+        setPreview(undefined);
+        setPrompt(undefined);
+        // Back must not remount Quick AI with a submitted question.
+        setViewStack(stack => [...stack.filter(target => target.pluginId !== AI_CHAT_ID), payload]);
+      };
+      if (guardHandoff.current) guardHandoff.current(open);
+      else open();
     }).catch(reportError);
     const onPlugins = listen<import("./bindings").PluginNotification>("beam://plugins-changed", ({ payload }) => {
       if (!active) return;
@@ -386,9 +394,9 @@ export function App({
     setError("");
   }
 
-  // A completed handoff ends the whole launcher session. A shortcut hide or
-  // focus change only suspends it, and Back still returns to the last result.
-  const resetAfterHandoff = useCallback(() => {
+  // Handoffs and Quick AI consume the search. Focus changes and shortcut
+  // hides only suspend the current session.
+  const resetLauncher = useCallback(() => {
     pendingOpen.cancel();
     window.clearTimeout(toastTimer.current);
     setViewStack([]);
@@ -425,7 +433,7 @@ export function App({
     setError("");
     setActionRowId(null);
     if (native) {
-      void commands.openPreferences("indexing").then(resetAfterHandoff).catch((reason: unknown) => setError(errorMessage(reason)));
+      void commands.openPreferences("indexing").then(resetLauncher).catch((reason: unknown) => setError(errorMessage(reason)));
     }
   }
 
@@ -447,7 +455,7 @@ export function App({
 
   async function runCommand(row: CommandRow | { id: string; version: number }, action: string, value?: string) {
     if (actionPending.current) return;
-    pendingOpen.cancel();
+    const stillCurrent = pendingOpen.beginCommand();
     actionPending.current = true;
     closeMenu();
     setError("");
@@ -456,6 +464,7 @@ export function App({
         id: row.id, version: row.version, action,
         query: searchTerm || ("name" in row ? row.name : ""), scope: hasQuery ? activeScope : "all", argument: value,
       });
+      if ((outcome.kind === "prompt" || outcome.kind === "open_view") && !stillCurrent()) return;
       if (outcome.kind === "prompt" && "kind" in row) {
         if (input.current?.value.trim() !== searchTerm) return;
         setArgument("");
@@ -466,8 +475,12 @@ export function App({
         else showToast("Copied");
       } else if (outcome.kind === "open_view") {
         transition.capture("search");
-        setPrompt(undefined);
-        setActionRowId(null);
+        const quickAI = outcome.value.plugin_id === AI_CHAT_ID;
+        if (quickAI) resetLauncher();
+        else {
+          setPrompt(undefined);
+          setActionRowId(null);
+        }
         setViewStack((stack) => [
           ...stack,
           {
@@ -475,11 +488,11 @@ export function App({
             commandId: outcome.value.command_id,
             title: outcome.value.title,
             icon: outcome.value.icon,
-            argument: outcome.value.argument,
+            argument: quickAI ? oneShotArgument(outcome.value.argument) : outcome.value.argument,
           },
         ]);
       } else if (outcome.kind === "done") {
-        resetAfterHandoff();
+        resetLauncher();
       }
     } catch (reason) {
       setError(errorMessage(reason));
@@ -503,7 +516,7 @@ export function App({
     setError("");
     try {
       await commands.executeAction(item.path, action, searchTerm);
-      resetAfterHandoff();
+      resetLauncher();
       setRevision((value) => value + 1);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -656,7 +669,7 @@ export function App({
         id: "configure", label: "Configure Plugin…", group: 2, icon: Settings,
         run: () => {
           closeMenu();
-          void commands.openPreferences({ plugin: actionItem.plugin }).then(resetAfterHandoff)
+          void commands.openPreferences({ plugin: actionItem.plugin }).then(resetLauncher)
             .catch((reason) => setError(errorMessage(reason)));
         },
       });
@@ -671,6 +684,7 @@ export function App({
     if (prompt) {
       if (event.key === "Escape" || isEmptyBackspace(event, argument)) {
         event.preventDefault();
+        pendingOpen.cancel();
         setError("");
         setPrompt(undefined);
       } else if (inSearch && event.key === "Enter") {
@@ -716,6 +730,7 @@ export function App({
     if (event.key === "Escape") {
       event.preventDefault();
       if (event.repeat) return;
+      pendingOpen.cancel();
       if (actionRowId !== null) closeMenu();
       else if (query) {
         changeQuery("");
@@ -763,13 +778,15 @@ export function App({
         {activePlugin ? (
           <Suspense fallback={<div className="empty-state ext-loading" role="status">Loading {activePlugin.title}…</div>}>
             <PluginView
+              key={viewStack.length}
+              guardHandoff={guardHandoff}
               composerRef={transition.composerRef}
               target={activePlugin}
               revision={pluginRevisions[activePlugin.pluginId] ?? 0}
               summonTick={summonTick}
               launcherShortcuts={launcherShortcuts}
               onPop={popPluginView}
-              onHandoff={resetAfterHandoff}
+              onHandoff={resetLauncher}
             />
           </Suspense>
         ) : preview ? (
@@ -790,7 +807,12 @@ export function App({
             placeholder={prompt?.label ?? "Search Beam…"}
             value={prompt ? argument : query}
             onBlur={() => pendingOpen.cancel()}
-            onChange={(event) => prompt ? setArgument(event.target.value) : changeQuery(event.target.value)} />
+            onChange={(event) => {
+              if (prompt) {
+                pendingOpen.cancel();
+                setArgument(event.target.value);
+              } else changeQuery(event.target.value);
+            }} />
           {prompt ? (
             <button className="open-button" disabled={!argument.trim()} onClick={() => void runCommand(prompt.row, prompt.action, argument)}>
               Open <CornerDownLeft size={12} />
