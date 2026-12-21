@@ -1,0 +1,47 @@
+.ui-dialog:has(.agent-review) {
+  width: min(488px, calc(100vw - 36px));
+  padding: 16px;
+}
+.ui-dialog:has(.agent-review) .ui-dialog-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+}
+.ui-dialog:has(.agent-review) .ui-button[data-variant="default"]:last-child {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.agent-review {
+  max-height: min(48vh, 330px);
+  overflow: auto;
+  font-size: 13px;
+}
+.agent-review pre {
+  margin: 5px 0;
+  padding: 9px;
+  white-space: pre-wrap;
+  font:
+    12px/1.48 ui-monospace,
+    monospace;
+  background: var(--raised);
+  border-radius: 7px;
+  user-select: text;
+}
+.agent-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.agent-choice details {
+  min-width: 0;
+  flex: 1;
+}
+.agent-choice summary {
+  cursor: pointer;
+}
+.agent-choice input {
+  margin: 0 2px;
+  accent-color: var(--accent);
+}

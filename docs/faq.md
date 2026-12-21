@@ -43,3 +43,13 @@ Search for part of the file name without filters. Check that its folder and file
 ## How do I report a bug?
 
 [Check open issues](https://github.com/x21labs/beam/issues) for an existing report. Include your Beam version, operating system, steps to reproduce, expected behavior and actual result. Remove personal data and private file paths from screenshots or logs.
+
+## Can I use Beam without AI?
+
+Yes. Disable AI Chat in **Settings → AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat. If you previously installed AI Chat, your profiles and conversations carry over. Re-enter saved API keys once because the built-in worker has a new credential identity.
+
+## What can an AI model see?
+
+With tools off, chats send conversation text to the configured provider. Turning on tools also sends available tool definitions and command names. Beam asks for permission before sharing limited results from a source for the current conversation. Opening a new session can prompt again. Review each private text preview before sharing. Providers may retain content, and model responses can quote it in later turns.
+
+Under **Settings → AI → Tools**, turn off a plugin to hide its actions and shortcuts from the agent. To require a fresh approval, open its menu and choose **Revoke access**. To clear local chats across profiles, disable AI Chat and choose **Clear chat history**. This keeps your connections and cannot erase data already sent to a provider.

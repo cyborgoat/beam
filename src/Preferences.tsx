@@ -2,6 +2,7 @@ import { SearchFolders } from "./SearchFolders";
 import { searchFolderRows } from "./displayPath";
 import beamIcon from "../src-tauri/icons/128x128@2x.png";
 import { localCommands } from "./plugins/aliases";
+import { AI_CHAT_ID } from "./ai/access";
 import { PluginBrowser } from "./PluginSettings";
 import { usePlugins } from "./plugins/usePlugins";
 import { PluginIcon } from "./PluginIcon";
@@ -87,7 +88,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const plugins = usePlugins();
   const [browseVisit, setBrowseVisit] = useState(0);
   const [section, setSection] = useState<PreferencesSection>(settings.section);
-  const moduleId = typeof section === "object" ? section.plugin : undefined;
+  const [toolsVisit, setToolsVisit] = useState(0);
+  const moduleId = section === "ai_tools" ? AI_CHAT_ID : typeof section === "object" ? section.plugin : undefined;
   const [navQuery, setNavQuery] = useState("");
   const [recordingTarget, setRecordingTarget] = useState<RecordingTarget | null>(null);
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
@@ -125,6 +127,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       ...localCommands(module).flatMap(command => [command.name, command.alias, ...command.shortcuts]),
       ...(module.id === "quicklinks" ? (plugins.settings?.links ?? []).flatMap((link) => [link.name, link.options.alias]) : []))
   ) ?? [], [plugins.settings, navQuery]);
+  const aiChat = visibleModules.find(module => module.id === AI_CHAT_ID);
+  const installed = visibleModules.filter(module => module.id !== AI_CHAT_ID);
   const activeModule = visibleModules.find((module) => module.id === moduleId);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => { content.current?.scrollTo(0, 0); }, [section]);
@@ -273,6 +277,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     void finishRecording();
     setError("");
     if (next === "browse_plugins") setBrowseVisit(value => value + 1);
+    if (next === "ai_tools") setToolsVisit(value => value + 1);
     setSection(next);
   }
 
@@ -442,8 +447,14 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               <Icon size={15} aria-hidden="true" /> {label}
             </button>
           ))}
-          {visibleModules.length > 0 && <h2 className="plugin-nav-label">Installed</h2>}
-          {visibleModules.map((module) => (
+          {aiChat && (
+            <button type="button" onClick={() => selectSection({ plugin: aiChat.id })}
+              aria-current={moduleId === aiChat.id ? "page" : undefined}>
+              <PluginIcon icon={aiChat.icon} pluginId={aiChat.id} /> AI
+            </button>
+          )}
+          {installed.length > 0 && <h2 className="plugin-nav-label">Installed</h2>}
+          {installed.map((module) => (
             <button key={module.id} type="button" onClick={() => selectSection({ plugin: module.id })}
               aria-current={module.id === moduleId ? "page" : undefined}>
               <PluginIcon icon={module.icon} pluginId={module.id} /> {module.name}
@@ -764,7 +775,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
         )}
 
         {(section === "browse_plugins" || moduleId) && (sectionVisible || !navQuery.trim()) && (
-          <PluginBrowser showToast={showToast} key={moduleId ?? "browse:" + browseVisit} state={plugins} module={activeModule}
+          <PluginBrowser showToast={showToast} key={section === "ai_tools" ? "tools:" + toolsVisit : moduleId ?? "browse:" + browseVisit}
+            openTools={section === "ai_tools"} state={plugins} module={activeModule}
             browse={section === "browse_plugins"} onBrowse={() => {
               setNavQuery("");
               selectSection("browse_plugins");

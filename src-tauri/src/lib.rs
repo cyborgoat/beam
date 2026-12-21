@@ -899,6 +899,7 @@ pub fn run() {
             plugins::dynamic::plugin_cancel_http,
             plugins::dynamic::plugin_network_grant,
             plugins::dynamic::plugin_resource,
+            plugins::dynamic::agent_request,
             plugins::dynamic::plugin_storage_get,
             plugins::dynamic::plugin_storage_set,
             plugins::dynamic::plugin_storage_remove,

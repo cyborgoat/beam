@@ -201,10 +201,11 @@ function view(v: unknown): boolean {
     case "chat":
       return text(v.title) && strings(v, "placeholder") && optional(v.setupRequired, flag => typeof flag === "boolean") &&
         optional(v.sessions, chatSessions) && optional(v.stopAction, validAction) && optional(v.attachAction, validAction) &&
-        array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author") &&
+        array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author", "activityLabel") &&
           (m.role === "user" || m.role === "assistant" || m.role === "system") &&
           optional(m.activity, a => array(a, activity)) &&
-          optional(m.actions, a => array(a, validAction)) &&
+          optional(m.actions, a => array(a, entry => validAction(entry) && object(entry) &&
+            optional(entry.card, c => object(c) && text(c.pluginId) && text(c.title) && text(c.subtitle)))) &&
           optional(m.attachments, a => array(a, attachment)) &&
           optional(m.sources, a => array(a, s => object(s) && text(s.label) && text(s.url))));
     case "transform":

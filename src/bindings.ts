@@ -46,6 +46,7 @@ export const commands = {
 	pluginCancelHttp: (pluginId: string, session: number, requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("plugin_cancel_http", { pluginId, session, requestId }, options),
 	pluginNetworkGrant: (pluginId: string, session: number, domain: string, profileId: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, profileId, operation, token }, options),
 	pluginResource: (pluginId: string, session: number, fileId: string, kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_resource", { pluginId, session, fileId, kind }, options),
+	agentRequest: (request: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("agent_request", { request }, options),
 	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
@@ -433,6 +434,7 @@ export type PluginArtwork = {
 export type PluginBundle = PluginBundle_Serialize | PluginBundle_Deserialize;
 
 export type PluginBundle_Deserialize = {
+	tools: boolean,
 	window_open: boolean,
 	presentation?: PluginPresentation | null,
 	plugin_id: string,
@@ -448,6 +450,7 @@ export type PluginBundle_Deserialize = {
 };
 
 export type PluginBundle_Serialize = {
+	tools: boolean,
 	window_open: boolean,
 	presentation: PluginPresentation | null,
 	plugin_id: string,
@@ -583,7 +586,7 @@ export type PluginWindowSpec = {
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
-export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse_plugins" | "about" | { plugin: string };
+export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse_plugins" | "ai_tools" | "about" | { plugin: string };
 
 export type Preferences_Deserialize = {
 	version: string,

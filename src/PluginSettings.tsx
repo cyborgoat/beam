@@ -26,6 +26,8 @@ import { errorMessage } from "./preferences-client";
 import { cacheCatalogIcons } from "./plugins/catalogIcons";
 import { PluginIcon } from "./PluginIcon";
 import { Alert, Badge, Button, ConfirmDialog, Input, Select, Switch } from "./ui/controls";
+import { AI_CHAT_ID } from "./ai/access";
+import { AgentSettings, AgentTools } from "./ai/AgentSettings";
 
 function sourceLabel(module: ModuleInfo): string {
   if (module.source === "bundled") return "Bundled Plugin";
@@ -255,7 +257,8 @@ function InstalledRow({ item, state, update, open, ask }: {
   </div>;
 }
 
-export function PluginBrowser({ state, module, browse, onBrowse, showToast }: {
+export function PluginBrowser({ state, module, browse, onBrowse, showToast, openTools }: {
+  openTools?: boolean;
   showToast: (message: string) => void;
   state: State;
   module?: ModuleInfo;
@@ -286,7 +289,7 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast }: {
   const query = queries[tab] ?? "";
   const matches = (item: ModuleInfo | Entry) =>
     [item.name, item.description, item.id].join(" ").toLowerCase().includes(query.trim().toLowerCase());
-  const localItems = modules.filter(matches).sort((a, b) =>
+  const localItems = modules.filter(item => item.id !== AI_CHAT_ID && matches(item)).sort((a, b) =>
     Number(b.source === "builtin") - Number(a.source === "builtin") || a.name.localeCompare(b.name));
   const available = catalog?.filter(matches) ?? [];
   const updates = availableUpdates(modules, error ? [] : catalog ?? []);
@@ -375,7 +378,7 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast }: {
     const local = state.settings?.modules.find(item => item.id === detail.id);
     return <PluginDetails showToast={showToast} key={detail.id} state={state} fallback={detail} module={local}
       entry={local?.source === "builtin" ? undefined : catalog?.find(item => item.id === detail.id)}
-      configure={!browse || configure} back={() => { setSelected(undefined); if (!browse) onBrowse(); }}
+      openTools={openTools} configure={!browse || configure} back={() => { setSelected(undefined); if (!browse) onBrowse(); }}
       retain={() => setSelected(detail)} />;
   }
   if (!browse) return <Button variant="ghost" onClick={onBrowse}>Plugins</Button>;
@@ -475,7 +478,8 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast }: {
   </div>;
 }
 
-function PluginDetails({ state, fallback, module, entry, configure, back, retain, showToast }: {
+function PluginDetails({ state, fallback, module, entry, configure, back, retain, showToast, openTools }: {
+  openTools?: boolean;
   showToast: (message: string) => void;
   state: State;
   fallback: Entry | ModuleInfo;
@@ -489,8 +493,9 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const plugin = module ?? entry ?? fallback;
   const { id, name, icon, description, version, permissions } = plugin;
   const conflict = module && activationConflict(state.settings, module);
-  const [tab, setTab] = useState<"overview" | "commands" | "settings">(
-    !configure || !module ? "overview" : conflict && !conflict.link ? "commands" : "settings");
+  const [tab, setTab] = useState<"overview" | "commands" | "settings" | "tools">(
+    openTools && id === AI_CHAT_ID ? "tools" :
+    (!configure && id !== AI_CHAT_ID) || !module ? "overview" : conflict && !conflict.link ? "commands" : "settings");
   const [notice, setNotice] = useState("");
   const [action, setAction] = useState<ManagementAction>();
   const [resetVersion, setResetVersion] = useState(0);
@@ -552,7 +557,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       : [];
 
   return <div className="plugin-page">
-    <Button variant="ghost" onClick={back}><ChevronLeft size={14}/> Plugins</Button>
+    {id !== AI_CHAT_ID && <Button variant="ghost" onClick={back}><ChevronLeft size={14}/> Plugins</Button>}
     <header className="showcase-header">
       <PluginIcon icon={icon} pluginId={id} />
       <div>
@@ -579,6 +584,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       <button aria-pressed={showOverview} onClick={() => setTab("overview")}>Overview</button>
       {module.commands.length > 0 && <button aria-pressed={tab === "commands"} onClick={() => setTab("commands")}>Commands</button>}
       <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>Settings</button>
+      {id === AI_CHAT_ID && <button aria-pressed={tab === "tools"} onClick={() => setTab("tools")}>Tools</button>}
     </div>}
     {showOverview ? <>
       <PluginGallery previews={native?.previews ?? (showcase?.previews.length ? showcase.previews : entry?.previews ?? [])} classes={{
@@ -623,7 +629,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </div>)}</div>
       </section>}
       <Permissions permissions={permissions} update={module && canInstall ? entry?.permissions : undefined}/>
-    </> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
+    </> : tab === "tools" ? <AgentTools enabled={module.enabled}/> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
       <div className="preference-card"><div className="plugin-row"><span>Enable {name}</span>
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || creating || !!conflict}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
@@ -655,6 +661,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       ))}
       {keyGroup === undefined && <PluginAccess module={module} notify={notify}/>}
       </>}
+      {id === AI_CHAT_ID && <AgentSettings enabled={module.enabled} />}
       <section className="plugin-section">
         <h2 className="preferences-section-label">Management</h2>
         <div className="preference-card plugin-management">

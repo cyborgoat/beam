@@ -96,13 +96,50 @@
 .ext-messages .rich-body :is(ol,ul) { padding-inline-start: 1.5em; }
 .ext-messages .rich-body li + li { margin-block-start: 4px; }
 .ext-messages .rich-body > :last-child { margin-bottom: 0; }
+.ext-destination {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 420px);
+  padding: 9px 12px;
+  margin-block: 2px;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  background: var(--raised);
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
+}
+.ext-destination:hover { background: var(--selected); border-color: var(--line-strong); }
+.ext-destination:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ext-destination .plugin-icon { width: 24px; height: 24px; }
+.ext-destination .plugin-icon svg { width: 18px; height: 18px; }
+.ext-destination strong, .ext-destination small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ext-destination strong { font-weight: 550; }
+.ext-destination small { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.ext-destination > span:last-child { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 550; }
+.ext-activity-group > summary { font-size: 12px; }
+.ext-activity-group > .ext-activity { margin: 5px 0 5px 18px; }
+.ext-activity-footer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(100%, 420px);
+  color: var(--muted);
+}
+.ext-activity-footer .ext-activity-group { min-width: 0; flex: 1; }
+.ext-activity-footer .ext-activity-group > summary { min-height: 26px; }
 .ext-activity { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .ext-activity summary { display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content; max-width: 100%; }
 .ext-activity summary::-webkit-details-marker { display: none; }
 .ext-activity summary:hover { color: var(--text); }
 .ext-activity summary svg { flex: none; }
-.ext-activity[open] summary svg:last-child { transform: rotate(90deg); }
-.ext-activity[open] summary { margin-bottom: 8px; }
+.ext-activity[open] > summary svg:last-child { transform: rotate(90deg); }
+.ext-activity[open] > summary { margin-bottom: 8px; }
 .ext-activity div, .ext-activity pre { white-space: pre-wrap; user-select: text; max-height: 160px; overflow: auto; }
 .ext-activity div { padding-inline-start: 12px; border-inline-start: 2px solid var(--divider); }
 .ext-activity[data-kind=tool] { border: 1px solid var(--divider); border-radius: 8px; padding: 7px 10px; }

@@ -1,0 +1,13 @@
+.ai-integrations .plugin-row:has(> .ui-switch) {
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  min-height: 54px;
+  padding-block: 8px;
+}
+.ai-integrations .plugin-icon { width: 24px; height: 24px; }
+.ai-integrations .plugin-icon svg { width: 18px; height: 18px; }
+.ai-integration-info { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.ai-integration-info small { display: block; font-size: 12px; color: var(--muted); }
+.ai-integrations .ui-switch { grid-column: 4; }
+.ai-integrations .icon-button { color: var(--muted); }
+.ai-integrations .plugin-row[data-off] .plugin-icon { opacity: .55; }

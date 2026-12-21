@@ -118,3 +118,13 @@ Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to creat
 The empty launcher shows Favorites when pins are available. Pin or unpin from Actions. Active searches keep their regular ranking and show a pin beside saved items. Filters such as `ext:pdf`, `in:downloads`, `type:folder` and `modified:today` work alongside search words.
 
 Shift+Space previews the highlighted file. After keyboard selection, Space also previews it. While typing normally, Space separates words. Space or Esc closes the preview without resetting the query. PDFs have previous and next page controls.
+
+## AI Chat
+
+Settings → AI opens connection settings. AI Chat starts enabled. The launcher and tabbed chat share the **Allow agent tool calls** switch, which starts off. Turning it on reveals the plugin switches and restores previous selections. Open **Settings → AI → Tools** from the toolbar to manage integrations. The count includes enabled shortcuts. Each plugin has one switch shared across model profiles. Turning it off cancels pending edits for that plugin. Revoking access in its menu requires fresh approval on the next use.
+
+A saved API key appears as a fixed mask. Choose **Replace** to type a new key. Cancelling leaves the original in the credential store.
+
+Answers appear above the activity summary. Successful edits can show a labeled Open card, grouped by destination. A normal lookup returns the answer directly. For a manual step, the card opens the suggested command when clicked.
+
+The first request to use a source asks for plugin access and identifies the model and endpoint for limited result sharing. Private text appears in a separate preview. The review checklist lets the user expand changes and deselect individual edits. Beam checks dependencies again when a change is skipped. Each destructive operation gets its own confirmation. An **Open** action hands control back to the user.

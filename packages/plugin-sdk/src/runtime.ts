@@ -1,3 +1,4 @@
+import { registerTools, type ToolDefinition } from "./tools.js";
 import { notesApi } from "./library.js";
 import { rpcTimeoutMs, type RpcParams, type RpcResult } from "./protocol.js";
 import type {
@@ -99,6 +100,7 @@ export interface CommandHandler<State> {
 }
 
 export interface PluginDefinition extends Pick<ViewLayout, "preferredHeight"> {
+  tools?: Record<string, ToolDefinition>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   commands: Record<string, CommandHandler<any>>;
 }
@@ -113,6 +115,7 @@ interface WorkerScope {
 }
 
 export function definePlugin(definition: PluginDefinition): void {
+  if (definition.tools) registerTools(definition.tools);
   const scope = globalThis as unknown as WorkerScope;
   let nextRpcId = 1;
   let nextRequest = 0;

@@ -30,7 +30,7 @@ impl Config {
         let uninstalled: std::collections::HashSet<String> = uninstalled
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        plugins.retain(|plugin| !uninstalled.contains(&plugin.manifest.id));
+        plugins.retain(|plugin| plugin.source == PluginSource::Builtin || !uninstalled.contains(&plugin.manifest.id));
         let all_plugins: Vec<&dyn Plugin> = modules
             .iter()
             .map(|m| m.as_ref())

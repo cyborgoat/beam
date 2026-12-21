@@ -30,6 +30,9 @@ const MAX_PACKAGE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024;
 const PLUGIN_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PLUGIN_POLL_INTERVAL: Duration = Duration::from_secs(2);
+pub(crate) const AI_ID: &str = "ai-chat";
+mod agent;
+pub use agent::*;
 const RESERVED_IDS: &[&str] = &["core", "calculator", "quicklinks"];
 
 static FILE_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -58,6 +61,7 @@ mod package;
 use package::*;
 #[derive(Serialize, Type)]
 pub struct PluginBundle {
+    pub tools: bool,
     pub window_open: bool,
     pub presentation: Option<PluginPresentation>,
     pub plugin_id: String,
@@ -113,6 +117,7 @@ pub fn plugin_load_bundle(
         .collect();
     let profiles = config.options.profiles.get(&plugin_id);
     Ok(PluginBundle {
+        tools: plugin.manifest.tools,
         connection_profiles: profiles.into_iter().flatten().map(|p| p.name.clone()).collect(),
         profile_id: config.options.profile(&plugin_id).map(|p| p.id.clone()),
         window_open: plugin.manifest.presentation.is_some()

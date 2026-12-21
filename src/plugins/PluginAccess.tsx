@@ -67,7 +67,7 @@ export function ApiKeyInput({ label, value, onChange, disabled, connected }: {
   const [revealed, setRevealed] = useState(false);
   useEffect(() => { if (!value) setRevealed(false); }, [value]);
   return <div className="profile-key">
-    <Input type={revealed ? "text" : "password"} autoComplete="off" autoCapitalize="off" spellCheck={false}
+    <Input autoFocus={connected} type={revealed ? "text" : "password"} autoComplete="off" autoCapitalize="off" spellCheck={false}
       aria-label={label} disabled={disabled} maxLength={2048} placeholder={connected ? "Enter replacement key" : "Enter API key"}
       value={value} onChange={event => onChange(event.target.value)} />
     <button type="button" className="icon-button" aria-label={revealed ? "Hide API key" : "Show API key"}
@@ -106,17 +106,26 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify }: {
   useEffect(() => { void change("status"); }, []);
 
   if (profileId) return <div className="network-grant">
-    <form className="plugin-row" onSubmit={event => {
+    {connected && !editing ? <div className="plugin-row">
+      <Input className="saved-key" readOnly aria-label={keyLabel + " saved"} value="********************" />
+      <div className="grant-actions">
+        <Button type="button" disabled={busy} onClick={() => { setError(""); setEditing(true); }}>Replace</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={() => void change("remove")}>Remove</Button>
+      </div>
+    </div> : connected === undefined ? <div className="plugin-row">
+      <span>{busy ? "Checking for a saved key…" : "Key status unavailable"}</span>
+      {!busy && <Button variant="ghost" onClick={() => void change("status")}>Retry</Button>}
+    </div> : <form className="plugin-row" onSubmit={event => {
       event.preventDefault();
       if (!busy && token.trim()) void change("save");
     }}>
       <ApiKeyInput label={keyLabel} value={token} onChange={setToken} disabled={busy} connected={connected}/>
       <div className="grant-actions">
         {connected && <Button type="button" variant="ghost" disabled={busy}
-          onClick={() => void change("remove")}>Remove</Button>}
-        <Button type="submit" disabled={busy || !token.trim()}>{connected ? "Replace" : "Save"}</Button>
+          onClick={() => { setToken(""); setEditing(false); setError(""); }}>Cancel</Button>}
+        <Button type="submit" disabled={busy || !token.trim()}>Save</Button>
       </div>
-    </form>
+    </form>}
     {error && <Alert>{error}</Alert>}
   </div>;
 

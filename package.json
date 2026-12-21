@@ -7,7 +7,7 @@
   "scripts": {
     "build:plugins": "node scripts/build-plugins.mjs",
     "dev": "node scripts/build-plugins.mjs --prepare-desktop && vite",
-    "build": "node scripts/build-plugins.mjs --prepare-desktop && tsc --noEmit && vite build",
+    "build": "node scripts/build-plugins.mjs --prepare-desktop && pnpm --filter @beam/ai-chat typecheck && tsc --noEmit && vite build",
     "tauri": "tauri"
   },
   "dependencies": {

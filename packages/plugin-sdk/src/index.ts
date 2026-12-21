@@ -1,4 +1,5 @@
 export * from "./schema.js";
+export * from "./tools.js";
 export { shortcuts } from "./shortcuts.js";
 export * from "./runtime.js";
 export { validMessage, viewError, validateRpc, rpcContract, rpcTimeoutMs } from "./protocol.js";

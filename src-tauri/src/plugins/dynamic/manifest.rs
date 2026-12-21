@@ -82,6 +82,8 @@ pub struct PluginManifest {
     #[serde(default)]
     pub preferences: Vec<PluginFieldSpec>,
     pub commands: Vec<PluginCommandSpec>,
+    #[serde(default)]
+    pub tools: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
@@ -181,9 +183,19 @@ pub struct DynamicPlugin {
     pub source: PluginSource,
     pub overriding_bundled: bool,
     pub fingerprint: u32,
+    tool_digest: Option<[u8; 32]>,
+}
+
+fn tool_digest(code: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(code).into()
 }
 
 impl DynamicPlugin {
+    pub(super) fn tool_identity(&self) -> Option<[u8; 32]> {
+        self.tool_digest
+    }
+
     pub fn has_permission(&self, permission: PluginPermission) -> bool {
         self.manifest.permissions.contains(&permission)
     }
@@ -194,8 +206,12 @@ impl DynamicPlugin {
         if meta.len() > MAX_BUNDLE_BYTES {
             return Err("Plugin bundle exceeds the 4 MB size limit.".into());
         }
-        fs::read_to_string(&self.entry_path)
-            .map_err(|err| format!("Could not read plugin bundle: {err}"))
+        let code = fs::read_to_string(&self.entry_path)
+            .map_err(|err| format!("Could not read plugin bundle: {err}"))?;
+        if self.tool_digest.is_some_and(|digest| digest != tool_digest(code.as_bytes())) {
+            return Err("The plugin changed on disk. Reload it before using tools.".into());
+        }
+        Ok(code)
     }
 
     // A panel title can start with a sibling command's alias.
@@ -538,6 +554,9 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
                 .into(),
         );
     }
+    if manifest.id == AI_ID && source != PluginSource::Builtin {
+        return Err("AI Chat is included in Beam.".into());
+    }
     if RESERVED_IDS.contains(&manifest.id.as_str()) {
         return Err(format!("Plugin id “{}” is reserved by Beam.", manifest.id));
     }
@@ -664,9 +683,17 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
             dur.as_nanos().hash(&mut hasher);
         }
     }
+    let tool_digest = if manifest.tools {
+        let digest = tool_digest(&fs::read(&entry_path).map_err(|e| e.to_string())?);
+        digest.hash(&mut hasher);
+        Some(digest)
+    } else {
+        None
+    };
     let fingerprint = (hasher.finish() as u32).max(1);
 
     Ok(DynamicPlugin {
+        tool_digest,
         icon_webp,
         root_dir,
         manifest,
@@ -710,6 +737,9 @@ pub(super) fn discover_changed(
                 .and_then(|n| n.to_str())
                 .unwrap_or("unknown")
                 .to_owned();
+            // Keep old installations on disk for downgrades. Never execute the override.
+            if folder_name == AI_ID && source == PluginSource::User { continue; }
+            let source = if folder_name == AI_ID { PluginSource::Builtin } else { source };
             if folder_name.starts_with('.') {
                 continue;
             }

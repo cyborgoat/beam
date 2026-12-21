@@ -225,6 +225,12 @@ export function App({
       }).catch(reportError);
     }
 
+    const onAgentOpen = listen<ActivePluginTarget>("beam://agent-open", ({ payload }) => {
+      if (!active) return;
+      setPreview(undefined);
+      setPrompt(undefined);
+      setViewStack(stack => [...stack, payload]);
+    }).catch(reportError);
     const onPlugins = listen<import("./bindings").PluginNotification>("beam://plugins-changed", ({ payload }) => {
       if (!active) return;
       setRevision(value => value + 1);
@@ -256,6 +262,7 @@ export function App({
     return () => {
       window.removeEventListener("blur", cancelOpen);
       active = false;
+      void onAgentOpen.then((stop) => stop?.(), reportError);
       void onPlugins.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);
       void onHide.then((stop) => stop?.(), reportError);

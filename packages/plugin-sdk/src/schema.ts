@@ -73,6 +73,8 @@ export interface TabMetadata {
 }
 
 export interface PluginManifest {
+  /** Expose the internal MCP tool listener in a separate worker. */
+  tools?: boolean;
   presentation?: PluginPresentation;
   aliasGroup?: AliasGroup;
   showcase?: "showcase.json";
@@ -416,7 +418,10 @@ export interface ChatMessage extends RichContent {
   role: "user" | "assistant" | "system";
   author?: string;
   activity?: ChatActivity[];
-  actions?: ActionItem[];
+  /** Collapse activity under this summary below the response. */
+  activityLabel?: string;
+  /** Optional destination card shown separately from inline actions. */
+  actions?: (ActionItem & { card?: { pluginId: string; title: string; subtitle: string } })[];
   attachments?: DetailAttachment[];
   sources?: { label: string; url: string }[];
 }

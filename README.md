@@ -27,6 +27,10 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start 
 
 Local file search works offline and matches names and paths. You choose which folders and file types Beam indexes. See the [file search guide](https://beam.x21labs.com/docs/file-search), [keyboard shortcuts](#usage) and [plugin directory](https://beam.x21labs.com/plugins).
 
+## AI Chat
+
+Open **Settings → AI** to connect an OpenAI-compatible model or disable AI Chat. Use `ai` for a quick question or open **AI Chat** for saved conversations. To let a tool-capable model work with enabled plugins, open **Settings → AI → Tools** and switch on **Allow agent tool calls**. Choose which plugins are available with one switch per plugin. You can inspect proposed edits, choose which to apply and revoke access at any time. See the [privacy FAQ](docs/faq.md#what-can-an-ai-model-see).
+
 ## Download
 
 Get Beam from the [download page](https://beam.x21labs.com/#download) or [GitHub Releases](https://github.com/x21labs/beam/releases).

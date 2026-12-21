@@ -395,3 +395,28 @@ Keep note search inside the plugin. A command can use `ctx.argument` as the init
 ### Color fields
 
 When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch, channel-colored sliders and editable RGB numbers. Changes arrive through `form_change` as six-digit hex colors.
+
+## Declaring agent tools
+
+Set `"tools": true` in the manifest and pass a map of tools to `definePlugin`. Keep the existing command entry points so the plugin works when tools are off. Tool names must be unique in the plugin. The combined plugin ID, two underscores and tool name must fit in 64 lowercase letters, digits, underscores or hyphens.
+
+```ts
+import { defineTool } from "@x21labs/beam-plugin-sdk";
+
+export const tools = {
+  lookup: defineTool({
+    description: "Find a record by ID and return a title.",
+    properties: { id: { type: "string" } },
+    required: ["id"],
+    access: "search",
+    async execute({ id }, ctx) {
+      const title = await ctx.get("title-" + String(id));
+      return { data: { id, title } };
+    },
+  }),
+};
+```
+
+The worker starts in a separate instance for tool calls. Avoid module-level side effects. Beam uses an internal MessagePort for MCP discovery and calls. Supported fields are strings, booleans and string arrays. Declare `search` for limited metadata, `private` for contents, `write` for edits and `destructive` for removals. Never return private text as search metadata.
+
+Read only the data needed for each call through `ctx.get` or scoped `ctx.notes`. For a storage edit, return `{ data, change: { label, detail, effect: { kind: "storage", key, before, after } } }`. Use the exact value read from storage for `before` and a string or null for `after`. Show every affected item in the review. The host handles approval and rejects stale edits. Keep tool descriptions and input schemas free of user data because they are sent during model requests.

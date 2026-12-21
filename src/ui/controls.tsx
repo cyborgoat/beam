@@ -69,10 +69,12 @@ export function Alert({ children }: { children: ReactNode }) {
   return <div data-slot="alert" className="ui-alert" role="alert">{children}</div>;
 }
 
-export function ConfirmDialog({ title, description, confirmLabel, busy, error, children, returnFocus, onCancel, onConfirm }: {
+export function ConfirmDialog({ neutral, confirmDisabled, title, description, confirmLabel, busy, error, children, returnFocus, onCancel, onConfirm }: {
   title: string;
   description: string;
   confirmLabel: string;
+  neutral?: boolean;
+  confirmDisabled?: boolean;
   busy?: boolean;
   error?: string;
   children?: ReactNode;
@@ -93,7 +95,7 @@ export function ConfirmDialog({ title, description, confirmLabel, busy, error, c
           {error && <Alert>{error}</Alert>}
           <div data-slot="alert-dialog-footer" className="ui-dialog-footer">
             <AlertDialog.Close render={<Button ref={cancel} disabled={busy} />}>Cancel</AlertDialog.Close>
-            <Button variant="destructive" disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>
+            <Button variant={neutral?"default":"destructive"} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
           </div>
         </AlertDialog.Popup>
       </AlertDialog.Portal>

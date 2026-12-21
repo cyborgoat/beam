@@ -1,3 +1,4 @@
+import { AI_CHAT_ID } from "../ai/access";
 import { Channel } from "@tauri-apps/api/core";
 import { rpcTimeoutMs, viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
 import type {
@@ -68,6 +69,8 @@ function samePreferences(left: Record<string, string>, right: Record<string, str
 }
 
 export class PluginSession {
+  private broker?: import("../ai/broker").Broker;
+  private snapshots = new Map<string, string | null>();
   private checkpointId = 0;
   private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
   private latest?: PluginView;
@@ -130,6 +133,11 @@ export class PluginSession {
       this.permissions = new Set(bundle.permissions);
       this.callbacks.onLoaded(bundle);
 
+      if (bundle.plugin_id === AI_CHAT_ID) {
+        const { Broker } = await import("../ai/broker");
+        if (this.disposed || request !== this.request) return;
+        this.broker = new Broker();
+      }
       const blob = new Blob([SANDBOX_BOOTSTRAP, "\n", bundle.code], {
         type: "text/javascript",
       });
@@ -140,6 +148,11 @@ export class PluginSession {
 
       worker.onmessage = (event: MessageEvent<WorkerToHostMessage>) => {
         if (this.worker !== worker) return;
+        const message = event.data as { type: string; chatId?: string };
+        if (this.broker && message?.type === "agent" && message.chatId && event.ports.length) {
+          this.broker.attach(event.ports[0], message.chatId, SANDBOX_BOOTSTRAP);
+          return;
+        }
         this.handleWorkerMessage(event.data);
       };
 
@@ -217,6 +230,9 @@ export class PluginSession {
   }
 
   private stopWorker() {
+    this.broker?.dispose();
+    this.broker = undefined;
+    this.snapshots.clear();
     for (const { revision, id } of this.requests.values()) {
       void commands.pluginCancelHttp(this.pluginId, revision, id).catch(() => {});
     }
@@ -269,7 +285,7 @@ export class PluginSession {
         documentId: this.tab?.documentId,
         openDocuments: this.tab?.openDocuments,
         snapshot: this.tab?.snapshot,
-        capabilities: ["icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
+        capabilities: [...(this.broker ? ["agent"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
           "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,
@@ -394,17 +410,25 @@ export class PluginSession {
         }
         case "storage.get":
           result = await commands.pluginStorageGet(this.pluginId, revision, String(args.key ?? ""));
+          if (this.bundle.tools && this.worker === worker) this.snapshots.set(String(args.key), result as string | null);
           break;
         case "storage.set":
-          await this.trackWrite(commands.pluginStorageSet(
-            this.pluginId, revision,
-            String(args.key ?? ""),
-            String(args.value ?? ""),
-          ));
+        case "storage.remove": {
+          const key = String(args.key ?? "");
+          const after = method === "storage.remove" ? null : String(args.value ?? "");
+          if (this.bundle.tools && this.snapshots.has(key)) {
+            await this.trackWrite(commands.agentRequest(JSON.stringify({
+              op: "compareSet", id: this.pluginId, revision,
+              value: { key, before: this.snapshots.get(key), after },
+            })));
+            if (worker === this.worker) this.snapshots.set(key, after);
+          } else if (after === null) {
+            await this.trackWrite(commands.pluginStorageRemove(this.pluginId, revision, key));
+          } else {
+            await this.trackWrite(commands.pluginStorageSet(this.pluginId, revision, key, after));
+          }
           break;
-        case "storage.remove":
-          await this.trackWrite(commands.pluginStorageRemove(this.pluginId, revision, String(args.key ?? "")));
-          break;
+        }
         case "storage.list":
           result = await commands.pluginStorageList(this.pluginId, revision);
           break;

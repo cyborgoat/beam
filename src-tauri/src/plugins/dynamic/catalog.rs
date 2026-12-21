@@ -285,6 +285,7 @@ pub async fn fetch_plugin_catalog(app: AppHandle) -> Result<PluginCatalog, Strin
     let mut catalog = load_catalog(&registry).await?;
     let host = app.state::<Registry>();
     let config = host.config.read().unwrap();
+    catalog.plugins.retain(|entry| entry.id != AI_ID);
     for entry in &mut catalog.plugins {
         if !entry.icon_webp.is_empty() && !valid_catalog_icon(&entry.icon_webp) {
             entry.icon_webp.clear();

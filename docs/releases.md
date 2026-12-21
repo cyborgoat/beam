@@ -60,3 +60,9 @@ Public releases must increase the semantic version whenever archive contents cha
 1. In the plugin checkout run `pnpm install --frozen-lockfile`, `pnpm test` and `pnpm build`. Run `node --test scripts/archives.test.mjs` to compare the packaged files with the build outputs.
 2. Run the [website build](website.md#local-development) against those archives. Check the catalog revision and SHA-256 after deployment. The production job verifies manifest fields, sizes, static WebP previews and version progression before uploading. Keep the worker within 4 MiB, the unpacked package within 32 MiB and the public download within 25 MiB.
 3. After an SDK release, the [SDK upgrade workflow](https://github.com/x21labs/beam-plugins/actions/workflows/update-sdk.yml) checks npm daily, compares the SDK with the tagged Beam build and verifies every consumer. Review the generated branch or pull request using the [upgrade checklist](https://github.com/x21labs/beam-plugins#sdk-upgrades). The CLI packages keep their own release cycle. A desktop build continues to work without the catalog checkout.
+
+## Built-in AI Chat rollout
+
+Build the worker from `packages/ai-chat` with the desktop release. Check both a fresh profile and an upgrade with existing chat history. Existing downloadable files remain in place for older clients. The built-in worker owns the ID on new clients.
+
+Website deployment checks the latest published desktop tag for the built-in package. Only once it ships does the workflow set `BEAM_BUILTIN_PLUGINS=ai-chat` and omit the old catalog listing, page and archive. The successful desktop release triggers website staging again. To preview this locally, set the same variable alongside `BEAM_PLUGINS_DIR`.

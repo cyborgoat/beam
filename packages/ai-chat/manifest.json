@@ -1,0 +1,79 @@
+{
+  "apiVersion": 1,
+  "id": "ai-chat",
+  "name": "AI Chat",
+  "description": "Stream replies from OpenAI-compatible models. Switch between local and hosted models with connection profiles.",
+  "icon": "star",
+  "iconFile": "icon.webp",
+  "entry": "dist/index.js",
+  "permissions": [
+    "storage",
+    "network",
+    "clipboard"
+  ],
+  "presentation": {
+    "mode": "detachable",
+    "window": {
+      "layout": "tabs",
+      "width": 900,
+      "height": 720,
+      "minWidth": 560,
+      "minHeight": 420
+    },
+    "newTabCommand": "panel",
+    "openTabCommand": "panel"
+  },
+  "commands": [
+    {
+      "id": "panel",
+      "name": "AI Chat",
+      "panelId": "chat-panel",
+      "subtitle": "Open the chat window with tabs and history",
+      "keywords": [
+        "chatbot",
+        "assistant",
+        "conversation",
+        "window"
+      ]
+    },
+    {
+      "id": "chat",
+      "name": "Quick AI",
+      "alias": "ai",
+      "subtitle": "Ask a question in the launcher",
+      "keywords": [
+        "quick",
+        "ask",
+        "prompt"
+      ]
+    }
+  ],
+  "searchExample": {
+    "commandId": "chat",
+    "argument": "Show me a code example",
+    "description": "Ask Quick AI in the launcher."
+  },
+  "networkEndpointPreference": "endpoint",
+  "networkProfiles": {
+    "label": "LLM Profiles",
+    "apiKeyLabel": "LLM API Key",
+    "summaryPreference": "model",
+    "endpointSuffix": "/chat/completions"
+  },
+  "preferences": [
+    {
+      "group": "Connection",
+      "key": "endpoint",
+      "type": "text",
+      "label": "Base URL",
+      "default": ""
+    },
+    {
+      "group": "Connection",
+      "key": "model",
+      "type": "text",
+      "label": "Model",
+      "default": ""
+    }
+  ]
+}

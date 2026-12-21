@@ -3,6 +3,7 @@ use super::*;
 use crate::error_message as err;
 use frontmatter::Document;
 use rusqlite::OptionalExtension;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::sync::{atomic::AtomicBool, Arc};
@@ -553,6 +554,152 @@ impl Notebook {
     }
 }
 
+// Folder operations are available only through reviewed agent tickets. Inspect
+// the entire subtree, including files omitted by the Markdown search index.
+fn inspect_tree(root: &Path, folder: &Path) -> Result<Value, String> {
+    if folder == root || !folder.is_dir() {
+        return Err("Choose a notes subfolder.".into());
+    }
+    check(root, folder)?;
+    let mut items = vec![];
+    let mut fingerprint = Sha256::new();
+    for entry in walkdir::WalkDir::new(folder)
+        .follow_links(false)
+        .sort_by_file_name()
+    {
+        let entry = entry.map_err(err)?;
+        let path = entry.path();
+        check(root, path)?;
+        let relative = path
+            .strip_prefix(root)
+            .map_err(err)?
+            .to_str()
+            .ok_or(CONFLICT)?;
+        fingerprint.update(relative.as_bytes());
+        fingerprint.update([0]);
+        if entry.file_type().is_dir() {
+            continue;
+        }
+        if !entry.file_type().is_file() || !markdown(path) {
+            return Err("This folder contains files other than notes.".into());
+        }
+        fingerprint.update(Sha256::digest(read(root, path)?.as_bytes()));
+        items.push(relative.to_owned());
+        if items.len() > 1000 {
+            return Err("Choose a smaller group to review.".into());
+        }
+    }
+    Ok(json!({"items":items,"revision":format!("{:x}",fingerprint.finalize())}))
+}
+
+pub(super) fn agent_folder(
+    app: &AppHandle,
+    id: &str,
+    session: u32,
+    op: &Value,
+    commit: bool,
+) -> Result<Value, String> {
+    let field = |k: &str| op[k].as_str().ok_or(CONFLICT);
+    let result = with_notebook(app, id, session, |book| {
+        book.scan()?;
+        let folder = field("folder")?;
+        book.validate_folder(field("notebook")?, folder)?;
+        let from = book.root.join(folder);
+        let snapshot = inspect_tree(&book.root, &from)?;
+        if !commit {
+            return Ok(snapshot);
+        }
+        if op["revision"] != snapshot["revision"] {
+            return Err(CONFLICT.into());
+        }
+        let mut pins = Vec::new();
+        match field("action")? {
+            "trash" => {
+                for item in snapshot["items"].as_array().unwrap() {
+                    pins.push((book.root.join(item.as_str().unwrap()), None));
+                }
+                trash::delete(from).map_err(err)?
+            }
+            "move" => {
+                book.validate_folder(field("notebook")?, field("parent")?)?;
+                let to = book
+                    .root
+                    .join(field("parent")?)
+                    .join(valid_name(field("name")?)?);
+                if to.starts_with(&from) || fs::symlink_metadata(&to).is_ok() {
+                    return Err("Choose a new, unused destination outside this folder.".into());
+                }
+                for item in snapshot["items"].as_array().unwrap() {
+                    let path = book.root.join(item.as_str().unwrap());
+                    let next = to.join(path.strip_prefix(&from).map_err(err)?);
+                    pins.push((path, Some(next)));
+                }
+                fs::rename(from, to).map_err(err)?
+            }
+            _ => return Err(CONFLICT.into()),
+        }
+        book.stale.store(true, Ordering::Release);
+        for (from, to) in pins {
+            transfer_pin(
+                app,
+                id,
+                &digest(from.as_os_str().as_encoded_bytes()),
+                to.as_ref()
+                    .map(|p| digest(p.as_os_str().as_encoded_bytes()))
+                    .as_deref(),
+            );
+        }
+        let _ = app.emit("beam://notes-changed", ());
+        Ok(Value::Null)
+    })?;
+    result.ok_or("Reconnect your notes folder.".into())
+}
+
+fn transfer_pin(app: &AppHandle, plugin: &str, old: &str, new: Option<&str>) {
+    if Some(old) == new {
+        return;
+    }
+    let db = app.state::<Index>();
+    let db = db.db.lock().unwrap();
+    let key = format!("pin-{old}");
+    if let Ok(Some(value)) = db.plugin_kv_get(plugin, &key) {
+        if let Some(id) = new {
+            if db
+                .plugin_kv_set(plugin, &format!("pin-{id}"), &value)
+                .is_err()
+            {
+                return;
+            }
+        }
+        let _ = db.plugin_kv_remove(plugin, &key);
+    }
+}
+
+pub(super) fn agent_write(
+    app: &AppHandle,
+    id: &str,
+    session: u32,
+    value: Value,
+) -> Result<Value, String> {
+    let request: NoteRequest = serde_json::from_value(value).map_err(err)?;
+    let old = match &request {
+        NoteRequest::UpdateDocument { id, .. } | NoteRequest::Trash { id, .. } => Some(id.clone()),
+        NoteRequest::CreateDocument { .. } | NoteRequest::CreateFolder { .. } => None,
+        _ => return Err("Unsupported change.".into()),
+    };
+    let result = with_notebook(app, id, session, |book| {
+        book.scan()?;
+        book.stale.store(true, Ordering::Release);
+        book.handle(request, Some(app))
+    })?
+    .ok_or("Reconnect your notes folder.")?;
+    if let Some(old) = old {
+        transfer_pin(app, id, &old, result.as_str())
+    }
+    let _ = app.emit("beam://notes-changed", ());
+    Ok(result)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn plugin_notes(
@@ -681,6 +828,23 @@ pub async fn notes_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reviewed_folders_cover_the_entire_subtree() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let group = root.join("group");
+        fs::create_dir_all(group.join("nested")).unwrap();
+        let file = group.join("nested/plan.md");
+        fs::write(&file, "one").unwrap();
+        let snapshot = inspect_tree(&root, &group).unwrap();
+        assert_eq!(snapshot["items"].as_array().unwrap().len(), 1);
+        fs::write(&file, "two").unwrap();
+        assert_ne!(inspect_tree(&root, &group).unwrap(), snapshot);
+        assert!(inspect_tree(&root, &root).is_err());
+        fs::write(group.join("photo.png"), "image").unwrap();
+        assert!(inspect_tree(&root, &group).is_err());
+    }
+
     #[test]
     fn notebook_search_matches_nested_notes_and_refreshes_tags_and_body() {
         let tmp = tempfile::tempdir().unwrap();

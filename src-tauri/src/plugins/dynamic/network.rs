@@ -301,8 +301,14 @@ fn request_target(
 // Scope stored credentials to the installed bundle and, for a configurable endpoint, the full URL.
 fn identity(p: &DynamicPlugin, target: &str) -> Result<String, String> {
     let mut hash = Sha256::new();
-    hash.update(p.fingerprint.to_le_bytes());
-    hash.update(p.read_bundle_code()?);
+    if p.source == PluginSource::Builtin {
+        // A reserved, app-owned worker has a stable identity across Beam updates.
+        hash.update(b"beam.builtin.v1/");
+        hash.update(p.manifest.id.as_bytes());
+    } else {
+        hash.update(p.fingerprint.to_le_bytes());
+        hash.update(p.read_bundle_code()?);
+    }
     if p.manifest.network_endpoint_preference.is_some() {
         hash.update(target.as_bytes());
     }
@@ -540,8 +546,9 @@ pub async fn plugin_network_grant(
     let prefix = format!("{}:", identity(&plugin, &domain)?);
     let token = match operation.as_str() {
         "status" => {
+            // A legacy chat profile can still point at a key scoped to the old build.
             if let Some(saved) = key_saved {
-                return Ok(saved);
+                if !saved || plugin.source != PluginSource::Builtin {return Ok(saved);}
             }
             let local =
                 !profile_id.is_empty() && configured_url(&domain).is_ok_and(|url| loopback(&url));

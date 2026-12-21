@@ -1,3 +1,4 @@
+import { AI_CHAT_ID, useAgentStatus } from "../ai/access";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
 import { ExternalLink, Check, ListTree, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
@@ -120,6 +121,8 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent } =
     usePluginSession(target, revision, onPop, showToast, tab);
   const panel = view?.kind === "chat" && !!view.tab?.panel;
+  const [agentStatus] = useAgentStatus(target.pluginId === AI_CHAT_ID);
+  const integrations = agentStatus?.providers.filter(p => p.selected) ?? [];
   const setupRequired = view?.kind === "chat" && view.setupRequired;
   const inlineChat = panel && !tab && !setupRequired;
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
@@ -301,6 +304,12 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
   }
 
   const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
+    if (target.pluginId === AI_CHAT_ID && action.id.startsWith("agent.open.") && action.payload) {
+      const { id, revision } = action.payload as { id: string; revision: number };
+      void commands.agentRequest(JSON.stringify({ id, revision, op: "open", value: action.payload }))
+        .catch(reason => setError(errorMessage(reason)));
+      return;
+    }
     if (view?.kind === "form" && confirmed && action.id === "discard" && view.dirty) {
       sessionRef.current?.dispatch({ type: "pop" });
       return;
@@ -313,7 +322,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
     if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
-  }, [sessionRef, view, searchValue, searchable]);
+  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -685,6 +694,11 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
             {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
+        {chat && !setupRequired && agentStatus && <button type="button" className="toolbar-button"
+          onClick={() => void commands.openPreferences("ai_tools").catch(reason => setError(errorMessage(reason)))}
+          title={agentStatus.enabled && integrations.length ? "Manage tools · " + integrations.map(p => p.name).join(", ") : "Manage AI tools"}>
+          <ListTree size={14}/>{agentStatus.enabled ? "Tools " + integrations.length : "Tools off"}
+        </button>}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
           <Select label="Connection profile" options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
             disabled={!!view.stopAction}

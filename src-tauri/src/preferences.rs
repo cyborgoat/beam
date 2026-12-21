@@ -63,6 +63,7 @@ pub enum PreferencesSection {
     Appearance,
     Indexing,
     BrowsePlugins,
+    AiTools,
     About,
     Plugin(String),
 }

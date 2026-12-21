@@ -61,7 +61,7 @@ pub fn uninstall_plugin(
     if !valid_slug(&plugin_id) {
         return Err("Invalid plugin id.".into());
     }
-    if RESERVED_IDS.contains(&plugin_id.as_str()) {
+    if plugin_id == AI_ID || RESERVED_IDS.contains(&plugin_id.as_str()) {
         return Err("Built-in plugins cannot be uninstalled.".into());
     }
     let registry = app.state::<Registry>();

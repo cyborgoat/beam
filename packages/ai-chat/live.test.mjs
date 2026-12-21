@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Conversation, textOf } from "./src/chat.ts";
+import { liveTransport } from "./src/live.ts";
+
+const config = { endpoint: "https://api.example.org/v1/chat/completions", model: "fixture" };
+const event = delta => "data: " + JSON.stringify({ choices: [{ delta }] }) + "\r\n\r\n";
+
+test("streams split reasoning and tool deltas, sending only visible text on follow-up", async () => {
+  const requests = [];
+  const http = async (url, options) => {
+    assert.equal(url, config.endpoint);
+    assert.equal(options.authenticated, undefined);
+    assert.equal(options.method, "POST");
+    requests.push(JSON.parse(options.body));
+    const body = event({ reasoning_content: "Checking." }) +
+      event({ content: "Answer" }) +
+      event({ tool_calls: [{ index: 0, function: { name: "lookup", arguments: '{"item":' } }] }) +
+      event({ tool_calls: [{ index: 0, function: { arguments: '"test"}' } }] }) + "data: [DONE]\n\n";
+    for (let i = 0; i < body.length; i += 7) options.onChunk(body.slice(i, i + 7));
+    return { body, status: 200 };
+  };
+  const conversation = new Conversation(liveTransport(http, config), () => {});
+  await conversation.send("Hello");
+  assert.equal(conversation.error, undefined);
+  const [thinking, answer, tool] = conversation.messages[1].parts;
+  assert.equal(thinking.type, "reasoning");
+  assert.equal(thinking.state, "done");
+  assert.equal(answer.text, "Answer");
+  assert.equal(tool.type, "dynamic-tool");
+  assert.equal(tool.state, "input-available");
+  assert.deepEqual(tool.input, { item: "test" });
+  await conversation.send("More");
+  assert.deepEqual(requests[1], {
+    model: config.model, stream: true,
+    messages: [{role: "user", content: "Hello"}, {role: "assistant", content: "Answer"}, {role: "user", content: "More"}],
+  });
+});
+
+test("handles API failures without showing provider bodies and accepts buffered responses", async () => {
+  const replies = [
+    { status: 401, body: "sensitive error" },
+    { status: 200, body: JSON.stringify({ choices: [{ message: { content: "Welcome" } }] }) },
+  ];
+  const conversation = new Conversation(liveTransport(async () => replies.shift(), config), () => {});
+  await conversation.send("Hello");
+  assert.match(conversation.error, /LLM API Key/);
+  assert.doesNotMatch(conversation.error, /sensitive/);
+  await conversation.send("Hello again");
+  assert.equal(textOf(conversation.messages.at(-1)), "Welcome");
+  assert.equal(conversation.error, undefined);
+});
+
+test("Stop aborts the host request and ignores delayed chunks", async () => {
+  let signal;
+  const http = async (_url, options) => {
+    signal = options.signal;
+    await new Promise(resolve => signal.addEventListener("abort", resolve));
+    options.onChunk(event({ content: "Late reply" }));
+    return { status: 200, body: "" };
+  };
+  const chat = new Conversation(liveTransport(http, config), () => {});
+  const pending = chat.send("Start");
+  chat.stop();
+  await pending;
+  assert.equal(signal.aborted, true);
+  assert.equal(chat.messages.length, 1);
+  assert.equal(chat.error, undefined);
+});
+
+test("a fresh installation has no provider and incomplete settings never send a request", async () => {
+  const { default: manifest } = await import("./manifest.json", { with: { type: "json" } });
+  assert.equal(manifest.networkDomains, undefined);
+  assert.deepEqual(manifest.preferences.map(field => field.default), ["", ""]);
+  for (const settings of [{ endpoint: "", model: "" }, { ...config, endpoint: "" }, { ...config, model: "" }]) {
+    let sent = false;
+    const conversation = new Conversation(liveTransport(async () => { sent = true; }, settings), () => {});
+    await conversation.send("Hello");
+    assert.equal(sent, false);
+    assert.match(conversation.error, /Set up an LLM profile/);
+  }
+});

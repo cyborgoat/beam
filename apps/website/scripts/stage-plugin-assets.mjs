@@ -10,6 +10,7 @@ const dev = !production && process.argv.includes("--dev");
 const out = path.join(root, "public");
 const pluginsDir = path.join(out, "plugins");
 const previous = new Map();
+const builtins = new Set((process.env.BEAM_BUILTIN_PLUGINS ?? "").split(","));
 
 // Staging runs before the Next.js CLI loads the website's environment files.
 nextEnv.loadEnvConfig(root, dev);
@@ -49,6 +50,7 @@ async function stage(staging, { plugins: source, revision }) {
   await mkdir(previewsOut);
   const plugins = [];
   for await (const { entry, bytes, files } of source) {
+    if (builtins.has(entry.id)) continue;
     checkUpgrade(previous.get(entry.id), entry);
     const download = new URL(entry.downloadUrl);
     if (dev) entry.downloadUrl = download.pathname + download.search;

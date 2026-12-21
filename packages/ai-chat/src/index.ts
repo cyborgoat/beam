@@ -1,0 +1,163 @@
+import { defineCommand, definePlugin, type CommandContext, type PluginEvent } from "@x21labs/beam-plugin-sdk";
+import type { UIMessage } from "ai";
+import { textOf } from "./chat";
+import { Sessions } from "./sessions";
+import { connect, type Result } from "./agent";
+import { liveTransport } from "./live";
+import { destinationActions } from "./destinations.ts";
+
+// The optional chatActivity fields are ignored by earlier SDK v1 hosts.
+function activityLabel(activity: import("@x21labs/beam-plugin-sdk").ChatActivity[]) {
+  const calls = activity.filter((a) => a.kind === "tool");
+  if (!calls.length) return;
+  const pending = calls.find((c) => c.state === "pending");
+  if (pending) return pending.name + "…";
+  const failed = calls.filter((c) => c.state === "error" || c.state === "unavailable").length;
+  if (failed) return failed + " of " + calls.length + " skipped or failed";
+  if (calls.length === 1) return calls[0].name;
+  return calls.length + " actions completed";
+}
+
+function activityOf(message: UIMessage, busy: boolean) {
+  const activity: import("@x21labs/beam-plugin-sdk").ChatActivity[] = [];
+  for (const part of message.parts) {
+    if (part.type === "reasoning" && part.text) {
+      activity.push({ kind: "thinking", text: part.text, active: busy && part.state === "streaming" });
+    } else if (part.type === "dynamic-tool") {
+      activity.push({
+        kind: "tool",
+        name:
+          part.toolName === "suggest_open"
+            ? "Plugin shortcut"
+            : part.toolName
+                .replace("__", " · ")
+                .replace(/[_-]/g, " ")
+                .replace(/(^|· )(\w)/g, (s) => s.toUpperCase()),
+        input: part.input && Object.keys(part.input).length ? JSON.stringify(part.input, null, 2) : "",
+        output: part.state === "output-available" ? (part.output as Result)?.summary : part.errorText,
+        state:
+          part.state === "output-available"
+            ? "success"
+            : part.state === "output-error"
+              ? "error"
+              : busy
+                ? "pending"
+                : "unavailable",
+      });
+    }
+  }
+  return activity;
+}
+
+async function newChat(ctx: CommandContext, fresh = false) {
+  const { endpoint, model } = ctx.preferences;
+  const setupRequired =
+    !ctx.capabilities.includes("networkEndpoint") ||
+    !ctx.preferences["network.profileId"] ||
+    !endpoint?.trim() ||
+    !model?.trim();
+  const transport = liveTransport(
+    ctx.http,
+    { endpoint, model },
+    ctx.capabilities.includes("agent") ? connect : undefined,
+  );
+  return { setupRequired, sessions: await Sessions.load(ctx, transport, fresh) };
+}
+
+const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
+  async init(ctx) {
+    const state = await newChat(ctx, !!ctx.argument);
+    if (ctx.presentation === "tab" && ctx.capabilities.includes("chatPanel")) {
+      await state.sessions.openPanel();
+    } else if (ctx.argument && !state.setupRequired) {
+      state.sessions.send(ctx.argument);
+    }
+    return state;
+  },
+  exportState({ sessions }) {
+    return sessions.transfer();
+  },
+  async restoreState(snapshot, ctx) {
+    const state = await newChat(ctx);
+    await state.sessions.openPanel(snapshot);
+    return state;
+  },
+  render({ sessions, setupRequired }, ctx) {
+    const panel = ctx.capabilities.includes("chatPanel");
+    const quick = panel && ctx.presentation === "inline";
+    const { messages, busy, error } = sessions.current;
+    const waiting = busy && messages.at(-1)?.role === "user";
+    const problem = error ?? sessions.saveError;
+    return {
+      kind: "chat",
+      title: quick ? "Quick AI" : "AI Chat",
+      tab: panel ? { title: "AI Chat", documentId: "chat-panel", dirty: false, panel: true } : undefined,
+      setupRequired,
+      badge: setupRequired ? undefined : { label: ctx.preferences.model },
+      navigationKey: sessions.activeId,
+      sessions: sessions.view,
+      placeholder: quick ? (messages.length ? "Ask a follow-up…" : "Ask Quick AI…") : "Message AI Chat…",
+      primaryAction:
+        quick || setupRequired ? undefined : { id: "new", label: "New Chat", icon: "plus-circle" },
+      stopAction: busy ? { id: "stop", label: "Stop generating" } : undefined,
+      status: setupRequired
+        ? { kind: "empty", message: "Set up an LLM profile to start chatting" }
+        : problem
+          ? { kind: "error", message: problem }
+          : waiting
+            ? { kind: "loading", message: "Waiting for reply…" }
+            : !messages.length
+              ? { kind: "empty", message: "How can I help?" }
+              : undefined,
+      messages: messages.map((message, index) => {
+        const generating = busy && index === messages.length - 1;
+        const body = textOf(message);
+        const activity = activityOf(message, generating);
+        return {
+          id: message.id,
+          role: message.role,
+          body:
+            !body && !ctx.capabilities.includes("chatActivity") && activity.length ? "Model activity…" : body,
+          bodyFormat: message.role === "assistant" ? "markdown" : "text",
+          activity,
+          activityLabel: activityLabel(activity),
+          actions:
+            message.role === "assistant" && !generating
+              ? [
+                  ...destinationActions(message),
+                  ...(body ? [{ id: "copy", label: "Copy Response", icon: "copy" }] : []),
+                ]
+              : undefined,
+        };
+      }),
+    };
+  },
+  async onEvent(
+    event: PluginEvent | { type: "panel_open"; snapshot?: string } | { type: "panel_close" },
+    { sessions, setupRequired },
+    ctx,
+  ) {
+    if (event.type === "panel_open")
+      return sessions.openPanel(event.snapshot ? JSON.parse(event.snapshot) : undefined);
+    if (event.type === "panel_close") return sessions.finish();
+    if (event.type === "pop" || event.type === "preferences_change") {
+      await sessions.finish();
+      return event.type === "pop" ? ctx.popToRoot() : newChat(ctx);
+    }
+    if (event.type === "chat_submit") {
+      if (!setupRequired) sessions.send(event.value);
+      return;
+    }
+    if (event.type !== "action") return;
+    if (event.actionId === "copy") {
+      const message = sessions.current.messages.find((m) => m.id === event.itemId);
+      if (message?.role !== "assistant") return;
+      await ctx.copyText(textOf(message));
+      await ctx.showToast("Response copied");
+    } else {
+      await sessions.action(event.actionId, event.itemId, event.confirmed);
+    }
+  },
+});
+
+definePlugin({ commands: { chat, panel: chat } });

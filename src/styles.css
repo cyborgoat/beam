@@ -2142,6 +2142,7 @@ kbd {
 .plugin-page .plugin-row small[role=alert] { grid-column: 1 / -1; color: var(--error-text); }
 .manager-menu [role=menuitem][data-disabled] { color: var(--muted); cursor: default; opacity: .55; }
 .key-optional { color: var(--muted); font-size: 11px; font-weight: 400; margin-left: 4px; }
+.network-grant .saved-key { letter-spacing: .12em; color: var(--muted); cursor: default; user-select: none; }
 .profile-key { position: relative; }
 .profile-key .ui-input { padding-right: 32px; }
 .profile-key .icon-button { position: absolute; top: 50%; right: 1px; transform: translateY(-50%); height: 26px; }
@@ -3186,6 +3187,7 @@ button.ext-leading:hover { background: var(--raised); }
 .icon-option { display: inline-flex; vertical-align: middle; max-width: 100%; align-items: center; gap: 8px; }
 .ui-select-trigger .icon-option > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .icon-option .plugin-icon, .icon-picker .plugin-icon { width: 21px; height: 21px; border-radius: 6px; }
+.ai-hint { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 4px; }
 /* Center action glyphs in the same 8px column as color dots in mixed menus. */
 .ui-select-content:has(.icon-option > .ext-dot) .icon-option > .plugin-icon {
   width: 8px;

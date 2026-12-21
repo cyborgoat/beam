@@ -10,6 +10,7 @@ export function validateManifest(manifest, folder) {
     if (!condition) throw new Error("Invalid " + field + " in " + folder + "/manifest.json");
   };
   check(manifest?.apiVersion === 1, "apiVersion");
+  check(manifest.tools === undefined || typeof manifest.tools === "boolean", "tools");
   check(slug(manifest.id) && !["core", "calculator", "quicklinks"].includes(manifest.id), "id");
   check(label(manifest.name, 64), "name");
   for (const key of ["icon", "description"]) {
