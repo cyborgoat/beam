@@ -29,7 +29,7 @@ export function getInstallerUrl(release: Release | undefined, suffix: string, fa
   }
   if (!release && fallbackToDirect) {
     return {
-      href: `/downloads/latest/${suffix}`,
+      href: `/downloads/latest/${suffix}?v=${LATEST_VERSION_FALLBACK}`,
       hasInstaller: true,
     };
   }
