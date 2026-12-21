@@ -20,7 +20,10 @@ export interface Result {
   };
 }
 export type Agent = {
-  list(): Promise<unknown[]>;
+  list(): Promise<unknown[] | {
+    definitions: unknown[];
+    activePlugin: { id: string; name: string; view: string };
+  }>;
   execute(calls: Call[]): Promise<Result[]>;
   close(): void;
 };

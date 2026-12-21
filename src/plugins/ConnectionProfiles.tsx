@@ -1,8 +1,7 @@
-import { Menu } from "@base-ui/react/menu";
-import { Check, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { Control, ProfileSummary } from "../bindings";
-import { Badge, Button, Input } from "../ui/controls";
+import { Badge, Button, MenuItem, OverflowMenu, Input } from "../ui/controls";
 import type { State } from "./usePlugins";
 
 type Edit = { operation: "rename" | "delete"; target: ProfileSummary };
@@ -56,9 +55,9 @@ export function ConnectionProfiles({ state, id, label, profile, notify, creating
       <Input aria-label="Profile name" placeholder="Profile name" maxLength={48} autoFocus
         aria-invalid={!!duplicate} value={name} disabled={disabled} onChange={event => setName(event.target.value)} />}
     <div className="grant-actions">
-      <Button type="button" variant="ghost" autoFocus={edit.operation === "delete"}
+      <Button type="button" variant="ghost"
         disabled={disabled} onClick={() => setEdit(undefined)}>Cancel</Button>
-      <Button type="submit" variant={edit.operation === "delete" ? "destructive" : "default"}
+      <Button type="submit" autoFocus={edit.operation === "delete"} variant={edit.operation === "delete" ? "destructive" : "default"}
         disabled={disabled || (edit.operation !== "delete" && (!trimmed || duplicate || trimmed === edit.target.name))}>
         {edit.operation === "delete" ? "Delete" : "Save"}
       </Button>
@@ -83,24 +82,15 @@ export function ConnectionProfiles({ state, id, label, profile, notify, creating
             <span title={row.name}>{row.name}{row.summary && <small title={row.summary}>{row.summary}</small>}</span>
             {active && <Badge accent>Active</Badge>}
           </button>
-          <Menu.Root>
-            <Menu.Trigger className="icon-button" disabled={disabled || !!edit} aria-label={"Manage " + row.name}>
-              <Ellipsis size={16}/>
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner align="end" sideOffset={4} className="manager-positioner">
-                <Menu.Popup className="manager-menu">
-                  <Menu.Item onClick={() => { setName(row.name); setEdit({ operation: "rename", target: row }); }}>
-                    <Pencil size={14}/> Rename
-                  </Menu.Item>
-                  <Menu.Item className="danger" disabled={rows.length === 1}
-                    onClick={() => setEdit({ operation: "delete", target: row })}>
-                    <Trash2 size={14}/> Delete
-                  </Menu.Item>
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
+          <OverflowMenu label={"Manage " + row.name} disabled={disabled || !!edit}>
+            <MenuItem onClick={() => { setName(row.name); setEdit({ operation: "rename", target: row }); }}>
+              <Pencil size={14}/> Rename
+            </MenuItem>
+            <MenuItem className="danger" disabled={rows.length === 1}
+              onClick={() => setEdit({ operation: "delete", target: row })}>
+              <Trash2 size={14}/> Delete
+            </MenuItem>
+          </OverflowMenu>
         </div>;
       })}
     </div>

@@ -383,7 +383,7 @@ fn set_launcher_plugin_active(window: WebviewWindow, active: bool) -> Result<(),
 
 #[tauri::command]
 #[specta::specta]
-fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
+fn resize_launcher(window: WebviewWindow, height: u32, side_chat: bool) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Only the launcher can be resized.".into());
     }
@@ -394,18 +394,34 @@ fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
         .to_logical::<f64>(scale);
     // Allow an 820px plugin panel plus the launcher's 52px shadow padding.
     let height = f64::from(height.clamp(96, 820 + 52));
-    if (size.height - height).abs() < 1.0 {
+    let monitor = window.current_monitor().map_err(error_message)?;
+    let width = if side_chat
+        && monitor
+            .as_ref()
+            .is_some_and(|m| f64::from(m.work_area().size.width) >= 1056.0 * scale)
+    {
+        696.0 + 360.0
+    } else {
+        696.0
+    };
+    if (size.height - height).abs() < 1.0 && (size.width - width).abs() < 1.0 {
         return Ok(());
     }
 
     let position = window.outer_position().map_err(error_message)?;
+    let mut target_x = position.x + ((size.width - width) * scale / 2.0).round() as i32;
     let mut target_y = position.y;
     if let Some(state) = window.try_state::<NativeState>() {
         if let Ok(mut anchor) = state.anchor_y.lock() {
             let base_y = *anchor.get_or_insert(position.y);
             target_y = base_y;
-            if let Ok(Some(monitor)) = window.current_monitor() {
+            if let Some(monitor) = monitor {
                 let area = monitor.work_area();
+                let space = area
+                    .size
+                    .width
+                    .saturating_sub((width * scale).round() as u32);
+                target_x = target_x.clamp(area.position.x, area.position.x + space as i32);
                 let monitor_top = area.position.y;
                 let monitor_bottom = monitor_top + area.size.height as i32;
                 let physical_height = (height * scale).round() as i32;
@@ -416,12 +432,12 @@ fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
     }
 
     window
-        .set_size(LogicalSize::new(size.width, height))
+        .set_size(LogicalSize::new(width, height))
         .map_err(error_message)?;
     // Keep the search field in place as content below it expands or collapses,
     // nudging upward only if a downward dropdown would overflow the screen bottom.
     window
-        .set_position(PhysicalPosition::new(position.x, target_y))
+        .set_position(PhysicalPosition::new(target_x, target_y))
         .map_err(error_message)
 }
 

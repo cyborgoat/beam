@@ -13,9 +13,9 @@ function fixture() {
     list: async () => [...values.keys()],
   };
   const preferences = { "network.profileId": "local", endpoint: "http://localhost:1234/chat", model: "example" };
-  const load = (overrides = {}, presentation) => Sessions.load({
+  const load = (overrides = {}, presentation, extra = [], rerender = () => {}) => Sessions.load({
     presentation,
-    preferences: { ...preferences, ...overrides }, capabilities: ["chatSessions", "chatPanel"], storage, rerender() {},
+    preferences: { ...preferences, ...overrides }, capabilities: ["chatSessions", "chatPanel", ...extra], storage, rerender,
   }, createChat().transport({ delayMs: 0, fallback: "Hello there" }));
   return { load, values, storage };
 }
@@ -142,4 +142,98 @@ test("failed transfer preserves the source and deleting it after recovery is per
   await reopened.openPanel();
   assert.ok(!reopened.view.items.some(item => item.id === quick.activeId));
   assert.ok(![...values.values()].some(value => value.includes("Temporary")));
+});
+
+test("sidebar switches between profile history and quick chats without modifying the window index", async () => {
+  const { load, values } = fixture();
+  const panel = await load({}, "tab");
+  await send(panel, "Saved in the window");
+  const saved = panel.activeId;
+  const sidebar = await load({}, "inline", ["chatSidebar"]);
+  const blank = sidebar.activeId;
+  assert.equal(sidebar.current.messages.length, 0);
+  const quick = await load({}, "inline");
+  await send(quick, "From the launcher");
+  const other = await load({ model: "other" }, "inline");
+  await send(other, "Other profile");
+  const before = [...values];
+  await sidebar.action("history");
+  assert.deepEqual(new Set(sidebar.view.items.map(i => i.id)), new Set([saved, quick.activeId, blank]));
+  await sidebar.action("select", saved);
+  assert.equal(textOf(sidebar.current.messages[0]), "Saved in the window");
+  await sidebar.action("select", quick.activeId);
+  assert.equal(textOf(sidebar.current.messages[0]), "From the launcher");
+  await sidebar.action("new");
+  assert.equal(sidebar.activeId, blank);
+  assert.deepEqual([...values], before);
+  await send(sidebar, "From this plugin");
+  await sidebar.action("new");
+  assert.notEqual(sidebar.activeId, blank);
+  await sidebar.action("select", saved);
+  await send(sidebar, "Continue this in the window");
+  await panel.openPanel(sidebar.transfer());
+  await sidebar.action("transferred");
+  assert.notEqual(sidebar.activeId, saved);
+  assert.equal(panel.activeId, saved);
+  assert.equal(textOf(panel.current.messages[2]), "Continue this in the window");
+  assert.equal(panel.view.items.filter(i => i.id === saved).length, 1);
+  assert.ok(panel.view.items.some(i => i.id === blank));
+});
+
+test("sidebar edits survive import and confirmed deletion clears pending and saved copies", async () => {
+  const { load, values } = fixture();
+  const sidebar = await load({}, "inline", ["chatSidebar"]);
+  await send(sidebar, "Initial prompt");
+  const id = sidebar.activeId;
+  const title = session => session.view.items.find(item => item.id === id)?.title;
+  for (const invalid of ["  ", "x".repeat(101), null]) {
+    await sidebar.action("rename", id, true, invalid);
+    assert.equal(title(sidebar), "Initial prompt");
+  }
+  await sidebar.action("rename", id, true, "  Trip planning  ");
+  await sidebar.action("archive", id);
+  assert.notEqual(sidebar.activeId, id);
+  const panel = await load({}, "tab");
+  await panel.openPanel();
+  assert.equal(title(panel), "Trip planning");
+  assert.equal(panel.view.items.find(item => item.id === id).state, "archived");
+  await sidebar.action("restore", id);
+  assert.equal(textOf(sidebar.current.messages[0]), "Initial prompt");
+  await send(sidebar, "Follow-up in the sidebar");
+  await sidebar.action("delete", id);
+  assert.equal(title(sidebar), "Trip planning");
+  await sidebar.action("delete", id, true);
+  const reopened = await load({}, "tab");
+  await reopened.openPanel();
+  assert.equal(title(reopened), undefined);
+  assert.ok(![...values.values()].some(value => value.includes("Initial prompt") || value.includes("Follow-up")));
+});
+
+test("history changes reach another live window without disturbing its other tab", { timeout: 3000 }, async t => {
+  const { load } = fixture();
+  const previous = globalThis.self;
+  globalThis.self = globalThis;
+  t.after(() => { if (previous === undefined) delete globalThis.self; else globalThis.self = previous; });
+  let changed;
+  const panel = await load({}, "tab", [], () => changed?.());
+  t.after(() => panel.dispose());
+  await send(panel, "History item");
+  const id = panel.activeId;
+  await panel.action("new");
+  const other = panel.activeId;
+  await send(panel, "Keep open");
+  const sidebar = await load({}, "inline", ["chatSidebar"]);
+  t.after(() => sidebar.dispose());
+  await sidebar.action("history");
+  async function edit(action, label) {
+    const rendered = new Promise(resolve => { changed = resolve; });
+    await sidebar.action(action, id, true, label);
+    await rendered;
+    assert.equal(panel.activeId, other);
+  }
+  await edit("rename", "New title");
+  assert.equal(panel.view.items.find(item => item.id === id).title, "New title");
+  await edit("delete");
+  assert.ok(!panel.view.items.some(item => item.id === id));
+  assert.equal(textOf(panel.current.messages[0]), "Keep open");
 });

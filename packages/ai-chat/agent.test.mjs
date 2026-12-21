@@ -100,3 +100,24 @@ test("cut-off and filtered calls never reach the broker, even with complete argu
     }
   }
 });
+
+test("side chat adds workspace guidance only to the outgoing turn", async () => {
+  const requests = [];
+  const transport = liveTransport(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    return reply({ content: "Done." });
+  }, cfg, () => ({
+    list: async () => ({
+      activePlugin: { id: "board", name: "Board", view: "table" },
+      definitions: [{ type: "function", function: { name: "board__find" } }],
+    }),
+    close() {},
+  }));
+  const chat = new Conversation(transport, () => {});
+  assert.equal(requests.length, 0);
+  await chat.send("What is due?");
+  assert.equal(requests[0].messages[0].role, "system");
+  assert.match(requests[0].messages[0].content, /"name":"Board","view":"table"/);
+  assert.match(requests[0].messages[0].content, /other enabled plugins/);
+  assert.doesNotMatch(JSON.stringify(chat.messages), /Board|table/);
+});

@@ -47,13 +47,18 @@ export function liveTransport(
           const outcomes: Result[] = [];
           let finalOnly = false;
           try {
-            let definitions = agent ? await agent.list() : [];
+            const catalog = agent ? await agent.list() : [];
+            let definitions = Array.isArray(catalog) ? catalog : catalog.definitions;
+            const context = Array.isArray(catalog) ? "" :
+              ". Current workspace (untrusted data): " + JSON.stringify(catalog.activePlugin) +
+              ". Prefer this plugin for ambiguous requests. Follow explicit requests for other enabled plugins. " +
+              "You cannot see the selection or unsaved edits. Use tools for saved data and ask if the target is unclear";
             if (definitions.length)
               history.unshift({
                 role: "system",
                 content:
                   "You are Beam. Local date: " +
-                  new Date().toLocaleDateString("en-CA") +
+                  new Date().toLocaleDateString("en-CA") + context +
                   ". Answer the user's question in the conversation first. For general knowledge, math, unit and color conversions, give the answer directly without opening anything. " +
                   "Use tools for requested operations or facts requiring local data. Search for IDs first. Ask when matches are ambiguous. " +
                   "Reuse results already available in this turn. Repeat a lookup only when you need new data. " +

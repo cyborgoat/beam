@@ -4,7 +4,7 @@ import { createServer } from "vite";
 import { resolve } from "node:path";
 import { oneShotArgument } from "../src/launcherActivation.ts";
 
-test("worker startup, dialog deadlines and session isolation", async t => {
+async function fixture(t) {
   const server = await createServer({
     configFile: false,
     resolve: { alias: { "@beam/plugin-sdk": resolve("packages/plugin-sdk/src/index.ts") } },
@@ -12,6 +12,11 @@ test("worker startup, dialog deadlines and session isolation", async t => {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => server.close());
+  return server;
+}
+
+test("worker startup, dialog deadlines and session isolation", async t => {
+  const server = await fixture(t);
   const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
   const { commands } = await server.ssrLoadModule("/src/bindings.ts");
   const workers = [];
@@ -92,7 +97,12 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   assert.match(errors.pop(), /stopped responding/);
   const picker = await reload();
   picker.send(ready);
+  // A tool can commit after mount starts, while the initial snapshot is in flight.
+  const change = { type: "agent_data_change", documents: { moved: "new", removed: null } };
+  const refreshId = session.dispatch(change);
+  assert.deepEqual(picker.messages.at(-1).event, change);
   picker.send(render);
+  picker.send({ ...render, eventId: refreshId });
   const pick = session.dispatch({ type: "action", actionId: "pick" });
   picker.send({ type: "rpc", id: 12, method: "files.pick" });
   t.mock.timers.tick(60_000);
@@ -211,4 +221,70 @@ test("a detached worker restores the last queued edit and preserves independent 
   tab({ type: "checkpoint", id: 8, exportState: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(messages.at(-1).snapshot, transfer.snapshot);
+});
+
+test("side chat discovers third-party tools and only narrows global access", async t => {
+  const server = await fixture(t);
+  const { Broker } = await server.ssrLoadModule("/src/ai/broker.ts");
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const providers = ["board", "mail", "muted", "disabled", "manual"].map(id => ({
+    id, name: id.toUpperCase(), revision: 1, tools: id !== "manual", selected: id !== "disabled",
+    commands: [{ id: "show", title: "Show" }],
+  }));
+  let enabled = true;
+  commands.agentRequest = async () => JSON.stringify({ enabled, profile: "fixture", providers });
+  const loaded = [];
+  commands.pluginLoadBundle = async id => {
+    loaded.push(id);
+    return { code: "", revision: 1 };
+  };
+  globalThis.window = globalThis;
+  globalThis.Worker = class {
+    postMessage(_, [port]) {
+      this.port = port;
+      port.onmessage = ({ data: { id, params } }) => port.postMessage({ jsonrpc: "2.0", id, result: {
+        resultType: "complete", capabilities: { tools: {} },
+        supportedVersions: [params._meta["io.modelcontextprotocol/protocolVersion"]],
+        structuredContent: { data: { matches: [] } },
+        tools: [{ name: "find", description: "Search", inputSchema: { type: "object", properties: {}, required: [] },
+          _meta: { "beam.x21labs.com/access": "search" } }],
+      } });
+    }
+    terminate() { this.port.close(); }
+  };
+  const broker = new Broker();
+  t.after(() => { broker.dispose(); delete globalThis.Worker; delete globalThis.window; });
+  async function list() {
+    const { port1, port2 } = new MessageChannel();
+    const runs = [];
+    const side = { pluginId: "board", view: "table", excluded: new Set(["muted"]) };
+    broker.attach(port1, "", side, run => runs.push(run));
+    const request = payload => new Promise(resolve => {
+      port2.onmessage = ({ data }) => resolve(data.value);
+      port2.postMessage(payload);
+    });
+    try {
+      const result = await request({ type: "list" });
+      assert.deepEqual(runs, []);
+      if (enabled) {
+        const calls = ["board__find", "mail__find"].map(name => ({ id: name, name, args: "{}" }));
+        const replies = await request({ type: "execute", calls });
+        assert.deepEqual(replies.map(reply => reply.value), [{ matches: [] }, { matches: [] }]);
+        assert.equal(runs.length, 2);
+        assert.equal(runs[0].count, 2);
+        assert.ok(Number.isFinite(runs[0].startedAt));
+        assert.equal(runs[1], undefined);
+      }
+      return result;
+    } finally {
+      port2.close();
+    }
+  }
+  const catalog = await list();
+  assert.deepEqual(loaded, ["board", "mail"]);
+  assert.deepEqual(catalog.activePlugin, { id: "board", name: "BOARD", view: "table" });
+  assert.deepEqual(catalog.definitions.map(d => d.function.name), ["board__find", "mail__find", "suggest_open"]);
+  assert.doesNotMatch(JSON.stringify(catalog.definitions), /(board|manual|muted|disabled)\/show/);
+  enabled = false;
+  assert.deepEqual(await list(), []);
 });

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ActionItem, PluginEvent, ListControl, ListFilter, ViewStatus } from "@beam/plugin-sdk";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import { Choices } from "../../ui/choices";
@@ -6,10 +7,11 @@ import { resolveIconGlyph } from "../../PluginIcon";
 export type Dispatch = (event: PluginEvent) => number | undefined;
 export type Run = (action: ActionItem, itemId?: string) => void;
 
-export function Status({ status }: { status: ViewStatus }) {
+export function Status({ status, children }: { status: ViewStatus; children?: ReactNode }) {
   return <div role={status.kind === "error" ? "alert" : "status"} className="ext-status">
     {status.kind === "loading" && <LoaderCircle className="spin" size={14} />}
     {status.message}
+    {children}
     {status.kind === "progress" && <progress aria-label={status.message} value={status.progress} max={1} />}
   </div>;
 }

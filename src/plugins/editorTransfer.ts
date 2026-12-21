@@ -20,7 +20,9 @@ export interface TransferPayload {
 }
 
 export interface EditorTab extends TabMount {
+  finishSideChat?: () => Promise<void> | undefined;
   draft?: TransferPayload["draft"];
+  chatDrafts?: Map<string, string>;
   position?: EditorPosition;
   onReady(session: PluginSession, tab: TabMetadata | undefined, bundle: PluginBundle): void;
   onFailure(error: string): void;
@@ -48,7 +50,7 @@ export function restorePosition(root: HTMLElement, position: EditorPosition) {
 
 export function useDetach(
   enabled: boolean, panel: boolean, bundle: PluginBundle | null, session: RefObject<PluginSession | null>,
-  root: RefObject<HTMLDivElement | null>, onTransferred: () => void, setError: (message: string) => void,
+  root: RefObject<HTMLElement | null>, onTransferred: () => void, setError: (message: string) => void,
 ) {
   const attempted = useRef(false);
   const busy = useRef(false);

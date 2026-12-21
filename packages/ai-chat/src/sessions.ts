@@ -13,6 +13,7 @@ type Index = { activeId: string; items: Session[] };
 
 const actions = {
   select: { id: "select", label: "Open chat" },
+  rename: { id: "rename", label: "Rename chat" },
   close: { id: "close", label: "Close tab" },
   archive: { id: "archive", label: "Archive chat" },
   restore: { id: "restore", label: "Restore chat" },
@@ -30,7 +31,9 @@ export class Sessions {
   private transport: ChatTransport<UIMessage>;
   private key = "";
   private quick = false;
+  private sidebar = false;
   private quickWrites = 0;
+  private changes?: BroadcastChannel;
   activeId = "";
   saveError?: string;
 
@@ -43,6 +46,7 @@ export class Sessions {
   static async load(ctx: CommandContext, transport: ChatTransport<UIMessage>, fresh = false) {
     const sessions = new Sessions(ctx, transport);
     sessions.quick = ctx.presentation === "inline" && ctx.capabilities.includes("chatPanel");
+    sessions.sidebar = sessions.quick && ctx.capabilities.includes("chatSidebar");
     const { endpoint, model } = ctx.preferences;
     const profile = ctx.preferences["network.profileId"];
     // Earlier hosts cannot distinguish profiles pointing to the same URL.
@@ -57,6 +61,17 @@ export class Sessions {
       }
     }
     if (!sessions.activeId) sessions.create();
+    if (sessions.key && typeof self !== "undefined" && typeof BroadcastChannel !== "undefined") {
+      // Send only invalidations. Always read the actual change from our profile's storage.
+      sessions.changes = new BroadcastChannel(sessions.key);
+      sessions.changes.onmessage = ({ data }) => {
+        if (typeof data !== "string") return;
+        void sessions.syncItem(data).catch(() => {
+          sessions.saveError = "Could not refresh chat history.";
+          sessions.render();
+        });
+      };
+    }
     return sessions;
   }
 
@@ -81,7 +96,7 @@ export class Sessions {
   }
 
   get view() {
-    if (!this.key || this.quick) return undefined;
+    if (!this.key || (this.quick && !this.sidebar)) return undefined;
     return {
       ...actions,
       activeId: this.activeId,
@@ -94,6 +109,27 @@ export class Sessions {
     if (this.quickWrites) throw new Error("Chat is still saving. Try again.");
     if (!this.key || this.saveError) throw new Error(this.saveError ?? "Chat history is unavailable.");
     return { scope: this.key, id: this.activeId, empty: !this.current.messages.length };
+  }
+
+  // Browsing history never changes the full window's active tab.
+  private async refreshHistory() {
+    if (!this.key) return;
+    await this.pending;
+    const prefix = this.key + ":quick:";
+    const keys = (await this.storage.list()).filter(key => key.startsWith(prefix));
+    const saved = new Map<string, Session>();
+    for (const key of keys) {
+      const record = await this.storage.getJson<QuickChat>(key);
+      if (record && key === prefix + record.item.id) saved.set(record.item.id, record.item);
+    }
+    const index = await this.storage.getJson<Index>(this.key);
+    for (const item of index?.items ?? []) {
+      const quick = saved.get(item.id);
+      if (!quick || quick.updatedAt <= item.updatedAt) saved.set(item.id, item);
+    }
+    const local = this.items.filter(item => this.conversations.has(item.id));
+    for (const item of local) saved.delete(item.id);
+    this.items = [...local, ...saved.values()];
   }
 
   async openPanel(snapshot?: unknown) {
@@ -120,7 +156,7 @@ export class Sessions {
         const chat = this.conversations.get(item.id);
         if (chat) chat.messages.splice(0, chat.messages.length, ...messages);
       } else {
-        this.items.push({ ...item, state: "closed" });
+        this.items.push({ ...item, state: item.state === "archived" ? "archived" : "closed" });
       }
       imported.push(key);
     }
@@ -143,7 +179,7 @@ export class Sessions {
   }
 
   // Serialize writes, including deletion, so late stream updates cannot resurrect a chat.
-  private save(item?: Session, remove?: string) {
+  private save(item?: Session) {
     if (!this.key) return this.pending;
     if (this.quick) {
       if (!item) return this.pending;
@@ -167,9 +203,7 @@ export class Sessions {
     const messages = item && JSON.stringify(this.conversations.get(item.id)!.messages);
     this.pending = this.pending.then(async () => {
       if (item && messages) await this.storage.set(this.key + ":" + item.id, messages);
-      if (remove) await this.storage.remove(this.key + ":quick:" + remove);
       await this.storage.set(this.key, index);
-      if (remove) await this.storage.remove(this.key + ":" + remove);
       if (this.saveError) {
         this.saveError = undefined;
         this.render();
@@ -194,8 +228,8 @@ export class Sessions {
     return chat;
   }
 
-  private create() {
-    const blank = this.items.find(item => !item.updatedAt);
+  private create(fresh = false) {
+    const blank = !fresh && this.items.find(item => !item.updatedAt);
     if (blank) { this.activeId = blank.id; return; }
     const item: Session = { id: crypto.randomUUID(), title: "New chat", state: "open", updatedAt: 0 };
     this.items.push(item);
@@ -205,7 +239,9 @@ export class Sessions {
 
   private async activate(item: Session) {
     if (!this.conversations.has(item.id)) {
-      const messages = await this.storage.getJson<UIMessage[]>(this.key + ":" + item.id);
+      const quick = this.sidebar && await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id);
+      const messages = quick && quick.item.id === item.id && quick.item.updatedAt >= item.updatedAt
+        ? quick.messages : await this.storage.getJson<UIMessage[]>(this.key + ":" + item.id);
       if (!messages) throw new Error("Could not load the saved conversation.");
       this.conversation(item).messages.push(...messages);
     }
@@ -235,29 +271,117 @@ export class Sessions {
     await this.pending;
   }
 
-  async action(action: string, id?: string, confirmed?: boolean) {
-    if (action === "new") { this.create(); return; }
+  dispose() {
+    this.changes?.close();
+    this.changes = undefined;
+  }
+
+  private async dismiss(item: Session, state?: "closed" | "archived") {
+    this.conversations.get(item.id)?.stop();
+    this.conversations.delete(item.id);
+    if (state && item.updatedAt) item.state = state;
+    else this.items = this.items.filter(other => other !== item);
+    if (item.id !== this.activeId) return;
+    const next = this.items.filter(other => other.state === "open" &&
+      (!this.sidebar || this.conversations.has(other.id))).at(-1);
+    if (next) await this.activate(next);
+    else this.create();
+  }
+
+  private async syncItem(id: string) {
+    const item = this.items.find(other => other.id === id);
+    if (!item?.updatedAt) return;
+    await this.pending;
+    const index = await this.storage.getJson<Index>(this.key);
+    const saved = index?.items.find(other => other.id === id) ??
+      (await this.storage.getJson<QuickChat>(this.key + ":quick:" + id))?.item;
+    if (!saved) await this.dismiss(item);
+    else {
+      item.title = saved.title;
+      if (saved.state === "archived") await this.dismiss(item, "archived");
+      else if (item.state === "archived") item.state = "closed";
+    }
+    this.render();
+  }
+
+  // A sidebar can see chats from other windows. Patch just the requested row
+  // and its pending quick copy, keeping unrelated tabs and their focus intact.
+  private async editHistory(item: Session, operation: "rename" | "archive" | "restore" | "delete", title?: string) {
+    const id = item.id;
+    if (operation === "archive" || operation === "delete") this.stop(item);
+    await this.pending;
+    const quickKey = this.key + ":quick:" + id;
+    const index = await this.storage.getJson<Index>(this.key);
+    const saved = index?.items.find(other => other.id === id);
+    const quick = await this.storage.getJson<QuickChat>(quickKey);
+    if (!saved && !quick && operation !== "delete") throw Error("This conversation is no longer available.");
+    const update = (row: Session) => {
+      if (operation === "rename" && title) row.title = title;
+      if (operation === "archive") row.state = "archived";
+      if (operation === "restore") row.state = this.sidebar ? "closed" : "open";
+    };
+    if (operation === "delete") {
+      await this.storage.remove(quickKey);
+      if (index) index.items = index.items.filter(other => other.id !== id);
+    } else {
+      if (quick) {
+        update(quick.item);
+        await this.storage.set(quickKey, JSON.stringify(quick));
+      }
+      if (saved) update(saved);
+    }
+    if (index && saved) {
+      if (!this.sidebar && operation === "restore") index.activeId = id;
+      if (index.activeId === id && (operation === "archive" || operation === "delete")) {
+        index.activeId = index.items.filter(other => other.state === "open").at(-1)?.id ?? "";
+      }
+      await this.storage.set(this.key, JSON.stringify(index));
+    }
+    if (operation === "delete") await this.storage.remove(this.key + ":" + id);
+    this.changes?.postMessage(id);
+    if (operation === "delete" || operation === "archive") {
+      await this.dismiss(item, operation === "archive" ? "archived" : undefined);
+    } else if (operation === "restore") await this.activate(item);
+    else update(item);
+    this.saveError = undefined;
+  }
+
+  async action(action: string, id?: string, confirmed?: boolean, payload?: unknown) {
+    if (this.sidebar && action === "history") return this.refreshHistory();
+    if (this.sidebar && action === "transferred") {
+      // The full window now owns this chat. Don't keep a second writable copy.
+      this.conversations.delete(this.activeId);
+      this.items = this.items.filter(item => item.id !== this.activeId);
+      this.create();
+      return;
+    }
+    if (action === "new") {
+      this.create(this.sidebar && !!id);
+      return;
+    }
     if (action === "stop") {
       this.stop(this.items.find(item => item.id === this.activeId)!);
       return;
     }
     const item = this.items.find(item => item.id === id);
     if (!item) return;
-    if (action === "select" || action === "restore") {
+    if (action === "select") {
       await this.activate(item);
       return this.save();
     }
-    if (action !== "close" && action !== "archive" && !(action === "delete" && confirmed)) return;
-    this.stop(item);
-    const remove = action === "delete";
-    if (remove || !item.updatedAt) this.items = this.items.filter(other => other !== item);
-    else item.state = action === "archive" ? "archived" : "closed";
-    this.conversations.delete(item.id);
-    if (item.id === this.activeId) {
-      const next = this.items.filter(other => other.state === "open").at(-1);
-      if (next) await this.activate(next);
-      else this.create();
+    if (!this.sidebar && action === "close") {
+      this.stop(item);
+      await this.dismiss(item, "closed");
+      return this.save();
     }
-    await this.save(undefined, remove ? item.id : undefined);
+    if (!item.updatedAt || !this.key) return;
+    if (action === "rename") {
+      const title = typeof payload === "string" ? payload.trim() : "";
+      if (!title || title.length > 100 || title === item.title) return;
+      return this.editHistory(item, action, title);
+    }
+    if (action === "archive" || action === "restore" || (action === "delete" && confirmed)) {
+      return this.editHistory(item, action);
+    }
   }
 }

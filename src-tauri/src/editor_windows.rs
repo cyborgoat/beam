@@ -4,7 +4,7 @@
 use crate::preferences;
 use crate::{
     error_message,
-    plugins::dynamic::{plugin_load_bundle, PluginWindowSpec},
+    plugins::dynamic::{plugin_load_bundle, PluginWindowSpec, AI_ID},
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -156,7 +156,13 @@ pub async fn open_plugin_tab(
     payload: String,
     only_existing: bool,
 ) -> Result<bool, String> {
-    if window.label() != "main" || payload.len() > 4 * 1024 * 1024 {
+    // A detached plugin editor can transfer its host-owned side chat only.
+    let launcher = window.label() == "main";
+    let side_chat = window.label().starts_with(PREFIX)
+        && plugin_id == AI_ID
+        && command_id == "chat"
+        && !only_existing;
+    if (!launcher && !side_chat) || payload.len() > 4 * 1024 * 1024 {
         return Err("Invalid or oversized tab transfer.".into());
     }
     open_tab(
@@ -166,6 +172,7 @@ pub async fn open_plugin_tab(
         revision,
         payload,
         only_existing,
+        launcher,
     )
     .await
 }
@@ -178,6 +185,7 @@ pub(crate) async fn open_tab(
     revision: u32,
     payload: String,
     only_existing: bool,
+    hide_launcher: bool,
 ) -> Result<bool, String> {
     let label = format!("{PREFIX}{plugin_id}");
     let existing = app.get_webview_window(&label);
@@ -252,7 +260,7 @@ pub(crate) async fn open_tab(
             let _ = w.destroy();
         }
     }
-    if result.is_ok() {
+    if result.is_ok() && hide_launcher {
         crate::hide_launcher(app);
     }
     result.map(|_| true)

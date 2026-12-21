@@ -166,6 +166,7 @@ const tool = (v: unknown) => object(v) && (v.kind === "action"
 
 function chatSessions(value: unknown): boolean {
   if (!object(value) || !text(value.activeId) || !Array.isArray(value.items) ||
+      !optional(value.rename, validAction) ||
       ![value.select, value.close, value.archive, value.restore, value.delete].every(validAction)) return false;
   const ids = new Set<string>();
   let active = false;

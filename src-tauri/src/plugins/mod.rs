@@ -250,6 +250,7 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
                 revision,
                 payload.to_string(),
                 false,
+                true,
             )
             .await?;
         }

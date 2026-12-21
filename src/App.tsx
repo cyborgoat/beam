@@ -1,3 +1,4 @@
+import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut } from "./shortcuts";
 import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
 import { oneShotArgument, PendingOpen } from "./launcherActivation";
@@ -147,6 +148,7 @@ export function App({
   const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
   const [actionRowId, setActionRowId] = useState<string | null>(null);
+  const [sideChat, setSideChat] = useState(false);
   const [viewStack, setViewStack] = useState<ActivePluginTarget[]>([]);
   const [pluginRevisions, setPluginRevisions] = useState<Record<string,number>>({});
   const [summonTick, setSummonTick] = useState(0);
@@ -286,29 +288,7 @@ export function App({
     };
   }, [pendingOpen]);
 
-  useEffect(() => {
-    const element = launcher.current;
-    if (!native || !element) return;
-
-    let active = true;
-    let height = 0;
-    let resize = Promise.resolve();
-    const observer = new ResizeObserver(() => {
-      const nextHeight = Math.ceil(element.getBoundingClientRect().height);
-      if (height === nextHeight) return;
-      height = nextHeight;
-      resize = resize.then(async () => {
-        if (active && height === nextHeight) await commands.resizeLauncher(nextHeight);
-      }).catch((reason: unknown) => {
-        if (active) setError(errorMessage(reason));
-      });
-    });
-    observer.observe(element, { box: "border-box" });
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, []);
+  useLauncherSize(launcher, native, sideChat, setError);
 
   useEffect(() => {
     if (!native || !search.term) return;
@@ -354,7 +334,7 @@ export function App({
     const initialHeight = Math.ceil(launcher.current?.getBoundingClientRect().height ?? 0);
     void (async () => {
       if (initialHeight > 0) {
-        await commands.resizeLauncher(initialHeight).catch(() => {});
+        await commands.resizeLauncher(initialHeight, false).catch(() => {});
       }
       await commands.launcherReady();
     })();
@@ -780,6 +760,7 @@ export function App({
             <PluginView
               key={viewStack.length}
               guardHandoff={guardHandoff}
+              onSideChat={setSideChat}
               composerRef={transition.composerRef}
               target={activePlugin}
               revision={pluginRevisions[activePlugin.pluginId] ?? 0}

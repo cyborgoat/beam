@@ -1,5 +1,6 @@
 import type { LaunchArgument } from "../launcherActivation";
 import { AI_CHAT_ID } from "../ai/access";
+import type { Broker, SideContext, ToolRun } from "../ai/broker";
 import { Channel } from "@tauri-apps/api/core";
 import { rpcTimeoutMs, viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
 import type {
@@ -49,6 +50,7 @@ export interface TabMount {
 }
 
 export interface PluginSessionCallbacks {
+  onToolRun?: (chatId: string, run?: ToolRun) => void;
   onRender: (view: PluginView, eventId?: number) => void;
   onToast: (message: string) => void;
   onError: (message: string, fatal: boolean, eventId?: number) => void;
@@ -71,7 +73,7 @@ function samePreferences(left: Record<string, string>, right: Record<string, str
 }
 
 export class PluginSession {
-  private broker?: import("../ai/broker").Broker;
+  private broker?: Broker;
   private snapshots = new Map<string, string | null>();
   private checkpointId = 0;
   private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
@@ -105,6 +107,7 @@ export class PluginSession {
     private readonly argument: LaunchArgument,
     private readonly callbacks: PluginSessionCallbacks,
     private readonly tab?: TabMount,
+    private readonly sideContext?: (chatId: string) => SideContext,
   ) {}
 
   async refresh(force = false): Promise<void> {
@@ -152,7 +155,9 @@ export class PluginSession {
         if (this.worker !== worker) return;
         const message = event.data as { type: string; chatId?: string };
         if (this.broker && message?.type === "agent" && message.chatId && event.ports.length) {
-          this.broker.attach(event.ports[0], SANDBOX_BOOTSTRAP);
+          const { chatId } = message;
+          this.broker.attach(event.ports[0], SANDBOX_BOOTSTRAP, this.sideContext?.(chatId),
+            run => this.callbacks.onToolRun?.(chatId, run));
           return;
         }
         this.handleWorkerMessage(event.data);
@@ -171,7 +176,9 @@ export class PluginSession {
   }
 
   dispatch(event: PluginEvent): number | undefined {
-    if (!this.rendered) return undefined;
+    // The SDK serializes events behind mount. Don't lose a commit that lands
+    // after the initial storage read but before the worker's first render.
+    if (!this.rendered && !(this.mounted && event.type === "agent_data_change")) return undefined;
     const eventId = this.acknowledgesEvents ? ++this.eventId : undefined;
     // Repeated typing must not keep a wedged worker alive indefinitely.
     if (eventId !== undefined && this.actionTimer === undefined) this.awaitAction();
@@ -219,6 +226,20 @@ export class PluginSession {
     window.clearTimeout(this.actionTimer);
     this.actionTimer = undefined;
     this.actionDeadline = 0;
+  }
+
+  // Cancel unapproved actions immediately, then flush the inline history record.
+  async closeSideChat() {
+    this.broker?.dispose();
+    if (!this.rendered) return this.terminate();
+    this.dispatch({ type: "panel_close" });
+    try {
+      await this.checkpoint();
+    } catch {
+      // A failed worker has already stopped.
+    } finally {
+      this.terminate();
+    }
   }
 
   terminate(): void {
@@ -287,7 +308,7 @@ export class PluginSession {
         documentId: this.tab?.documentId,
         openDocuments: this.tab?.openDocuments,
         snapshot: this.tab?.snapshot,
-        capabilities: [...(this.broker ? ["agent"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
+        capabilities: [...(this.broker ? ["agent"] : []), ...(this.sideContext ? ["chatSidebar"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
           "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,

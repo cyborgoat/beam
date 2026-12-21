@@ -1,5 +1,5 @@
 import { agentRequest, type Provider, type Status } from "./access";
-import { ask } from "./Review";
+import { ask as review } from "./Review";
 import { connection, toolCallKey, type Overlay, type Spec } from "./mcp";
 import type { Call, Result } from "../../packages/ai-chat/src/agent";
 
@@ -33,6 +33,14 @@ function command(provider: Provider, id: string, arg?: string) {
   };
 }
 
+export type SideContext = { pluginId: string; view: string; excluded: ReadonlySet<string> };
+
+function scopedProviders(providers: Provider[], side?: SideContext) {
+  return providers.filter(p => p.selected && (!side || (p.tools && !side.excluded.has(p.id))));
+}
+
+export type ToolRun = { count: number; startedAt: number; pausedAt?: number };
+
 export class Broker {
   private readonly controller = new AbortController();
 
@@ -40,7 +48,7 @@ export class Broker {
     this.controller.abort();
   }
 
-  attach(port: MessagePort, bootstrap: string) {
+  attach(port: MessagePort, bootstrap: string, side?: SideContext, report?: (run?: ToolRun) => void) {
     const controller = new AbortController();
     const signal = controller.signal;
     const tools = new Map<string, Tool>();
@@ -49,7 +57,25 @@ export class Broker {
       round = 0;
     let busy = false;
     const duplicates = new Set<string>();
+    let run: ToolRun | undefined;
+    function update(next?: ToolRun) {
+      if (run === next) return;
+      run = next;
+      report?.(next);
+    }
+    // Time each batch independently. Queued dialogs and time spent deciding
+    // are excluded, even when multiple destructive actions need approval.
+    async function ask(...args: Parameters<typeof review>) {
+      const pausedAt = performance.now();
+      if (run) update({ ...run, pausedAt });
+      try {
+        return await review(...args);
+      } finally {
+        if (run) update({ count: run.count, startedAt: run.startedAt + (performance.now() - pausedAt) });
+      }
+    }
     const close = () => {
+      update();
       controller.abort();
       this.controller.signal.removeEventListener("abort", close);
       port.close();
@@ -59,7 +85,8 @@ export class Broker {
     const discover = async () => {
       status = await agentRequest("status");
       if (!status.enabled) return [];
-      status.providers = status.providers.filter((p) => p.selected);
+      status.providers = scopedProviders(status.providers, side);
+      const current = side && status.providers.find(p => p.id === side.pluginId);
       const definitions = [];
       for (const provider of status.providers.filter((p) => p.tools)) {
         signal.throwIfAborted();
@@ -85,7 +112,7 @@ export class Broker {
           /* One invalid extension must not break other integrations. */
         }
       }
-      const fallback = status.providers.flatMap((p) =>
+      const fallback = status.providers.filter(p => p !== current).flatMap((p) =>
         p.commands.map(
           (c) =>
             p.id +
@@ -118,10 +145,15 @@ export class Broker {
             },
           },
         });
-      return definitions.slice(0, 100);
+      const catalog = definitions.slice(0, 100);
+      return current && side ? {
+        definitions: catalog,
+        activePlugin: { id: current.id, name: current.name, view: side.view },
+      } : catalog;
     };
     const batch = async (calls: Call[]) => {
       if (!status?.enabled || ++round > 8 || (count += calls.length) > 24) throw Error("Tool limit reached.");
+      update({ count: calls.length, startedAt: performance.now() });
       const results: Result[] = calls.map(() => failed(deny));
       const byKey: Overlay = new Map();
       const pending: Staged[] = [];
@@ -132,7 +164,7 @@ export class Broker {
           const args = JSON.parse(c.args || "{}");
           if (c.name === "suggest_open") {
             const [id, cmd] = String(args.command).split("/");
-            const p = status.providers.find((p) => p.id === id);
+            const p = status.providers.find((p) => p.id === id && p.id !== side?.pluginId);
             const open = p && command(p, cmd, typeof args.argument === "string" ? args.argument : undefined);
             if (
               p &&
@@ -319,7 +351,7 @@ export class Broker {
             results[i] = {
               summary: item.label,
               value: { applied: true, operation: calls[i].name },
-              open: item.danger ? undefined : suggestion,
+              open: item.danger || p.id === side?.pluginId ? undefined : suggestion,
             };
           } catch {
             if (k) skipped.add(k);
@@ -361,6 +393,7 @@ export class Broker {
       } catch {
         port.postMessage({ error: inactive });
       } finally {
+        update();
         busy = false;
       }
     };

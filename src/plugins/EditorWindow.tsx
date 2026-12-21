@@ -91,7 +91,12 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           if (!existing.meta?.panel || !existing.session || existing.stopped || existing.mount.revision !== request.revision) {
             throw new Error("Reopen the chat window to continue.");
           }
-          existing.mount.draft = payload.draft;
+          const draft = payload.draft;
+          const local = draft && existing.mount.chatDrafts?.get(draft.sessionId);
+          if (local && local !== draft?.text) {
+            throw new Error("This chat already has an unsent message in AI Chat. Finish it there first.");
+          }
+          existing.mount.draft = draft;
           try {
             await existing.session.openPanel(payload.snapshot);
           } catch (error) {
@@ -144,6 +149,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       snapshot: payload?.snapshot,
       position: payload?.position,
       draft: payload?.draft,
+      chatDrafts: payload?.tab.panel ? new Map() : undefined,
       onAction: (action, id) => {
         if (this.closing || (this.state.picker ?? this.state.active) !== page) return;
         if (action === "tabs.close") void this.close(page);
@@ -231,6 +237,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           if (!tab || tab.dirty) throw new Error("Save did not finish. Review this document before closing.");
         }
       }
+      await Promise.all((only ? [only] : this.state.tabs).map(page => page.mount.finishSideChat?.()));
       if (!only || this.state.tabs.length === 1) await commands.closePluginWindow(false);
       else this.remove(only);
     } catch (reason) {
@@ -307,8 +314,9 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       </div>}
       {prompt && <ConfirmDialog title={"Close “" + label(prompt.page) + "”?"}
         description={prompt.page.stopped ? "The editor stopped. Cancel to copy your work, or discard this tab." : "Save your changes before closing?"}
-        confirmLabel="Discard" onCancel={() => prompt.decide("cancel")} onConfirm={() => prompt.decide("discard")}>
-        {!prompt.page.stopped && <Button onClick={() => prompt.decide("save")}>Save</Button>}
+        confirmLabel={prompt.page.stopped ? "Discard" : "Save"} neutral={!prompt.page.stopped}
+        onCancel={() => prompt.decide("cancel")} onConfirm={() => prompt.decide(prompt.page.stopped ? "discard" : "save")}>
+        {!prompt.page.stopped && <Button variant="ghost" onClick={() => prompt.decide("discard")}>Discard</Button>}
       </ConfirmDialog>}
     </main>;
   }

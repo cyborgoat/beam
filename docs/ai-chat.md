@@ -22,6 +22,16 @@ Start with a model that supports tool calls. [Install a plugin](plugins.md) and 
 
 For a batch of edits, expand a change to inspect it. Clear the checkboxes for edits you want to skip and apply the rest. Beam asks separately before a destructive operation. Cancel to leave the pending proposal unapplied.
 
+## Ask AI inside a plugin
+
+In a plugin with AI tools, select **Ask AI** in the toolbar or Actions menu, or press **⌘J** on macOS or **Ctrl+J** on Windows. The side panel uses your active model profile. Opening the panel sends nothing.
+
+With the current integration enabled, the model gets the plugin name, ID and view type to help interpret your request. Beam leaves your search query, selection and unsaved drafts out of this context. Tools can read saved data. You can ask about another enabled integration in the same conversation. Use **Tools** in the side panel to limit integrations for just this conversation.
+
+Use **New chat** to start over, or **Chat history** to switch between recent and archived conversations for your current profile. Open **…** beside a saved conversation to rename, archive, restore or delete it. Deletion requires confirmation and removes the local conversation from this profile. Unsent drafts stay with each conversation during the session. Choose **Open in AI Chat** to move the selected conversation and draft to the full window. Finish or stop the current reply first.
+
+Press **Esc** to collapse the panel. Reopen it to continue, including any unsent draft. Each editor tab has its own chat. Leaving the plugin or closing its tab ends the session and discards unsent text. Find sent messages in **AI Chat** history under the same profile.
+
 ## What your provider receives
 
 When you send a message, your configured provider receives conversation text. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.

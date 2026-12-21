@@ -1,8 +1,9 @@
-import { AI_CHAT_ID } from "../ai/access";
+import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
+import { SideChat, askShortcut } from "../ai/SideChat";
 import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
-import { ExternalLink, Check, ListTree, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
+import { ExternalLink, Check, ListTree, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
@@ -32,6 +33,7 @@ const GridBody = lazy(() => import("./views/GridView"));
 const CalendarBody = lazy(() => import("./views/CalendarView"));
 
 type Props = {
+  onSideChat?: (open: boolean) => void;
   guardHandoff?: React.Ref<(open: () => void) => void>;
   composerRef?: (node: HTMLFormElement | null) => void;
   tab?: EditorTab;
@@ -95,7 +97,11 @@ export default function PluginView(props: Props) {
   );
 }
 
-function PluginContent({ guardHandoff, composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop, onHandoff }: Props) {
+function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop, onHandoff }: Props) {
+  const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
+  const [sideBusy, setSideBusy] = useState(false);
+  const sidePanel = useRef<HTMLElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -122,11 +128,12 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
 
   useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
-  const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent } =
+  const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
     usePluginSession(target, revision, onPop, showToast, tab, finishExternalOpen);
 
-  function hasUnsavedWork() {
-    return view?.tab?.dirty || (view?.kind === "form" && view.dirty) ||
+  function hasUnsavedWork(transferred = false) {
+    return sideBusy || (!transferred && sidePanel.current?.querySelector<HTMLTextAreaElement>(".ext-prompt textarea")?.value) ||
+      view?.tab?.dirty || (view?.kind === "form" && view.dirty) ||
       (view?.kind === "chat" && (view.stopAction ||
         contentRef.current?.querySelector<HTMLTextAreaElement>(".ext-prompt textarea")?.value));
   }
@@ -156,7 +163,6 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
     setPendingHandoff(() => open);
   });
 
-  const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, tab ? undefined : view?.preferredHeight);
   const dispatch = useCallback<Dispatch>(event => sessionRef.current?.dispatch(event), [sessionRef]);
   const thumbnail = useCallback((fileId: string) => sessionRef.current?.thumbnail(fileId), [sessionRef]);
   const openLink = bundle?.permissions.includes("open_url")
@@ -167,6 +173,14 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
   const chat = view?.kind === "chat";
   const transform = view?.kind === "transform";
   const paired = transform ? splitControls(view) : undefined;
+  const canAsk = !!(view && bundle?.tools && target.pluginId !== AI_CHAT_ID && tab?.presentation !== "picker");
+  const sideOpen = canAsk && side === "open";
+  const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, tab ? undefined : view?.preferredHeight, sideOpen && !tab);
+  useLayoutEffect(() => {
+    if (!sideOpen || !onSideChat) return;
+    onSideChat(true);
+    return () => onSideChat(false);
+  }, [sideOpen, onSideChat]);
   const hasEditor = view?.kind === "form" || chat || transform;
   const list = view?.kind === "list" ? view : undefined;
   const filters = list?.controls?.flatMap(c => c.kind === "filter" ? [c.filter] : []);
@@ -205,6 +219,21 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
     searchInputRef.current ?? contentRef.current?.querySelector<HTMLElement>("[data-field-focus] button, input[data-field-focus]") ??
       firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, []);
 
+  const toggleSide = useCallback(() => {
+    if (sideOpen) {
+      setSide("collapsed");
+      const field = returnFocus.current;
+      (field?.isConnected ? field : focusTarget())?.focus({ preventScroll: true });
+    } else {
+      const field = document.activeElement;
+      returnFocus.current = field instanceof HTMLElement && contentRef.current?.contains(field)
+        && !field.closest("button, .action-panel") ? field : focusTarget();
+      setFilterId(undefined);
+      setActionsOpen(false);
+      setSide("open");
+    }
+  }, [sideOpen, focusTarget]);
+
   const formLayout = view?.kind === "form" ? view.layout : undefined;
   const hasPairedControls = !!paired;
   const previousSummon = useRef(summonTick);
@@ -214,6 +243,7 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
     const resuming = previousSummon.current !== summonTick;
     previousSummon.current = summonTick;
     if (!active || moving) return;
+    if (!overlay && document.activeElement?.closest(".ext-side-chat")) return;
     // A shortcut can bring the same WebView back with its selection intact.
     // Only recover a field if the platform dropped DOM focus during the switch.
     if (resuming && !tab) {
@@ -295,6 +325,17 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
   }, [trackedId, generation, screen]);
 
   useEffect(() => {
+    if (!bundle?.tools) return;
+    type Change = { pluginId: string; documents: Record<string, string | null> };
+    const stop = listen<Change>("beam://agent-data-change", ({ payload }) => {
+      if (payload.pluginId === target.pluginId) {
+        dispatch({ type: "agent_data_change", documents: payload.documents });
+      }
+    });
+    return () => { void stop.then(unlisten => unlisten()); };
+  }, [bundle?.tools, target.pluginId, dispatch]);
+
+  useEffect(() => {
     if (!bundle?.permissions.includes("notes:folder")) return;
     let timer: ReturnType<typeof setTimeout>;
     const stop = listen("beam://notes-changed", () => {
@@ -340,9 +381,8 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
 
   const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
     if (target.pluginId === AI_CHAT_ID && action.id.startsWith("agent.open.") && action.payload) {
-      const { id, revision } = action.payload as { id: string; revision: number };
-      void commands.agentRequest(JSON.stringify({ id, revision, op: "open", value: action.payload }))
-        .then(result => { if (JSON.parse(result)?.handoff) finishExternalOpen(); })
+      void openAgentDestination(action.payload)
+        .then(handoff => { if (handoff) finishExternalOpen(); })
         .catch(reason => setError(errorMessage(reason)));
       return;
     }
@@ -435,6 +475,11 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
     const entries = availableActions.map(({ action, itemId }) =>
       toPanelEntry(action, () => dispatchAction(action, itemId)),
     );
+    if (canAsk) entries.push({
+      id: "__beam_ask_ai", label: sideOpen ? "Collapse Quick AI" : "Ask AI",
+      group: 98, icon: MessageSquareText, keybinding: askShortcut,
+      run: () => { setActionsOpen(false); toggleSide(); },
+    });
     if (detachable) entries.push({
       id: "__beam_pop_out", label: popOutLabel, group: 98, icon: ExternalLink, keybinding: "mod+shift+Enter",
       run: () => { setActionsOpen(false); void detach(false); },
@@ -447,7 +492,7 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
       run: configurePlugin,
     });
     return entries;
-  }, [availableActions, dispatchAction, configurePlugin, detachable, detach, popOutLabel]);
+  }, [availableActions, dispatchAction, configurePlugin, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
 
   function toggleFilter(id: string, button: HTMLButtonElement) {
     filterTriggerRef.current = button;
@@ -521,7 +566,13 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
       return;
     }
 
-    if (event.target instanceof Element && event.target.closest(".ext-chat-popover, .ext-history-trigger[aria-expanded=true], .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
+    if (event.target instanceof Element && event.target.closest(".ui-dialog, .ext-chat-popover, .ext-history-trigger[aria-expanded=true], .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
+    if (canAsk && (matchesShortcut(event, askShortcut) || (sideOpen && !overlay && event.key === "Escape"))) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggleSide();
+      return;
+    }
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
       event.preventDefault();
       if (event.repeat) return;
@@ -632,6 +683,12 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
       <ChevronLeft size={18} />
     </button>
   );
+  const askButton = canAsk && <button type="button" className="toolbar-button ext-ask-ai"
+    aria-expanded={sideOpen} title={"Ask AI · " + formatShortcut(askShortcut)}
+    onMouseDown={event => event.preventDefault()} onClick={toggleSide}>
+    {sideBusy && !sideOpen ? <LoaderCircle size={14} className="spin" /> : <MessageSquareText size={14} />}
+    Ask AI
+  </button>;
   const actionsTrigger = (
     <button
       ref={actionsTriggerRef}
@@ -657,7 +714,7 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
     </span>
   );
 
-  return (
+  return <>
     <div ref={contentRef} inert={moving || !active} aria-busy={moving}
       onFocusCapture={event => {
         if (event.target.matches(".ext-form input,.ext-form textarea")) lastField.current = event.target;
@@ -730,6 +787,7 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
             {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
+        {askButton}
         {chat && !setupRequired && target.pluginId === AI_CHAT_ID && <ChatTools />}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
           <Select label="Connection profile" options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
@@ -895,10 +953,10 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
               <strong>{view.status?.message ?? "Set up a connection"}</strong>
               <Button onClick={configurePlugin}>Open Settings</Button>
             </div>
-          </div> : <ChatBody view={view} tab={tab} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
+          </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
             actionsTrigger={actionsTrigger} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
-            panes={paired} back={back} onControlChange={changeControl}
+            panes={paired} back={<>{back}{paired && askButton}</>} onControlChange={changeControl}
             acknowledgedEvent={acknowledgedEvent} run={dispatchAction} openLink={openLink} />}
           {view?.kind === "grid" && <GridBody view={view} selectedIndex={selectedIndex} select={selectItem}
             run={dispatchAction} thumbnail={thumbnail} />}
@@ -980,5 +1038,13 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
         )}
       </section>
     </div>
-  );
+    {canAsk && bundle && view && side !== "new" && <SideChat
+      pluginId={target.pluginId} name={bundle.name} kind={view.kind} open={sideOpen}
+      panel={sidePanel} tab={tab} onHandoff={finishExternalOpen}
+      onTransferred={hasOtherDrafts => {
+        if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onHandoff?.();
+        else toggleSide();
+      }}
+      active={active && !moving} toggle={toggleSide} onBusy={setSideBusy} onToast={showToast} />}
+  </>;
 }

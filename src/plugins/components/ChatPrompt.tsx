@@ -14,7 +14,11 @@ export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, d
   const sessionId = view.sessions?.activeId ?? view.navigationKey;
   const [draft, setDraft] = useState(() => initialDraft ?? (sessionId ? drafts?.get(sessionId) ?? "" : ""));
   useEffect(() => {
-    if (initialDraft && sessionId) drafts?.set(sessionId, initialDraft);
+    if (initialDraft && sessionId) {
+      // The destination may already be displaying this conversation.
+      setDraft(initialDraft);
+      drafts?.set(sessionId, initialDraft);
+    }
   }, [drafts, sessionId, initialDraft]);
   function edit(value: string) {
     if (sessionId) drafts?.set(sessionId, value);

@@ -1,6 +1,7 @@
 import type { PluginView } from "@beam/plugin-sdk";
 import { useEffect, useRef, useState } from "react";
 import type { LaunchArgument } from "../launcherActivation";
+import type { SideContext, ToolRun } from "../ai/broker";
 import type { PluginBundle } from "../bindings";
 import { PluginSession, type TabMount } from "./runtime";
 
@@ -10,16 +11,18 @@ export interface ActivePluginTarget {
   title: string;
   icon: string;
   argument: LaunchArgument;
+  sideContext?: (chatId: string) => SideContext;
 }
 
 export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount, onHandoff?: () => void) {
-  const { pluginId, commandId, argument } = target;
+  const { pluginId, commandId, argument, sideContext } = target;
   const sessionRef = useRef<PluginSession | null>(null);
   const onPopRef = useRef(onPop);
   onPopRef.current = onPop;
   const handoffRef = useRef(onHandoff);
   handoffRef.current = onHandoff;
 
+  const [runs, setRuns] = useState(() => new Map<string, ToolRun>());
   const [view, setView] = useState<PluginView | null>(null);
   const [bundle, setBundle] = useState<PluginBundle | null>(null);
   const [stopped, setStopped] = useState(false);
@@ -41,6 +44,14 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
         setGeneration((value) => value + 1);
       },
       onLoaded: setBundle,
+      onToolRun(chatId, run) {
+        setRuns(previous => {
+          const next = new Map(previous);
+          if (run) next.set(chatId, run);
+          else next.delete(chatId);
+          return next;
+        });
+      },
       onRender(nextView, eventId) {
         if (eventId !== undefined) setAcknowledgedEvent(eventId);
         setView(nextView);
@@ -59,17 +70,20 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       onToast,
       onPop: () => onPopRef.current(),
       onHandoff: () => handoffRef.current?.(),
-    }, tab);
+    }, tab, sideContext);
     sessionRef.current = session;
     return () => {
-      session.terminate();
+      if (sideContext) void session.closeSideChat();
+      else session.terminate();
       sessionRef.current = null;
     };
-  }, [pluginId, commandId, argument, onToast, tab]);
+  }, [pluginId, commandId, argument, onToast, tab, sideContext]);
 
   useEffect(() => {
     void sessionRef.current?.refresh();
-  }, [pluginId, commandId, argument, revision, onToast]);
+  }, [pluginId, commandId, argument, revision, onToast, sideContext]);
 
-  return { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent };
+  const toolRun = view?.kind === "chat" && view.stopAction
+    ? runs.get(view.sessions?.activeId ?? view.navigationKey ?? "") : undefined;
+  return { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun };
 }

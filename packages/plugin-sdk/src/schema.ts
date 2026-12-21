@@ -439,6 +439,8 @@ export interface ChatSessions {
   }[];
   select: ActionItem;
   close: ActionItem;
+  /** Optional. Receives the new chat title as a string in the action payload. */
+  rename?: ActionItem;
   archive: ActionItem;
   restore: ActionItem;
   delete: ActionItem;
@@ -506,6 +508,8 @@ export type PluginEvent =
   | { type: "date_change"; value: string }
   | { type: "selection_change"; itemId: string }
   | { type: "notes_change" }
+  /** A reviewed tool write committed. Refresh saved data without replacing unsaved edits. */
+  | { type: "agent_data_change"; documents?: Record<string, string | null> }
   | { type: "search_change"; value: string }
   | { type: "filter_change"; filterId: string; value: string }
   | { type: "action"; actionId: string; itemId?: string; payload?: unknown; confirmed?: true }

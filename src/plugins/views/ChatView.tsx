@@ -2,7 +2,8 @@ import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
 import { ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, LoaderCircle, MessageSquareText, Wrench } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { groupActivity, type ActivityGroup } from "./chatActivity";
+import type { ToolRun } from "../../ai/broker";
+import { formatElapsed, groupActivity, type ActivityGroup } from "./chatActivity";
 import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
 import { ChatPrompt } from "../components/ChatPrompt";
 import type { EditorTab } from "../editorTransfer";
@@ -14,10 +15,31 @@ import { Status, type Dispatch, type Run } from "../components/ViewTools";
 
 type ChatProps = {
   tab?: EditorTab;
+  toolRun?: ToolRun;
+  sidebarDrafts?: Map<string, string>;
   composerRef?: (node: HTMLFormElement | null) => void;
   actionsTrigger: ReactNode; feedback: ReactNode; grip: ReactNode;
   view: ChatView; run: Run; dispatch: Dispatch; openLink?: (url: string) => void;
 };
+
+// Only this small status row ticks. Switching chats or reopening the panel
+// reads the original monotonic timestamp instead of starting a new timer.
+function ToolProgress({ run }: { run: ToolRun }) {
+  const { count, startedAt, pausedAt } = run;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (pausedAt !== undefined) return;
+    const interval = window.setInterval(() => tick(n => n + 1), 1000);
+    return () => window.clearInterval(interval);
+  }, [startedAt, pausedAt]);
+  const message = pausedAt !== undefined ? "Waiting for approval…"
+    : count === 1 ? "Executing tool…" : "Executing " + count + " tools…";
+  return <Status status={{ kind: "loading", message }}>
+    <span className="ext-tool-elapsed" role="timer" aria-label="Tool execution time" aria-live="off">
+      {formatElapsed((pausedAt ?? performance.now()) - startedAt)}
+    </span>
+  </Status>;
+}
 
 function Activity({ group }: { group: ActivityGroup }) {
   const thinking = group.kind === "thinking";
@@ -102,7 +124,7 @@ function Message({ message, run, openLink }: Pick<ChatProps, "run" | "openLink">
 
 export default function ChatBody(props: ChatProps) {
   const { view, run, openLink, feedback, grip } = props;
-  const [drafts] = useState(() => new Map<string, string>());
+  const [drafts] = useState(() => props.sidebarDrafts ?? props.tab?.chatDrafts ?? new Map<string, string>());
   const activeId = view.sessions?.activeId ?? view.navigationKey;
   const incoming = props.tab?.draft;
   useEffect(() => {
@@ -113,10 +135,11 @@ export default function ChatBody(props: ChatProps) {
     for (const id of drafts.keys()) if (!open.has(id)) drafts.delete(id);
   }, [drafts, view.sessions]);
   const empty = !view.messages.length;
-  const toolProgress = view.status?.kind === "loading" && view.stopAction && view.messages.at(-1)?.activityLabel;
+  const pinned = view.status?.kind === "loading" &&
+    (props.toolRun || (view.stopAction && view.messages.at(-1)?.activityLabel));
   const welcome = empty && (!view.status || view.status.kind === "empty");
   return <div className="ext-chat">
-    {view.sessions && <SessionTabs sessions={view.sessions} run={run} />}
+    {view.sessions && !props.sidebarDrafts && <SessionTabs sessions={view.sessions} run={run} dispatch={props.dispatch} />}
     <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollPreviousItemPeek={24}>
       <MessageScroller.Root className="ext-thread">
         <MessageScroller.Viewport className="ext-scroll" aria-label="Conversation">
@@ -127,7 +150,7 @@ export default function ChatBody(props: ChatProps) {
               <span>Enter to send · Shift + Enter for a new line</span>
             </div>}
             {view.messages.map(message => <Message key={message.id} message={message} run={run} openLink={openLink} />)}
-            {view.status && !welcome && !toolProgress && <Status status={view.status} />}
+            {view.status && !welcome && !pinned && <Status status={view.status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
         <MessageScroller.Button className="ext-jump" aria-label="Latest message" render={<Button />}>
@@ -135,7 +158,7 @@ export default function ChatBody(props: ChatProps) {
         </MessageScroller.Button>
       </MessageScroller.Root>
     </MessageScroller.Provider>
-    {toolProgress && view.status && <Status status={view.status} />}
+    {props.toolRun ? <ToolProgress run={props.toolRun} /> : pinned && view.status && <Status status={view.status} />}
     {feedback}
     <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
       initialDraft={incoming?.sessionId === activeId ? incoming?.text : undefined}

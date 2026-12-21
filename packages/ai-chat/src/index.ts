@@ -140,6 +140,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
     if (event.type === "panel_close") return sessions.finish();
     if (event.type === "pop" || event.type === "preferences_change") {
       await sessions.finish();
+      sessions.dispose();
       return event.type === "pop" ? ctx.popToRoot() : newChat(ctx);
     }
     if (event.type === "chat_submit") {
@@ -153,7 +154,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       await ctx.copyText(textOf(message));
       await ctx.showToast("Response copied");
     } else {
-      await sessions.action(event.actionId, event.itemId, event.confirmed);
+      await sessions.action(event.actionId, event.itemId, event.confirmed, event.payload);
     }
   },
 });

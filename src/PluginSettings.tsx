@@ -1,5 +1,4 @@
 import { PluginGallery } from "../packages/plugin-gallery";
-import { Menu } from "@base-ui/react/menu";
 import { Tabs } from "@base-ui/react/tabs";
 import { CommandHints } from "./CommandHints";
 import type { State, Transfer } from "./plugins/usePlugins";
@@ -13,7 +12,7 @@ import { NewProfile } from "./plugins/NewProfile";
 import { ConnectionProfiles } from "./plugins/ConnectionProfiles";
 import { endpointBase, resolveEndpoint } from "./plugins/endpoint";
 import { PluginAccess, Permissions } from "./plugins/PluginAccess";
-import { Check, LoaderCircle, ChevronLeft, Ellipsis, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Check, LoaderCircle, ChevronLeft, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
   type CatalogPlugin_Serialize,
@@ -25,7 +24,7 @@ import {
 import { errorMessage } from "./preferences-client";
 import { cacheCatalogIcons } from "./plugins/catalogIcons";
 import { PluginIcon } from "./PluginIcon";
-import { Alert, Badge, Button, ConfirmDialog, Input, Select, Switch } from "./ui/controls";
+import { Alert, Badge, Button, MenuItem, OverflowMenu, ConfirmDialog, Input, Select, Switch } from "./ui/controls";
 import { AI_CHAT_ID } from "./ai/access";
 import { AgentSettings, AgentTools } from "./ai/AgentSettings";
 
@@ -236,24 +235,15 @@ function InstalledRow({ item, state, update, open, ask }: {
         await state.update({ kind: "toggle", id: item.id, enabled });
         setSaving(false);
       }} />
-    <Menu.Root>
-      <Menu.Trigger ref={trigger} aria-label={"Manage " + item.name} disabled={busy} className="icon-button">
-        <Ellipsis size={16} />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner align="end" sideOffset={4} className="manager-positioner">
-          <Menu.Popup className="manager-menu">
-            <Menu.Item onClick={() => open(true)}><Settings2 size={14}/> Settings</Menu.Item>
-            {actionsForPlugin(item).map(({ id, label, Icon }) => (
-              <Menu.Item key={id} className={id === "uninstall" ? "danger" : undefined}
-                onClick={() => ask(id, trigger.current)}>
-                <Icon size={14}/> {label}
-              </Menu.Item>
-            ))}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+    <OverflowMenu trigger={trigger} label={"Manage " + item.name} disabled={busy}>
+      <MenuItem onClick={() => open(true)}><Settings2 size={14}/> Settings</MenuItem>
+      {actionsForPlugin(item).map(({ id, label, Icon }) => (
+        <MenuItem key={id} className={id === "uninstall" ? "danger" : undefined}
+          onClick={() => ask(id, trigger.current)}>
+          <Icon size={14}/> {label}
+        </MenuItem>
+      ))}
+    </OverflowMenu>
   </div>;
 }
 

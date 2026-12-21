@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupActivity } from "../src/plugins/views/chatActivity.ts";
+import { formatElapsed, groupActivity } from "../src/plugins/views/chatActivity.ts";
+
+test("tool time shows whole seconds, minutes and hours", () => {
+  assert.equal(formatElapsed(999), "00:00");
+  assert.equal(formatElapsed(59_999), "00:59");
+  assert.equal(formatElapsed(60_000), "01:00");
+  assert.equal(formatElapsed(125_000), "02:05");
+  assert.equal(formatElapsed(3_599_999), "59:59");
+  assert.equal(formatElapsed(3_661_000), "1:01:01");
+});
 
 const search = { kind: "tool", name: "Todo · Search tasks", state: "success", input: "", output: "Read tasks" };
 const thought = { kind: "thinking", text: "Checking dates", active: false };

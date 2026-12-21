@@ -639,16 +639,14 @@ pub(super) fn agent_folder(
             _ => return Err(CONFLICT.into()),
         }
         book.stale.store(true, Ordering::Release);
+        let mut documents = json!({});
         for (from, to) in pins {
-            transfer_pin(
-                app,
-                id,
-                &digest(from.as_os_str().as_encoded_bytes()),
-                to.as_ref()
-                    .map(|p| digest(p.as_os_str().as_encoded_bytes()))
-                    .as_deref(),
-            );
+            let old = digest(from.as_os_str().as_encoded_bytes());
+            let new = to.map(|p| digest(p.as_os_str().as_encoded_bytes()));
+            transfer_pin(app, id, &old, new.as_deref());
+            documents[old] = json!(new);
         }
+        agent::data_changed(app, id, documents);
         let _ = app.emit("beam://notes-changed", ());
         Ok(Value::Null)
     })?;
@@ -693,9 +691,12 @@ pub(super) fn agent_write(
         book.handle(request, Some(app))
     })?
     .ok_or("Reconnect your notes folder.")?;
+    let mut documents = json!({});
     if let Some(old) = old {
-        transfer_pin(app, id, &old, result.as_str())
+        transfer_pin(app, id, &old, result.as_str());
+        documents[old] = result.clone();
     }
+    agent::data_changed(app, id, documents);
     let _ = app.emit("beam://notes-changed", ());
     Ok(result)
 }

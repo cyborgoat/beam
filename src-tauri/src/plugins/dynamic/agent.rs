@@ -255,6 +255,15 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
     Ok(Value::Null)
 }
 
+// Notify open views at commit time, independently of the next model response.
+// Only opaque note IDs cross the bridge, never filenames or document contents.
+pub(super) fn data_changed(app: &AppHandle, plugin: &str, documents: Value) {
+    let _ = app.emit(
+        "beam://agent-data-change",
+        json!({ "pluginId": plugin, "documents": documents }),
+    );
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn agent_request(
@@ -385,7 +394,9 @@ pub async fn agent_request(
                         if req.op == "cancel" {
                             Value::Null
                         } else if effect["kind"] == "storage" {
-                            storage_change(&app, &req, &effect)?
+                            let value = storage_change(&app, &req, &effect)?;
+                            data_changed(&app, &req.id, json!({}));
+                            value
                         } else if effect["kind"] == "folder" {
                             notes::agent_folder(&app, &req.id, req.revision, &effect, true)?
                         } else {

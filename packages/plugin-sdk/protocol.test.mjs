@@ -138,4 +138,6 @@ test("chat sessions require distinct ids, an open active tab and valid actions",
   assert.equal(check({ items: [{ ...item, state: "archived" }] }), false);
   assert.equal(check({ activeId: "missing" }), false);
   assert.equal(check({ delete: {} }), false);
+  assert.ok(check({ rename: action }));
+  assert.equal(check({ rename: {} }), false);
 });

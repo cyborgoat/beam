@@ -4,11 +4,18 @@ import { PluginIcon } from "../PluginIcon";
 import { Switch } from "../ui/controls";
 import { agentRequest, useAgentStatus } from "./access";
 
-export function ChatTools() {
+type LocalTools = {
+  excluded: ReadonlySet<string>;
+  busy: boolean;
+  toggle: (id: string, enabled: boolean) => void;
+};
+
+export function ChatTools({ local }: { local?: LocalTools }) {
   const { state, busy, error, update } = useAgentStatus();
   if (!state) return null;
-  const tools = state.providers.filter(p => p.tools).sort((a, b) => a.name.localeCompare(b.name));
-  const count = tools.filter(p => p.selected).length;
+  const tools = state.providers.filter(p => p.tools && (!local || p.selected)).sort((a, b) => a.name.localeCompare(b.name));
+  const selected = (p: typeof tools[number]) => p.selected && !local?.excluded.has(p.id);
+  const count = tools.filter(selected).length;
 
   return <Popover.Root>
     <Popover.Trigger className="toolbar-button ext-tools-trigger" title="AI integrations">
@@ -23,15 +30,15 @@ export function ChatTools() {
             : <>
               <div className="ext-tool-list">
                 {tools.map(p => (
-                  <label key={p.id} data-off={!p.selected || undefined}>
+                  <label key={p.id} data-off={!selected(p) || undefined}>
                     <PluginIcon pluginId={p.id} icon={p.icon} />
                     <span title={p.name}>{p.name}</span>
-                    <Switch aria-label={p.name} checked={p.selected} disabled={busy}
-                      onCheckedChange={value => update(agentRequest("integration", value, p))} />
+                    <Switch aria-label={p.name} checked={selected(p)} disabled={busy || local?.busy}
+                      onCheckedChange={value => local ? local.toggle(p.id, value) : update(agentRequest("integration", value, p))} />
                   </label>
                 ))}
               </div>
-              <p>Applies to all chats and profiles.</p>
+              <p>{local ? "Only affects this conversation." : "Applies to all chats and profiles."}</p>
             </>}
           {error && <p role="alert">{error}</p>}
         </Popover.Popup>

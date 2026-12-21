@@ -1,12 +1,35 @@
 // Adapted from shadcn/ui's Base UI components, using Beam's CSS tokens.
+import { Menu } from "@base-ui/react/menu";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { Input as InputPrimitive } from "@base-ui/react/input";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Ellipsis } from "lucide-react";
 import { useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import "./controls.css";
+
+export const MenuItem = Menu.Item;
+
+export function OverflowMenu({ label, disabled, trigger, children }: {
+  label: string;
+  disabled?: boolean;
+  trigger?: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}) {
+  return <Menu.Root>
+    <Menu.Trigger ref={trigger} aria-label={label} title={label} disabled={disabled} className="icon-button">
+      <Ellipsis size={16} />
+    </Menu.Trigger>
+    <Menu.Portal>
+      <Menu.Positioner align="end" sideOffset={4} className="manager-positioner">
+        <Menu.Popup className="manager-menu" onKeyDown={event => event.stopPropagation()}>
+          {children}
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
+  </Menu.Root>;
+}
 
 export function Button({ className, variant = "default", ...props }: ComponentProps<typeof ButtonPrimitive> & {
   variant?: "default" | "ghost" | "destructive";
@@ -69,7 +92,7 @@ export function Alert({ children }: { children: ReactNode }) {
   return <div data-slot="alert" className="ui-alert" role="alert">{children}</div>;
 }
 
-export function ConfirmDialog({ neutral, confirmDisabled, title, description, confirmLabel, busy, error, children, returnFocus, onCancel, onConfirm }: {
+export function ConfirmDialog({ neutral, confirmDisabled, title, description, confirmLabel, busy, error, children, initialFocus, returnFocus, onCancel, onConfirm }: {
   title: string;
   description: string;
   confirmLabel: string;
@@ -78,24 +101,38 @@ export function ConfirmDialog({ neutral, confirmDisabled, title, description, co
   busy?: boolean;
   error?: string;
   children?: ReactNode;
+  initialFocus?: RefObject<HTMLElement | null>;
   returnFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const cancel = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
   return (
     <AlertDialog.Root open onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop data-slot="alert-dialog-overlay" className="ui-dialog-overlay" />
-        <AlertDialog.Popup data-slot="alert-dialog-content" className="ui-dialog" initialFocus={cancel}
-          finalFocus={returnFocus} aria-busy={busy}>
+        <AlertDialog.Popup data-slot="alert-dialog-content" className="ui-dialog" initialFocus={initialFocus ?? confirm}
+          finalFocus={returnFocus} aria-busy={busy}
+          onKeyDown={event => {
+            if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing ||
+                event.nativeEvent.keyCode === 229) return;
+            // Holding Enter must never accept the next queued confirmation.
+            if (event.repeat || busy) {
+              event.preventDefault();
+              return;
+            }
+            const target = event.target as HTMLElement;
+            if (target.closest("button, a, summary, textarea, select, [contenteditable=true], [role=switch]")) return;
+            event.preventDefault();
+            if (!confirmDisabled) confirm.current?.click();
+          }}>
           <AlertDialog.Title data-slot="alert-dialog-title">{title}</AlertDialog.Title>
           <AlertDialog.Description data-slot="alert-dialog-description">{description}</AlertDialog.Description>
           {children}
           {error && <Alert>{error}</Alert>}
           <div data-slot="alert-dialog-footer" className="ui-dialog-footer">
-            <AlertDialog.Close render={<Button ref={cancel} disabled={busy} />}>Cancel</AlertDialog.Close>
-            <Button variant={neutral?"default":"destructive"} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
+            <AlertDialog.Close render={<Button disabled={busy} />}>Cancel</AlertDialog.Close>
+            <Button ref={confirm} variant={neutral ? "default" : "destructive"} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
           </div>
         </AlertDialog.Popup>
       </AlertDialog.Portal>

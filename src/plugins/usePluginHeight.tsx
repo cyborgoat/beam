@@ -11,13 +11,16 @@ export function usePluginHeight(
   panel: RefObject<HTMLDivElement | null>,
   pluginId: string,
   preferred?: number,
+  sideOpen = false,
 ) {
   const key = "beam.pluginHeight." + pluginId;
   const [saved, setSaved] = useState(() => Number(localStorage.getItem(key)) || undefined);
   const [draft, setDraft] = useState<number>();
   const drag = useRef<{ id: number; y: number; height: number } | null>(null);
   const [measured, setMeasured] = useState(minHeight);
-  const manual = draft ?? saved;
+  // A wider workspace gets its own temporary height. Keep the plugin preference intact.
+  const [sideHeight, setSideHeight] = useState<number>();
+  const manual = draft ?? (sideOpen ? sideHeight ?? Math.max(700, saved ?? measured) : saved);
 
   // CSS handles late previews and content changes. Observe only to keep the
   // grip's accessible value and drag starting point in sync with the panel.
@@ -32,16 +35,17 @@ export function usePluginHeight(
     return () => observer.disconnect();
   }, [automatic, panel]);
 
-  if (preferred === undefined) return {};
+  if (preferred === undefined && !sideOpen) return {};
 
   const maxHeight = Math.max(minHeight, Math.min(maxPanelHeight, window.screen.availHeight - 64));
   const clamp = (value: number) => Math.round(Math.max(minHeight, Math.min(value, maxHeight)));
   const height = clamp(manual ?? measured);
-  const limit = clamp(preferred);
+  const limit = clamp(preferred ?? maxPanelHeight);
   const style = automatic ? { minHeight: Math.min(automaticMinHeight, limit), maxHeight: limit } : { height };
 
   function save(value?: number) {
     const next = value === undefined ? undefined : clamp(value);
+    if (sideOpen) return setSideHeight(next);
     if (next === undefined) localStorage.removeItem(key);
     else localStorage.setItem(key, String(next));
     setSaved(next);

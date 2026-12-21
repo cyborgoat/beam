@@ -54,6 +54,14 @@
 .ext-chat > .launcher-toast { align-self: center; max-width: 90%; }
 .ext-chat .ext-status, .ext-transform .ext-status { border: 0; }
 .ext-chat > .ext-status { overflow: visible; padding: 4px 16px 8px; line-height: 20px; }
+.ext-tool-elapsed {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text);
+}
+.ext-side-chat .ext-chat > .ext-status { padding-inline: 12px; }
 .ext-chat .ext-resize { position: absolute; left: calc(50% - 21px); bottom: 0; height: 16px; width: 42px; }
 .ext-thread { position: relative; flex: 1; min-height: 0; }
 .ext-thread > .ext-scroll { height: 100%; overflow-anchor: none; overscroll-behavior: contain; }
@@ -395,4 +403,78 @@
 .ext-history-open { flex: 1; min-width: 0; text-align: left; padding: 8px; }
 .ext-history-open span, .ext-history-open small { display: block; }
 .ext-history-open small { color: var(--muted); font-size: 11px; margin-top: 2px; }
-.ext-history-delete:hover { color: var(--error-text); }
+.ext-history-title { width: 100%; }
+.ext-history-row .icon-button { width: 26px; height: 26px; flex: none; }
+.ext-history-row .icon-button[aria-expanded=true] { background: var(--selected); color: var(--text); }
+
+/* Keep the plugin in place. On small work areas the chat overlays its right edge. */
+.ext-ask-ai { flex: none; gap: 5px; }
+.ext-ask-ai[aria-expanded=true] { color: var(--text); background: var(--selected); }
+.ext-side-chat {
+  position: absolute; inset: 0 0 0 auto; z-index: 5; width: min(360px, 100%);
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  outline: none; border-left: 1px solid var(--divider); background: var(--panel);
+  box-shadow: -10px 0 28px #0002;
+}
+.ext-side-chat:not([data-open]) { visibility: hidden; pointer-events: none; }
+.launcher-shell[data-zoom] { overflow: clip; }
+.launcher-shell[data-zoom] > .ext-side-chat { visibility: visible; }
+.launcher-shell > .ext-side-chat { border-radius: 0 var(--radius-panel) var(--radius-panel) 0; }
+@media (min-width: 1055px) {
+  .launcher-shell:has(> .ext-side-chat[data-open]) { padding-right: 360px; }
+  .launcher-shell:has(> .ext-side-chat:not([data-open])) { margin-inline: 180px; }
+  .launcher-shell > .ext-side-chat { left: 644px; right: auto; background: transparent; box-shadow: none; }
+}
+.editor-page { position: relative; container-type: inline-size; overflow: clip; }
+@container (min-width: 880px) {
+  .editor-page > .ext-side-chat {
+    position: relative; flex: none; box-shadow: none; background: transparent;
+  }
+  .editor-page > .ext-side-chat:not([data-open]) { margin-right: -360px; }
+}
+/* Match the plugin's toolbar and footer, including the shorter editor toolbar. */
+.ext-view:has(+ .ext-side-chat[data-open]) > .ext-body { border-top: 0; }
+.ext-topbar.ext-side-header { gap: 2px; padding-inline: 12px 6px; }
+.ext-side-header > div { flex: 1; min-width: 0; }
+.ext-side-header strong, .ext-side-header small {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.ext-side-header strong { font-size: 12px; font-weight: 550; line-height: 16px; }
+.ext-side-header small { line-height: 14px; font-size: 11px; color: var(--muted); }
+.ext-side-header .icon-button { flex: none; width: 27px; padding: 0; }
+.ext-side-header .ext-tools-trigger { padding: 0 5px; gap: 3px; font-size: 11px; }
+.ext-side-chat .ext-messages { padding: 10px 12px; }
+.ext-side-chat .ext-messages > [data-message-id] + [data-message-id] { margin-top: 9px; }
+.ext-side-chat article { gap: 3px; }
+.ext-side-chat [data-role=user] article { padding: 5px 9px; border-radius: 10px; max-width: 90%; }
+.ext-side-chat :is(.rich-body, .ext-detail-body, .ext-prompt textarea) { font-size: 13px; line-height: 1.45; }
+.ext-side-chat .rich-body :is(p, ol, ul, pre, blockquote, h1, h2, h3, h4) { margin-block: 0 6px; }
+.ext-side-chat .rich-body :is(h1, h2, h3, h4) { font-size: 14px; line-height: 1.35; }
+.ext-side-chat .rich-body li + li { margin-block-start: 2px; }
+.ext-side-chat .rich-body :is(td, th) { padding: 3px 6px; }
+.ext-side-chat .rich-body code, .ext-side-chat .ext-destination { font-size: 12px; }
+.ext-side-chat :is(.ext-activity, .ext-inline-actions, .ext-status) { font-size: 11px; }
+.ext-side-chat .ext-activity summary, .ext-side-chat .ext-activity-line { min-height: 21px; }
+.ext-side-chat .ext-welcome { font-size: 11px; }
+.ext-side-chat .ext-welcome strong { font-size: 14px; }
+.ext-side-chat .ext-compose-row { padding: 0; border-top: 1px solid var(--divider); }
+.ext-side-chat .ext-prompt {
+  padding: 5px 8px 5px 10px; min-height: 37px; align-items: center;
+  border: 0; background: transparent; border-radius: 0;
+}
+.ext-side-chat .ext-compose-row:focus-within { border-color: var(--line-strong); }
+.ext-side-chat .ext-prompt textarea { min-height: 26px; padding: 3px 2px; }
+.ext-side-chat .ext-prompt .ui-button { width: 24px; min-height: 24px; height: 24px; padding: 4px; }
+.ext-side-chat > .toolbar-button { margin: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .editor-page > .ext-side-chat {
+    transition: opacity 170ms ease, margin-right 230ms cubic-bezier(.22,.74,.22,1), visibility 230ms;
+  }
+  .editor-page > .ext-side-chat:not([data-open]) { opacity: 0; }
+  @starting-style {
+    .editor-page > .ext-side-chat[data-open] { opacity: 0; }
+    @container (min-width: 880px) {
+      .editor-page > .ext-side-chat[data-open] { margin-right: -360px; }
+    }
+  }
+}
