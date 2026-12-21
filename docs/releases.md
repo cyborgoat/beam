@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.9` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.10` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.9` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.9`, the tag is `v0.1.9`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.10`, the tag is `v0.1.10`.
 
 ```sh
-git tag -a v0.1.9 -m "Beam v0.1.9"
-git push upstream v0.1.9
+git tag -a v0.1.10 -m "Beam v0.1.10"
+git push upstream v0.1.10
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -35,6 +35,10 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+Beam 0.1.10 includes AI Chat in the launcher and a dedicated window. Connect an OpenAI-compatible model in **Settings → AI**. Your existing chats and profiles carry over. Re-enter any saved API keys once.
+
+Turn on **Allow agent tool calls** in **Settings → AI → Tools** to work with compatible plugins. Choose which plugins can participate, review private content before sharing it and select individual changes to apply. Other plugins can offer an Open button for steps you complete yourself.
+
 Beam 0.1.9 makes plugin lists and forms more compact and moves the quick chat input to the bottom of the launcher. Pressing **Esc** in an edited form now keeps the discard prompt open until you choose. Plugin commands can opt out of receiving launcher text so partial command names leave their input blank.
 
 Beam 0.1.8 lets chat plugins open in the launcher or a dedicated window with tabs and saved history. You can switch connection profiles and configure a model, API key, timeout and proxy for each one. Beam stores keys in the system credential store. Plugin packages can include their own icons. Beam installs selected packages after validation without a second confirmation, so review permissions before installing.
@@ -49,7 +53,7 @@ Beam 0.1.1 adds grouped shortcuts to the plugin SDK. The worker API stays at v1.
 
 ## Plugin distribution
 
-Calculator and Quicklinks ship with the desktop app. Bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
+Calculator, Quicklinks and AI Chat ship with the desktop app. Bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
 
 When a plugin adopts [grouped aliases](plugin-developer-guide.md#grouped-aliases), verify its full shortcuts and command names. Check that disabling the plugin releases its prefix and that a conflict blocks reactivation. A plugin catalog deployment does not update the desktop host or publish the SDK.
 
