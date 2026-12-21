@@ -836,7 +836,8 @@ function PluginContent({ tab, active = true, target, revision, summonTick, launc
           <DetailBody key={screen} view={view} onAction={dispatchAction} openLink={openLink} />
         )}
 
-        <Suspense key={chat && view.sessions ? "chat-sessions" : screen} fallback={<Status status={{ kind: "loading", message: "Loading…" }} />}>
+        <Suspense key={chat && view.sessions ? "chat-sessions" : `lazy:${screen ?? ""}`}
+          fallback={<Status status={{ kind: "loading", message: "Loading…" }} />}>
           {chat && (setupRequired ? <div className="ext-chat ext-chat-setup">
             <div className="ext-welcome">
               <Settings size={25} aria-hidden="true" />
