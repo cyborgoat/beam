@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.10` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.11` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.10` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.10`, the tag is `v0.1.10`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.11`, the tag is `v0.1.11`.
 
 ```sh
-git tag -a v0.1.10 -m "Beam v0.1.10"
-git push upstream v0.1.10
+git tag -a v0.1.11 -m "Beam v0.1.11"
+git push upstream v0.1.11
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -35,7 +35,14 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-**Unreleased** — Plugins that declare AI tools gain an **Ask AI** side panel in the launcher and detached editors. Press ⌘J / Ctrl+J to open it and Esc to collapse. The SDK adds `agent_data_change` for refreshing views after approved edits.
+### Beam 0.1.11
+
+- Press ⌘J on macOS or Ctrl+J on Windows to **Ask AI** alongside a plugin that provides AI tools. Esc collapses the panel. Reopen it to resume the conversation or continue in the full AI Chat window.
+- Choose integrations from the chat toolbar, manage conversations from the history menu, and see elapsed time while tools run. The timer pauses during approval prompts.
+- Quick AI clears submitted launcher queries to prevent repeat requests. Larger plugin panels give lists and editors more room.
+- The SDK adds `agent_data_change` so plugins can refresh open views as soon as an approved edit completes.
+
+### Beam 0.1.10
 
 The refreshed Beam 0.1.10 installers keep open plugins and Quick AI visible when you switch apps. Use the launcher shortcut to refocus the plugin or hide it while focused. Opening a terminal or transferring a chat to its own window resets the launcher for your next search. Chat shows progress while tools run and the model prepares a reply. If you installed an earlier 0.1.10 build, [download and reinstall Beam](https://beam.x21labs.com/#download) to get these fixes. The update check only detects higher versions.
 
