@@ -10,7 +10,6 @@ const dev = !production && process.argv.includes("--dev");
 const out = path.join(root, "public");
 const pluginsDir = path.join(out, "plugins");
 const previous = new Map();
-let previousRevision;
 const builtins = new Set((process.env.BEAM_BUILTIN_PLUGINS ?? "").split(","));
 
 // Staging runs before the Next.js CLI loads the website's environment files.
@@ -21,9 +20,7 @@ if (production) {
     signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) throw new Error("Cannot check published versions: HTTP " + response.status);
-  const catalog = await response.json();
-  previousRevision = catalog.revision;
-  for (const entry of catalog.plugins) previous.set(entry.id, entry);
+  for (const entry of (await response.json()).plugins) previous.set(entry.id, entry);
 }
 
 async function inputs() {
@@ -54,13 +51,7 @@ async function stage(staging, { plugins: source, revision }) {
   const plugins = [];
   for await (const { entry, bytes, files } of source) {
     if (builtins.has(entry.id)) continue;
-    // One production transition between pinned catalog commits. Remove after rollout.
-    const prior = previous.get(entry.id);
-    const reset = previousRevision === "2f392563aea7ef0381a8670e38eea9223dbdf036" &&
-      revision === "066f63d70f5b7501f40be1cf9789aa8c3bc92f84" && builtins.has("ai-chat") &&
-      ["color-picker", "quick-notes", "snippets", "todo", "unit-converter"].includes(entry.id) &&
-      prior?.version === (entry.id === "quick-notes" ? "0.0.8" : "0.0.7") && entry.version === "0.0.1";
-    if (!reset) checkUpgrade(prior, entry);
+    checkUpgrade(previous.get(entry.id), entry);
     const download = new URL(entry.downloadUrl);
     if (dev) entry.downloadUrl = download.pathname + download.search;
     const destination = path.join(pluginsOut, entry.id);
