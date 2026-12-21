@@ -79,13 +79,16 @@ fn selected(db: &crate::db::Database, id: &str) -> Result<bool, String> {
         != Some("false"))
 }
 
-fn permitted(db: &crate::db::Database, id: &str) -> Result<bool, String> {
+fn tools_enabled(db: &crate::db::Database) -> Result<bool, String> {
     Ok(db
         .plugin_kv_get("core", POLICY)
         .map_err(crate::error_message)?
         .as_deref()
-        == Some("true")
-        && selected(db, id)?)
+        == Some("true"))
+}
+
+fn permitted(db: &crate::db::Database, id: &str) -> Result<bool, String> {
+    Ok(tools_enabled(db)? && selected(db, id)?)
 }
 
 fn check_access(app: &AppHandle, req: &Request) -> Result<(), String> {
@@ -129,7 +132,15 @@ fn available_commands(p: &DynamicPlugin, config: &Config) -> Vec<Value> {
         .collect()
 }
 
-fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
+fn can_change_access(label: &str, op: &str, tools: bool) -> bool {
+    label == crate::preferences::WINDOW_LABEL
+        || (op == "integration"
+            && tools
+            && (label == "main"
+                || label.strip_prefix(crate::editor_windows::PREFIX) == Some(AI_ID)))
+}
+
+fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> {
     let index = app.state::<Index>();
     let db = index.db.lock().unwrap();
     let registry = app.state::<Registry>();
@@ -140,6 +151,18 @@ fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
         .iter()
         .find(|p| p.id() == AI_ID && p.source == PluginSource::Builtin)
         .ok_or(STALE)?;
+    if req.op != "status" {
+        // Chat may only change declared integrations after the Settings opt-in.
+        let tools = req.op == "integration"
+            && config.enabled(ai)
+            && tools_enabled(&db)?
+            && config.plugins.iter().any(|p| {
+                p.id() == req.id && p.id() != AI_ID && p.manifest.tools && config.enabled(p)
+            });
+        if !can_change_access(label, &req.op, tools) {
+            return Err("Open AI settings to change access.".into());
+        }
+    }
     let mut providers = vec![];
     for p in config
         .plugins
@@ -152,7 +175,7 @@ fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
         }
         let source = source_id(&db, p)?;
         if req.op == "integration" && req.id == p.id() {
-            if req.revision != p.fingerprint {
+            if req.revision != p.fingerprint || req.source != source {
                 return Err(STALE.into());
             }
             let choice = req.value.as_bool().ok_or(STALE)?;
@@ -200,12 +223,7 @@ fn status(app: &AppHandle, req: &Request) -> Result<Value, String> {
         }
         let _ = app.emit("beam://agent-settings", ());
     }
-    let enabled = config.enabled(ai)
-        && db
-            .plugin_kv_get("core", POLICY)
-            .map_err(crate::error_message)?
-            .as_deref()
-            == Some("true");
+    let enabled = config.enabled(ai) && tools_enabled(&db)?;
     Ok(json!({"enabled":enabled,"profile":profile,"providers":providers}))
 }
 
@@ -248,11 +266,6 @@ pub async fn agent_request(
         return Err("The proposed change is too large.".into());
     }
     let req: Request = serde_json::from_str(&request).map_err(crate::error_message)?;
-    if matches!(req.op.as_str(), "enable" | "integration" | "clear")
-        && window.label() != "preferences"
-    {
-        return Err("Open AI settings to change access.".into());
-    }
     if req.op == "open" {
         let cmd = req.value["command"].as_str().ok_or(STALE)?;
         let title = {
@@ -328,7 +341,7 @@ pub async fn agent_request(
     let label = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let result = match req.op.as_str() {
-            "status" | "enable" | "integration" | "clear" => status(&app, &req)?,
+            "status" | "enable" | "integration" | "clear" => status(&app, &req, &label)?,
             "compareSet" => storage_change(&app, &req, &req.value)?,
             _ => {
                 check_access(&app, &req)?;
@@ -391,6 +404,18 @@ pub async fn agent_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chat_can_only_toggle_integrated_plugins() {
+        for label in ["main", "editor-ai-chat"] {
+            assert!(can_change_access(label, "integration", true));
+            assert!(!can_change_access(label, "integration", false));
+            assert!(!can_change_access(label, "enable", true));
+            assert!(!can_change_access(label, "clear", true));
+        }
+        assert!(!can_change_access("editor-fixture", "integration", true));
+        assert!(can_change_access("preferences", "integration", false));
+    }
+
     #[test]
     fn tool_access_requires_global_and_plugin_switches() {
         let db = crate::db::Database::open(Path::new(":memory:")).unwrap();

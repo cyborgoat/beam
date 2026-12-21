@@ -1,22 +1,12 @@
 import { useState } from "react";
 import { PluginIcon } from "../PluginIcon";
 import { Alert, Button, ConfirmDialog, Switch } from "../ui/controls";
-import { agentRequest, type Status, useAgentStatus } from "./access";
+import { agentRequest, useAgentStatus } from "./access";
 import "./tools.css";
 
 export function AgentTools({ enabled }: { enabled: boolean }) {
-  const [state, set] = useAgentStatus(true);
-  const [error, problem] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { state, busy, error, update } = useAgentStatus();
   const active = enabled && state?.enabled;
-  function update(change: Promise<Status>) {
-    setBusy(true);
-    problem("");
-    void change
-      .then(set)
-      .catch((reason) => problem(String(reason)))
-      .finally(() => setBusy(false));
-  }
   return (
     <>
       <section className="plugin-section">

@@ -52,4 +52,4 @@ Yes. Disable [AI Chat](ai-chat.md) in **Settings → AI** or leave it unconfigur
 
 With tools off, chats send conversation text to the configured provider. Turning on tools also sends available tool definitions and command names. Enabled integrations can send results, including private text, to the active model across all chats and profiles without another prompt. You still review edits and confirm destructive actions separately. Providers may retain content, and model responses can quote it in later turns.
 
-Under **Settings → AI → Tools**, turn off a plugin to hide its actions and shortcuts from the agent. To clear local chats across profiles, disable AI Chat and choose **Clear chat history**. This keeps your connections and cannot erase data already sent to a provider.
+Use **Tools** in either chat to toggle AI integrations across all chats and profiles. **Settings → AI → Tools** also controls open-only shortcuts and the global opt-in. To clear local chats across profiles, disable AI Chat and choose **Clear chat history**. This keeps your connections and cannot erase data already sent to a provider.

@@ -40,10 +40,20 @@ export async function agentRequest<T = Status>(
   );
 }
 
-export function useAgentStatus(active: boolean) {
-  const [status, set] = useState<Status>();
+export function useAgentStatus() {
+  const [state, set] = useState<Status>();
+  const [error, problem] = useState("");
+  const [busy, setBusy] = useState(false);
+  function update(change: Promise<Status>) {
+    setBusy(true);
+    problem("");
+    void change
+      .then(set)
+      .catch((reason) => problem(String(reason)))
+      .finally(() => setBusy(false));
+  }
+
   useEffect(() => {
-    if (!active) return;
     let live = true;
     let tick = 0;
     const refresh = () => {
@@ -68,6 +78,6 @@ export function useAgentStatus(active: boolean) {
           () => {},
         );
     };
-  }, [active]);
-  return [active ? status : undefined, set] as const;
+  }, []);
+  return { state, busy, error, update };
 }

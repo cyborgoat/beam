@@ -22,8 +22,8 @@ function History({ sessions, run }: { sessions: ChatSessions; run: Run }) {
       <Ellipsis size={18} />
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Positioner align="end" side="bottom" sideOffset={5} className="ext-history-position">
-        <Popover.Popup className="ext-chat-history">
+      <Popover.Positioner align="end" side="bottom" sideOffset={5} className="ext-chat-position">
+        <Popover.Popup className="ext-chat-popover ext-chat-history">
           <Popover.Title>Chat history</Popover.Title>
           <div className="ext-history-filters">
             <button aria-pressed={!archived} onClick={() => setArchived(false)}>Recent</button>

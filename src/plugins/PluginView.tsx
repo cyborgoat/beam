@@ -1,4 +1,5 @@
-import { AI_CHAT_ID, useAgentStatus } from "../ai/access";
+import { AI_CHAT_ID } from "../ai/access";
+import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
 import { ExternalLink, Check, ListTree, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
@@ -137,8 +138,6 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
   const [pendingHandoff, setPendingHandoff] = useState<() => void>();
 
   const panel = view?.kind === "chat" && !!view.tab?.panel;
-  const [agentStatus] = useAgentStatus(target.pluginId === AI_CHAT_ID);
-  const integrations = agentStatus?.providers.filter(p => p.selected) ?? [];
   const setupRequired = view?.kind === "chat" && view.setupRequired;
   const inlineChat = panel && !tab && !setupRequired;
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
@@ -522,7 +521,7 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
       return;
     }
 
-    if (event.target instanceof Element && event.target.closest(".ext-chat-history, .ext-history-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
+    if (event.target instanceof Element && event.target.closest(".ext-chat-popover, .ext-history-trigger[aria-expanded=true], .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
     if (view && matchesShortcut(event, launcherShortcuts.actions)) {
       event.preventDefault();
       if (event.repeat) return;
@@ -731,11 +730,7 @@ function PluginContent({ guardHandoff, composerRef, tab, active = true, target, 
             {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
-        {chat && !setupRequired && agentStatus && <button type="button" className="toolbar-button"
-          onClick={() => void commands.openPreferences("ai_tools").then(finishExternalOpen).catch(reason => setError(errorMessage(reason)))}
-          title={agentStatus.enabled && integrations.length ? "Manage tools · " + integrations.map(p => p.name).join(", ") : "Manage AI tools"}>
-          <ListTree size={14}/>{agentStatus.enabled ? "Tools " + integrations.length : "Tools off"}
-        </button>}
+        {chat && !setupRequired && target.pluginId === AI_CHAT_ID && <ChatTools />}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
           <Select label="Connection profile" options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
             disabled={!!view.stopAction}

@@ -1,8 +1,9 @@
 import { GripHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-// The native launcher caps its height at 780px. Leave space for the shadow
-// (52px of launcher padding) and the bottom margin within the work area.
+// Reserve 52px for launcher padding and 12px below the window.
+const maxPanelHeight = 820;
+const automaticMinHeight = 420;
 const minHeight = 300;
 const step = 24;
 
@@ -33,10 +34,11 @@ export function usePluginHeight(
 
   if (preferred === undefined) return {};
 
-  const maxHeight = Math.max(minHeight, Math.min(780, window.screen.availHeight) - 64);
+  const maxHeight = Math.max(minHeight, Math.min(maxPanelHeight, window.screen.availHeight - 64));
   const clamp = (value: number) => Math.round(Math.max(minHeight, Math.min(value, maxHeight)));
   const height = clamp(manual ?? measured);
-  const style = automatic ? { minHeight, maxHeight: clamp(preferred) } : { height };
+  const limit = clamp(preferred);
+  const style = automatic ? { minHeight: Math.min(automaticMinHeight, limit), maxHeight: limit } : { height };
 
   function save(value?: number) {
     const next = value === undefined ? undefined : clamp(value);

@@ -392,7 +392,8 @@ fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
         .inner_size()
         .map_err(error_message)?
         .to_logical::<f64>(scale);
-    let height = f64::from(height.clamp(96, 780));
+    // Allow an 820px plugin panel plus the launcher's 52px shadow padding.
+    let height = f64::from(height.clamp(96, 820 + 52));
     if (size.height - height).abs() < 1.0 {
         return Ok(());
     }

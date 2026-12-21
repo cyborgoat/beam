@@ -121,7 +121,7 @@ Shift+Space previews the highlighted file. After keyboard selection, Space also 
 
 ## AI Chat
 
-Settings → AI opens connection settings. AI Chat starts enabled. The launcher and tabbed chat share the **Allow agent tool calls** switch, which starts off. Turning it on reveals the plugin switches and restores previous selections. Open **Settings → AI → Tools** from the toolbar to manage integrations. The count includes enabled shortcuts. Each plugin has one switch shared across model profiles. Turning it off cancels pending edits for that plugin. Turning it back on restores access.
+Settings → AI opens connection settings. AI Chat starts enabled. The launcher and tabbed chat share the **Allow agent tool calls** switch, which starts off. Turning it on reveals the plugin switches and restores previous selections. Use **Tools** in Quick AI or AI Chat to toggle individual AI integrations without leaving the conversation. Its count includes only selected integrations. Manage open-only shortcuts and the global switch in **Settings → AI → Tools**. Each plugin has one switch shared across model profiles. Turning it off cancels pending edits for that plugin. Turning it back on restores access.
 
 A saved API key appears as a fixed mask. Choose **Replace** to type a new key. Cancelling leaves the original in the credential store.
 

@@ -363,13 +363,28 @@
 .ext-session-tab button + button:hover { color: var(--text); background: var(--divider); }
 .ext-session-tab svg { flex: none; }
 .ext-session-tab span, .ext-history-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ext-history-position { z-index: 100; }
-.ext-chat-history {
+.ext-chat-position { z-index: 100; }
+.ext-chat-popover {
   display: flex; flex-direction: column; width: min(330px, var(--available-width));
   max-height: min(370px, var(--available-height)); padding: 10px; border-radius: 14px;
   background: var(--panel); color: var(--text); font-size: 13px;
   box-shadow: 0 8px 28px #0003, 0 0 0 1px var(--border-subtle);
 }
+.ext-tools-trigger { gap: 5px; }
+.ext-tools-trigger[aria-expanded=true] { color: var(--text); background: var(--raised); }
+.ext-chat-tools { width: min(232px, var(--available-width)); padding: 6px; border-radius: 12px; }
+.ext-chat-tools h2, .ext-chat-tools p { margin: 0; padding: 6px 8px; font-size: 12px; }
+.ext-chat-tools p { color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.ext-chat-tools p[role=alert] { color: var(--error-text); }
+.ext-tool-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ext-tool-list + p { margin-top: 4px; border-top: 1px solid var(--divider); font-size: 11px; }
+.ext-tool-list label {
+  display: flex; align-items: center; gap: 9px; padding: 7px 8px; cursor: pointer; border-radius: 7px;
+}
+.ext-tool-list label:is(:hover, :focus-within) { background: var(--raised); }
+.ext-tool-list .plugin-icon { width: 19px; height: 19px; }
+.ext-tool-list label[data-off] .plugin-icon { opacity: .55; }
+.ext-tool-list span[title] { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ext-chat-history h2 { font-size: 14px; margin: 3px 6px 10px; }
 .ext-history-filters { gap: 4px; margin-bottom: 6px; color: var(--muted); }
 .ext-history-filters button { flex: 1; border-radius: 7px; padding: 6px; font-size: 12px; }
