@@ -184,10 +184,22 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
 
   const formLayout = view?.kind === "form" ? view.layout : undefined;
   const hasPairedControls = !!paired;
+  const previousSummon = useRef(summonTick);
   // The active layer owns focus. Do not refocus the editor on every worker render.
   const overlay = pendingConfirmation ? "confirmation" : actionsOpen ? "actions" : filterOpen ? "filter" : null;
   useLayoutEffect(() => {
+    const resuming = previousSummon.current !== summonTick;
+    previousSummon.current = summonTick;
     if (!active || moving) return;
+    // A shortcut can bring the same WebView back with its selection intact.
+    // Only recover a field if the platform dropped DOM focus during the switch.
+    if (resuming && !tab) {
+      if (document.activeElement !== document.body) return;
+      if (!overlay && lastField.current instanceof HTMLElement && lastField.current.isConnected) {
+        lastField.current.focus({ preventScroll: true });
+        return;
+      }
+    }
     if (tab?.position && view?.kind === "form" && view.editor && contentRef.current && !overlay) {
       restorePosition(contentRef.current, tab.position);
       tab.position = undefined;
@@ -195,7 +207,7 @@ function PluginContent({ composerRef, tab, active = true, target, revision, summ
     }
     if (overlay === "filter") filterInputRef.current?.focus();
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
-  }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, focusTarget, overlay, filterId]);
+  }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, lastField, focusTarget, overlay, filterId]);
   useFocusRecovery(
     active && !moving && (overlay === "filter" || (!overlay && (!tab || view?.kind !== "form"))),
     () => overlay === "filter" ? filterInputRef.current : focusTarget(),

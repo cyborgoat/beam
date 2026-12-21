@@ -164,6 +164,14 @@ export function App({
   const input = useRef<HTMLInputElement>(null);
   const showTutorial = !tutorialCompleted;
   const activePlugin = viewStack[viewStack.length - 1];
+  const pluginActive = viewStack.length > 0;
+
+  // Keep the session through loading, nested views and explicit hide/show cycles.
+  useLayoutEffect(() => {
+    if (!native) return;
+    void commands.setLauncherPluginActive(pluginActive)
+      .catch(reason => setError(errorMessage(reason)));
+  }, [pluginActive]);
 
   const activeScope = index.available_scopes.includes(scope) ? scope : "all";
 

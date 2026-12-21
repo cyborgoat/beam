@@ -10,6 +10,12 @@ Type an app name, file name, command or calculation in the same search bar. The 
 
 Search matches file names and paths. To search a particular folder or extension, see [file search and previews](file-search.md).
 
+## Keep a plugin open
+
+Click another app while using a plugin or Quick AI. Beam stays visible, and you can work in the other app. Press the global shortcut to return to your plugin. Press it while Beam has focus to hide the launcher and resume later.
+
+Choose **Back** or press **Esc** to step back through the plugin. Once you return to ordinary search, clicking away hides Beam again.
+
 ## Open Actions
 
 Select a result and press **Command+K** on Mac or **Ctrl+K** on Windows. You can also right-click a result. Type part of an action name to filter the menu. Use the arrow keys to move through the list and press **Enter** to run the highlighted action. For files, **Shift+Space** opens Preview directly from Actions.

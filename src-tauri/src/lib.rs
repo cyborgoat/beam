@@ -55,7 +55,15 @@ const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(600);
 const INITIAL_SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(1500);
 const LAUNCHER_ANCHOR_LOGICAL_HEIGHT: f64 = 472.0;
 
+#[derive(Debug, PartialEq)]
+enum LauncherAction {
+    Hide,
+    Refocus,
+    ShowOnActiveScreen,
+}
+
 struct NativeState {
+    launcher_plugin_active: AtomicBool,
     picking_dialog: AtomicBool,
     pending_initial_show: AtomicBool,
     ignore_blur_until: Mutex<Option<Instant>>,
@@ -65,6 +73,7 @@ struct NativeState {
 impl NativeState {
     fn new(show_on_launch: bool) -> Self {
         Self {
+            launcher_plugin_active: AtomicBool::new(false),
             picking_dialog: AtomicBool::new(false),
             pending_initial_show: AtomicBool::new(show_on_launch),
             ignore_blur_until: Mutex::new(None),
@@ -84,8 +93,26 @@ impl NativeState {
         }
     }
 
+    fn launcher_action(
+        &self,
+        visible: bool,
+        on_active: bool,
+        toggle_focused: bool,
+    ) -> LauncherAction {
+        let plugin = self.launcher_plugin_active.load(Ordering::Acquire);
+        if visible && toggle_focused && (on_active || plugin) {
+            LauncherAction::Hide
+        } else if visible && on_active && plugin {
+            LauncherAction::Refocus
+        } else {
+            LauncherAction::ShowOnActiveScreen
+        }
+    }
+
     fn should_ignore_blur(&self) -> bool {
-        if self.picking_dialog.load(Ordering::Acquire) {
+        if self.launcher_plugin_active.load(Ordering::Acquire)
+            || self.picking_dialog.load(Ordering::Acquire)
+        {
             return true;
         }
         self.ignore_blur_until
@@ -343,6 +370,19 @@ fn hide_window(window: WebviewWindow) -> Result<(), String> {
 
 #[tauri::command]
 #[specta::specta]
+fn set_launcher_plugin_active(window: WebviewWindow, active: bool) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the launcher can report an active plugin.".into());
+    }
+    window
+        .state::<NativeState>()
+        .launcher_plugin_active
+        .store(active, Ordering::Release);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 fn resize_launcher(window: WebviewWindow, height: u32) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Only the launcher can be resized.".into());
@@ -576,21 +616,24 @@ fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool, grace
     #[cfg(not(target_os = "macos"))]
     let on_active = true;
 
-    if toggle
-        && on_active
-        && window.is_visible().unwrap_or(false)
-        && window.is_focused().unwrap_or(false)
-    {
+    let state = app.state::<NativeState>();
+    let action = state.launcher_action(
+        window.is_visible().unwrap_or(false),
+        on_active,
+        toggle && window.is_focused().unwrap_or(false),
+    );
+    if action == LauncherAction::Hide {
         hide_launcher(app);
         return;
     }
-    if let Some(state) = app.try_state::<NativeState>() {
-        state.reset_anchor_y();
-        state.arm_blur_grace(grace);
-    }
+    state.arm_blur_grace(grace);
     #[cfg(target_os = "macos")]
     configure_macos_launcher_window(window);
-    position_launcher_on_active_screen(window);
+    // Refocusing an open plugin should not move it under the pointer.
+    if action == LauncherAction::ShowOnActiveScreen {
+        state.reset_anchor_y();
+        position_launcher_on_active_screen(window);
+    }
     #[cfg(target_os = "macos")]
     {
         if let Ok(ptr) = window.ns_window() {
@@ -635,10 +678,6 @@ fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
 }
 
 fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
-    app.manage(NativeState::new(should_show_on_launch(
-        std::env::args().skip(1),
-    )));
-
     #[cfg(target_os = "macos")]
     if let Some(window) = app.get_webview_window("main") {
         configure_macos_launcher_window(&window);
@@ -812,7 +851,7 @@ fn error_message(error: impl std::fmt::Display) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::{sync::atomic::Ordering, time::Duration};
 
     use super::{browser_target, normalize_browser_url, should_show_on_launch, NativeState};
 
@@ -836,6 +875,42 @@ mod tests {
             browser_target("github.com/x21labs/beam").unwrap(),
             "https://github.com/x21labs/beam"
         );
+    }
+
+    #[test]
+    fn plugin_session_survives_blur_until_returning_to_search() {
+        let state = NativeState::new(false);
+        assert!(!state.should_ignore_blur());
+        state.launcher_plugin_active.store(true, Ordering::Release);
+        state.arm_blur_grace(Duration::ZERO);
+        assert!(state.should_ignore_blur());
+        state.picking_dialog.store(true, Ordering::Release);
+        state.launcher_plugin_active.store(false, Ordering::Release);
+        assert!(state.should_ignore_blur());
+        state.picking_dialog.store(false, Ordering::Release);
+        assert!(!state.should_ignore_blur());
+    }
+
+    #[test]
+    fn shortcut_refocuses_an_open_plugin_and_toggles_a_focused_one() {
+        use super::LauncherAction::{Hide, Refocus, ShowOnActiveScreen};
+
+        let state = NativeState::new(false);
+        state.launcher_plugin_active.store(true, Ordering::Release);
+        assert_eq!(state.launcher_action(true, true, false), Refocus);
+        assert_eq!(state.launcher_action(true, true, true), Hide);
+        assert_eq!(
+            state.launcher_action(false, true, false),
+            ShowOnActiveScreen
+        );
+        assert_eq!(
+            state.launcher_action(true, false, false),
+            ShowOnActiveScreen
+        );
+        state.launcher_plugin_active.store(false, Ordering::Release);
+        assert_eq!(state.launcher_action(true, true, false), ShowOnActiveScreen);
+        assert_eq!(state.launcher_action(true, false, true), ShowOnActiveScreen);
+        assert_eq!(state.launcher_action(true, true, true), Hide);
     }
 
     #[test]
@@ -924,6 +999,7 @@ pub fn run() {
             editor_windows::finish_plugin_tab,
             editor_windows::close_plugin_window,
             hide_window,
+            set_launcher_plugin_active,
             resize_launcher,
             launcher_ready
         ]);
@@ -939,6 +1015,9 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .manage(NativeState::new(should_show_on_launch(
+            std::env::args().skip(1),
+        )))
         .manage(editor_windows::Windows::default())
         .register_asynchronous_uri_scheme_protocol("beam-icon", |context, request, responder| {
             let app = context.app_handle().clone();
