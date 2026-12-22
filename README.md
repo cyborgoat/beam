@@ -33,6 +33,8 @@ Type `@` in a chat to choose an enabled plugin or action. In Ask AI, choose `@cu
 
 Open **Settings → AI** to connect an OpenAI-compatible model or disable AI Chat. Use `ai` for a quick question or open **AI Chat** for saved conversations. In a plugin with AI tools, choose **Ask AI** or press ⌘J / Ctrl+J to chat alongside your work. To let a tool-capable model work with enabled plugins, open **Settings → AI → Tools** and switch on **Allow agent tool calls**. Choose which plugins are available with one switch per plugin. You can inspect proposed edits, choose which to apply and revoke access at any time. See the [setup guide](docs/ai-chat.md) and [privacy FAQ](docs/faq.md#what-can-an-ai-model-see).
 
+Plugins can schedule local reminders. Leave Beam running in the tray to see reminders in the top-right corner, even when the launcher is hidden. You can open the item, snooze for ten minutes or dismiss it.
+
 ## Download
 
 Get Beam from the [download page](https://beam.x21labs.com/#download) or [GitHub Releases](https://github.com/x21labs/beam/releases).

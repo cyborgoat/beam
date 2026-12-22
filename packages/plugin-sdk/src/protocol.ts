@@ -1,4 +1,4 @@
-import type { PluginPermission, StoredFile, WorkerToHostMessage } from "./schema.js";
+import type { ChecklistItem, PluginPermission, StoredFile, WorkerToHostMessage } from "./schema.js";
 
 type Fields = Record<string, "string" | "boolean" | "optionalBoolean">;
 function method<Result>() {
@@ -98,9 +98,21 @@ function validItem(v: unknown): boolean {
   );
 }
 const option = (v: unknown) => object(v) && text(v.value) && text(v.label);
+export function parseChecklist(value: string): ChecklistItem[] {
+  const rows: unknown = JSON.parse(value);
+  if (!Array.isArray(rows) || rows.length > 100 ||
+      !rows.every(row => typeof row?.id === "string" && row.id && row.id.length <= 128 &&
+        typeof row.title === "string" && row.title.length <= 200 && typeof row.completed === "boolean") ||
+      new Set(rows.map(row => row.id)).size !== rows.length) throw Error("Invalid checklist");
+  return rows;
+}
+
 function field(v: unknown): boolean {
   if (!object(v) || !text(v.id) || !text(v.label)) return false;
   switch (v.kind) {
+    case "checklist":
+      if (typeof v.value !== "string" || !strings(v, "placeholder")) return false;
+      try { parseChecklist(v.value); return true; } catch { return false; }
     case "checkbox":
       return v.value === "true" || v.value === "false";
     case "slider":

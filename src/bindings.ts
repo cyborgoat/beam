@@ -72,6 +72,8 @@ export const commands = {
 	takePluginTab: (options?: InvokeOptions) => __TAURI_INVOKE<TabTransfer | null>("take_plugin_tab", undefined, options),
 	finishPluginTab: (token: number, error: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_plugin_tab", { token, error }, options),
 	closePluginWindow: (cancel: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_plugin_window", { cancel }, options),
+	reminderList: (options?: InvokeOptions) => __TAURI_INVOKE<Alert[]>("reminder_list", undefined, options),
+	reminderAction: (id: number, action: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reminder_action", { id, action }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	setLauncherKeepVisible: (keepVisible: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_launcher_keep_visible", { keepVisible }, options),
 	resizeLauncher: (height: number, sideChat: boolean, sideWidth: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height, sideChat, sideWidth }, options),
@@ -80,6 +82,18 @@ export const commands = {
 
 /* Types */
 export type AboutLink = "organization" | "author";
+
+export type Alert = {
+	id: number,
+	pluginId: string,
+	plugin: string,
+	icon: string,
+	command: string,
+	item: string,
+	title: string,
+	subtitle: string,
+	at: string,
+};
 
 export type AliasGroup = {
 	alias: string,
@@ -499,7 +513,7 @@ export type PluginNotification = {
 	revision: number,
 };
 
-export type PluginPermission = "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read";
+export type PluginPermission = "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read" | "reminders";
 
 export type PluginPresentation = {
 	mode: string,

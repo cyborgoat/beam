@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.14` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.15` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.14` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.14`, the tag is `v0.1.14`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.15`, the tag is `v0.1.15`.
 
 ```sh
-git tag -a v0.1.14 -m "Beam v0.1.14"
-git push upstream v0.1.14
+git tag -a v0.1.15 -m "Beam v0.1.15"
+git push upstream v0.1.15
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -34,6 +34,11 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+### Beam 0.1.15
+
+- Plugins can schedule local desktop reminders while Beam runs in the tray. Open the item, snooze for ten minutes or dismiss the alert.
+- Plugin forms support inline checklists with keyboard editing and reordering.
 
 ### Beam 0.1.14
 

@@ -1,4 +1,6 @@
 import {
+  Bell,
+  Repeat2,
   ArrowLeftRight,
   KeyRound,
   LockKeyhole,
@@ -76,6 +78,8 @@ export const pluginIconMap: Record<string, typeof Link> = {
   file: FileText,
   terminal: Terminal,
   clock: Clock,
+  repeat: Repeat2,
+  bell: Bell,
   trash: Trash2,
   copy: Copy,
   "arrow-left-right": ArrowLeftRight,

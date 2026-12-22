@@ -10,6 +10,7 @@ import { PluginPreview } from "@/components/plugin-preview";
 const access: Record<string,string> = {
   network: "Connect to domains you allow in Settings",
   "calendar:read": "Read attached iCalendar files",
+  reminders: "Show scheduled desktop reminders",
   storage: "Save data locally", clipboard: "Copy text to the clipboard",
   "notes:folder": "Read and edit Markdown in a folder you choose", "files:pick": "Pick files", "files:open": "Open files and show thumbnails", open_url: "Open links",
 };

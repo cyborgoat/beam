@@ -169,6 +169,7 @@ Declare only what you need. The host rejects undeclared calls.
 | `notes:folder` | Request a folder and work with its Markdown files through `ctx.notes` |
 | `files:pick` | Native file picker; copies into `plugin-data/<id>/files/` |
 | `files:open` | Open or reveal managed files and show image thumbnails in grids |
+| `reminders` | Schedule desktop alerts for saved items. Requires `storage`. |
 | `calendar:read` | Read a managed UTF-8 iCalendar attachment with `ctx.readCalendar(fileId)` |
 | `network` | Connect to approved HTTPS domains or POST to the configured endpoint |
 | `clipboard` | Copy text to the clipboard |
@@ -182,6 +183,10 @@ Start with the [three-view walkthrough](https://github.com/x21labs/beam-plugins/
 Downloadable plugins depend on the public SDK and their own dependencies. Keep imports within the package, the SDK, and independent dependencies. The catalog builder rejects imports from sibling plugins. CI builds without a Beam checkout. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Only enabled plugins and enabled links in Quicklinks reserve aliases. Disabling an item keeps its saved alias available for editing. Beam blocks installs, updates, resets and reactivation that would produce an active conflict. For a plugin copied directly into the plugins folder, Beam disables the conflicting plugin so its alias can be edited.
+
+On Beam 0.1.15 and later, use `ctx.storage.setJson(key, withReminders(data, reminders))` with a plain object and the complete list of alerts owned by that record. The SDK reserves `$beamReminders` in the saved object. Supply a unique item `id`, an inline `commandId` accepting arguments, local `at` in YYYY-MM-DDTHH:mm format, a short `title` and an optional `subtitle`. The command receives `beam:reminder:<id>` on Open. Avoid sensitive content. Saving an empty list or removing the record cancels its alerts. Use the same helper for reviewed storage effects. Changing the time schedules a new alert. Changing just the title preserves dismissal and snooze.
+
+With the `checklist` capability, a form field of kind `checklist` takes a JSON string value containing up to 100 rows with unique string `id`, `title` (up to 200 characters) and boolean `completed`. Decode changes with `parseChecklist(event.value)`. Use `placeholder` for the add button.
 
 The SDK announces protocol v1 and event acknowledgements on startup. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds by default, 100 seconds for HTTP and five minutes for file and folder pickers. The host allows 10 seconds to become ready and 35 seconds for the first render, with one extension to 305 seconds from the first authorized picker request. Prefer showing a view before asking the user to choose a file. Beam also watches outstanding acknowledged events. Return promptly from handlers, start longer work separately, and use `ctx.rerender()` when it completes. An unresponsive worker stops after 35 seconds, with longer allowances for HTTP and native pickers.
 

@@ -260,11 +260,13 @@ export function App({
       }).catch(reportError);
     }
 
-    const onPluginOpen = listen<ActivePluginTarget>("beam://plugin-open", ({ payload }) => {
+    const onPluginOpen = listen<ActivePluginTarget & { reminderId?: number }>("beam://plugin-open", ({ payload }) => {
       if (!active) return;
       pendingOpen.cancel();
       const open = () => {
         clearSearch();
+        // A cancelled draft handoff keeps the reminder available.
+        if (payload.reminderId) void commands.reminderAction(payload.reminderId, "ack").catch(reportError);
         // Back must not remount Quick AI with a submitted question.
         setViewStack(stack => [...stack.filter(target => target.pluginId !== AI_CHAT_ID), payload]);
       };

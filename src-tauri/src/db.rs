@@ -57,6 +57,15 @@ impl Database {
                 updated_at INTEGER NOT NULL,
                 PRIMARY KEY (plugin_id, key)
              );
+             CREATE TABLE IF NOT EXISTS plugin_reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plugin_id TEXT NOT NULL, key TEXT NOT NULL, item TEXT NOT NULL,
+                command TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL,
+                local_time TEXT NOT NULL, snooze_until INTEGER, dismissed INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(plugin_id,key,item),
+                FOREIGN KEY(plugin_id,key) REFERENCES plugin_kv(plugin_id,key) ON DELETE CASCADE
+             );
+             CREATE INDEX IF NOT EXISTS pending_reminders ON plugin_reminders(local_time) WHERE dismissed=0;
              CREATE TABLE IF NOT EXISTS plugin_files (
                 id TEXT PRIMARY KEY NOT NULL,
                 plugin_id TEXT NOT NULL,

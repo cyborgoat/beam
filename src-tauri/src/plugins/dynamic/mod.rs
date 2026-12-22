@@ -49,6 +49,7 @@ mod network;
 pub use network::*;
 mod clipboard;
 pub use clipboard::*;
+pub mod reminders;
 mod storage;
 pub use storage::*;
 mod watcher;

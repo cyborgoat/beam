@@ -17,11 +17,14 @@ pub enum PluginPermission {
     Network,
     #[serde(rename = "calendar:read")]
     CalendarRead,
+    #[serde(rename = "reminders")]
+    Reminders,
 }
 
 impl PluginPermission {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Reminders => "reminders",
             Self::Storage => "storage",
             Self::NotesFolder => "notes:folder",
             Self::FilesPick => "files:pick",

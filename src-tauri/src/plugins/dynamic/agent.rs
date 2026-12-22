@@ -252,7 +252,10 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
         return Err(STALE.into());
     }
     match &effect["after"] {
-        Value::String(v) if v.len() <= MAX_KV_VALUE_BYTES => db.plugin_kv_set(&req.id, key, v),
+        Value::String(v) if v.len() <= MAX_KV_VALUE_BYTES => {
+            return reminders::save(&db, &app.state::<Registry>(), &req.id, req.revision, key, v)
+                .map(|_| Value::Null);
+        }
         Value::Null if effect.get("after").is_some() => db.plugin_kv_remove(&req.id, key),
         _ => return Err("Invalid data or storage limit exceeded.".into()),
     }

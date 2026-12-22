@@ -3,6 +3,14 @@ import test from "node:test";
 import { validMessage, viewError } from "./src/protocol.ts";
 
 const render = view => validMessage({ type: "render", view });
+test("checklists require unique stable IDs and boolean completion", () => {
+  const row = { id: "first", title: "Step", completed: false };
+  const accepts = items => render({ kind: "form", title: "Sample", submitLabel: "Save", submitActionId: "save",
+    fields: [{ kind: "checklist", id: "steps", label: "Steps", value: JSON.stringify(items) }] });
+  assert.ok(accepts([row]));
+  assert.equal(accepts([row, row]), false);
+  assert.equal(accepts([{ ...row, completed: "false" }]), false);
+});
 test("legacy and rich details use v1", () => {
   const detail = { kind: "detail", title: "Doc", metadata: [], body: "Hello" };
   assert.ok(render(detail));

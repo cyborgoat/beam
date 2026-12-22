@@ -73,8 +73,7 @@ pub fn plugin_storage_set(
         session,
         PluginPermission::Storage,
     )?;
-    db.plugin_kv_set(&plugin_id, &key, &value)
-        .map_err(crate::error_message)
+    reminders::save(&db, &app.state::<Registry>(), &plugin_id, session, &key, &value)
 }
 
 #[tauri::command]

@@ -14,6 +14,8 @@ function permissionLabel(permission: string): string {
       return "Read attached iCalendar files";
     case "notes:folder":
       return "Create subfolders and read, edit, move and trash Markdown files in a folder you choose";
+    case "reminders":
+      return "Show scheduled desktop reminders while Beam is running";
     case "storage":
       return "Save data locally";
     case "files:pick":

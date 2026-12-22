@@ -4,6 +4,10 @@ Beam’s identity centers on a dotless five-ray scattered light beam: full-color
 
 Beam defaults to System and follows the OS appearance. Dark uses charcoal surfaces, fog-gray text and silver controls. Light keeps the blue accent. Primary actions and checked switches use the accent fill. Active search scope pills use a soft tint. Errors and destructive actions use a muted rose tint. Index status pairs a label with a checkmark, spinner or alert icon.
 
+## Reminders and checklists
+
+Show up to three compact 340 px reminders in the top-right work area. Keep focus with the current app until the user chooses Open. A checklist sits inside a form, with a count and inline steps. Enter adds a row, Backspace removes an empty row and Alt+Up or Alt+Down moves a row.
+
 ## Design tokens
 
 The [stylesheet](../src/styles.css) defines the palette. The [native launcher window](../src-tauri/tauri.conf.json) is transparent. The launcher, Actions menu and filter popover blur and softly desaturate the background. The opacity slider defaults to 95%. App and plugin artwork, file previews, syntax highlighting and plugin-provided colors retain their original colors.

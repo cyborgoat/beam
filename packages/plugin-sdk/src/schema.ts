@@ -11,6 +11,7 @@ export type PluginPermission =
   | "notes:folder"
   | "network"
   | "calendar:read"
+  | "reminders"
   | "storage"
   | "files:pick"
   | "files:open"
@@ -257,7 +258,23 @@ interface DateField<Kind extends string> {
   presets?: FormDatePreset[];
 }
 
+export interface ChecklistItem {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
+/** Local calendar time. The host opens the owning plugin command with the item id. */
+export interface Reminder {
+  id: string;
+  commandId: string;
+  at: string; // YYYY-MM-DDTHH:mm
+  title: string;
+  subtitle?: string;
+}
+
 export type FormField =
+  | { kind: "checklist"; id: string; label: string; value: string; placeholder?: string }
   | { kind: "checkbox"; id: string; label: string; value: "true" | "false" }
   | { kind: "slider"; id: string; label: string; value: string; min: number; max: number; step?: number }
   | {

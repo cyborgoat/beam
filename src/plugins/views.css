@@ -1,3 +1,20 @@
+.ext-checklist { grid-column: 1/-1; margin: 0; min-width: 0; padding: 0; border: 0; }
+.ext-checklist legend { padding: 0; font-weight: 500; color: var(--muted); font-size: 12px; }
+.ext-checklist legend span { margin-left: 6px; font-variant-numeric: tabular-nums; }
+.ext-checklist div, .ext-checklist button { display: flex; align-items: center; gap: 6px; }
+.ext-checklist div { min-height: 30px; border-bottom: 1px solid var(--divider); }
+.ext-checklist input[type=checkbox] { margin: 0 2px; accent-color: var(--accent); cursor: pointer; }
+.ext-checklist input[type=text] { flex: 1; min-width: 0; color: var(--text); background: transparent; border: none; padding: 4px 0; font-size: 13px; outline: none; }
+.ext-checklist div:focus-within { border-color: var(--focus); }
+.ext-checklist input:checked + input { text-decoration: line-through; color: var(--muted); }
+.ext-checklist button { padding: 5px; color: var(--muted); border-radius: 5px; }
+.ext-checklist button:hover { background: var(--raised); color: var(--text); }
+.ext-checklist div:not(:hover,:focus-within) button { opacity: 0; }
+.ext-checklist .checklist-add { margin: 3px 0 0 -3px; font-size: 13px; }
+.ext-composer-options > .ext-field:has(input[type=datetime-local]) { grid-column: auto; }
+.ext-composer-options .ext-date-control:has(input[type=datetime-local]) { flex: 1; min-width: 0; }
+.ext-composer-options .ext-date-control input[type=datetime-local] { width: 100%; min-width: 0; }
+
 .ext-field input:is([type=checkbox],[type=range]), .ui-radio-group input { accent-color: var(--accent); }
 .ext-slider, .ui-radio-group, .ui-radio-group label { display: flex; align-items: center; gap: 8px; }
 .ui-radio-group { flex-wrap: wrap; }

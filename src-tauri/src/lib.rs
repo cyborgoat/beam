@@ -1058,6 +1058,8 @@ pub fn run() {
             editor_windows::take_plugin_tab,
             editor_windows::finish_plugin_tab,
             editor_windows::close_plugin_window,
+            plugins::dynamic::reminders::reminder_list,
+            plugins::dynamic::reminders::reminder_action,
             hide_window,
             set_launcher_keep_visible,
             resize_launcher,
@@ -1137,6 +1139,7 @@ pub fn run() {
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;
+            plugins::dynamic::reminders::start(app.handle());
             #[cfg(debug_assertions)]
             plugins::dynamic::listen_for_local_installs(app.handle());
             {

@@ -1,3 +1,4 @@
+import { Checklist } from "./Checklist";
 import { parseTags } from "@beam/plugin-sdk";
 import { formatBytes } from "../../formatBytes";
 import type { ActionItem, FormField, FormView } from "@beam/plugin-sdk";
@@ -99,6 +100,9 @@ export function FormBody({
     const fieldError = view.errors?.[field.id];
     const value = fieldValue(field);
     switch (field.kind) {
+      case "checklist":
+        return <Checklist key={field.id} label={field.label} value={value} placeholder={field.placeholder}
+          onChange={next => onFieldChange(field.id, next)} />;
       case "checkbox":
       case "slider":
         return <div className="ext-field" key={field.id}>
@@ -302,6 +306,10 @@ export function FormBody({
                   </span>
                 )}
               </div>
+              {field.kind === "datetime" && value && (
+                <button type="button" className="icon-button" aria-label={"Clear " + field.label}
+                  title={"Clear " + field.label} onClick={() => onFieldChange(field.id, "")}><X size={14} /></button>
+              )}
               {field.presets && (
                 <div className="ext-presets">
                   {field.presets.map((preset) => (

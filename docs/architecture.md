@@ -22,6 +22,10 @@ The [preferences module](../src-tauri/src/preferences.rs) (internal name; UI say
 
 The [launcher transition](../src/useLauncherSurfaceTransition.ts) measures the departing field before navigation. The destination ref starts a 260 ms animation when the new field mounts, including after lazy loading. A decorative surface connects the two positions while the mounted input owns focus. The launcher holds its previous minimum height during travel to avoid per-frame native resizing. Reduced motion, blur and interrupted navigation cancel the animation.
 
+### Scheduled reminders
+
+A storage record can own a set of local reminders. Rust checks the plugin permission and target command, then reconciles the schedule and the record inside one SQLite transaction for manual writes, approved tool changes and undo. A foreign key removes schedules when data is purged. The scheduler checks the clock and enabled commands every second, including after sleep. It creates a non-focusing window only when reminders are due. Snooze uses elapsed time. Other reminders follow the local wall clock.
+
 ### Standalone plugin windows
 
 The [window manager](../src-tauri/src/editor_windows.rs) creates one native window for each plugin with validated detachable presentation metadata. It saves only bounds under the application data directory. The launcher queues a worker checkpoint behind pending edits, then passes the snapshot and text selection through a single-use native transfer scoped to the destination. The new worker checks the bundle revision before mounting. The launcher releases its worker only after the destination acknowledges the restored document. Failed handoffs leave the original editor available. The native command resolver routes validated `panelId` commands straight to the window manager without mounting a launcher worker. A chat panel uses one worker in that window to manage its own session tabs. Repeated transfers deliver a snapshot to the existing panel and wait for a checkpoint before releasing the launcher.

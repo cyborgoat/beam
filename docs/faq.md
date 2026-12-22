@@ -12,6 +12,10 @@ Beam supports Apple silicon and Intel Macs, and Windows x64 PCs. [Download Beam]
 
 Beam is under development. Apple hasn’t notarized the Mac app, and the Windows installer is unsigned. Check the download source and follow the [installation guide](https://beam.x21labs.com/docs/install) for your platform. Stop if your computer reports malware or a damaged file.
 
+## Do reminders work with Beam hidden?
+
+Yes. Leave Beam running in the tray. If you quit, pending reminders appear the next time you start Beam. Up to three stay visible at once. Snooze waits ten minutes. Dismiss clears only the alert. Titles and subtitles can be seen by anyone viewing your screen.
+
 ## How do I open Beam?
 
 Press **Option+Space** on macOS or **Alt+Space** on Windows. To change the shortcut, open **Settings → General → Hotkeys** from the menu bar or system tray.
