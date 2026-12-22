@@ -6,7 +6,7 @@ Beam defaults to System and follows the OS appearance. Dark uses charcoal surfac
 
 ## Reminders and checklists
 
-Show up to three compact 340 px reminders in the top-right work area. Keep focus with the current app until the user chooses Open. A checklist sits inside a form, with a count and inline steps. Enter adds a row, Backspace removes an empty row and Alt+Up or Alt+Down moves a row.
+Show up to three compact 340 px reminders in the top-right work area. Keep focus with the current app until the user chooses Open. The native reminder picker stays visible. Clicking the empty field or starting a keyboard edit fills in a local time one hour ahead. Tabbing through leaves it unset. Checklist composers place tags below the title, compact options above the checklist and notes at the bottom. A checklist sits inside a form, with a count and inline steps. Enter adds a row, Backspace removes an empty row and Alt+Up or Alt+Down moves a row.
 
 ## Design tokens
 

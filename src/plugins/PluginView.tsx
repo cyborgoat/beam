@@ -472,6 +472,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       return;
     }
     if (view?.kind === "form" && action.id === view.submitActionId) {
+      // Footer actions and keyboard shortcuts bypass the browser's submit validation.
+      const incomplete = contentRef.current?.querySelector<HTMLInputElement>('.ext-form input[type="datetime-local"]:invalid');
+      if (incomplete) {
+        incomplete.reportValidity();
+        return;
+      }
       const inputs = contentRef.current?.querySelectorAll<HTMLInputElement>(".ext-form input[data-masked-field]");
       const maskedValues = inputs?.length
         ? Object.fromEntries(Array.from(inputs, input => [input.dataset.maskedField!, input.value]))

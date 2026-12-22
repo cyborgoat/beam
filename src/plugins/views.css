@@ -11,9 +11,76 @@
 .ext-checklist button:hover { background: var(--raised); color: var(--text); }
 .ext-checklist div:not(:hover,:focus-within) button { opacity: 0; }
 .ext-checklist .checklist-add { margin: 3px 0 0 -3px; font-size: 13px; }
-.ext-composer-options > .ext-field:has(input[type=datetime-local]) { grid-column: auto; }
-.ext-composer-options .ext-date-control:has(input[type=datetime-local]) { flex: 1; min-width: 0; }
-.ext-composer-options .ext-date-control input[type=datetime-local] { width: 100%; min-width: 0; }
+.ext-datetime {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.ext-datetime .ext-date-input { flex: 1; width: 100%; min-width: 0; }
+.ext-datetime .icon-button { width: 22px; height: 26px; flex: none; }
+
+.ext-form[data-checklist] .ext-composer-options {
+  gap: 4px 16px;
+  border: none;
+  padding-top: 0;
+}
+.ext-form[data-checklist] .ext-tags {
+  border-top: none;
+  border-bottom: 1px solid var(--divider);
+  padding: 0 0 6px;
+  margin-bottom: 5px;
+}
+.ext-form[data-checklist] .ext-composer-options > .ext-field {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  min-height: 30px;
+}
+.ext-form[data-checklist] .ext-composer-options > .ext-field:has(.ext-datetime) { grid-column: auto; }
+.ext-form[data-checklist] .ext-composer-options .ext-field-error { grid-column: 2; }
+.ext-form[data-checklist] .ext-composer-options :is(.ui-select-trigger, .ext-date-input, .ext-date-empty, .ext-preset) {
+  height: 28px;
+  padding-inline: 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+}
+.ext-form[data-checklist] .ext-composer-options .ui-select-trigger {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  gap: 6px;
+}
+.ext-form[data-checklist] .ext-composer-options .ext-preset { flex: none; }
+.ext-form[data-checklist] .ext-composer-options :is(.ui-select-trigger, .ext-date-input, .ext-preset):hover,
+.ext-form[data-checklist] .ext-date-control:hover .ext-date-empty { background: var(--raised); }
+.ext-form[data-checklist] .ext-composer-options :is(.ui-select-trigger, .ext-date-input, .ext-preset):focus-visible {
+  outline: 1px solid var(--focus);
+}
+.ext-form[data-checklist] .ext-composer-options .ext-preset.is-selected {
+  background: var(--raised);
+  color: var(--text);
+}
+.ext-form[data-checklist] .ext-checklist { margin-top: 4px; }
+.ext-form[data-checklist] .ext-checklist:has(legend + button) legend {
+  float: left;
+  width: 72px;
+  line-height: 28px;
+}
+.ext-form[data-checklist] .ext-checklist:has(legend + button) .checklist-add { margin: 0; }
+.ext-form[data-checklist] .ext-checklist div:not(:focus-within) { border-bottom-color: transparent; }
+.ext-form[data-checklist] > .ext-field[data-body] {
+  border-top: 1px solid var(--divider);
+  flex: 1 0 auto;
+  padding-top: 10px;
+}
+.ext-form[data-layout="composer"][data-checklist] .ext-field[data-body] .ext-textarea {
+  flex: 1 0 auto;
+  min-height: 7.75em;
+  max-height: max(12.4em, 50vh);
+}
 
 .ext-field input:is([type=checkbox],[type=range]), .ui-radio-group input { accent-color: var(--accent); }
 .ext-slider, .ui-radio-group, .ui-radio-group label { display: flex; align-items: center; gap: 8px; }

@@ -1,3 +1,4 @@
+import { DateTimeInput } from "./DateTimeInput";
 import { Checklist } from "./Checklist";
 import { parseTags } from "@beam/plugin-sdk";
 import { formatBytes } from "../../formatBytes";
@@ -93,6 +94,13 @@ export function FormBody({
   const documentForm = view.layout === "document";
   const title = grouped ? byId.get(layout.titleField) : view.layout && view.fields.find(field => field.kind === "text");
   const body = view.layout && view.fields.find(field => field.kind === "textarea");
+  const checklistComposer = view.layout === "composer" && !!title && !!body &&
+    view.fields.some(field => field.kind === "checklist");
+  const options = view.layout === "composer" ? view.fields.filter(field => field !== title && field !== body) : [];
+  if (checklistComposer) {
+    const order = (field: FormField) => field.kind === "tags" ? -1 : field.kind === "checklist" ? 1 : 0;
+    options.sort((a, b) => order(a) - order(b));
+  }
   const destination = documentForm && view.fields.find(field => field.kind === "select");
   const words = documentForm && body ? fieldValue(body).match(/\S+/g)?.length ?? 0 : 0;
 
@@ -232,7 +240,7 @@ export function FormBody({
                 value={value}
                 onChange={(v) => onFieldChange(field.id, v)}
               />
-            ) : field.style === "segmented" ? (
+            ) : field.style === "segmented" && !checklistComposer ? (
               <div className="ext-segmented" role="radiogroup" aria-label={field.label}>
                 {field.options.map((opt) => (
                   <button
@@ -249,7 +257,7 @@ export function FormBody({
                   </button>
                 ))}
               </div>
-            ) : field.style === "dropdown" || field.options.some(opt => opt.icon) ? (
+            ) : field.style === "dropdown" || field.style === "segmented" || field.options.some(opt => opt.icon) ? (
               <Select
                 id={`${prefix}-ext-field-${field.id}`}
                 label={field.label}
@@ -292,10 +300,12 @@ export function FormBody({
           <div key={field.id} className="ext-field">
             <label htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <div className="ext-date-row">
-              <div className="ext-date-control">
+              {field.kind === "datetime" ? <DateTimeInput id={`${prefix}-ext-field-${field.id}`}
+                label={field.label} value={value} onChange={next => onFieldChange(field.id, next)} />
+                : <div className="ext-date-control">
                 <input
                   id={`${prefix}-ext-field-${field.id}`}
-                  type={field.kind === "datetime" ? "datetime-local" : field.kind}
+                  type={field.kind}
                   className="ext-input ext-date-input"
                   value={value}
                   onChange={(event) => onFieldChange(field.id, event.target.value)}
@@ -305,11 +315,7 @@ export function FormBody({
                     Choose date <CalendarDays size={14} />
                   </span>
                 )}
-              </div>
-              {field.kind === "datetime" && value && (
-                <button type="button" className="icon-button" aria-label={"Clear " + field.label}
-                  title={"Clear " + field.label} onClick={() => onFieldChange(field.id, "")}><X size={14} /></button>
-              )}
+              </div>}
               {field.presets && (
                 <div className="ext-presets">
                   {field.presets.map((preset) => (
@@ -468,6 +474,7 @@ export function FormBody({
   return (
     <form
       data-composition={layout?.kind}
+      data-checklist={checklistComposer || undefined}
       onInput={event => { if (grouped) event.currentTarget.dataset.edited = "true"; }}
       className="ext-scroll ext-form" data-editor={view.editor || undefined} data-layout={view.layout}
       onSubmit={(event) => {
@@ -500,10 +507,9 @@ export function FormBody({
         </div>)}
       </> : view.layout === "composer" && title && body ? <>
         {renderField(title)}
-        {renderField(body)}
-        <div className="ext-composer-options">
-          {view.fields.filter(field => field !== title && field !== body).map(renderField)}
-        </div>
+        {!checklistComposer && renderField(body)}
+        <div className="ext-composer-options">{options.map(renderField)}</div>
+        {checklistComposer && renderField(body)}
       </> : view.fields.map(field => field === destination ? null : renderField(field))}
       {centered && !!view.toolbar?.length && <div className="ext-centered-actions">
         {view.toolbar.map(action => <InlineAction key={action.id} action={action} run={onAction} />)}
