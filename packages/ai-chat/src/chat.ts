@@ -1,3 +1,4 @@
+import type { ChatContext, ChatTextFile } from "@x21labs/beam-plugin-sdk";
 import { readUIMessageStream, type ChatTransport, type UIMessage } from "ai";
 
 export function textOf(message: UIMessage) {
@@ -7,11 +8,24 @@ export function textOf(message: UIMessage) {
     .join("\n\n");
 }
 
+export function contextOf(message: UIMessage): ChatContext | undefined {
+  return message.role === "user" ? message.metadata as ChatContext | undefined : undefined;
+}
+
+// Reserve room for tool definitions and the system prompt. The transport still
+// checks the exact serialized size before each network request.
+export function remainingBytes(messages: UIMessage[]) {
+  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+  const history = messages.map(m => ({ role: m.role, content: textOf(m), files: contextOf(m)?.textFiles }));
+  return Math.max(0, Math.min(960 * 1024 - bytes(history), 2 * 1024 * 1024 - 4096 - bytes(messages)));
+}
+
 // The worker consumes the SDK stream directly. Never block Beam's event queue on a reply.
 export class Conversation {
   readonly messages: UIMessage[] = [];
   private request?: AbortController;
   error?: string;
+  textPreview?: ChatTextFile;
 
   constructor(transport: ChatTransport<UIMessage>, onChange: () => void, chatId = "chat") {
     this.chatId = chatId;
@@ -48,12 +62,13 @@ export class Conversation {
     this.request = undefined;
   }
 
-  async send(value: string) {
-    const text = value.trim();
-    if (!text || this.busy) return;
+  async send(value: string, context?: ChatContext) {
+    // Mention offsets refer to the untrimmed composer text.
+    const text = context?.mentions?.length ? value : value.trim();
+    if (!text.trim() || this.busy) return;
     this.error = undefined;
     const request = (this.request = new AbortController());
-    this.messages.push({ id: "user-" + this.messages.length, role: "user", parts: [{ type: "text", text }] });
+    this.messages.push({ id: "user-" + this.messages.length, role: "user", ...(context && { metadata: context }), parts: [{ type: "text", text }] });
     const index = this.messages.length;
     try {
       const stream = await this.transport.sendMessages({

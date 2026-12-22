@@ -20,8 +20,8 @@ function fixture() {
   return { load, values, storage };
 }
 
-async function send(sessions, text) {
-  sessions.send(text);
+async function send(sessions, text, context) {
+  sessions.send(text, context);
   while (sessions.current.busy) await new Promise(resolve => setTimeout(resolve, 1));
   await sessions.finish();
   assert.equal(sessions.saveError, undefined);
@@ -66,6 +66,23 @@ test("one profile cannot resume a different profile, endpoint or model's message
     assert.equal(fresh.view.items[0].updatedAt, 0);
   }
   assert.equal((await load()).current.messages.length, 2);
+});
+
+test("sent attachment snapshots survive quick chat handoff and restore within one profile", async () => {
+  const { load, values } = fixture();
+  const quick = await load({}, "inline");
+  const context = { textFiles: [{ name: "idea.txt", sizeBytes: 5, text: "hello" }] };
+  await send(quick, "Read this", context);
+  const panel = await load({}, "tab");
+  await panel.openPanel(quick.transfer());
+  assert.deepEqual(panel.current.messages[0].metadata, context);
+  await panel.finish();
+  const restored = await load();
+  assert.deepEqual(restored.current.messages[0].metadata, context);
+  assert.equal((await load({ model: "other" })).current.messages.length, 0);
+  await restored.action("delete", restored.activeId, true);
+  await restored.finish();
+  assert.ok(![...values.values()].some(value => value.includes("idea.txt")));
 });
 
 test("quick chats transfer to a single panel without overwriting its open sessions", async () => {

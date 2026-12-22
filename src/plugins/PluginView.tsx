@@ -7,6 +7,7 @@ import { ExternalLink, Check, ListTree, MessageSquareText, ChevronDown, ChevronL
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
+import type { Drafts } from "../ai/chatDraft";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
@@ -99,6 +100,7 @@ export default function PluginView(props: Props) {
 
 function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop, onHandoff }: Props) {
   const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
+  const [drafts] = useState<Drafts>(() => tab?.chatDrafts ?? new Map());
   const [sideBusy, setSideBusy] = useState(false);
   const sidePanel = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -132,10 +134,10 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     usePluginSession(target, revision, onPop, showToast, tab, finishExternalOpen);
 
   function hasUnsavedWork(transferred = false) {
-    return sideBusy || (!transferred && sidePanel.current?.querySelector<HTMLTextAreaElement>(".ext-prompt textarea")?.value) ||
+    return sideBusy || (!transferred && sidePanel.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")) ||
       view?.tab?.dirty || (view?.kind === "form" && view.dirty) ||
       (view?.kind === "chat" && (view.stopAction ||
-        contentRef.current?.querySelector<HTMLTextAreaElement>(".ext-prompt textarea")?.value));
+        contentRef.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")));
   }
 
   function finishExternalOpen() {
@@ -150,7 +152,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
   const popOutLabel = panel && bundle ? "Open in " + bundle.name : "Pop Out";
   const detachable = showPopOut && !(panel && view.stopAction);
-  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onHandoff ?? onPop, setError);
+  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onHandoff ?? onPop, setError, drafts);
   useLayoutEffect(() => {
     if (tab && stopped) tab.onFailure(error);
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
@@ -953,7 +955,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
               <strong>{view.status?.message ?? "Set up a connection"}</strong>
               <Button onClick={configurePlugin}>Open Settings</Button>
             </div>
-          </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
+          </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts}
+            ai={target.pluginId === AI_CHAT_ID ? { session: sessionRef } : undefined} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
             actionsTrigger={actionsTrigger} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
             panes={paired} back={<>{back}{paired && askButton}</>} onControlChange={changeControl}

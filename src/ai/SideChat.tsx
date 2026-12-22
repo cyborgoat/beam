@@ -12,6 +12,7 @@ import { History } from "../plugins/views/ChatSessions";
 import { useDetach, type EditorTab } from "../plugins/editorTransfer";
 import { AI_CHAT_ID, openAgentDestination } from "./access";
 import { ChatTools } from "./ChatTools";
+import type { Drafts } from "./chatDraft";
 import type { SideContext } from "./broker";
 
 const ChatBody = lazy(() => import("../plugins/views/ChatView"));
@@ -33,7 +34,7 @@ type Props = {
 };
 
 export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name, kind, open, active, toggle, onBusy, onToast }: Props) {
-  const [drafts] = useState(() => new Map<string, string>());
+  const [drafts] = useState<Drafts>(() => new Map());
   const [filters, setFilters] = useState(() => new Map<string, ReadonlySet<string>>());
   // Use the originating conversation even if the user has switched chats.
   const context = useRef({ pluginId, kind, filters });
@@ -59,7 +60,7 @@ export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name,
     drafts.delete(id);
     action("transferred");
     onTransferred([...drafts.values()].some(Boolean));
-  }, setError);
+  }, setError, drafts);
   useEffect(() => { onBusy(working); }, [onBusy, working]);
   useEffect(() => {
     if (!tab) return;
@@ -122,7 +123,7 @@ export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name,
       <button className="toolbar-button" onClick={() => void commands.openPreferences({ plugin: AI_CHAT_ID }).then(onHandoff)
         .catch(reason => setError(errorMessage(reason)))}>Open AI Chat Settings</button>
       : chat ? <Suspense fallback={null}>
-        <ChatBody view={chat} toolRun={toolRun} sidebarDrafts={drafts} actionsTrigger={null} feedback={null} grip={null}
+        <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, excluded: filters.get(id) }} sidebar actionsTrigger={null} feedback={null} grip={null}
           dispatch={dispatch}
           run={(action, itemId) => {
             if (action.id.startsWith("agent.open.") && action.payload) {

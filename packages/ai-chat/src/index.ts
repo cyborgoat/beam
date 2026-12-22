@@ -1,6 +1,6 @@
 import { defineCommand, definePlugin, type CommandContext, type PluginEvent } from "@x21labs/beam-plugin-sdk";
 import type { UIMessage } from "ai";
-import { textOf } from "./chat";
+import { contextOf, remainingBytes, textOf } from "./chat";
 import { Sessions } from "./sessions";
 import { connect, type Result } from "./agent";
 import { liveTransport } from "./live";
@@ -93,6 +93,8 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       setupRequired,
       badge: setupRequired ? undefined : { label: ctx.preferences.model },
       navigationKey: sessions.activeId,
+      remainingBytes: busy ? undefined : remainingBytes(messages),
+      textPreview: sessions.current.textPreview,
       sessions: sessions.view,
       placeholder: quick ? (messages.length ? "Ask a follow-up…" : "Ask Quick AI…") : "Message AI Chat…",
       primaryAction:
@@ -110,10 +112,13 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       messages: messages.map((message, index) => {
         const generating = busy && index === messages.length - 1;
         const body = textOf(message);
+        const context = contextOf(message);
         const activity = activityOf(message, generating);
         return {
           id: message.id,
           role: message.role,
+          mentions: context?.mentions,
+          textFiles: context?.textFiles?.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
           body:
             !body && !ctx.capabilities.includes("chatActivity") && activity.length ? "Model activity…" : body,
           bodyFormat: message.role === "assistant" ? "markdown" : "text",
@@ -144,10 +149,16 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       return event.type === "pop" ? ctx.popToRoot() : newChat(ctx);
     }
     if (event.type === "chat_submit") {
-      if (!setupRequired) sessions.send(event.value);
+      if (!setupRequired) sessions.send(event.value, event.context);
       return;
     }
     if (event.type !== "action") return;
+    if (event.actionId === "chat.preview") {
+      const message = sessions.current.messages.find(m => m.id === event.itemId);
+      sessions.current.textPreview = message && typeof event.payload === "number"
+        ? contextOf(message)?.textFiles?.[event.payload] : undefined;
+      return;
+    }
     if (event.actionId === "copy") {
       const message = sessions.current.messages.find((m) => m.id === event.itemId);
       if (message?.role !== "assistant") return;

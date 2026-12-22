@@ -413,7 +413,14 @@ export type ChatActivity =
   | { kind: "thinking"; text: string; active: boolean }
   | { kind: "tool"; name: string; input: string; state: "pending" | "unavailable" | "success" | "error"; output?: string };
 
+/** UTF-16 offsets in the user's original text. tool is the plugin-local MCP name. */
+export type ChatMention = { start: number; end: number; pluginId: string; tool?: string };
+export type ChatTextFile = { name: string; sizeBytes: number; text: string };
+export type ChatContext = { mentions?: ChatMention[]; textFiles?: ChatTextFile[] };
+
 export interface ChatMessage extends RichContent {
+  mentions?: ChatMention[];
+  textFiles?: Omit<ChatTextFile, "text">[];
   id: string;
   role: "user" | "assistant" | "system";
   author?: string;
@@ -447,6 +454,9 @@ export interface ChatSessions {
 }
 
 export interface ChatView extends Workspace {
+  /** Only the currently requested preview includes the file contents. */
+  textPreview?: ChatTextFile;
+  remainingBytes?: number;
   /** Show a link to this plugin’s settings instead of the composer. */
   setupRequired?: boolean;
   sessions?: ChatSessions;
@@ -502,7 +512,7 @@ export type PluginEvent =
   | { type: "panel_close" }
   | { type: "tab_save" }
   | { type: "control_change"; controlId: string; value: string }
-  | { type: "chat_submit"; value: string }
+  | { type: "chat_submit"; value: string; context?: ChatContext }
   | { type: "transform_change"; value: string }
   | { type: "transform_submit"; value: string }
   | { type: "date_change"; value: string }

@@ -1,4 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
+import type { Drafts } from "../../ai/chatDraft";
 import type { ActionItem, ChatSessions } from "@beam/plugin-sdk";
 import { Archive, ArchiveRestore, Check, History as HistoryIcon, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric"
 type ChatItem = ChatSessions["items"][number];
 
 export function History({ sessions, dispatch, sidebarDrafts }: {
-  sessions: ChatSessions; dispatch: Dispatch; sidebarDrafts?: ReadonlyMap<string, string>;
+  sessions: ChatSessions; dispatch: Dispatch; sidebarDrafts?: Drafts;
 }) {
   const [open, setOpen] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -60,7 +61,7 @@ export function History({ sessions, dispatch, sidebarDrafts }: {
               {items.map(item => <div key={item.id} className="ext-history-row">
                 <button className="ext-history-open" title={item.title}
                   onClick={() => choose(archived ? sessions.restore : sessions.select, item)}>
-                  <span dir="auto">{(!item.updatedAt && sidebarDrafts?.get(item.id)?.trim()) || item.title}</span>
+                  <span dir="auto">{(!item.updatedAt && sidebarDrafts?.get(item.id)?.text.trim()) || item.title}</span>
                   <small>{archived ? "Restore · " : ""}{item.updatedAt ? date.format(item.updatedAt) : "Unsent"}</small>
                 </button>
                 {item.busy && <LoaderCircle size={13} className="spin" aria-label="Generating" />}

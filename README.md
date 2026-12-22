@@ -29,6 +29,8 @@ Local file search works offline and matches names and paths. You choose which fo
 
 ## AI Chat
 
+Type `@` in a chat to choose an enabled plugin or action. Attach UTF-8 text files with the paperclip or drop them into the chat. Sent files stay with the conversation and are shared with your configured model on follow-ups.
+
 Open **Settings → AI** to connect an OpenAI-compatible model or disable AI Chat. Use `ai` for a quick question or open **AI Chat** for saved conversations. In a plugin with AI tools, choose **Ask AI** or press ⌘J / Ctrl+J to chat alongside your work. To let a tool-capable model work with enabled plugins, open **Settings → AI → Tools** and switch on **Allow agent tool calls**. Choose which plugins are available with one switch per plugin. You can inspect proposed edits, choose which to apply and revoke access at any time. See the [setup guide](docs/ai-chat.md) and [privacy FAQ](docs/faq.md#what-can-an-ai-model-see).
 
 ## Download

@@ -22,6 +22,18 @@ Start with a model that supports tool calls. [Install a plugin](plugins.md) and 
 
 For a batch of edits, expand a change to inspect it. Clear the checkboxes for edits you want to skip and apply the rest. Beam asks separately before a destructive operation. Cancel to leave the pending proposal unapplied.
 
+## Mention an integration
+
+Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Use the arrow keys and Enter or Tab to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
+
+A plugin mention lets the model choose an action. An action mention gives it a more specific preference for this message. It can still look up a record or use another enabled integration to finish the request. Mentions never grant access or approve a change. Edit a mention to turn it back into ordinary text.
+
+## Attach text files
+
+Choose the paperclip or drop files into Quick AI, the side panel or the full AI Chat window. Add a message describing what you want. Click a filename to preview its contents. Use the × beside a draft attachment to remove it before sending.
+
+Attach up to five UTF-8 text files totaling 256 KiB per message. Beam accepts plain text, Markdown, CSV, JSON, logs and common source code formats. Binary files, PDFs and office documents are unsupported. Long conversations or smaller models can leave less room for files.
+
 ## Ask AI inside a plugin
 
 In a plugin with AI tools, select **Ask AI** in the toolbar or Actions menu, or press **⌘J** on macOS or **Ctrl+J** on Windows. The side panel uses your active model profile. Opening the panel sends nothing.
@@ -34,7 +46,7 @@ Press **Esc** to collapse the panel. Reopen it to continue, including any unsent
 
 ## What your provider receives
 
-When you send a message, your configured provider receives conversation text. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
+When you send a message, your configured provider receives conversation text. This includes the names and text of attached files, even with tools off. Beam keeps a snapshot in this profile’s local chat history and sends it again on follow-ups, including after reopening a chat. Changing or removing the original file leaves the snapshot intact. Beam does not send the local path. Check attachments for secrets before sending. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
 
 A provider may retain what you send. Later replies can quote shared content. Use a local model if you want to keep the conversation on your computer and check how that server handles requests.
 

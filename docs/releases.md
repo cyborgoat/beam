@@ -35,6 +35,8 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+**Unreleased** — In any Beam chat, type `@` to mention an integration or action. Attach up to five text files with the paperclip or drag and drop. Their contents stay with the conversation for follow-up questions.
+
 ### Beam 0.1.11
 
 - Press ⌘J on macOS or Ctrl+J on Windows to **Ask AI** alongside a plugin that provides AI tools. Esc collapses the panel. Reopen it to resume the conversation or continue in the full AI Chat window.

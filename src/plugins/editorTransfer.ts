@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import type { ChatDraft, Drafts } from "../ai/chatDraft";
 import type { TabMetadata } from "@beam/plugin-sdk";
 import { commands, type PluginBundle } from "../bindings";
 import { errorMessage } from "../preferences-client";
@@ -13,7 +14,7 @@ export interface EditorPosition {
 }
 
 export interface TransferPayload {
-  draft?: { sessionId: string; text: string };
+  draft?: { sessionId: string; content: ChatDraft };
   tab: TabMetadata;
   snapshot?: string;
   position?: EditorPosition;
@@ -22,7 +23,7 @@ export interface TransferPayload {
 export interface EditorTab extends TabMount {
   finishSideChat?: () => Promise<void> | undefined;
   draft?: TransferPayload["draft"];
-  chatDrafts?: Map<string, string>;
+  chatDrafts?: Drafts;
   position?: EditorPosition;
   onReady(session: PluginSession, tab: TabMetadata | undefined, bundle: PluginBundle): void;
   onFailure(error: string): void;
@@ -51,6 +52,7 @@ export function restorePosition(root: HTMLElement, position: EditorPosition) {
 export function useDetach(
   enabled: boolean, panel: boolean, bundle: PluginBundle | null, session: RefObject<PluginSession | null>,
   root: RefObject<HTMLElement | null>, onTransferred: () => void, setError: (message: string) => void,
+  drafts: Drafts,
 ) {
   const attempted = useRef(false);
   const busy = useRef(false);
@@ -62,8 +64,14 @@ export function useDetach(
     busy.current = true;
     const position = automatic || panel ? undefined : capturePosition(root.current, lastField.current);
     const input = root.current.querySelector<HTMLTextAreaElement>(".ext-prompt textarea");
-    const draft = panel && input?.value && input.dataset.sessionId
-      ? { sessionId: input.dataset.sessionId, text: input.value } : undefined;
+    if (panel && input?.form?.dataset.reading) {
+      busy.current = false;
+      setError("Wait for the files to finish loading.");
+      return;
+    }
+    const sessionId = panel && input?.dataset.sessionId;
+    const content = sessionId && drafts.get(sessionId);
+    const draft = sessionId && content ? { sessionId, content } : undefined;
     root.current.querySelector<HTMLElement>(":focus")?.blur();
     setMoving(true);
     try {
@@ -85,7 +93,7 @@ export function useDetach(
       if (root.current && position) restorePosition(root.current, position);
       else root.current?.querySelector<HTMLElement>("textarea,input")?.focus();
     });
-  }, [enabled, panel, bundle, session, root, onTransferred, setError]);
+  }, [enabled, panel, bundle, session, root, onTransferred, setError, drafts]);
 
   useLayoutEffect(() => {
     if (!enabled) attempted.current = false;

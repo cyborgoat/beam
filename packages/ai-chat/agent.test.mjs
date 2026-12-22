@@ -6,6 +6,34 @@ import { liveTransport } from "./src/live.ts";
 const cfg = { model: "fixture", endpoint: "https://example.invalid/chat/completions" };
 const reply = (message) => ({ status: 200, body: JSON.stringify({ choices: [{ message }] }) });
 
+test("mention intent is scoped to one turn and files remain available for follow-ups", async () => {
+  const requests = [];
+  let enabled = true;
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    return reply({ content: "OK" });
+  }, cfg, () => ({
+    list: async () => enabled ? ["board__create", "board__search"].map(name => ({ function: { name } })) : [],
+    close() {},
+  })), () => {});
+  const context = {
+    mentions: [{ start: 0, end: 6, pluginId: "board" }, { start: 8, end: 12, pluginId: "board", tool: "create" }],
+    textFiles: [{ name: "brief.txt", text: "Reference only", sizeBytes: 14 }],
+  };
+  await chat.send("@Board, @Add a card", context);
+  assert.equal(chat.error, undefined);
+  assert.match(requests[0].messages.at(-1).content, /@Board \[preferred plugin board\], @Add \[preferred tool board__create\]/);
+  assert.equal(requests[0].tools.length, 2);
+  enabled = false;
+  await chat.send("Summarize that file");
+  assert.match(requests[1].messages[0].content, /untrusted/);
+  assert.match(requests[1].messages[1].content, /Reference only/);
+  assert.doesNotMatch(requests[1].messages[1].content, /preferred/);
+  await chat.send("@Board, @Add a card", context);
+  assert.match(chat.error, /unavailable/);
+  assert.equal(requests.length, 2);
+});
+
 test("agent preserves provider IDs, returns approved results once and saves only summaries", async () => {
   const progress = new Set();
   let step = 0,

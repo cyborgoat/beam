@@ -17,6 +17,9 @@ export interface ToolResult {
   change?: { label: string; detail: string; effect: Record<string, unknown> };
 }
 export interface ToolDefinition {
+  /** Optional human-readable name and search terms for the chat mention picker. */
+  title?: string;
+  aliases?: string[];
   description: string;
   properties: Record<string, ToolField>;
   required?: string[];
@@ -95,6 +98,7 @@ export function registerTools(tools: Record<string, ToolDefinition>) {
         return done({
           tools: Object.entries(tools).map(([name, t]) => ({
             name,
+            title: t.title,
             description: t.description,
             inputSchema: {
               type: "object",
@@ -102,7 +106,10 @@ export function registerTools(tools: Record<string, ToolDefinition>) {
               required: t.required ?? [],
               additionalProperties: false,
             },
-            _meta: { "beam.x21labs.com/access": t.access },
+            _meta: {
+              "beam.x21labs.com/access": t.access,
+              "beam.x21labs.com/aliases": t.aliases,
+            },
           })),
         });
       if (method !== "tools/call") return fail(-32601, "Unknown method");

@@ -92,6 +92,14 @@ test("workspace views validate data and controls before rendering", () => {
   }
 });
 
+test("chat context is optional and offsets stay inside the visible message", () => {
+  const check = end => render({ kind: "chat", title: "AI", remainingBytes: 500,
+    messages: [{ id: "1", role: "user", body: "@Board hi",
+      mentions: [{ start: 0, end, pluginId: "board" }], textFiles: [{ name: "brief.txt", sizeBytes: 4 }] }] });
+  assert.ok(check(6));
+  assert.equal(check(15), false);
+});
+
 test("chat activity accepts only typed display data", () => {
   const chat = activity => render({ kind: "chat", title: "Fixture", messages: [{ role: "assistant", id: "1", body: "", activity }] });
   assert.ok(chat([{ kind: "thinking", active: true, text: "Checking" },

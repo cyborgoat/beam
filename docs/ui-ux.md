@@ -121,6 +121,8 @@ Shift+Space previews the highlighted file. After keyboard selection, Space also 
 
 ## AI Chat
 
+The shared composer keeps selected `@` mentions inline. Each suggestion pairs the action name with its plugin on one line. Choose the row labeled **All actions** to mention the entire plugin. Up and Down navigate suggestions, Enter or Tab chooses one, and Esc dismisses the menu first. The paperclip and file drops add removable preview chips above the input. Switching chats or opening the full window keeps the draft’s text, mentions and attachments together.
+
 Settings → AI opens connection settings. AI Chat starts enabled. The launcher and tabbed chat share the **Allow agent tool calls** switch, which starts off. Turning it on reveals the plugin switches and restores previous selections. Use **Tools** in Quick AI or AI Chat to toggle individual AI integrations without leaving the conversation. Its count includes only selected integrations. Manage open-only shortcuts and the global switch in **Settings → AI → Tools**. Each plugin has one switch shared across model profiles. Turning it off cancels pending edits for that plugin. Turning it back on restores access.
 
 A saved API key appears as a fixed mask. Choose **Replace** to type a new key. Cancelling leaves the original in the credential store.

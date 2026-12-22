@@ -1,53 +1,193 @@
-import { ArrowUp, Square } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { ChatView } from "@beam/plugin-sdk";
+import { ArrowUp, Paperclip, Square } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { ChatView, ChatTextFile } from "@beam/plugin-sdk";
+import type { MentionOption } from "../../ai/broker";
+import { changeText, fileAccept, insertMention, mentionQuery, readTextFiles, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
 import { ignoreKey } from "../../useLauncherFocus";
 import { Button } from "../../ui/controls";
 import { InlineAction } from "./InlineAction";
+import { FileChips, FilePreview, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
 import type { Dispatch, Run } from "./ViewTools";
 
-export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, drafts, initialDraft }: {
+export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, drafts, initialDraft, ai }: {
   composerRef?: (node: HTMLFormElement | null) => void;
   view: ChatView; run: Run; dispatch: Dispatch; actionsTrigger: ReactNode;
-  drafts?: Map<string, string>; initialDraft?: string;
+  drafts: Drafts; initialDraft?: ChatDraft; ai?: AiComposer;
 }) {
-  const sessionId = view.sessions?.activeId ?? view.navigationKey;
-  const [draft, setDraft] = useState(() => initialDraft ?? (sessionId ? drafts?.get(sessionId) ?? "" : ""));
-  useEffect(() => {
-    if (initialDraft && sessionId) {
-      // The destination may already be displaying this conversation.
-      setDraft(initialDraft);
-      drafts?.set(sessionId, initialDraft);
-    }
-  }, [drafts, sessionId, initialDraft]);
-  function edit(value: string) {
-    if (sessionId) drafts?.set(sessionId, value);
-    setDraft(value);
-  }
+  const id = view.sessions?.activeId ?? view.navigationKey ?? "";
+  const [draft, setDraft] = useState<ChatDraft>(() => initialDraft ?? drafts.get(id) ?? { text: "" });
+  const [range, setRange] = useState<ReturnType<typeof mentionQuery>>();
+  const [active, setActive] = useState(0);
+  const [preview, setPreview] = useState<ChatTextFile>();
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const mirror = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const listId = useId();
   const { stopAction } = view;
+  const { text, textFiles = [], mentions = [] } = draft;
+  const catalog = useMentionCatalog(ai, id, !!range || !!mentions.length);
+  const options = range && catalog.options ? searchOptions(catalog.options, range.query) : [];
+  const index = Math.min(active, Math.max(0, options.length - 1));
+  const missing = catalog.options && unavailable(mentions, catalog.options);
+  const blocked = !!missing || (!!mentions.length && !catalog.options) || reading;
+  const [dragging, setDragging] = useState(false);
+  const canAttach = !!ai;
 
-  return <div className="ext-compose-row">
-    {view.attachAction && <InlineAction action={{ ...view.attachAction, icon: view.attachAction.icon ?? "paperclip" }} run={run} />}
-    <form ref={composerRef} className="ext-prompt" onSubmit={event => {
+  useEffect(() => {
+    if (initialDraft && id) {
+      setDraft(initialDraft);
+      drafts.set(id, initialDraft);
+    }
+  }, [drafts, id, initialDraft]);
+
+  function edit(next: ChatDraft) {
+    if (id) {
+      if (next.text || next.textFiles?.length) drafts.set(id, next);
+      else drafts.delete(id);
+    }
+    setError("");
+    setDraft(next);
+  }
+
+  async function attach(files: File[]) {
+    if (!files.length || reading) return;
+    setReading(true);
+    setRange(undefined);
+    try {
+      const added = await readTextFiles(files, textFiles);
+      if (input.current) {
+        const latest = drafts.get(id) ?? { text: "" };
+        edit({ ...latest, textFiles: [...(latest.textFiles ?? []), ...added] });
+        input.current.focus();
+      }
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setReading(false);
+    }
+  }
+
+  const addFiles = useRef(attach);
+  addFiles.current = attach;
+  useEffect(() => {
+    const chat = input.current?.closest<HTMLElement>(".ext-chat");
+    if (!canAttach || !chat) return;
+    function drag(event: DragEvent) {
+      if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
-      if (!draft.trim() || stopAction) return;
-      dispatch({ type: "chat_submit", value: draft });
-      edit("");
+      setDragging(event.type !== "drop");
+      if (event.type === "drop") void addFiles.current(Array.from(event.dataTransfer.files));
+    }
+    function leave(event: DragEvent) {
+      if (!chat?.contains(event.relatedTarget as Node | null)) setDragging(false);
+    }
+    chat.addEventListener("dragover", drag);
+    chat.addEventListener("dragleave", leave);
+    chat.addEventListener("drop", drag);
+    return () => {
+      chat.removeEventListener("dragover", drag);
+      chat.removeEventListener("dragleave", leave);
+      chat.removeEventListener("drop", drag);
+    };
+  }, [canAttach]);
+
+  function choose(option: MentionOption) {
+    if (!range) return;
+    const result = insertMention(draft, range, option);
+    edit(result.draft);
+    setRange(undefined);
+    requestAnimationFrame(() => {
       input.current?.focus();
-    }}>
-      <textarea ref={input} data-session-id={sessionId} autoFocus dir="auto" aria-label="Message" placeholder={view.placeholder ?? "Message…"}
-        rows={Math.min(5, draft.split("\n").length)} value={draft} onChange={e => edit(e.target.value)}
-        onKeyDown={e => {
-          if (ignoreKey(e) || e.key !== "Enter" || e.shiftKey) return;
-          e.preventDefault();
-          if (!e.repeat) e.currentTarget.form?.requestSubmit();
-        }} />
-      {stopAction ? <Button type="button" aria-label={stopAction.label} title={stopAction.label}
-        onClick={() => { run(stopAction); input.current?.focus(); }}>
-        <Square size={12} fill="currentColor" />
-      </Button> : <Button type="submit" aria-label="Send" disabled={!draft.trim()}><ArrowUp size={17} /></Button>}
-    </form>
-    {actionsTrigger}
-  </div>;
+      input.current?.setSelectionRange(result.caret, result.caret);
+    });
+  }
+
+  const status = catalog.error ? "Couldn’t load tools." : !catalog.options ? "Finding tools…"
+    : !catalog.options.length ? "No enabled integrations. Check Tools." : "No matching tools";
+  return <>
+    {dragging && <div className="ext-file-drop">Drop text files here</div>}
+    {preview && <FilePreview file={preview} close={() => setPreview(undefined)} />}
+    {!!textFiles.length && <div className="ext-draft-files">
+      <FileChips files={textFiles} preview={i => setPreview(textFiles[i])}
+        remove={i => edit({ ...draft, textFiles: textFiles.filter((_, n) => n !== i) })} />
+      <small>Sent to your model and saved with this chat.</small>
+    </div>}
+    {(error || missing) && <div role="alert" className="ext-file-error">
+      {missing ? <>{text.slice(missing.start, missing.end)} is unavailable. Check Tools or{" "}
+        <button type="button" className="text-button" onClick={() =>
+          edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>remove mention</button>.</> : error}
+    </div>}
+    <div className="ext-compose-row">
+      {range && <MentionMenu id={listId} rows={options} active={index} choose={choose} status={status} />}
+      {view.attachAction && <InlineAction action={{ ...view.attachAction, icon: view.attachAction.icon ?? "paperclip" }} run={run} />}
+      <form ref={composerRef} className="ext-prompt" data-dirty={!!(text || textFiles.length) || undefined}
+        data-reading={reading || undefined} onSubmit={event => {
+          event.preventDefault();
+          if (!text.trim() || stopAction || blocked) return;
+          const context = ai && (mentions.length || textFiles.length) ? { mentions, textFiles } : undefined;
+          if (ai && view.remainingBytes !== undefined &&
+              new TextEncoder().encode(JSON.stringify({ text, context })).length > view.remainingBytes) {
+            setError("This message is too large for the remaining chat. Remove files or start a new chat.");
+            return;
+          }
+          dispatch({ type: "chat_submit", value: text, ...(context && { context }) });
+          setRange(undefined);
+          edit({ text: "" });
+          input.current?.focus();
+        }}>
+        {ai && <>
+          <input hidden type="file" multiple ref={picker} accept={fileAccept} onChange={event => {
+            void attach(Array.from(event.target.files ?? []));
+            event.target.value = "";
+          }} />
+          <button type="button" className="icon-button ext-attach" title="Attach text files" aria-label="Attach text files"
+            disabled={reading} onClick={() => picker.current?.click()}><Paperclip size={16}/></button>
+        </>}
+        <div className="ext-message-input">
+          {!!mentions.length && <div className="ext-mention-mirror" dir="auto" aria-hidden ref={mirror}>
+            <MentionText text={text} mentions={mentions} />
+          </div>}
+          <textarea ref={input} data-session-id={id} autoFocus dir="auto" aria-label="Message" placeholder={view.placeholder ?? "Message…"}
+            aria-autocomplete={ai ? "list" : undefined} aria-controls={range ? listId : undefined}
+            aria-activedescendant={options.length ? listId + "-" + index : undefined}
+            rows={Math.min(5, text.split("\n").length)} value={text}
+            onBlur={() => setRange(undefined)}
+            onScroll={e => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }}
+            onSelect={e => {
+              const field = e.currentTarget;
+              if (range && (field.selectionStart !== range.end || field.selectionEnd !== range.end)) setRange(undefined);
+            }}
+            onChange={e => {
+              const field = e.currentTarget;
+              const next = changeText(draft, field.value);
+              edit(next);
+              const query = ai && !(e.nativeEvent as InputEvent).isComposing ? mentionQuery(field.value, field.selectionStart) : undefined;
+              setRange(query && !next.mentions?.some(m => m.start === query.start) ? query : undefined);
+              setActive(0);
+            }}
+            onKeyDown={e => {
+              if (ignoreKey(e)) return;
+              if (range && (e.key === "Escape" || (options.length && ["ArrowUp", "ArrowDown", "Enter", "Tab"].includes(e.key) && !e.shiftKey))) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.key === "Escape") setRange(undefined);
+                else if (e.key === "ArrowUp" || e.key === "ArrowDown") setActive((index + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+                else if (!e.repeat) choose(options[index]);
+                return;
+              }
+              if (e.key !== "Enter" || e.shiftKey) return;
+              e.preventDefault();
+              if (!e.repeat && !(range && !catalog.options)) e.currentTarget.form?.requestSubmit();
+            }} />
+        </div>
+        {stopAction ? <Button type="button" aria-label={stopAction.label} title={stopAction.label}
+          onClick={() => { run(stopAction); input.current?.focus(); }}>
+          <Square size={12} fill="currentColor" />
+        </Button> : <Button type="submit" aria-label="Send" disabled={!text.trim() || blocked}><ArrowUp size={17} /></Button>}
+      </form>
+      {actionsTrigger}
+    </div>
+  </>;
 }

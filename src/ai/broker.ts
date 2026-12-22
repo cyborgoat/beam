@@ -39,6 +39,70 @@ function scopedProviders(providers: Provider[], side?: SideContext) {
   return providers.filter(p => p.selected && (!side || (p.tools && !side.excluded.has(p.id))));
 }
 
+async function discoverTools(
+  tools: Map<string, Tool>, providers: Provider[], signal: AbortSignal, profile: string, bootstrap: string,
+) {
+  for (const provider of providers.filter((p) => p.tools)) {
+    signal.throwIfAborted();
+    try {
+      const server = await connection(provider, { signal, profile, bootstrap });
+      for (const spec of server.tools) {
+        const name = provider.id + "__" + spec.name;
+        if (
+          tools.size >= 100 || tools.has(name) ||
+          !/^[a-z0-9_-]{1,64}$/.test(name) ||
+          typeof spec.description !== "string" ||
+          !spec.inputSchema?.properties ||
+          !["search", "private", "write", "destructive"].includes(spec._meta?.["beam.x21labs.com/access"])
+        )
+          continue;
+        tools.set(name, { provider, server, spec });
+      }
+    } catch {
+      /* One invalid extension must not break other integrations. */
+    }
+  }
+}
+
+export type MentionOption = {
+  pluginId: string; plugin: string; tool?: string;
+  title: string; description: string; aliases: string[];
+};
+
+// List metadata only. These temporary workers never receive a tools/call request.
+export async function mentionCatalog(bootstrap: string, signal: AbortSignal, side?: SideContext) {
+  const status = await agentRequest("status");
+  if (!status.enabled) return [];
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.throwIfAborted();
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const tools = new Map<string, Tool>();
+    await discoverTools(tools, scopedProviders(status.providers, side), controller.signal, status.profile, bootstrap);
+    const groups = new Map<string, MentionOption[]>();
+    for (const { spec, provider } of tools.values()) {
+      const { id: pluginId, name: plugin } = provider;
+      const group = groups.get(pluginId) ?? [{
+        pluginId, plugin, title: plugin, description: "Any enabled action", aliases: [],
+      }];
+      const fallback = spec.name.replace(/[_-]+/g, " ").replace(/^./, c => c.toUpperCase());
+      const aliases = spec._meta["beam.x21labs.com/aliases"];
+      const title = typeof spec.title === "string" ? spec.title.replace(/\s+/g, " ").trim().slice(0, 64) : "";
+      group.push({
+        pluginId, plugin, tool: spec.name, title: title || fallback, description: spec.description,
+        aliases: Array.isArray(aliases) ? aliases.filter(a => typeof a === "string") : [],
+      });
+      groups.set(pluginId, group);
+    }
+    return [...groups.values()].sort(([a], [b]) =>
+      Number(b.pluginId === side?.pluginId) - Number(a.pluginId === side?.pluginId)).flat();
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+  }
+}
+
 export type ToolRun = { count: number; startedAt: number; pausedAt?: number };
 
 export class Broker {
@@ -88,29 +152,12 @@ export class Broker {
       status.providers = scopedProviders(status.providers, side);
       const current = side && status.providers.find(p => p.id === side.pluginId);
       const definitions = [];
-      for (const provider of status.providers.filter((p) => p.tools)) {
-        signal.throwIfAborted();
-        try {
-          const server = await connection(provider, { signal, profile: status.profile, bootstrap });
-          for (const spec of server.tools) {
-            const name = provider.id + "__" + spec.name;
-            if (
-              tools.has(name) ||
-              !/^[a-z0-9_-]{1,64}$/.test(name) ||
-              typeof spec.description !== "string" ||
-              !spec.inputSchema?.properties ||
-              !["search", "private", "write", "destructive"].includes(spec._meta?.["beam.x21labs.com/access"])
-            )
-              continue;
-            tools.set(name, { provider, server, spec });
-            definitions.push({
-              type: "function",
-              function: { name, description: spec.description, parameters: spec.inputSchema },
-            });
-          }
-        } catch {
-          /* One invalid extension must not break other integrations. */
-        }
+      await discoverTools(tools, status.providers, signal, status.profile, bootstrap);
+      for (const [name, { spec }] of tools) {
+        definitions.push({
+          type: "function",
+          function: { name, description: spec.description, parameters: spec.inputSchema },
+        });
       }
       const fallback = status.providers.filter(p => p !== current).flatMap((p) =>
         p.commands.map(

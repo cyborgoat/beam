@@ -186,6 +186,12 @@ export class PluginSession {
     return eventId;
   }
 
+  async mentionCatalog(chatId: string, signal: AbortSignal) {
+    if (!this.broker) return [];
+    const { mentionCatalog } = await import("../ai/broker");
+    return mentionCatalog(SANDBOX_BOOTSTRAP, signal, this.sideContext?.(chatId));
+  }
+
   async openPanel(snapshot?: string) {
     this.panelError = undefined;
     this.dispatch({ type: "panel_open", snapshot });

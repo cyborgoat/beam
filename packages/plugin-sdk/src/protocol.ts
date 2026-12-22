@@ -201,12 +201,18 @@ function view(v: unknown): boolean {
   switch (v.kind) {
     case "chat":
       return text(v.title) && strings(v, "placeholder") && optional(v.setupRequired, flag => typeof flag === "boolean") &&
+        optional(v.remainingBytes, n => Number.isSafeInteger(n) && Number(n) >= 0) &&
+        optional(v.textPreview, f => object(f) && text(f.name) && typeof f.text === "string" && Number.isSafeInteger(f.sizeBytes)) &&
         optional(v.sessions, chatSessions) && optional(v.stopAction, validAction) && optional(v.attachAction, validAction) &&
         array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author", "activityLabel") &&
           (m.role === "user" || m.role === "assistant" || m.role === "system") &&
           optional(m.activity, a => array(a, activity)) &&
           optional(m.actions, a => array(a, entry => validAction(entry) && object(entry) &&
             optional(entry.card, c => object(c) && text(c.pluginId) && text(c.title) && text(c.subtitle)))) &&
+          optional(m.mentions, a => array(a, entry => object(entry) && text(entry.pluginId) && strings(entry, "tool") &&
+            Number.isInteger(entry.start) && Number.isInteger(entry.end) && Number(entry.start) >= 0 &&
+            Number(entry.end) > Number(entry.start) && Number(entry.end) <= String(m.body).length)) &&
+          optional(m.textFiles, a => array(a, f => object(f) && text(f.name) && Number.isSafeInteger(f.sizeBytes))) &&
           optional(m.attachments, a => array(a, attachment)) &&
           optional(m.sources, a => array(a, s => object(s) && text(s.label) && text(s.url))));
     case "transform":

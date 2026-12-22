@@ -13,6 +13,13 @@ const EditorWindow = lazy(() => import("./plugins/EditorWindow"));
 const label = isTauri() ? getCurrentWebviewWindow().label : "main";
 const preferencesWindow = label === "preferences";
 
+// File drops belong to their target composer. Never navigate the webview to a dropped file.
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(type, event => {
+    if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  });
+}
+
 if (import.meta.hot && isTauri() && label === "main") {
   const hot = import.meta.hot;
   hot.on("beam:install", async ({ id, token }) => {

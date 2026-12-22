@@ -225,7 +225,7 @@ test("a detached worker restores the last queued edit and preserves independent 
 
 test("side chat discovers third-party tools and only narrows global access", async t => {
   const server = await fixture(t);
-  const { Broker } = await server.ssrLoadModule("/src/ai/broker.ts");
+  const { Broker, mentionCatalog } = await server.ssrLoadModule("/src/ai/broker.ts");
   const { commands } = await server.ssrLoadModule("/src/bindings.ts");
   const providers = ["board", "mail", "muted", "disabled", "manual"].map(id => ({
     id, name: id.toUpperCase(), revision: 1, tools: id !== "manual", selected: id !== "disabled",
@@ -285,6 +285,11 @@ test("side chat discovers third-party tools and only narrows global access", asy
   assert.deepEqual(catalog.activePlugin, { id: "board", name: "BOARD", view: "table" });
   assert.deepEqual(catalog.definitions.map(d => d.function.name), ["board__find", "mail__find", "suggest_open"]);
   assert.doesNotMatch(JSON.stringify(catalog.definitions), /(board|manual|muted|disabled)\/show/);
+  const suggestions = () => mentionCatalog("", new AbortController().signal,
+    { pluginId: "mail", view: "list", excluded: new Set(["muted"]) });
+  assert.deepEqual((await suggestions()).map(o => [o.pluginId, o.title]),
+    [["mail", "MAIL"], ["mail", "Find"], ["board", "BOARD"], ["board", "Find"]]);
   enabled = false;
+  assert.deepEqual(await suggestions(), []);
   assert.deepEqual(await list(), []);
 });

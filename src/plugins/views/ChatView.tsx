@@ -5,6 +5,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { ToolRun } from "../../ai/broker";
 import { formatElapsed, groupActivity, type ActivityGroup } from "./chatActivity";
 import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
+import type { Drafts } from "../../ai/chatDraft";
+import { FileChips, FilePreview, MentionText, type AiComposer } from "../components/ChatContext";
 import { ChatPrompt } from "../components/ChatPrompt";
 import type { EditorTab } from "../editorTransfer";
 import { SessionTabs } from "./ChatSessions";
@@ -16,7 +18,9 @@ import { Status, type Dispatch, type Run } from "../components/ViewTools";
 type ChatProps = {
   tab?: EditorTab;
   toolRun?: ToolRun;
-  sidebarDrafts?: Map<string, string>;
+  drafts: Drafts;
+  sidebar?: boolean;
+  ai?: AiComposer;
   composerRef?: (node: HTMLFormElement | null) => void;
   actionsTrigger: ReactNode; feedback: ReactNode; grip: ReactNode;
   view: ChatView; run: Run; dispatch: Dispatch; openLink?: (url: string) => void;
@@ -103,13 +107,17 @@ function DestinationCards({message, run}: {message: ChatMessage; run: Run}) {
 }
 
 // Adapted from shadcn AI Elements' Base UI Chat, Message and Prompt Input patterns.
-function Message({ message, run, openLink }: Pick<ChatProps, "run" | "openLink"> & { message: ChatMessage }) {
+function Message({ message, run, openLink, dispatch }: Pick<ChatProps, "run" | "openLink" | "dispatch"> & { message: ChatMessage }) {
   const user = message.role === "user";
   return <MessageScroller.Item messageId={message.id} scrollAnchor={user} data-role={message.role}>
     <article aria-label={message.author ?? (user ? "You" : message.role)}>
       {(message.author || message.role === "system") && <strong>{message.author ?? "System"}</strong>}
       {!message.activityLabel && <ChatActivityGroup message={message} />}
-      <Content view={message} openLink={openLink} />
+      {user && message.mentions?.length
+        ? <div className="ext-detail-body ext-mentioned"><MentionText text={message.body ?? ""} mentions={message.mentions} /></div>
+        : <Content view={message} openLink={openLink} />}
+      {!!message.textFiles?.length && <FileChips files={message.textFiles} preview={index =>
+        dispatch({ type: "action", actionId: "chat.preview", itemId: message.id, payload: index })} />}
       {message.attachments && <AttachmentList attachments={message.attachments} onAction={a => run(a, message.id)} />}
       <DestinationCards message={message} run={run}/>
       <div className={message.activityLabel ? "ext-activity-footer" : "ext-inline-actions"}>
@@ -124,14 +132,15 @@ function Message({ message, run, openLink }: Pick<ChatProps, "run" | "openLink">
 
 export default function ChatBody(props: ChatProps) {
   const { view, run, openLink, feedback, grip } = props;
-  const [drafts] = useState(() => props.sidebarDrafts ?? props.tab?.chatDrafts ?? new Map<string, string>());
+  const { drafts } = props;
   const activeId = view.sessions?.activeId ?? view.navigationKey;
   const incoming = props.tab?.draft;
   useEffect(() => {
-    if (props.tab && incoming?.sessionId === activeId) props.tab.draft = undefined;
+    if (props.tab && incoming && incoming.sessionId === activeId) props.tab.draft = undefined;
   }, [props.tab, incoming, activeId]);
   useEffect(() => {
-    const open = new Set(view.sessions?.items.filter(item => item.state === "open").map(item => item.id));
+    if (!view.sessions) return;
+    const open = new Set(view.sessions.items.filter(item => item.state === "open").map(item => item.id));
     for (const id of drafts.keys()) if (!open.has(id)) drafts.delete(id);
   }, [drafts, view.sessions]);
   const empty = !view.messages.length;
@@ -139,7 +148,9 @@ export default function ChatBody(props: ChatProps) {
     (props.toolRun || (view.stopAction && view.messages.at(-1)?.activityLabel));
   const welcome = empty && (!view.status || view.status.kind === "empty");
   return <div className="ext-chat">
-    {view.sessions && !props.sidebarDrafts && <SessionTabs sessions={view.sessions} run={run} dispatch={props.dispatch} />}
+    {view.textPreview && <FilePreview file={view.textPreview}
+      close={() => props.dispatch({ type: "action", actionId: "chat.preview" })} />}
+    {view.sessions && !props.sidebar && <SessionTabs sessions={view.sessions} run={run} dispatch={props.dispatch} />}
     <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollPreviousItemPeek={24}>
       <MessageScroller.Root className="ext-thread">
         <MessageScroller.Viewport className="ext-scroll" aria-label="Conversation">
@@ -147,9 +158,9 @@ export default function ChatBody(props: ChatProps) {
             {welcome && <div className="ext-welcome">
               <MessageSquareText size={26} strokeWidth={1.6} aria-hidden="true" />
               <strong>{view.status?.message ?? "Start a conversation"}</strong>
-              <span>Enter to send · Shift + Enter for a new line</span>
+              <span>{props.ai ? "@ for tools · Enter to send" : "Enter to send · Shift + Enter for a new line"}</span>
             </div>}
-            {view.messages.map(message => <Message key={message.id} message={message} run={run} openLink={openLink} />)}
+            {view.messages.map(message => <Message key={message.id} message={message} run={run} openLink={openLink} dispatch={props.dispatch} />)}
             {view.status && !welcome && !pinned && <Status status={view.status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
@@ -161,7 +172,7 @@ export default function ChatBody(props: ChatProps) {
     {props.toolRun ? <ToolProgress run={props.toolRun} /> : pinned && view.status && <Status status={view.status} />}
     {feedback}
     <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
-      initialDraft={incoming?.sessionId === activeId ? incoming?.text : undefined}
+      ai={props.ai} initialDraft={incoming?.sessionId === activeId ? incoming?.content : undefined}
       view={view} run={run} dispatch={props.dispatch} actionsTrigger={props.actionsTrigger} />
     {grip}
   </div>;

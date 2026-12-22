@@ -1,4 +1,4 @@
-import type { CommandContext } from "@x21labs/beam-plugin-sdk";
+import type { ChatContext, CommandContext } from "@x21labs/beam-plugin-sdk";
 import type { ChatTransport, UIMessage } from "ai";
 import { Conversation } from "./chat.ts";
 
@@ -249,12 +249,12 @@ export class Sessions {
     this.activeId = item.id;
   }
 
-  send(value: string) {
+  send(value: string, context?: ChatContext) {
     if (!value.trim() || this.current.busy) return;
     const item = this.items.find(item => item.id === this.activeId)!;
     if (!item.updatedAt) item.title = Array.from(value.trim().replace(/\s+/g, " ")).slice(0, 64).join("");
     item.updatedAt = Date.now();
-    void this.current.send(value);
+    void this.current.send(value, context);
     void this.save(item);
   }
 

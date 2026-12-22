@@ -400,6 +400,8 @@ When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "col
 
 Beam adds **Ask AI** and **⌘J / Ctrl+J** to plugin views that declare tools, including detached editors. The host owns the side chat, model connection, approvals and history. Picker views are excluded. No extra command or keyboard handler is needed.
 
+The chat composer discovers plugins and actions through `tools/list`. Give each tool an optional `title` for the inline mention and `aliases` for additional search terms. The SDK emits the title and `_meta["beam.x21labs.com/aliases"]`. Beam falls back to the tool name and keeps the original MCP identifier for execution. Opening the picker may briefly start a tool worker without calling an action.
+
 After a successful tool write, Beam sends an optional `{ type: "agent_data_change" }` event to open views of the affected plugin. Each successful write triggers a refresh immediately. For notes, the optional `documents` map links previous document IDs to their current IDs, or `null` after removal. A folder operation can affect several IDs. In `onEvent`, reload the saved data from your own storage, preserve search and selection where possible, and check for conflicts before replacing a draft. The event has no model or conversation data.
 
 Set `"tools": true` in the manifest and pass a map of tools to `definePlugin`. Keep the existing command entry points so the plugin works when tools are off. Tool names must be unique in the plugin. The combined plugin ID, two underscores and tool name must fit in 64 lowercase letters, digits, underscores or hyphens.
@@ -409,6 +411,8 @@ import { defineTool } from "@x21labs/beam-plugin-sdk";
 
 export const tools = {
   lookup: defineTool({
+    title: "Find record",
+    aliases: ["lookup", "search records"],
     description: "Find a record by ID and return a title.",
     properties: { id: { type: "string" } },
     required: ["id"],

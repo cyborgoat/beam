@@ -4,9 +4,10 @@ import { checkArguments, type ToolDefinition, type ToolField, type ToolResult } 
 
 export type Spec = {
   name: string;
+  title?: string;
   description: string;
   inputSchema: { type: "object"; properties: Record<string, ToolField>; required: string[] };
-  _meta: Record<string, ToolDefinition["access"]>;
+  _meta: { "beam.x21labs.com/access": ToolDefinition["access"]; "beam.x21labs.com/aliases"?: string[] };
 };
 type Reply = {
   supportedVersions?: string[];

@@ -227,6 +227,7 @@ pub(crate) async fn open_tab(
     } else {
         let spec = p.window;
         WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::default())
+            .disable_drag_drop_handler() // Let the webview deliver user-selected File objects to chat.
             .title(bundle.name)
             .visible(false)
             .focused(false)
