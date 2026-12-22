@@ -594,8 +594,6 @@
 .ext-history-row .icon-button[aria-expanded=true] { background: var(--selected); color: var(--text); }
 
 /* Keep the plugin in place. On small work areas the chat overlays its right edge. */
-.ext-ask-ai { flex: none; gap: 5px; }
-.ext-ask-ai[aria-expanded=true] { color: var(--text); background: var(--selected); }
 .ext-side-chat {
   position: absolute; inset: 0 0 0 auto; z-index: 5; width: min(var(--ask-width, 360px), 100%);
   display: flex; flex-direction: column; min-height: 0; overflow: hidden;

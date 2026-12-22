@@ -37,6 +37,7 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ### Beam 0.1.15
 
+- Click Quick AI or press Tab in the search bar to open your search as a draft. Press Enter to send it. Search Scope is available in Settings and Actions.
 - Plugins can schedule local desktop reminders while Beam runs in the tray. Open the item, snooze for ten minutes or dismiss the alert.
 - Plugin forms support inline checklists with keyboard editing and reordering.
 

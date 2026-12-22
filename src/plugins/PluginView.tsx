@@ -1,5 +1,6 @@
 import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
-import { SideChat, askShortcut } from "../ai/SideChat";
+import { SideChat } from "../ai/SideChat";
+import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
@@ -782,12 +783,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       <ChevronLeft size={18} />
     </button>
   );
-  const askButton = canAsk && <button type="button" className="toolbar-button ext-ask-ai"
-    aria-expanded={sideOpen} title={"Ask AI · " + formatShortcut(askShortcut)}
-    onMouseDown={event => event.preventDefault()} onClick={toggleSide}>
-    {sideBusy && !sideOpen ? <LoaderCircle size={14} className="spin" /> : <MessageSquareText size={14} />}
-    Ask AI
-  </button>;
+  const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={sideBusy && !sideOpen} onClick={toggleSide} />;
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
   const lockButton = windowLock && <WindowLock {...windowLock} />;
@@ -1061,7 +1057,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
               <Button onClick={configurePlugin}>Open Settings</Button>
             </div>
             {lockButton}
-          </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts}
+          </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts} initialPrompt={target.initialPrompt}
             ai={target.pluginId === AI_CHAT_ID ? { session: sessionRef } : undefined} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
             actionsTrigger={<>{actionsTrigger}{lockButton}</>} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}

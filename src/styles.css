@@ -237,7 +237,6 @@ kbd {
   white-space: nowrap;
 }
 
-.shortcut { flex: none; }
 .compact-error { display: inline-flex; color: var(--error-text); }
 
 .icon-button {

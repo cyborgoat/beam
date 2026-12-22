@@ -12,12 +12,12 @@ import { ignoreKey } from "../useLauncherFocus";
 import { History } from "../plugins/views/ChatSessions";
 import { useDetach, type EditorTab } from "../plugins/editorTransfer";
 import { AI_CHAT_ID, openAgentDestination } from "./access";
+import { askShortcut } from "./AskAIButton";
 import { ChatTools } from "./ChatTools";
 import type { Drafts } from "./chatDraft";
 import type { SideContext } from "./broker";
 
 const ChatBody = lazy(() => import("../plugins/views/ChatView"));
-export const askShortcut = "mod+KeyJ";
 
 type Props = {
   panel: RefObject<HTMLElement | null>;

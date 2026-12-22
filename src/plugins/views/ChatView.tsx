@@ -19,6 +19,7 @@ type ChatProps = {
   tab?: EditorTab;
   toolRun?: ToolRun;
   drafts: Drafts;
+  initialPrompt?: string;
   sidebar?: boolean;
   ai?: AiComposer;
   composerRef?: (node: HTMLFormElement | null) => void;
@@ -143,6 +144,9 @@ export default function ChatBody(props: ChatProps) {
   const { drafts } = props;
   const activeId = view.sessions?.activeId ?? view.navigationKey;
   const incoming = props.tab?.draft;
+  // Apply launcher text once, without bringing it back on session switches.
+  const [launchDraft, setLaunchDraft] = useState(() => props.initialPrompt ? { text: props.initialPrompt } : undefined);
+  useEffect(() => { if (launchDraft) setLaunchDraft(undefined); }, [launchDraft]);
   const [notice, setNotice] = useState<{ id: string; text: string }>();
   const undo = !view.stopAction && activeId && props.ai?.session.current?.undoAction(activeId);
   useEffect(() => {
@@ -195,7 +199,7 @@ export default function ChatBody(props: ChatProps) {
     {props.toolRun ? <ToolProgress run={props.toolRun} /> : pinned && view.status && <Status status={view.status} />}
     {feedback}
     <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
-      ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming?.sessionId === activeId ? incoming?.content : undefined)}
+      ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} actionsTrigger={props.actionsTrigger} />
     {grip}
   </div>;

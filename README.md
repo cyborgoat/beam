@@ -57,7 +57,9 @@ Beam opens the search bar when it launches. Clicking away clears search and hide
 
 ## Usage
 
-Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. File and folder results show the parent path below the name. Hover to see the full path, click once to open the file or folder, or right-click for Actions. Beam finds installed apps automatically and searches your personal folders. Open **Settings…** from the menu bar or tray, or click the folder button on the right of the search bar for **Search Scope**, to add, edit or remove search folders, toggle file types or add custom extensions.
+Type an app name such as `Calculator`, use the arrow keys to highlight a match, and press Enter to open it. File and folder results show the parent path below the name. Hover to see the full path, click once to open the file or folder, or right-click for Actions. Beam finds installed apps automatically and searches your personal folders. Use **Settings… → Search Scope** or **Actions → Search Scope…** to manage watched folders and file types.
+
+Choose **Quick AI** on the right of the search bar or press **Tab**. Your search becomes an editable draft. Press Enter to send it.
 
 | Action | macOS | Windows |
 | --- | --- | --- |

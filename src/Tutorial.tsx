@@ -35,9 +35,7 @@ function stepsFor(shortcut: string | null, actionsShortcut: string): TutorialSte
     },
     {
       title: "Make it yours",
-      body: mac
-        ? "Open Settings… from the menu bar icon, or click the folder button on the right of the search bar for Search Scope — change your shortcut, theme, and watched folders."
-        : "Open Settings… from the tray icon, or click the folder button on the right of the search bar for Search Scope — change your shortcut, theme, and watched folders.",
+      body: `Press Tab to open your search as a Quick AI draft. Open Settings… from the ${mac ? "menu bar" : "tray"} icon to change your shortcut, theme, and Search Scope.`,
     },
   ];
 }

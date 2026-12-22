@@ -1,0 +1,37 @@
+.ask-ai-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  font-weight: 510;
+  line-height: 1;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--muted) 70%, var(--text));
+}
+.search-field .ask-ai-button {
+  min-height: 32px;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.ask-ai-button kbd {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 44%, transparent);
+  background: transparent;
+  font-weight: 500;
+}
+.search-field .ask-ai-button kbd { padding: 0; }
+.ask-ai-button:is(:hover, :focus-visible, [aria-expanded=true]):enabled { color: var(--text); }
+.ask-ai-button:is(:hover, :focus-visible, [aria-expanded=true]):enabled kbd { background: var(--raised); }
+@media (prefers-reduced-motion: no-preference) {
+  .ask-ai-button { transition: color 160ms ease; }
+  .ask-ai-button kbd { transition: background-color 160ms ease, border-color 160ms ease; }
+}

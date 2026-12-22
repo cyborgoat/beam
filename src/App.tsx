@@ -5,6 +5,7 @@ import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut } from "./shortcuts";
 import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
 import { oneShotArgument, PendingOpen } from "./launcherActivation";
+import { AskAIButton, askShortcut } from "./ai/AskAIButton";
 import { AI_CHAT_ID } from "./ai/access";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { FilePreview } from "./FilePreview";
@@ -415,6 +416,16 @@ export function App({
     input.current?.focus();
   }
 
+  function openQuickAI() {
+    if (!native || prompt || actionPending.current) return;
+    transition.capture("search");
+    clearSearch();
+    setViewStack([{
+      pluginId: AI_CHAT_ID, commandId: "chat", title: "Quick AI", icon: "star",
+      argument: null, initialPrompt: searchTerm || undefined,
+    }]);
+  }
+
   function openFolders() {
     pendingOpen.cancel();
     setError("");
@@ -724,6 +735,12 @@ export function App({
 
     if (actionItem || !inSearch) return;
 
+    if (native && (matchesShortcut(event, "Tab") || matchesShortcut(event, askShortcut))) {
+      event.preventDefault();
+      if (!event.repeat) openQuickAI();
+      return;
+    }
+
     if (event.key === " " && (selection || event.shiftKey) && !event.metaKey && !event.ctrlKey && !event.altKey
         && !awaitingResults && canPreview(selected)) {
       event.preventDefault();
@@ -807,16 +824,14 @@ export function App({
             <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
               <X size={16} />
             </button>
-          ) : shortcut && !toast && <kbd className="shortcut">{formatShortcut(shortcut)}</kbd>}
+          ) : null}
           {!hasQuery && !prompt && feedback}
           {!hasQuery && displayError && (
             <span className="compact-error" role="alert" title={displayError} aria-label={displayError}>
               <CircleAlert size={16} aria-hidden="true" />
             </span>
           )}
-          <button className="icon-button" type="button" title="Search scope" aria-label="Search scope" disabled={!native || !!prompt} onClick={openFolders}>
-            <FolderOpen size={16} aria-hidden="true" />
-          </button>
+          {!prompt && <AskAIButton disabled={!native} onClick={openQuickAI} />}
         </div>
 
         {showTutorial && (
