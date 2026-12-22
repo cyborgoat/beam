@@ -21,7 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          # Cross-compile with Xcode so limited arm64 runner capacity cannot block releases.
+          - runner: macos-15-intel
             target: aarch64-apple-darwin
             platform: macos-arm64
             bundle: dmg
@@ -81,6 +82,14 @@ jobs:
           # Without this, tauri-bundler skips the AppleScript layout pass when CI=true.
           TAURI_BUNDLER_DMG_IGNORE_CI: ${{ runner.os == 'macOS' && 'true' || '' }}
         run: pnpm tauri build --ci --target "$RUST_TARGET" --bundles "$BUNDLE" -- --locked
+
+      - name: Check macOS executable architecture
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          expected="${RUST_TARGET%%-*}"
+          if [[ "$expected" == aarch64 ]]; then expected=arm64; fi
+          lipo "src-tauri/target/$RUST_TARGET/release/beam" -verify_arch "$expected"
 
       - name: Stage installer
         shell: bash
