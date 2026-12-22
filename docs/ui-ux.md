@@ -74,7 +74,7 @@ Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics
 
 ## Plugins
 
-Sensitive inline commands close when the launcher hides, loses focus or stays idle for five minutes. Save changes before switching apps. Masked fields send their values when the form is submitted. For copies made through these commands, Beam attempts to clear the clipboard after 30 seconds if it is unchanged. Other clipboard managers may retain copies.
+Sensitive inline commands stay visible when you switch apps so you can copy several fields in sequence. They close when the launcher hides or stays idle for five minutes. Masked fields send their values when the form is submitted. For copies made through these commands, Beam attempts to clear the clipboard after 30 seconds if it is unchanged. Other clipboard managers may retain copies.
 
 The plugin shell owns Back, Actions, confirmation and focus restoration. In launcher forms, Esc still checks for unsaved changes after a click moves focus off a field. Confirmation dialogs dim only the rounded launcher surface, leaving the surrounding desktop visible. Shared Base UI controls use Beam theme tokens. A single selector in Chat or Transform sits in the header.
 

@@ -37,7 +37,7 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ### Beam 0.1.13
 
-- Plugins can offer masked inputs and private sessions that close when Beam hides, loses focus or stays idle for five minutes.
+- Plugins can offer masked inputs and private sessions. Switch apps to paste multiple fields without unlocking again. Hiding Beam or leaving it idle for five minutes closes the session.
 - For private sessions, Beam attempts to clear copied text after 30 seconds if the clipboard has not changed.
 - Detail views now use aligned rows. Plugins can place actions beside a preview field, group related form inputs and open a dedicated command from Settings.
 

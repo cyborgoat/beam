@@ -91,7 +91,8 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
     void sessionRef.current?.refresh();
   }, [pluginId, commandId, argument, revision, onToast, sideContext]);
 
-  // Private inline commands must never resume their old worker or mounted form.
+  // Private sessions survive app switching while visible. Hiding or expiring
+  // the launcher must discard both the worker and its mounted inputs.
   useLayoutEffect(() => {
     const session = sessionRef.current;
     if (!session || tab || !view?.sensitiveSession) return;
@@ -122,13 +123,17 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
     const events = ["keydown", "pointerdown", "wheel", "input"];
     for (const event of events) window.addEventListener(event, activity, true);
     const stop = listen("launcher://hidden", end);
-    window.addEventListener("blur", end);
+    // Background timers can be delayed. Refocusing alone isn't activity.
+    function onFocus() {
+      if (Date.now() >= deadline) end();
+    }
+    window.addEventListener("focus", onFocus);
     check();
     return () => {
       ended = true;
       window.clearTimeout(timer);
       for (const event of events) window.removeEventListener(event, activity, true);
-      window.removeEventListener("blur", end);
+      window.removeEventListener("focus", onFocus);
       void stop.then(off => off(), () => {});
     };
   }, [view?.sensitiveSession, tab, sessionRef, generation]);

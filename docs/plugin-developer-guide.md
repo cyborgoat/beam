@@ -446,6 +446,6 @@ Read only the data needed for each call through `ctx.get` or scoped `ctx.notes`.
 
 Check for `maskedFields`, `sensitiveSession` and `temporaryClipboard` in `ctx.capabilities` before collecting secrets. Older hosts can ignore optional properties. Show an upgrade message if a required capability is missing.
 
-Set `sensitiveSession: true` on every view. Beam closes the command on launcher hide, focus loss or five minutes without interaction, discarding unsaved drafts. Clipboard writes through `ctx.copyText` still require the clipboard permission. Beam attempts to clear them after 30 seconds if the clipboard is unchanged. Clipboard managers may keep copies.
+Set `sensitiveSession: true` on every view. Switching apps leaves the visible command open. Hiding the launcher or leaving it idle for five minutes closes the command and discards unsaved drafts. Clipboard writes through `ctx.copyText` still require the clipboard permission. Beam attempts to clear them after 30 seconds if the clipboard is unchanged. Clipboard managers may keep copies.
 
 Use `{ kind: "text", masked: true, id: "secret", label: "Secret", value: "" }` without suggestions. The input keeps edits locally until submission. Read `event.maskedValues?.secret` on `form_submit`. Change the navigation key to reset the input. Masking does not encrypt storage.
