@@ -22,7 +22,6 @@ export const askShortcut = "mod+KeyJ";
 type Props = {
   panel: RefObject<HTMLElement | null>;
   tab?: EditorTab;
-  onHandoff: () => void;
   onTransferred: (hasOtherDrafts: boolean) => void;
   pluginId: string;
   name: string;
@@ -72,7 +71,7 @@ function WidthHandle({ panel }: Pick<Props, "panel">) {
     }}/>;
 }
 
-export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name, kind, item, placeholder, open, active, toggle, onBusy, onToast }: Props) {
+export function SideChat({ panel, tab, onTransferred, pluginId, name, kind, item, placeholder, open, active, toggle, onBusy, onToast }: Props) {
   const [drafts] = useState<Drafts>(() => new Map());
   const [filters, setFilters] = useState(() => new Map<string, ReadonlySet<string>>());
   // Use the originating conversation even if the user has switched chats.
@@ -161,7 +160,7 @@ export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name,
     </div>
     {error && <Status status={{ kind: "error", message: error }} />}
     {chat?.setupRequired || (!chat && error) ?
-      <button className="toolbar-button" onClick={() => void commands.openPreferences({ plugin: AI_CHAT_ID }).then(onHandoff)
+      <button className="toolbar-button" onClick={() => void commands.openPreferences({ plugin: AI_CHAT_ID })
         .catch(reason => setError(errorMessage(reason)))}>Open AI Chat Settings</button>
       : chat ? <Suspense fallback={null}>
         <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, pluginId, current: item, placeholder: placeholder ?? "Ask about " + name + "…", excluded: filters.get(id) }} sidebar actionsTrigger={null} feedback={null} grip={null}
@@ -169,7 +168,6 @@ export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name,
           run={(action, itemId) => {
             if (action.id.startsWith("agent.open.") && action.payload) {
               void openAgentDestination(action.payload)
-                .then(handoff => { if (handoff) onHandoff(); })
                 .catch(reason => setError(errorMessage(reason)));
             } else sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId });
           }} />

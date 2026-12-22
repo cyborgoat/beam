@@ -51,6 +51,11 @@
 .ext-chat { position: relative; }
 .ext-chat-setup { align-items: center; justify-content: center; padding: 22px; }
 .ext-chat-setup .ui-button { margin-top: 8px; }
+.ext-window-lock { flex: none; }
+.ext-render-error:has(> .ext-window-lock) { position: relative; }
+:is(.ext-chat-setup, .ext-render-error) > .ext-window-lock { position: absolute; right: 12px; bottom: 12px; }
+.launcher-shell .icon-button.ext-window-lock[aria-pressed=true] { color: var(--text); background: var(--selected); }
+.ext-window-lock:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ext-chat > .launcher-toast { align-self: center; max-width: 90%; }
 .ext-chat .ext-status, .ext-transform .ext-status { border: 0; }
 .ext-chat > .ext-status { overflow: visible; padding: 4px 16px 8px; line-height: 20px; }

@@ -73,7 +73,7 @@ export const commands = {
 	finishPluginTab: (token: number, error: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_plugin_tab", { token, error }, options),
 	closePluginWindow: (cancel: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_plugin_window", { cancel }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
-	setLauncherPluginActive: (active: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_launcher_plugin_active", { active }, options),
+	setLauncherKeepVisible: (keepVisible: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_launcher_keep_visible", { keepVisible }, options),
 	resizeLauncher: (height: number, sideChat: boolean, sideWidth: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height, sideChat, sideWidth }, options),
 	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
 };

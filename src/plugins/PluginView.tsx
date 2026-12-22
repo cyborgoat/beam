@@ -3,8 +3,9 @@ import { SideChat, askShortcut } from "../ai/SideChat";
 import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
-import { ExternalLink, Check, ListTree, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
+import { Lock, LockOpen, ExternalLink, Check, ListTree, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { LauncherLock } from "../useLauncherLock";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
 import type { Drafts } from "../ai/chatDraft";
@@ -46,11 +47,23 @@ type Props = {
   summonTick: number;
   launcherShortcuts: LauncherShortcuts;
   onPop: () => void;
-  onHandoff?: () => void;
+  onTransferred?: () => void;
+  windowLock?: LauncherLock;
+  hidden?: boolean;
 };
 
-function PluginRecovery({ target, message, back, retry, onHandoff }: {
-  onHandoff?: () => void;
+function WindowLock({ keepVisible, toggle }: LauncherLock) {
+  const Icon = keepVisible ? Lock : LockOpen;
+  return <button type="button" className="icon-button ext-window-lock"
+    aria-label="Keep plugin window on screen" aria-pressed={keepVisible}
+    title={keepVisible ? "Hide when unfocused" : "Keep on screen"}
+    onMouseDown={event => event.preventDefault()} onClick={toggle}>
+    <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+  </button>;
+}
+
+function PluginRecovery({ target, message, back, retry, windowLock }: {
+  windowLock?: LauncherLock;
   target: ActivePluginTarget;
   message: string;
   back: () => void;
@@ -66,9 +79,10 @@ function PluginRecovery({ target, message, back, retry, onHandoff }: {
     <div>
       <Button autoFocus onClick={back}>Back to Search</Button>
       <Button onClick={retry}><RotateCw size={12}/> Restart Plugin</Button>
-      <Button variant="ghost" onClick={() => void commands.openPreferences({ plugin: target.pluginId }).then(onHandoff)
+      <Button variant="ghost" onClick={() => void commands.openPreferences({ plugin: target.pluginId })
         .catch(reason => setError(errorMessage(reason)))}><Settings size={12}/> Plugin Settings</Button>
     </div>
+    {windowLock && <WindowLock {...windowLock} />}
   </section>;
 }
 
@@ -89,18 +103,24 @@ class PluginRenderBoundary extends Component<{
 
 export default function PluginView(props: Props) {
   const [retry, setRetry] = useState(0);
+  const [expired, setExpired] = useState(0);
+  const lockSession = useCallback(() => setExpired(value => value + 1), []);
+  // Keep only the destination after a private session ends. Never replay its argument.
+  if (expired && props.hidden) return null;
+  const target = expired ? { ...props.target, argument: null } : props.target;
   return (
-    <PluginRenderBoundary key={`${props.target.pluginId}/${props.target.commandId}:${retry}`}
+    <PluginRenderBoundary key={`${props.target.pluginId}/${props.target.commandId}:${retry}:${expired}`}
       fallback={(
         <PluginRecovery target={props.target} message="The plugin could not display this view."
-          back={props.onPop} onHandoff={props.onHandoff} retry={() => setRetry(attempt => attempt + 1)} />
+          back={props.onPop} windowLock={props.windowLock} retry={() => setRetry(attempt => attempt + 1)} />
       )}>
-      <PluginContent {...props} />
+      <PluginContent {...props} target={target} onLock={lockSession} />
     </PluginRenderBoundary>
   );
 }
 
-function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts, onPop, onHandoff }: Props) {
+function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts,
+  onPop, onTransferred, windowLock, hidden, onLock }: Props & { onLock: () => void }) {
   const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
   const [drafts] = useState<Drafts>(() => tab?.chatDrafts ?? new Map());
   const [sideBusy, setSideBusy] = useState(false);
@@ -133,7 +153,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
-    usePluginSession(target, revision, onPop, showToast, tab, finishExternalOpen);
+    usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden);
 
   const formDirty = useCallback(() => view?.kind === "form" &&
     (view.dirty || !!contentRef.current?.querySelector(".ext-form[data-edited]")), [view]);
@@ -145,10 +165,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         contentRef.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")));
   }
 
-  function finishExternalOpen() {
-    if (!tab && contentRef.current && !hasUnsavedWork()) onHandoff?.();
-  }
-
   const [pendingHandoff, setPendingHandoff] = useState<() => void>();
 
   const panel = view?.kind === "chat" && !!view.tab?.panel;
@@ -157,7 +173,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
   const popOutLabel = panel && bundle ? "Open in " + bundle.name : "Pop Out";
   const detachable = showPopOut && !(panel && view.stopAction);
-  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onHandoff ?? onPop, setError, drafts);
+  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onTransferred ?? onPop, setError, drafts);
   useLayoutEffect(() => {
     if (tab && stopped) tab.onFailure(error);
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
@@ -448,7 +464,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
     if (target.pluginId === AI_CHAT_ID && action.id.startsWith("agent.open.") && action.payload) {
       void openAgentDestination(action.payload)
-        .then(handoff => { if (handoff) finishExternalOpen(); })
         .catch(reason => setError(errorMessage(reason)));
       return;
     }
@@ -468,7 +483,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
-  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError, tab, onHandoff, formDirty]);
+  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError, formDirty]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -538,8 +553,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
   const configurePlugin = useCallback(() => {
     setActionsOpen(false);
-    void commands.openPreferences({ plugin: target.pluginId }).then(finishExternalOpen).catch(reason => setError(errorMessage(reason)));
-  }, [target.pluginId, setError, tab, view, onHandoff]);
+    void commands.openPreferences({ plugin: target.pluginId }).catch(reason => setError(errorMessage(reason)));
+  }, [target.pluginId, setError]);
 
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
     const entries = availableActions.map(({ action, itemId }) =>
@@ -767,6 +782,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     {sideBusy && !sideOpen ? <LoaderCircle size={14} className="spin" /> : <MessageSquareText size={14} />}
     Ask AI
   </button>;
+  const lockButton = windowLock && <WindowLock {...windowLock} />;
   const actionsTrigger = (
     <button
       ref={actionsTriggerRef}
@@ -1036,9 +1052,10 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
               <strong>{view.status?.message ?? "Set up a connection"}</strong>
               <Button onClick={configurePlugin}>Open Settings</Button>
             </div>
+            {lockButton}
           </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts}
             ai={target.pluginId === AI_CHAT_ID ? { session: sessionRef } : undefined} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
-            actionsTrigger={actionsTrigger} feedback={feedback} grip={tab ? null : grip} />)}
+            actionsTrigger={<>{actionsTrigger}{lockButton}</>} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
             panes={paired} back={<>{back}{paired && askButton}</>} onControlChange={changeControl}
             acknowledgedEvent={acknowledgedEvent} run={dispatchAction} openLink={openLink} />}
@@ -1052,7 +1069,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
         {error && (view || stopped
           ? <div className="notice ext-notice" role="alert">{error}</div>
-          : <PluginRecovery target={target} message={error} back={onPop} onHandoff={onHandoff}
+          : <PluginRecovery target={target} message={error} back={onPop}
               retry={() => void sessionRef.current?.refresh(true)} />)}
 
         {!chat && <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
@@ -1089,6 +1106,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             )}
             {activePrimaryAction && <span className="footer-divider" aria-hidden="true" />}
             {actionsTrigger}
+            {lockButton}
           </div>
         </footer>}
 
@@ -1125,9 +1143,9 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     {canAsk && bundle && view && side !== "new" && <SideChat
       pluginId={target.pluginId} name={bundle.name} kind={view.kind} open={sideOpen}
       item={selectedItem?.aiCurrent ?? view.aiCurrent} placeholder={view.aiPlaceholder}
-      panel={sidePanel} tab={tab} onHandoff={finishExternalOpen}
+      panel={sidePanel} tab={tab}
       onTransferred={hasOtherDrafts => {
-        if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onHandoff?.();
+        if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onTransferred?.();
         else toggleSide();
       }}
       active={active && !moving} toggle={toggleSide} onBusy={setSideBusy} onToast={showToast} />}

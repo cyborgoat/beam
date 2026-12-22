@@ -1,0 +1,55 @@
+import { useLayoutEffect, useState } from "react";
+import { commands } from "./bindings";
+import { errorMessage } from "./preferences-client";
+
+export type LauncherLock = { keepVisible: boolean; toggle: () => void };
+
+const preferenceKey = "beam.pinnedPlugins";
+
+export function useLauncherLock(
+  pluginId: string | undefined, native: boolean, report: (message: string) => void,
+): LauncherLock | undefined {
+  const [pins, setPins] = useState(() => {
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem(preferenceKey) ?? "[]");
+      if (Array.isArray(ids)) return new Set<string>(ids.filter(id => typeof id === "string"));
+    } catch { /* An unavailable preference store should never block search. */ }
+    return new Set<string>();
+  });
+  const keepVisible = !!pluginId && pins.has(pluginId);
+
+  useLayoutEffect(() => {
+    if (!native) return;
+    const apply = (value: boolean) => {
+      void commands.setLauncherKeepVisible(value).catch(reason => report(errorMessage(reason)));
+    };
+    apply(keepVisible);
+    if (!pluginId || keepVisible) return;
+
+    // HTML attachment pickers bypass the native plugin dialog guard.
+    const picker = (event: Event) => {
+      if (event.target instanceof HTMLInputElement && event.target.type === "file") {
+        apply(event.type === "click");
+      }
+    };
+    const events = ["click", "change", "cancel"];
+    for (const event of events) window.addEventListener(event, picker, true);
+    return () => {
+      for (const event of events) window.removeEventListener(event, picker, true);
+    };
+  }, [native, pluginId, keepVisible, report]);
+
+  function toggle() {
+    if (!pluginId) return;
+    const next = new Set(pins);
+    if (keepVisible) next.delete(pluginId);
+    else next.add(pluginId);
+    setPins(next);
+    try {
+      localStorage.setItem(preferenceKey, JSON.stringify([...next]));
+    } catch {
+      report("Could not save this window preference for next launch.");
+    }
+  }
+  return pluginId ? { keepVisible, toggle } : undefined;
+}

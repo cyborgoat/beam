@@ -55,7 +55,6 @@ export interface PluginSessionCallbacks {
   onToast: (message: string) => void;
   onError: (message: string, fatal: boolean, eventId?: number) => void;
   onPop: () => void;
-  onHandoff: () => void;
   onLoading: () => void;
   onLoaded: (bundle: PluginBundle) => void;
 }
@@ -379,15 +378,7 @@ export class PluginSession {
 
   async openLink(url: string) {
     if (!this.bundle || !this.permissions.has("open_url")) throw new Error("Plugin requires open_url permission.");
-    const worker = this.worker;
     await commands.pluginOpenUrl(this.pluginId, this.bundle.revision, url);
-    if (worker) await this.finishExternalOpen(worker);
-  }
-
-  private async finishExternalOpen(worker: Worker) {
-    if (this.tab || worker !== this.worker) return;
-    await commands.hideWindow();
-    if (worker === this.worker) this.callbacks.onHandoff();
   }
 
   private trackWrite<T>(write: Promise<T>): Promise<T> {
@@ -457,7 +448,6 @@ export class PluginSession {
           const request = JSON.parse(String(args.request));
           const response = commands.pluginNotes(this.pluginId, revision, request);
           result = await (["search", "read", "read_document", "open"].includes(request.kind) ? response : this.trackWrite(response));
-          if (request.kind === "open") await this.finishExternalOpen(worker);
           break;
         }
         case "storage.get":
@@ -489,11 +479,9 @@ export class PluginSession {
           break;
         case "files.open":
           await commands.pluginOpenFile(this.pluginId, revision, String(args.fileId ?? ""));
-          await this.finishExternalOpen(worker);
           break;
         case "files.reveal":
           await commands.pluginRevealFile(this.pluginId, revision, String(args.fileId ?? ""));
-          await this.finishExternalOpen(worker);
           break;
         case "files.delete":
           await commands.pluginDeleteFile(this.pluginId, revision, String(args.fileId ?? ""));

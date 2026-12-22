@@ -250,12 +250,15 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
                 revision,
                 payload.to_string(),
                 false,
-                true,
+                false,
             )
             .await?;
         }
         Effect::Settings(section) => crate::preferences::open_preferences(app.clone(), section)?,
-        Effect::Url(url) => crate::open_browser(app.clone(), url).await?,
+        Effect::Url(url) => {
+            crate::open_browser(app.clone(), url).await?;
+            crate::hide_launcher(&app);
+        }
         Effect::Copy { text, hide } => return Ok(Outcome::Copy { text, hide }),
         Effect::Prompt(label) => return Ok(Outcome::Prompt(label)),
         Effect::OpenView {

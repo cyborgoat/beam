@@ -131,7 +131,7 @@ pub async fn plugin_pick_files(
         PluginPermission::FilesPick,
     )?;
 
-    let Some(_guard) = crate::acquire_dialog_guard(&app) else {
+    let Some(guard) = crate::acquire_dialog_guard(&app) else {
         return Ok(Vec::new());
     };
 
@@ -160,7 +160,14 @@ pub async fn plugin_pick_files(
     .await
     .map_err(crate::error_message)??;
 
-    crate::refocus_launcher(&app);
+    drop(guard);
+    if window.label() == "main" {
+        let _ = app.run_on_main_thread(move || {
+            if window.is_visible().unwrap_or(false) {
+                crate::focus_launcher(&window);
+            }
+        });
+    }
 
     if picked.is_empty() {
         return Ok(Vec::new());

@@ -51,7 +51,7 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Beam opens the search bar when it launches. Clicking away hides ordinary search. Open plugin views, including Quick AI, stay visible while you work in another app. Use the global shortcut to refocus a plugin or hide it while focused. Press Esc or choose Back to return to search. Pass `--background` or `--hidden` to start quietly in the tray only. In the installed app, turn on **Settings… → General → Startup → Open at login** to start Beam in the tray when you sign in. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Settings… → General → Help → Tutorial**.
+Beam opens the search bar when it launches. Clicking away clears search and hides Beam. Open plugins resume when you summon Beam again. To keep a plugin visible while switching apps, click the padlock beside **Actions**. Beam remembers the choice for each plugin. Press Esc or choose Back to return to empty search. Pass `--background` or `--hidden` to start quietly in the tray only. In the installed app, turn on **Settings… → General → Startup → Open at login** to start Beam in the tray when you sign in. On first install, Beam also shows a short interactive tip under the search field; replay it anytime from **Settings… → General → Help → Tutorial**.
 
 ## Usage
 

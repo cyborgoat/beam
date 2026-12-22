@@ -16,13 +16,11 @@ export interface ActivePluginTarget {
   sideContext?: (chatId: string) => SideContext;
 }
 
-export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount, onHandoff?: () => void) {
+export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount, onLock?: () => void, hidden = false) {
   const { pluginId, commandId, argument, sideContext } = target;
   const sessionRef = useRef<PluginSession | null>(null);
   const onPopRef = useRef(onPop);
   onPopRef.current = onPop;
-  const handoffRef = useRef(onHandoff);
-  handoffRef.current = onHandoff;
 
   const [runs, setRuns] = useState(() => new Map<string, ToolRun>());
   const [view, setView] = useState<PluginView | null>(null);
@@ -71,7 +69,6 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       },
       onToast,
       onPop: () => onPopRef.current(),
-      onHandoff: () => handoffRef.current?.(),
     }, tab, sideContext);
     sessionRef.current = session;
     const listeners = pluginId === AI_CHAT_ID ? ["beam://agent-settings", "beam://plugins-changed"].map(event =>
@@ -91,8 +88,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
     void sessionRef.current?.refresh();
   }, [pluginId, commandId, argument, revision, onToast, sideContext]);
 
-  // Private sessions survive app switching while visible. Hiding or expiring
-  // the launcher must discard both the worker and its mounted inputs.
+  // Only private views discard the worker and mounted inputs on hide or idle.
   useLayoutEffect(() => {
     const session = sessionRef.current;
     if (!session || tab || !view?.sensitiveSession) return;
@@ -105,8 +101,10 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       ended = true;
       session?.terminate();
       setView(null);
-      onPopRef.current();
+      if (onLock) onLock();
+      else onPopRef.current();
     }
+    if (hidden) return end();
     function check() {
       if (Date.now() >= deadline) end();
       else timer = window.setTimeout(check, deadline - Date.now());
@@ -122,7 +120,6 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
     }
     const events = ["keydown", "pointerdown", "wheel", "input"];
     for (const event of events) window.addEventListener(event, activity, true);
-    const stop = listen("launcher://hidden", end);
     // Background timers can be delayed. Refocusing alone isn't activity.
     function onFocus() {
       if (Date.now() >= deadline) end();
@@ -134,9 +131,8 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       window.clearTimeout(timer);
       for (const event of events) window.removeEventListener(event, activity, true);
       window.removeEventListener("focus", onFocus);
-      void stop.then(off => off(), () => {});
     };
-  }, [view?.sensitiveSession, tab, sessionRef, generation]);
+  }, [view?.sensitiveSession, tab, generation, onLock, hidden]);
 
   const toolRun = view?.kind === "chat" && view.stopAction
     ? runs.get(view.sessions?.activeId ?? view.navigationKey ?? "") : undefined;

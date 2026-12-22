@@ -18,7 +18,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Mutex,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
@@ -42,16 +42,6 @@ use crate::{
     watch::FileWatch,
 };
 
-#[cfg(target_os = "windows")]
-const BLUR_GRACE_PERIOD: Duration = Duration::from_millis(800);
-#[cfg(not(target_os = "windows"))]
-const BLUR_GRACE_PERIOD: Duration = Duration::from_millis(300);
-
-#[cfg(target_os = "windows")]
-const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(2500);
-#[cfg(not(target_os = "windows"))]
-const INITIAL_BLUR_GRACE_PERIOD: Duration = Duration::from_millis(600);
-
 const INITIAL_SHOW_FALLBACK_DELAY: Duration = Duration::from_millis(1500);
 const LAUNCHER_ANCHOR_LOGICAL_HEIGHT: f64 = 472.0;
 
@@ -63,27 +53,19 @@ enum LauncherAction {
 }
 
 struct NativeState {
-    launcher_plugin_active: AtomicBool,
+    launcher_keep_visible: AtomicBool,
     picking_dialog: AtomicBool,
     pending_initial_show: AtomicBool,
-    ignore_blur_until: Mutex<Option<Instant>>,
     anchor_y: Mutex<Option<i32>>,
 }
 
 impl NativeState {
     fn new(show_on_launch: bool) -> Self {
         Self {
-            launcher_plugin_active: AtomicBool::new(false),
+            launcher_keep_visible: AtomicBool::new(false),
             picking_dialog: AtomicBool::new(false),
             pending_initial_show: AtomicBool::new(show_on_launch),
-            ignore_blur_until: Mutex::new(None),
             anchor_y: Mutex::new(None),
-        }
-    }
-
-    fn arm_blur_grace(&self, duration: Duration) {
-        if let Ok(mut until) = self.ignore_blur_until.lock() {
-            *until = Some(Instant::now() + duration);
         }
     }
 
@@ -93,33 +75,19 @@ impl NativeState {
         }
     }
 
-    fn launcher_action(
-        &self,
-        visible: bool,
-        on_active: bool,
-        toggle_focused: bool,
-    ) -> LauncherAction {
-        let plugin = self.launcher_plugin_active.load(Ordering::Acquire);
-        if visible && toggle_focused && (on_active || plugin) {
-            LauncherAction::Hide
-        } else if visible && on_active && plugin {
-            LauncherAction::Refocus
-        } else {
-            LauncherAction::ShowOnActiveScreen
-        }
+    fn hide_on_blur(&self) -> bool {
+        !self.launcher_keep_visible.load(Ordering::Acquire)
+            && !self.picking_dialog.load(Ordering::Acquire)
     }
+}
 
-    fn should_ignore_blur(&self) -> bool {
-        if self.launcher_plugin_active.load(Ordering::Acquire)
-            || self.picking_dialog.load(Ordering::Acquire)
-        {
-            return true;
-        }
-        self.ignore_blur_until
-            .lock()
-            .ok()
-            .and_then(|until| *until)
-            .is_some_and(|deadline| Instant::now() < deadline)
+fn launcher_action(visible: bool, on_active: bool, toggle_focused: bool) -> LauncherAction {
+    if visible && toggle_focused {
+        LauncherAction::Hide
+    } else if visible && on_active {
+        LauncherAction::Refocus
+    } else {
+        LauncherAction::ShowOnActiveScreen
     }
 }
 
@@ -140,7 +108,6 @@ pub(crate) struct DialogGuard {
 impl Drop for DialogGuard {
     fn drop(&mut self) {
         if let Some(state) = self.app.try_state::<NativeState>() {
-            state.arm_blur_grace(BLUR_GRACE_PERIOD);
             state.picking_dialog.store(false, Ordering::Release);
         }
     }
@@ -154,26 +121,22 @@ pub(crate) fn acquire_dialog_guard(app: &AppHandle) -> Option<DialogGuard> {
     Some(DialogGuard { app: app.clone() })
 }
 
-pub(crate) fn refocus_launcher(app: &AppHandle) {
-    if let Some(state) = app.try_state::<NativeState>() {
-        state.arm_blur_grace(BLUR_GRACE_PERIOD);
-    }
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
+// Call on the main thread, including when restoring focus after a picker.
+pub(crate) fn focus_launcher(window: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     {
-        let win = window.clone();
-        let _ = app.run_on_main_thread(move || {
-            if let Ok(ptr) = win.ns_window() {
-                let ns_window = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
-                ns_window.orderFrontRegardless();
-                ns_window.makeKeyAndOrderFront(None);
-            }
-        });
+        if let Ok(ptr) = window.ns_window() {
+            let ns_window = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
+            // Non-activating NSPanel can become key and appear directly over
+            // other Spaces and full-screen apps without activating the app or
+            // forcing macOS to switch Spaces.
+            ns_window.orderFrontRegardless();
+            ns_window.makeKeyAndOrderFront(None);
+        }
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -341,22 +304,35 @@ fn looks_like_hostname(value: &str) -> bool {
 }
 
 pub(crate) fn hide_launcher(app: &AppHandle) {
-    if let Some(state) = app.try_state::<NativeState>() {
-        state.reset_anchor_y();
-    }
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
-        let _ = window.emit("launcher://hidden", ());
+        let _ = hide_window(window);
     }
+}
+
+// Recheck on the next event loop turn. Showing or moving the launcher can
+// briefly lose focus, but a real click away must work even just after summon.
+fn launcher_lost_focus(app: &AppHandle) {
+    if !app.state::<NativeState>().hide_on_blur() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(window) = app.get_webview_window("main") else {
+            return;
+        };
+        let _ = app.run_on_main_thread(move || {
+            if window.state::<NativeState>().hide_on_blur() && !window.is_focused().unwrap_or(true) {
+                let _ = hide_window(window);
+            }
+        });
+    });
 }
 
 async fn open_browser(app: AppHandle, url: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         app.opener()
             .open_url(&url, None::<&str>)
-            .map_err(error_message)?;
-        hide_launcher(&app);
-        Ok(())
+            .map_err(error_message)
     })
     .await
     .map_err(error_message)?
@@ -365,8 +341,12 @@ async fn open_browser(app: AppHandle, url: String) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 fn hide_window(window: WebviewWindow) -> Result<(), String> {
+    if !window.is_visible().map_err(error_message)? {
+        return Ok(());
+    }
     window.hide().map_err(error_message)?;
     if window.label() == "main" {
+        window.state::<NativeState>().reset_anchor_y();
         let _ = window.emit("launcher://hidden", ());
     }
     Ok(())
@@ -374,14 +354,18 @@ fn hide_window(window: WebviewWindow) -> Result<(), String> {
 
 #[tauri::command]
 #[specta::specta]
-fn set_launcher_plugin_active(window: WebviewWindow, active: bool) -> Result<(), String> {
+fn set_launcher_keep_visible(window: WebviewWindow, keep_visible: bool) -> Result<(), String> {
     if window.label() != "main" {
-        return Err("Only the launcher can report an active plugin.".into());
+        return Err("Only the launcher can change its visibility preference.".into());
     }
-    window
-        .state::<NativeState>()
-        .launcher_plugin_active
-        .store(active, Ordering::Release);
+    let state = window.state::<NativeState>();
+    let was_pinned = state
+        .launcher_keep_visible
+        .swap(keep_visible, Ordering::AcqRel);
+    // A pinned plugin may be disabled from Settings while Beam is in the background.
+    if was_pinned && !keep_visible {
+        launcher_lost_focus(window.app_handle());
+    }
     Ok(())
 }
 
@@ -456,7 +440,7 @@ fn trigger_initial_show(app: &AppHandle) {
         .try_state::<NativeState>()
         .is_some_and(|state| state.pending_initial_show.swap(false, Ordering::AcqRel))
     {
-        show_launcher_with_grace(app, false, INITIAL_BLUR_GRACE_PERIOD);
+        show_launcher(app, false);
     }
 }
 
@@ -464,10 +448,6 @@ fn trigger_initial_show(app: &AppHandle) {
 #[specta::specta]
 fn launcher_ready(app: AppHandle) {
     trigger_initial_show(&app);
-}
-
-pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
-    show_launcher_with_grace(app, toggle, BLUR_GRACE_PERIOD);
 }
 
 #[cfg(target_os = "macos")]
@@ -699,13 +679,13 @@ fn position_launcher(window: &WebviewWindow, monitor: &LauncherScreen) {
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
-fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool, grace: Duration) {
+fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool) {
     // Resolve once before showing or focusing Beam can change the active window.
     let target = launcher_screen(window);
     let on_active = launcher_on_active_space_and_screen(window, target.as_ref());
 
     let state = app.state::<NativeState>();
-    let action = state.launcher_action(
+    let action = launcher_action(
         window.is_visible().unwrap_or(false),
         on_active,
         toggle && window.is_focused().unwrap_or(false),
@@ -714,7 +694,6 @@ fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool, grace
         hide_launcher(app);
         return;
     }
-    state.arm_blur_grace(grace);
     #[cfg(target_os = "macos")]
     configure_macos_launcher_window(window);
     // Keep the current session in place when it is already on the target display.
@@ -724,27 +703,11 @@ fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool, grace
             position_launcher(window, screen);
         }
     }
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(ptr) = window.ns_window() {
-            let ns_window = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
-            // Non-activating NSPanel can become key and appear directly over
-            // other Spaces and full-screen apps without activating the app or
-            // forcing macOS to switch Spaces.
-            ns_window.orderFrontRegardless();
-            ns_window.makeKeyAndOrderFront(None);
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    focus_launcher(window);
     let _ = window.emit("launcher://summoned", ());
 }
 
-fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
+pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -757,14 +720,8 @@ fn show_launcher_with_grace(app: &AppHandle, toggle: bool, grace: Duration) {
     {
         return;
     }
-    #[cfg(target_os = "macos")]
-    if objc2::MainThreadMarker::new().is_none() {
-        let app_handle = app.clone();
-        let win = window.clone();
-        let _ = app.run_on_main_thread(move || present_launcher(&app_handle, &win, toggle, grace));
-        return;
-    }
-    present_launcher(app, &window, toggle, grace);
+    let app_handle = app.clone();
+    let _ = app.run_on_main_thread(move || present_launcher(&app_handle, &window, toggle));
 }
 
 fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
@@ -941,7 +898,7 @@ fn error_message(error: impl std::fmt::Display) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::atomic::Ordering, time::Duration};
+    use std::sync::atomic::Ordering;
 
     use super::{browser_target, normalize_browser_url, should_show_on_launch, NativeState};
 
@@ -968,53 +925,37 @@ mod tests {
     }
 
     #[test]
-    fn plugin_session_survives_blur_until_returning_to_search() {
+    fn only_pinned_launchers_and_native_dialogs_suppress_blur() {
         let state = NativeState::new(false);
-        assert!(!state.should_ignore_blur());
-        state.launcher_plugin_active.store(true, Ordering::Release);
-        state.arm_blur_grace(Duration::ZERO);
-        assert!(state.should_ignore_blur());
+        assert!(state.hide_on_blur());
+        state.launcher_keep_visible.store(true, Ordering::Release);
+        assert!(!state.hide_on_blur());
         state.picking_dialog.store(true, Ordering::Release);
-        state.launcher_plugin_active.store(false, Ordering::Release);
-        assert!(state.should_ignore_blur());
+        state.launcher_keep_visible.store(false, Ordering::Release);
+        assert!(!state.hide_on_blur());
         state.picking_dialog.store(false, Ordering::Release);
-        assert!(!state.should_ignore_blur());
+        assert!(state.hide_on_blur());
     }
 
     #[test]
-    fn shortcut_refocuses_an_open_plugin_and_toggles_a_focused_one() {
-        use super::LauncherAction::{Hide, Refocus, ShowOnActiveScreen};
+    fn shortcut_toggles_focus_and_moves_visible_sessions_to_the_active_display() {
+        use super::{
+            launcher_action,
+            LauncherAction::{Hide, Refocus, ShowOnActiveScreen},
+        };
 
-        let state = NativeState::new(false);
-        state.launcher_plugin_active.store(true, Ordering::Release);
-        assert_eq!(state.launcher_action(true, true, false), Refocus);
-        assert_eq!(state.launcher_action(true, true, true), Hide);
-        assert_eq!(
-            state.launcher_action(false, true, false),
-            ShowOnActiveScreen
-        );
-        assert_eq!(
-            state.launcher_action(true, false, false),
-            ShowOnActiveScreen
-        );
-        state.launcher_plugin_active.store(false, Ordering::Release);
-        assert_eq!(state.launcher_action(true, true, false), ShowOnActiveScreen);
-        assert_eq!(state.launcher_action(true, false, true), ShowOnActiveScreen);
-        assert_eq!(state.launcher_action(true, true, true), Hide);
+        assert_eq!(launcher_action(true, true, false), Refocus);
+        assert_eq!(launcher_action(true, true, true), Hide);
+        assert_eq!(launcher_action(true, false, true), Hide);
+        assert_eq!(launcher_action(false, true, false), ShowOnActiveScreen);
+        assert_eq!(launcher_action(true, false, false), ShowOnActiveScreen);
     }
 
     #[test]
-    fn launch_visibility_respects_background_flags_and_blur_grace() {
+    fn launch_visibility_respects_background_flags() {
         assert!(should_show_on_launch(["--verbose"]));
         assert!(!should_show_on_launch(["--background"]));
         assert!(!should_show_on_launch(["--hidden"]));
-
-        let state = NativeState::new(true);
-        assert!(!state.should_ignore_blur());
-        state.arm_blur_grace(Duration::from_secs(5));
-        assert!(state.should_ignore_blur());
-        state.arm_blur_grace(Duration::ZERO);
-        assert!(!state.should_ignore_blur());
     }
 }
 
@@ -1091,7 +1032,7 @@ pub fn run() {
             editor_windows::finish_plugin_tab,
             editor_windows::close_plugin_window,
             hide_window,
-            set_launcher_plugin_active,
+            set_launcher_keep_visible,
             resize_launcher,
             launcher_ready
         ]);
@@ -1231,18 +1172,7 @@ pub fn run() {
                     api.prevent_close();
                     hide_launcher(window.app_handle());
                 }
-                WindowEvent::Focused(false) => {
-                    let tutorial_active = window
-                        .try_state::<PreferenceState>()
-                        .is_some_and(|prefs| prefs.is_tutorial_active());
-                    if !tutorial_active
-                        && window
-                            .try_state::<NativeState>()
-                            .is_some_and(|state| !state.should_ignore_blur())
-                    {
-                        hide_launcher(window.app_handle());
-                    }
-                }
+                WindowEvent::Focused(false) => launcher_lost_focus(window.app_handle()),
                 _ => {}
             }
         })

@@ -1,4 +1,6 @@
+import { flushSync } from "react-dom";
 import { titleMatches } from "./titleMatches";
+import { useLauncherLock } from "./useLauncherLock";
 import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut } from "./shortcuts";
 import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
@@ -162,6 +164,7 @@ export function App({
   const [sideChat, setSideChat] = useState(false);
   const [viewStack, setViewStack] = useState<ActivePluginTarget[]>([]);
   const [pluginRevisions, setPluginRevisions] = useState<Record<string,number>>({});
+  const [hidden, setHidden] = useState(false);
   const [summonTick, setSummonTick] = useState(0);
   const [webStuck, setWebStuck] = useState(false);
   const [toast, setToast] = useState("");
@@ -179,14 +182,7 @@ export function App({
   const input = useRef<HTMLInputElement>(null);
   const showTutorial = !tutorialCompleted;
   const activePlugin = viewStack[viewStack.length - 1];
-  const pluginActive = viewStack.length > 0;
-
-  // Keep the session through loading, nested views and explicit hide/show cycles.
-  useLayoutEffect(() => {
-    if (!native) return;
-    void commands.setLauncherPluginActive(pluginActive)
-      .catch(reason => setError(errorMessage(reason)));
-  }, [pluginActive]);
+  const windowLock = useLauncherLock(activePlugin?.pluginId, native, setError);
 
   const activeScope = index.available_scopes.includes(scope) ? scope : "all";
 
@@ -228,6 +224,22 @@ export function App({
     toastTimer.current = window.setTimeout(() => setToast(""), 1600);
   }
 
+  // The root search is disposable. Only navigation can remove a plugin.
+  const clearSearch = useCallback(() => {
+    pendingOpen.cancel();
+    window.clearTimeout(toastTimer.current);
+    setQuery("");
+    setScope("all");
+    setResponse(undefined);
+    setSelection(null);
+    setActionRowId(null);
+    setPrompt(undefined);
+    setArgument("");
+    setPreview(undefined);
+    setToast("");
+    setError("");
+  }, [pendingOpen]);
+
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   useEffect(() => {
@@ -252,8 +264,7 @@ export function App({
       if (!active) return;
       pendingOpen.cancel();
       const open = () => {
-        setPreview(undefined);
-        setPrompt(undefined);
+        clearSearch();
         // Back must not remount Quick AI with a submitted question.
         setViewStack(stack => [...stack.filter(target => target.pluginId !== AI_CHAT_ID), payload]);
       };
@@ -274,14 +285,15 @@ export function App({
     }).catch(reportError);
     const onHide = listen("launcher://hidden", () => {
       if (!active) return;
-      pendingOpen.cancel();
-      setPreview(undefined);
+      // A rapid hide/summon pair must still unmount private inputs.
+      flushSync(() => {
+        clearSearch();
+        setHidden(true);
+      });
     }).catch(reportError);
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
-      pendingOpen.cancel();
-      setActionRowId(null);
-      setPreview(undefined);
+      setHidden(false);
       setIconRevision((value) => value + 1);
       setSummonTick((value) => value + 1);
       update();
@@ -297,7 +309,7 @@ export function App({
       void onHide.then((stop) => stop?.(), reportError);
       void onSummon.then((stop) => stop?.(), reportError);
     };
-  }, [pendingOpen]);
+  }, [pendingOpen, clearSearch]);
 
   useLauncherSize(launcher, native, sideChat, setError);
 
@@ -385,24 +397,6 @@ export function App({
     setError("");
   }
 
-  // Handoffs and Quick AI consume the search. Focus changes and shortcut
-  // hides only suspend the current session.
-  const resetLauncher = useCallback(() => {
-    pendingOpen.cancel();
-    window.clearTimeout(toastTimer.current);
-    setViewStack([]);
-    setQuery("");
-    setScope("all");
-    setResponse(undefined);
-    setSelection(null);
-    setActionRowId(null);
-    setPrompt(undefined);
-    setArgument("");
-    setPreview(undefined);
-    setToast("");
-    setError("");
-  }, [pendingOpen]);
-
   function popPluginView() {
     transition.capture("composer");
     setViewStack((stack) => stack.slice(0, -1));
@@ -424,7 +418,7 @@ export function App({
     setError("");
     setActionRowId(null);
     if (native) {
-      void commands.openPreferences("indexing").then(resetLauncher).catch((reason: unknown) => setError(errorMessage(reason)));
+      void commands.openPreferences("indexing").then(clearSearch).catch((reason: unknown) => setError(errorMessage(reason)));
     }
   }
 
@@ -467,11 +461,7 @@ export function App({
       } else if (outcome.kind === "open_view") {
         transition.capture("search");
         const quickAI = outcome.value.plugin_id === AI_CHAT_ID;
-        if (quickAI) resetLauncher();
-        else {
-          setPrompt(undefined);
-          setActionRowId(null);
-        }
+        clearSearch();
         setViewStack((stack) => [
           ...stack,
           {
@@ -483,7 +473,7 @@ export function App({
           },
         ]);
       } else if (outcome.kind === "done") {
-        resetLauncher();
+        clearSearch();
       }
     } catch (reason) {
       setError(errorMessage(reason));
@@ -507,7 +497,7 @@ export function App({
     setError("");
     try {
       await commands.executeAction(item.path, action, searchTerm);
-      resetLauncher();
+      clearSearch();
       setRevision((value) => value + 1);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -660,7 +650,7 @@ export function App({
         id: "configure", label: "Configure Plugin…", group: 2, icon: Settings,
         run: () => {
           closeMenu();
-          void commands.openPreferences({ plugin: actionItem.plugin }).then(resetLauncher)
+          void commands.openPreferences({ plugin: actionItem.plugin }).then(clearSearch)
             .catch((reason) => setError(errorMessage(reason)));
         },
       });
@@ -769,7 +759,7 @@ export function App({
         {activePlugin ? (
           <Suspense fallback={<div className="empty-state ext-loading" role="status">Loading {activePlugin.title}…</div>}>
             <PluginView
-              key={viewStack.length}
+              key={activePlugin.pluginId + "/" + activePlugin.commandId + ":" + viewStack.length}
               guardHandoff={guardHandoff}
               onSideChat={setSideChat}
               composerRef={transition.composerRef}
@@ -778,7 +768,9 @@ export function App({
               summonTick={summonTick}
               launcherShortcuts={launcherShortcuts}
               onPop={popPluginView}
-              onHandoff={resetLauncher}
+              windowLock={windowLock}
+              hidden={hidden}
+              onTransferred={() => setViewStack([])}
             />
           </Suspense>
         ) : preview ? (

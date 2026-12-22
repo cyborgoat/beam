@@ -31,13 +31,12 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   };
   const errors = [];
   const renders = [];
-  const handoffs = [];
+  let hides = 0;
   commands.pluginLoadBundle = async () => ({ permissions: ["files:pick", "open_url"], code: "", revision: 1, preferences: {} });
   let finish;
   commands.pluginPickFiles = () => new Promise(resolve => { finish = resolve; });
   const initialPrompt = oneShotArgument("What’s due tomorrow?");
   const session = new PluginSession("fixture", "demo", initialPrompt, {
-    onHandoff: () => handoffs.push("reset"),
     onLoading() {}, onLoaded() {}, onError: message => errors.push(message), onRender: view => renders.push(view),
   });
   t.after(() => { session.terminate(); delete globalThis.Worker; delete globalThis.window; });
@@ -70,22 +69,22 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   worker.send(render);
   t.mock.timers.tick(310_000);
   assert.equal(errors.length, 0);
-  // A failed open must leave the session intact. A successful one hides
-  // the launcher before clearing its state.
-  commands.hideWindow = async () => { handoffs.push("hide"); };
+  // Native focus loss owns visibility. Opening a link must never end the worker.
+  commands.hideWindow = async () => { hides++; };
   commands.pluginOpenUrl = async () => { throw Error("Cannot open"); };
   await assert.rejects(session.openLink("https://example.org/"), /Cannot open/);
-  assert.deepEqual(handoffs, []);
+  assert.equal(hides, 0);
   commands.pluginOpenUrl = async () => {};
   await session.openLink("https://example.org/");
-  assert.deepEqual(handoffs, ["hide", "reset"]);
+  assert.equal(hides, 0);
+  assert.ok(!worker.stopped);
   let resolveOpen;
   commands.pluginOpenUrl = () => new Promise(resolve => { resolveOpen = resolve; });
   const oldOpen = session.openLink("https://example.org/");
   const stalledAction = await reload();
   resolveOpen();
   await oldOpen;
-  assert.deepEqual(handoffs, ["hide", "reset"]);
+  assert.equal(hides, 0);
   stalledAction.send(ready);
   stalledAction.send(render);
   session.dispatch({ type: "search_change", value: "one" });

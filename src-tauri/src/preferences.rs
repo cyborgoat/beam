@@ -281,13 +281,6 @@ impl PreferenceState {
         self.settings.lock().unwrap().data.preferred_terminal
     }
 
-    pub(crate) fn is_tutorial_active(&self) -> bool {
-        self.settings
-            .lock()
-            .map(|settings| !settings.data.tutorial_completed)
-            .unwrap_or(false)
-    }
-
     pub fn stop_recording(&self, app: &AppHandle) {
         self.recording_session.store(0, Ordering::Release);
         crate::shortcut_capture::stop(app);
@@ -425,7 +418,6 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
     set_settings_presence(&app, true);
     window.show().map_err(error_message)?;
     window.set_focus().map_err(error_message)?;
-    crate::hide_launcher(&app);
     let _ = window.emit("beam://preferences-section", section);
     Ok(())
 }

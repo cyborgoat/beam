@@ -35,6 +35,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- Clicking away clears ordinary search. Plugins resume on the next summon, and the padlock beside Actions keeps a plugin visible while you switch apps.
+- Private commands restart with empty inputs after hiding or five minutes of inactivity.
+
 ### Beam 0.1.14
 
 - Fixed keyboard navigation in plugin forms. Tab and Shift+Tab now move between fields without stopping on password visibility or favorite icons.

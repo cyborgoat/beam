@@ -40,10 +40,9 @@ export async function agentRequest<T = Status>(
   );
 }
 
-export async function openAgentDestination(payload: unknown): Promise<boolean> {
+export async function openAgentDestination(payload: unknown): Promise<void> {
   const { id, revision } = payload as { id: string; revision: number };
-  const result = await commands.agentRequest(JSON.stringify({ id, revision, op: "open", value: payload }));
-  return !!JSON.parse(result)?.handoff;
+  await commands.agentRequest(JSON.stringify({ id, revision, op: "open", value: payload }));
 }
 
 export function useAgentStatus() {

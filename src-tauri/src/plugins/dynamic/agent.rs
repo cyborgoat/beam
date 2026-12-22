@@ -337,10 +337,6 @@ pub async fn agent_request(
             },
         )
         .await?;
-        // A command can hand off to another window or push a launcher view.
-        if matches!(outcome, crate::plugins::Outcome::Done) {
-            return Ok(json!({"handoff":true}).to_string());
-        }
         if let crate::plugins::Outcome::OpenView {
             plugin_id,
             command_id,

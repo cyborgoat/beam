@@ -20,6 +20,10 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows. To change the short
 
 Look for Beam in the menu bar or system tray. If it isn’t there, launch Beam from your applications. If **Open Beam** works from the menu, [record a different shortcut](configuration.md#change-a-shortcut) and try again.
 
+## How do I keep a plugin visible when switching apps?
+
+Click the padlock beside **Actions** to keep the window on screen. Click it again to hide Beam when it loses focus. Beam remembers your choice per plugin. Private commands still lock when you hide Beam or leave it idle for five minutes.
+
 ## Can I keep an editor open while searching?
 
 Choose **Pop Out** in a supported plugin. Beam opens a separate window that stays visible while you search or switch applications. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting because open tabs and drafts are held in memory.
