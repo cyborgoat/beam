@@ -20,6 +20,8 @@ export interface ToolDefinition {
   /** Optional human-readable name and search terms for the chat mention picker. */
   title?: string;
   aliases?: string[];
+  /** Optional working label. Use {count} for a batch of similar operations. */
+  progress?: string;
   description: string;
   properties: Record<string, ToolField>;
   required?: string[];
@@ -108,6 +110,7 @@ export function registerTools(tools: Record<string, ToolDefinition>) {
             },
             _meta: {
               "beam.x21labs.com/access": t.access,
+              "beam.x21labs.com/progress": t.progress,
               "beam.x21labs.com/aliases": t.aliases,
             },
           })),

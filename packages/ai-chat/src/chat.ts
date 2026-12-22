@@ -26,6 +26,8 @@ export class Conversation {
   private request?: AbortController;
   error?: string;
   textPreview?: ChatTextFile;
+  branchDraft?: ChatContext & { text: string };
+  retryId?: string;
 
   constructor(transport: ChatTransport<UIMessage>, onChange: () => void, chatId = "chat") {
     this.chatId = chatId;
@@ -58,24 +60,40 @@ export class Conversation {
   }
 
   stop() {
+    if (this.request) this.retryId = this.messages.slice().reverse().find(m => m.role === "user")?.id;
     this.request?.abort();
     this.request = undefined;
   }
 
-  async send(value: string, context?: ChatContext) {
+  retry(id: string) {
+    if (this.busy || !id || id !== this.retryId) return;
+    const user = this.messages.slice().reverse().find(m => m.role === "user");
+    if (user?.id === id) return this.send(textOf(user), contextOf(user), true);
+  }
+
+  async send(value: string, context?: ChatContext, retry = false) {
     // Mention offsets refer to the untrimmed composer text.
     const text = context?.mentions?.length ? value : value.trim();
     if (!text.trim() || this.busy) return;
     this.error = undefined;
     const request = (this.request = new AbortController());
-    this.messages.push({ id: "user-" + this.messages.length, role: "user", ...(context && { metadata: context }), parts: [{ type: "text", text }] });
+    this.retryId = undefined;
+    const previous = retry && this.messages.at(-1)?.role === "assistant" ? this.messages.pop() : undefined;
+    const activity = previous?.parts.filter(p => p.type === "dynamic-tool") ?? [];
+    if (!retry) this.messages.push({ id: "user-" + this.messages.length, role: "user", ...(context && { metadata: context }), parts: [{ type: "text", text }] });
     const index = this.messages.length;
+    const history = this.messages.slice();
+    if (previous) this.messages.push(previous);
     try {
       const stream = await this.transport.sendMessages({
         chatId: this.chatId,
         trigger: "submit-message",
         messageId: undefined,
-        messages: this.messages.slice(),
+        messages: history,
+        // Never replay local change labels or error details to a provider.
+        ...(retry && { body: { replyOnly: true, activity: activity.map(p => ({
+          tool: p.toolName, state: p.state === "output-available" ? "finished" : "unconfirmed",
+        })) } }),
         abortSignal: request.signal,
       });
       for await (const message of readUIMessageStream({ stream, terminateOnError: true })) {
@@ -88,10 +106,13 @@ export class Conversation {
           )
         )
           continue;
-        this.messages[index] = message;
+        if ((message.metadata as { retryable?: boolean } | undefined)?.retryable)
+          this.retryId = history.at(-1)?.id;
+        this.messages[index] = activity.length ? { ...message, parts: [...activity, ...message.parts] } : message;
         this.onChange();
       }
     } catch (error) {
+      if (!request.signal.aborted) this.retryId = history.at(-1)?.id;
       if (!request.signal.aborted)
         this.error = error instanceof Error ? error.message : "Couldn't finish the reply.";
     } finally {

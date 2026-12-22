@@ -28,20 +28,38 @@ export function changeText(draft: ChatDraft, text: string): ChatDraft {
 
 export function insertMention(draft: ChatDraft, range: { start: number; end: number }, option: MentionOption) {
   const { pluginId, tool, title } = option;
-  const token = "@" + title;
+  const token = option.item ? "@current" : "@" + title;
   const start = range.start;
   const end = start + token.length;
   const tail = draft.text.slice(range.end);
   const next = changeText(draft, draft.text.slice(0, start) + token + (tail.startsWith(" ") ? tail : " " + tail));
-  next.mentions = [...(next.mentions ?? []), { start, end, pluginId, tool }].sort((a, b) => a.start - b.start);
+  next.mentions = [...(next.mentions ?? []), { start, end, pluginId, tool, ...(option.item && { item: option.item }) }].sort((a, b) => a.start - b.start);
   return { draft: next, caret: end + 1 };
 }
 
 export function unavailable(mentions: ChatMention[] | undefined, options: MentionOption[]) {
-  return mentions?.find(m => !options.some(o => o.pluginId === m.pluginId && o.tool === m.tool));
+  return mentions?.find(m => !options.some(o => o.pluginId === m.pluginId && o.tool === m.tool && o.item?.id === m.item?.id && o.item?.title === m.item?.title));
 }
 
-export function searchOptions(options: MentionOption[], query: string) {
+const usageKey = (o: Pick<ChatMention, "pluginId" | "tool">) => "mention:" + o.pluginId + ":" + (o.tool ?? "");
+export function recordUsage(mentions: ChatMention[]) {
+  for (const m of mentions) {
+    const key = usageKey(m);
+    try { localStorage.setItem(key, String(Math.min(999, Number(localStorage.getItem(key)) + 1))); }
+    catch { /* Storage is optional. */ }
+  }
+}
+
+export function searchOptions(options: MentionOption[], query: string, activePlugin?: string) {
+  const needle = query.trim().toLowerCase();
+  const rank = (o: MentionOption) => {
+    const labels = [o.title, ...o.aliases].map(s => s.toLowerCase());
+    const relevance = !needle ? Number(!!o.item) : labels.includes(needle) ? 3 :
+      labels.some(s => s.startsWith(needle)) ? 2 : labels.some(s => s.includes(needle)) ? 1 : 0;
+    let usage = 0;
+    try { usage = Number(globalThis.localStorage?.getItem(usageKey(o))) || 0; } catch { /* Optional */ }
+    return relevance * 10000 + Number(o.pluginId === activePlugin) * 1000 + usage;
+  };
   const terms = query.trim().toLowerCase().split(/\s+/);
   // Also match older plugins that only publish MCP identifiers.
   return options.filter(option => {
@@ -49,7 +67,7 @@ export function searchOptions(options: MentionOption[], query: string) {
     const synonyms = action.startsWith("create ") ? "add new" : action.startsWith("search ") ? "list find" : "";
     const words = [option.pluginId, option.plugin, option.title, action, synonyms, ...option.aliases].join(" ").toLowerCase();
     return terms.every(term => words.includes(term));
-  });
+  }).map(option => ({ option, rank: rank(option) })).sort((a,b) => b.rank - a.rank).map(row => row.option);
 }
 
 const extensions = "txt text md markdown mdx csv tsv json jsonc jsonl ndjson log yaml yml toml xml html htm css scss less js jsx mjs cjs ts tsx mts cts vue svelte py pyi rb rs go c h cpp cxx cc hpp cs java kt kts swift m mm php sh zsh bash fish ps1 bat cmd sql lua r dart ex exs erl scala clj zig hs pl groovy ini cfg conf properties rst tex diff patch graphql proto ipynb".split(" ");

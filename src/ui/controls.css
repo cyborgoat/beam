@@ -1,7 +1,7 @@
 .ui-button,
 .ui-select-trigger {
   display: inline-flex;
-  min-height: 28px;
+  min-height: var(--control-height);
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -121,9 +121,9 @@
   max-height: calc(100vh - 24px);
   overflow: auto;
   transform: translate(-50%, -50%);
-  padding: 18px;
+  padding: 16px;
   border: 1px solid var(--border-subtle);
-  border-radius: 14px;
+  border-radius: var(--radius-row);
   background: var(--panel);
   color: var(--text);
   box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
@@ -131,6 +131,7 @@
 }
 .ui-dialog [data-slot="alert-dialog-title"] { margin: 0; font-size: 15px; }
 .ui-dialog [data-slot="alert-dialog-description"] { margin: 6px 0 14px; color: var(--muted); font-size: 13px; }
+.ui-dialog-footer .ui-button { min-height: var(--field-height); padding-inline: 12px; font-size: 13px; }
 .ui-dialog-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 @media (prefers-reduced-motion: reduce) {

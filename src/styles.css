@@ -37,7 +37,9 @@
   --text: rgb(var(--ink-rgb));
   --focus: color-mix(in srgb, var(--accent) 80%, transparent);
   --radius-small: 6px;
-  --radius-control: 9px;
+  --control-height: 30px;
+  --field-height: 34px;
+  --radius-control: 8px;
   --radius-row: 10px;
   --radius-panel: 14px;
   --gutter: 16px;
@@ -49,19 +51,19 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --window: #f7f9fc;
+  --window: #f7f7f8;
   --panel-rgb: 255 255 255;
-  --nav-bg: #f0f4f9;
+  --nav-bg: #f1f1f2;
   --search-rgb: 255 255 255;
-  --ink-rgb: 23 32 46;
-  --muted: #556377;
-  --raised: #edf1f7;
-  --line-strong: #8796ab;
-  --selected: #e1e8f3;
-  --accent: #3160ba;
+  --ink-rgb: 31 31 34;
+  --muted: #616167;
+  --raised: #eeeeef;
+  --line-strong: #909095;
+  --selected: #e5e5e8;
+  --accent: #404046;
   --on-accent: #fff;
-  --primary-hover: #2851a0;
-  --search-outline: rgb(49 96 186 / 30%);
+  --primary-hover: #252529;
+  --search-outline: rgb(64 64 70 / 30%);
   --error-text: #b83b45;
   --error-panel: rgb(184 59 69 / 9%);
   --danger-bg: #c2414b;
@@ -463,6 +465,12 @@ kbd {
   flex: 0 1 auto;
   max-width: 135px;
 }
+
+.item-text mark {
+  color: inherit; font-weight: 650; border-radius: 3px;
+  background: rgb(var(--ink-rgb) / 11%);
+}
+.item-kind .web-result-shortcut { margin-left: 8px; vertical-align: middle; }
 
 .item-kind {
   max-width: 36ch;
@@ -2575,6 +2583,13 @@ kbd {
 }
 
 .ext-row[aria-current="true"] { background: var(--selected); }
+.ext-row[data-changed] {
+  box-shadow: inset 2px 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--raised));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .result, .icon-button, .text-button, .toolbar-button { transition: background-color 140ms, box-shadow 140ms, color 140ms; }
+}
 
 .ext-leading {
   display: inline-flex;
@@ -2708,7 +2723,9 @@ button.ext-leading:hover { background: var(--raised); }
   text-align: center;
 }
 
-.ext-empty p { font-size: 15px; font-weight: 550; color: var(--text); }
+@keyframes show-loading { from { opacity: 0; } to { opacity: 1; } }
+.ext-loading, .delayed-loading { animation: show-loading 1ms 150ms backwards; }
+.ext-empty p { font-size: 14px; font-weight: 550; color: var(--text); }
 .ext-empty-desc {
   max-width: 350px;
   line-height: 1.55;

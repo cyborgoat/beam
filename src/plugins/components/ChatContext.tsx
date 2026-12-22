@@ -7,7 +7,7 @@ import type { ChatMention, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "../../ai/broker";
 import type { PluginSession } from "../runtime";
 
-export type AiComposer = { session: RefObject<PluginSession | null>; excluded?: ReadonlySet<string> };
+export type AiComposer = { session: RefObject<PluginSession | null>; excluded?: ReadonlySet<string>; pluginId?: string; current?: ChatMention["item"]; placeholder?: string };
 
 export function useMentionCatalog(ai: AiComposer | undefined, id: string, needed: boolean) {
   const [options, setOptions] = useState<MentionOption[]>();
@@ -41,6 +41,11 @@ export function useMentionCatalog(ai: AiComposer | undefined, id: string, needed
       for (const stop of listeners) void stop.then(off => off(), () => {});
     };
   }, [needed, session, ai?.excluded, id]);
+  const group = ai?.current && options?.find(o => o.pluginId === ai.pluginId && !o.tool);
+  if (group && ai?.current) return { error, options: [{
+    ...group, title: "Current · " + ai.current.title, aliases: ["current"], item: ai.current,
+    description: "Reference the saved item by title and ID",
+  }, ...options!] };
   return { options, error };
 }
 
@@ -54,22 +59,22 @@ export function MentionMenu({ id, rows, active, choose, status }: {
   return <div className="ext-mentions" ref={list} id={id} role="listbox" aria-label="AI tools"
     onMouseDown={e => e.preventDefault()}>
     {!rows.length && <div className="ext-mention-status" role="status">{status}</div>}
-    {rows.map((item, i) => <div key={item.pluginId + ":" + (item.tool ?? "")} role="option" aria-selected={i === active}
+    {rows.map((item, i) => <div key={item.pluginId + ":" + (item.item ? "@current" : item.tool ?? "")} role="option" aria-selected={i === active}
       id={id + "-" + i} data-group={i > 0 && rows[i - 1].pluginId !== item.pluginId || undefined}
       title={[item.title, item.tool && item.plugin, item.description].filter(Boolean).join(" · ")}
       aria-description={item.description} onClick={() => choose(item)}>
       <strong>{item.title}</strong>
-      <span>{item.tool ? item.plugin : "All actions"}</span>
+      <span>{item.tool || item.item ? item.plugin : "All actions"}</span>
     </div>)}
   </div>;
 }
 
 export function MentionText({ text, mentions }: { text: string; mentions: ChatMention[] }) {
   let offset = 0;
-  const parts = mentions.flatMap(({ start, end }) => {
+  const parts = mentions.flatMap(({ start, end, item }) => {
     const prefix = text.slice(offset, start);
     offset = end;
-    return [prefix, <mark key={start}>{text.slice(start, end)}</mark>];
+    return [prefix, <mark key={start} title={item?.title}>{text.slice(start, end)}</mark>];
   });
   return <>{parts}{text.slice(offset)}</>;
 }

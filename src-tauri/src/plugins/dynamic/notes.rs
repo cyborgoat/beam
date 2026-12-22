@@ -262,10 +262,15 @@ impl Notebook {
         self.dirs.sort();
         Ok(())
     }
-    fn handle(
+    fn handle(&mut self, req: NoteRequest, app: Option<&AppHandle>) -> Result<Value, String> {
+        self.apply(req, app, &mut None)
+    }
+
+    fn apply(
         &mut self,
         req: NoteRequest,
         app: Option<&AppHandle>,
+        undo: &mut Option<NoteUndo>,
     ) -> Result<serde_json::Value, String> {
         use serde_json::json;
         check(&self.root, &self.root)?;
@@ -329,6 +334,7 @@ impl Notebook {
             if let NoteRequest::CreateDocument { tags, header, .. } = &req {
                 let text = Document::parse(header)?.render(tags, body)?;
                 write(&self.root, &path, &text, None)?;
+                *undo = Some(NoteUndo::new(&path, &text, None));
             } else {
                 write(&self.root, &path, body, None)?;
             }
@@ -393,6 +399,11 @@ impl Notebook {
                 let rendered = Document::parse(&content)?.render(&tags, &body)?;
                 let text = preserve_format(&rendered, &content);
                 move_document(&self.root, &path, &to, &rev, &text)?;
+                *undo = Some(NoteUndo::new(
+                    &to,
+                    &text,
+                    Some((e.relative.clone(), content)),
+                ));
                 return Ok(json!(digest(to.as_os_str().as_encoded_bytes())));
             }
             NoteRequest::Save { revision, body, .. } if revision == rev => {
@@ -646,7 +657,7 @@ pub(super) fn agent_folder(
             transfer_pin(app, id, &old, new.as_deref());
             documents[old] = json!(new);
         }
-        agent::data_changed(app, id, documents);
+        agent::data_changed(app, id, documents, Value::Null);
         let _ = app.emit("beam://notes-changed", ());
         Ok(Value::Null)
     })?;
@@ -673,32 +684,103 @@ fn transfer_pin(app: &AppHandle, plugin: &str, old: &str, new: Option<&str>) {
     }
 }
 
+// Inverses never enter the plugin protocol. Keep exact bytes, including
+// unknown front matter, line endings and BOM, until undo or session disposal.
+pub(super) struct NoteUndo {
+    id: String,
+    revision: String,
+    original: Option<(String, String)>,
+}
+impl NoteUndo {
+    fn new(path: &Path, text: &str, original: Option<(String, String)>) -> Self {
+        Self {
+            id: digest(path.as_os_str().as_encoded_bytes()),
+            revision: digest(text.as_bytes()),
+            original,
+        }
+    }
+    fn restore(self, book: &mut Notebook) -> Result<Value, String> {
+        let Some((relative, text)) = self.original else {
+            return book.handle(
+                NoteRequest::Trash {
+                    id: self.id,
+                    revision: self.revision,
+                },
+                None,
+            );
+        };
+        let path = book
+            .root
+            .join(&book.files.get(&self.id).ok_or(CONFLICT)?.relative);
+        let to = book.root.join(relative);
+        if digest(read(&book.root, &path)?.as_bytes()) != self.revision {
+            return Err(CONFLICT.into());
+        }
+        move_document(&book.root, &path, &to, &self.revision, &text)?;
+        Ok(json!(digest(to.as_os_str().as_encoded_bytes())))
+    }
+    pub(super) fn run(self, app: &AppHandle, id: &str, session: u32) -> Result<(), String> {
+        let old = self.id.clone();
+        let result = with_notebook(app, id, session, |book| {
+            book.scan()?;
+            book.stale.store(true, Ordering::Release);
+            self.restore(book)
+        })?
+        .ok_or(CONFLICT)?;
+        notify_write(app, id, Some(old), result);
+        Ok(())
+    }
+}
+
 pub(super) fn agent_write(
     app: &AppHandle,
     id: &str,
     session: u32,
     value: Value,
-) -> Result<Value, String> {
+) -> Result<Option<NoteUndo>, String> {
     let request: NoteRequest = serde_json::from_value(value).map_err(err)?;
     let old = match &request {
         NoteRequest::UpdateDocument { id, .. } | NoteRequest::Trash { id, .. } => Some(id.clone()),
         NoteRequest::CreateDocument { .. } | NoteRequest::CreateFolder { .. } => None,
         _ => return Err("Unsupported change.".into()),
     };
+    let mut undo = None;
     let result = with_notebook(app, id, session, |book| {
         book.scan()?;
         book.stale.store(true, Ordering::Release);
-        book.handle(request, Some(app))
+        book.apply(request, Some(app), &mut undo)
     })?
     .ok_or("Reconnect your notes folder.")?;
+    if old.is_none() && undo.is_none() {
+        // Folder creation returns a relative path, never a document ID.
+        agent::data_changed(app, id, json!({}), Value::Null);
+        let _ = app.emit("beam://notes-changed", ());
+    } else {
+        notify_write(app, id, old, result);
+    }
+    Ok(undo)
+}
+
+fn notify_write(app: &AppHandle, id: &str, old: Option<String>, result: Value) {
     let mut documents = json!({});
-    if let Some(old) = old {
-        transfer_pin(app, id, &old, result.as_str());
+    if let Some(ref old) = old {
+        transfer_pin(app, id, old, result.as_str());
         documents[old] = result.clone();
     }
-    agent::data_changed(app, id, documents);
+    let change = if old.is_none() {
+        "create"
+    } else if result.is_null() {
+        "delete"
+    } else {
+        "update"
+    };
+    agent::data_changed(
+        app,
+        id,
+        documents,
+        json!({"affectedIds":result.as_str().into_iter().collect::<Vec<_>>(),"changeType":change}),
+    );
     let _ = app.emit("beam://notes-changed", ());
-    Ok(result)
 }
 
 #[tauri::command]
@@ -926,7 +1008,8 @@ mod tests {
         fs::write(&original, "External").unwrap();
         assert!(book.handle(update("New.MARKDOWN"), None).is_err());
         fs::write(&original, content).unwrap();
-        let moved = book.handle(update("New.MARKDOWN"), None).unwrap();
+        let mut undo = None;
+        let moved = book.apply(update("New.MARKDOWN"), None, &mut undo).unwrap();
         assert!(!original.exists());
         assert_ne!(id, moved);
         assert_eq!(fs::read_to_string(root.join(folder).join("New.MARKDOWN")).unwrap(),
@@ -937,6 +1020,17 @@ mod tests {
             moved.as_str().unwrap()
         );
         assert_eq!(book.matches("#other").len(), 1);
+        undo.unwrap().restore(&mut book).unwrap();
+        assert_eq!(fs::read_to_string(&original).unwrap(), content);
+        book.scan().unwrap();
+        let mut undo = None;
+        book.apply(update("New.MARKDOWN"), None, &mut undo).unwrap();
+        book.scan().unwrap();
+        let edited = root.join(folder).join("New.MARKDOWN");
+        fs::write(&edited, "Changed outside Beam").unwrap();
+        assert!(undo.unwrap().restore(&mut book).is_err());
+        assert_eq!(fs::read_to_string(edited).unwrap(), "Changed outside Beam");
+        assert!(!original.exists());
     }
 
     #[test]

@@ -157,7 +157,7 @@ export class PluginSession {
         if (this.broker && message?.type === "agent" && message.chatId && event.ports.length) {
           const { chatId } = message;
           this.broker.attach(event.ports[0], SANDBOX_BOOTSTRAP, this.sideContext?.(chatId),
-            run => this.callbacks.onToolRun?.(chatId, run));
+            run => this.callbacks.onToolRun?.(chatId, run), chatId);
           return;
         }
         this.handleWorkerMessage(event.data);
@@ -184,6 +184,15 @@ export class PluginSession {
     if (eventId !== undefined && this.actionTimer === undefined) this.awaitAction();
     this.post({ type: "event", event, eventId });
     return eventId;
+  }
+
+  undoAction(chatId: string) {
+    return this.broker?.undoAction(chatId, this.sideContext?.(chatId)?.excluded);
+  }
+
+  discardUndo(chatId?: string) {
+    if (chatId) this.broker?.forget(chatId);
+    else this.broker?.retain();
   }
 
   async mentionCatalog(chatId: string, signal: AbortSignal) {
@@ -341,6 +350,9 @@ export class PluginSession {
       this.latest = message.view;
       if (this.tab) this.tab.snapshot = undefined;
       window.clearTimeout(this.startupTimer);
+      if (this.broker && message.view.kind === "chat" && message.view.sessions) {
+        this.broker.retain(new Set(message.view.sessions.items.filter(item => item.state === "open").map(item => item.id)));
+      }
       this.callbacks.onRender(message.view, message.eventId);
       return;
     }

@@ -66,6 +66,7 @@ async function discoverTools(
 
 export type MentionOption = {
   pluginId: string; plugin: string; tool?: string;
+  item?: import("@beam/plugin-sdk").AiCurrent;
   title: string; description: string; aliases: string[];
 };
 
@@ -103,16 +104,56 @@ export async function mentionCatalog(bootstrap: string, signal: AbortSignal, sid
   }
 }
 
-export type ToolRun = { count: number; startedAt: number; pausedAt?: number };
+type Inverse = { provider: Provider; token: string; profile: string; label: string };
+export type ToolRun = { label?: string; count: number; startedAt: number; pausedAt?: number };
 
 export class Broker {
   private readonly controller = new AbortController();
 
+  private readonly batches = new Map<string, Inverse[]>();
+
+  forget(chatId: string) {
+    const batch = this.batches.get(chatId);
+    this.batches.delete(chatId);
+    for (const { token, provider, profile } of batch ?? [])
+      void agentRequest("cancel", token, provider, profile).catch(() => {});
+  }
+
+  undoAction(chatId: string, excluded?: ReadonlySet<string>) {
+    const batch = this.batches.get(chatId);
+    if (!batch?.length || batch.some(i => excluded?.has(i.provider.id))) return;
+    const label = batch.length === 1 ? "Undo change" : "Undo " + batch.length + " changes";
+    return { label, run: async () => {
+      const signal = this.controller.signal;
+      const approved = await review({
+        title: label + "?", description: "Restore previous values and remove newly created items. Changed items will be skipped.",
+        text: batch.map(item => item.label).join("\n"), danger: true, confirm: "Undo",
+      }, signal);
+      if (!approved.length || signal.aborted || this.batches.get(chatId) !== batch) return;
+      this.batches.delete(chatId);
+      let done = 0;
+      // Storage snapshots can depend on earlier writes in this batch.
+      for (const { token, provider, profile } of [...batch].reverse()) {
+        if (signal.aborted) break;
+        try {
+          await agentRequest("undo", token, provider, profile);
+          done++;
+        } catch { /* Continue independent changes on conflict. */ }
+      }
+      return done === batch.length ? "Changes undone" : "Undid " + done + " of " + batch.length + " · Data or access changed";
+    } };
+  }
+
+  retain(open?: Set<string>) {
+    for (const id of this.batches.keys()) if (!open?.has(id)) this.forget(id);
+  }
+
   dispose() {
+    this.retain();
     this.controller.abort();
   }
 
-  attach(port: MessagePort, bootstrap: string, side?: SideContext, report?: (run?: ToolRun) => void) {
+  attach(port: MessagePort, bootstrap: string, side?: SideContext, report?: (run?: ToolRun) => void, chatId = "") {
     const controller = new AbortController();
     const signal = controller.signal;
     const tools = new Map<string, Tool>();
@@ -135,7 +176,7 @@ export class Broker {
       try {
         return await review(...args);
       } finally {
-        if (run) update({ count: run.count, startedAt: run.startedAt + (performance.now() - pausedAt) });
+        if (run) update({ label: run.label, count: run.count, startedAt: run.startedAt + (performance.now() - pausedAt) });
       }
     }
     const close = () => {
@@ -200,7 +241,18 @@ export class Broker {
     };
     const batch = async (calls: Call[]) => {
       if (!status?.enabled || ++round > 8 || (count += calls.length) > 24) throw Error("Tool limit reached.");
-      update({ count: calls.length, startedAt: performance.now() });
+      const specs = calls.map(c => tools.get(c.name)?.spec);
+      const writes = specs.filter(s => s && ["write", "destructive"].includes(s._meta["beam.x21labs.com/access"])).length;
+      const progress = (n: number) => {
+        const label = specs[0]?._meta["beam.x21labs.com/progress"];
+        if (typeof label !== "string" || !specs.every(s => s === specs[0])) return;
+        return label.slice(0, 64).replace("{count}", String(n)).replace(/ 1 (\w+)s$/, " 1 $1") + "…";
+      };
+      const changesLabel = (n: number) => n === 1 ? "1 change…" : n + " changes…";
+      update({ count: calls.length, label: writes ? "Preparing " + changesLabel(writes) : progress(calls.length),
+        startedAt: performance.now() });
+      const inverses: Inverse[] = [];
+      let applied = false;
       const results: Result[] = calls.map(() => failed(deny));
       const byKey: Overlay = new Map();
       const pending: Staged[] = [];
@@ -321,7 +373,7 @@ export class Broker {
       try {
         const changes = [];
         for (const item of pending) {
-          changes.push({ ...item, ticket: await stage(item.provider, item.effect) });
+          changes.push({ ...item, ticket: await stage(item.provider, item.danger ? { ...item.effect, undoable: false } : item.effect) });
         }
         const ordinary = changes.filter((c) => !c.danger);
         const chosen = new Set<number>();
@@ -389,10 +441,22 @@ export class Broker {
                 ).length
               )
                 continue;
-              ticket = await stage(p, replacement.effect);
+              ticket = await stage(p, item.danger ? { ...replacement.effect, undoable: false } : replacement.effect);
             }
             signal.throwIfAborted();
-            await agentRequest("commit", ticket, p, status.profile);
+            if (run) update({ ...run, label: progress(chosen.size) ?? "Applying " + changesLabel(chosen.size) });
+            const token = await agentRequest<string | null>("commit", ticket, p, status.profile);
+            if (!applied) {
+              this.forget(chatId);
+              applied = true;
+            }
+            if (typeof token === "string") {
+              if (this.controller.signal.aborted) void agentRequest("cancel", token, p, status.profile).catch(() => {});
+              else {
+                inverses.push({ token, provider: p, profile: status.profile, label: item.label });
+                this.batches.set(chatId, inverses);
+              }
+            }
             outstanding.delete(ticket);
             const suggestion = command(p, "list", item.argument);
             results[i] = {

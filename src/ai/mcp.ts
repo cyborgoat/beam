@@ -7,7 +7,7 @@ export type Spec = {
   title?: string;
   description: string;
   inputSchema: { type: "object"; properties: Record<string, ToolField>; required: string[] };
-  _meta: { "beam.x21labs.com/access": ToolDefinition["access"]; "beam.x21labs.com/aliases"?: string[] };
+  _meta: { "beam.x21labs.com/access": ToolDefinition["access"]; "beam.x21labs.com/aliases"?: string[]; "beam.x21labs.com/progress"?: string };
 };
 type Reply = {
   supportedVersions?: string[];

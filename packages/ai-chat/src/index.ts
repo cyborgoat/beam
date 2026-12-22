@@ -93,6 +93,8 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       setupRequired,
       badge: setupRequired ? undefined : { label: ctx.preferences.model },
       navigationKey: sessions.activeId,
+      branchDraft: sessions.current.branchDraft,
+      retryId: sessions.current.retryId,
       remainingBytes: busy ? undefined : remainingBytes(messages),
       textPreview: sessions.current.textPreview,
       sessions: sessions.view,
@@ -161,9 +163,9 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
     }
     if (event.actionId === "copy") {
       const message = sessions.current.messages.find((m) => m.id === event.itemId);
-      if (message?.role !== "assistant") return;
+      if (!message || message.role === "system") return;
       await ctx.copyText(textOf(message));
-      await ctx.showToast("Response copied");
+      await ctx.showToast(message.role === "user" ? "Prompt copied" : "Response copied");
     } else {
       await sessions.action(event.actionId, event.itemId, event.confirmed, event.payload);
     }

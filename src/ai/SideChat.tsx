@@ -1,3 +1,4 @@
+import { clampWidth, setSideWidth, sideWidth, widthEvent } from "./sideWidth";
 import { listen } from "@tauri-apps/api/event";
 import { ExternalLink, LoaderCircle, SquarePen, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -26,6 +27,8 @@ type Props = {
   pluginId: string;
   name: string;
   kind: PluginView["kind"];
+  item?: PluginView["aiCurrent"];
+  placeholder?: string;
   open: boolean;
   active: boolean;
   toggle: () => void;
@@ -33,7 +36,43 @@ type Props = {
   onToast: (message: string) => void;
 };
 
-export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name, kind, open, active, toggle, onBusy, onToast }: Props) {
+function WidthHandle({ panel }: Pick<Props, "panel">) {
+  const [width, setWidth] = useState(sideWidth);
+  const drag = useRef<{ x: number; width: number; scale: number } | null>(null);
+  useLayoutEffect(() => {
+    const sync = (e: Event) => setWidth((e as CustomEvent<number>).detail);
+    window.addEventListener(widthEvent, sync);
+    return () => window.removeEventListener(widthEvent, sync);
+  }, []);
+  useLayoutEffect(() => {
+    panel.current?.style.setProperty("--ask-width", width + "px");
+  }, [panel, width]);
+  return <div className="ext-side-grip" role="separator" aria-orientation="vertical"
+    aria-label="Quick AI width" aria-valuemin={300} aria-valuemax={520} aria-valuenow={width}
+    tabIndex={0} title="Drag or use arrow keys to resize · Double-click to reset"
+    onDoubleClick={() => setSideWidth(360)}
+    onPointerDown={e => {
+      if (e.button !== 0 || !panel.current) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const centered = panel.current.closest(".launcher-shell") && window.innerWidth > 696;
+      drag.current = { x: e.screenX, width: panel.current.offsetWidth, scale: centered ? 2 : 1 };
+    }}
+    onLostPointerCapture={() => { drag.current = null; }}
+    onPointerMove={e => {
+      const d = drag.current;
+      if (d) setSideWidth(clampWidth(d.width + (d.x - e.screenX) * d.scale));
+    }}
+    onKeyDown={e => {
+      const step = e.shiftKey ? 32 : 8;
+      const sizes: Record<string, number> = { ArrowLeft: width + step, ArrowRight: width - step, Home: 300, End: 520 };
+      if (!Object.hasOwn(sizes, e.key)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      setSideWidth(clampWidth(sizes[e.key]));
+    }}/>;
+}
+
+export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name, kind, item, placeholder, open, active, toggle, onBusy, onToast }: Props) {
   const [drafts] = useState<Drafts>(() => new Map());
   const [filters, setFilters] = useState(() => new Map<string, ReadonlySet<string>>());
   // Use the originating conversation even if the user has switched chats.
@@ -87,6 +126,7 @@ export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name,
         if (!event.repeat) toggle();
       }
     }}>
+    <WidthHandle panel={panel}/>
     <div className="ext-topbar ext-side-header">
       <div title={current?.title ?? "Quick AI"}>
         <strong dir="auto">{current?.updatedAt ? current.title : "Quick AI"}</strong>
@@ -97,6 +137,7 @@ export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name,
           const next = new Set(excluded);
           if (enabled) next.delete(providerId);
           else next.add(providerId);
+          if (!enabled) sessionRef.current?.discardUndo(id);
           setFilters(new Map(filters).set(id, next));
         } }} />
         <button className="icon-button" aria-label="New chat" title="New chat"
@@ -123,7 +164,7 @@ export function SideChat({ panel, tab, onHandoff, onTransferred, pluginId, name,
       <button className="toolbar-button" onClick={() => void commands.openPreferences({ plugin: AI_CHAT_ID }).then(onHandoff)
         .catch(reason => setError(errorMessage(reason)))}>Open AI Chat Settings</button>
       : chat ? <Suspense fallback={null}>
-        <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, excluded: filters.get(id) }} sidebar actionsTrigger={null} feedback={null} grip={null}
+        <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, pluginId, current: item, placeholder: placeholder ?? "Ask about " + name + "…", excluded: filters.get(id) }} sidebar actionsTrigger={null} feedback={null} grip={null}
           dispatch={dispatch}
           run={(action, itemId) => {
             if (action.id.startsWith("agent.open.") && action.payload) {

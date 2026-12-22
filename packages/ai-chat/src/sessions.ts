@@ -1,6 +1,6 @@
 import type { ChatContext, CommandContext } from "@x21labs/beam-plugin-sdk";
 import type { ChatTransport, UIMessage } from "ai";
-import { Conversation } from "./chat.ts";
+import { Conversation, contextOf, textOf } from "./chat.ts";
 
 type Session = {
   id: string;
@@ -229,7 +229,7 @@ export class Sessions {
   }
 
   private create(fresh = false) {
-    const blank = !fresh && this.items.find(item => !item.updatedAt);
+    const blank = !fresh && this.items.find(item => !item.updatedAt && !this.conversations.get(item.id)?.messages.length);
     if (blank) { this.activeId = blank.id; return; }
     const item: Session = { id: crypto.randomUUID(), title: "New chat", state: "open", updatedAt: 0 };
     this.items.push(item);
@@ -347,6 +347,21 @@ export class Sessions {
   }
 
   async action(action: string, id?: string, confirmed?: boolean, payload?: unknown) {
+    if (action === "chat.draftReceived" && id === this.activeId) {
+      this.current.branchDraft = undefined;
+      return;
+    }
+    if (action === "chat.retry" && id) { void this.current.retry(id); return; }
+    if (action === "chat.branch" && !this.current.busy) {
+      const messages = this.current.messages;
+      const index = messages.findIndex(m => m.id === id && m.role === "user");
+      if (index < 0) return;
+      const source = messages[index];
+      this.create(true);
+      this.current.messages.push(...messages.slice(0, index));
+      this.current.branchDraft = { text: textOf(source), ...contextOf(source) };
+      return;
+    }
     if (this.sidebar && action === "history") return this.refreshHistory();
     if (this.sidebar && action === "transferred") {
       // The full window now owns this chat. Don't keep a second writable copy.

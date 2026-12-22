@@ -1,3 +1,4 @@
+import { titleMatches } from "./titleMatches";
 import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut } from "./shortcuts";
 import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
@@ -33,6 +34,16 @@ import { errorMessage, formatShortcut, formatShortcutParts, isEmptyBackspace, ma
 import type { ActivePluginTarget } from "./plugins/usePluginSession";
 import { initialIndexStatus } from "./search-client";
 import { Tutorial } from "./Tutorial";
+
+function ResultTitle({ name, term }: { name: string; term: string }) {
+  let offset = 0;
+  const spans = titleMatches(name, term).map(({ start, end }) => {
+    const prefix = name.slice(offset, start);
+    offset = end;
+    return <Fragment key={start}>{prefix}<mark>{name.slice(start, end)}</mark></Fragment>;
+  });
+  return <>{spans}{name.slice(offset)}</>;
+}
 
 const PluginView = lazy(() => import("./plugins/PluginView"));
 
@@ -334,7 +345,7 @@ export function App({
     const initialHeight = Math.ceil(launcher.current?.getBoundingClientRect().height ?? 0);
     void (async () => {
       if (initialHeight > 0) {
-        await commands.resizeLauncher(initialHeight, false).catch(() => {});
+        await commands.resizeLauncher(initialHeight, false, null).catch(() => {});
       }
       await commands.launcherReady();
     })();
@@ -876,7 +887,8 @@ export function App({
                           }}>
                           <ResultIcon item={item} revision={iconRevision} />
                           <span className={path ? "item-text item-with-path" : "item-text"}>
-                            <strong title={path ?? item.name}>{item.name}</strong>
+                            <strong title={path ?? item.name}><ResultTitle name={item.name}
+                              term={hasQuery && !awaitingResults && !("kind" in item && item.kind === "instant") ? searchTerm : ""}/></strong>
                             {source && <span className="item-source" title={source}>{source}</span>}
                             {path && <span><bdi dir="ltr">{displayParent(path)}</bdi></span>}
                             {"subtitle" in item && item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
@@ -884,13 +896,18 @@ export function App({
                           <span className="item-kind" title={kindLabel}>
                             {favoriteIds.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label="Pinned" />}
                             {kindLabel}
+                            {selectedPosition === position && !awaitingResults &&
+                              <span className="web-result-shortcut" aria-hidden="true">
+                                {canPreview(item) && <kbd>{selection ? "Space" : "⇧ Space"}</kbd>}
+                                <kbd><CornerDownLeft size={11}/></kbd>
+                              </span>}
                           </span>
                         </li>
                       </Fragment>
                     );
                   })}
                   {localCount === 0 && (resultsPending || showAddFolder) && (
-                    <li role="presentation" className="empty-state">
+                    <li role="presentation" className={resultsPending ? "empty-state delayed-loading" : "empty-state"}>
                       {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
                       <p role="status">{noResultsTitle}</p>
                       {showAddFolder && (
@@ -923,7 +940,7 @@ export function App({
                           <strong title={webItem.name}>{webItem.name}</strong>
                           <span title={webItem.subtitle}>{webItem.subtitle}</span>
                         </span>
-                        <span className="web-result-shortcut" aria-hidden="true">{webShortcut}</span>
+                        {selectedPosition === position && <span className="web-result-shortcut" aria-hidden="true">{webShortcut}</span>}
                       </li>
                     );
                   })()}

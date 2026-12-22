@@ -26,7 +26,9 @@ For a batch of edits, expand a change to inspect it. Clear the checkboxes for ed
 
 Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Use the arrow keys and Enter or Tab to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
 
-A plugin mention lets the model choose an action. An action mention gives it a more specific preference for this message. It can still look up a record or use another enabled integration to finish the request. Mentions never grant access or approve a change. Edit a mention to turn it back into ordinary text.
+A plugin mention lets the model choose an action. An action mention gives it a more specific preference for this message. It can still look up a record or use another enabled integration to finish the request. Mentions never grant access or approve a change. Edit a mention to turn it back into ordinary text. With the caret directly after a mention, Backspace selects it and a second Backspace removes it. Beam ranks matches by relevance, active integration and local usage. It keeps counts by plugin and action on this device.
+
+Hover over a prompt or use Tab to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** requests a text response after a failed or stopped reply. It disables tools for that request so a previous edit cannot run twice.
 
 ## Attach text files
 
@@ -38,11 +40,19 @@ Attach up to five UTF-8 text files totaling 256 KiB per message. Beam accepts pl
 
 In a plugin with AI tools, select **Ask AI** in the toolbar or Actions menu, or press **⌘J** on macOS or **Ctrl+J** on Windows. The side panel uses your active model profile. Opening the panel sends nothing.
 
-With the current integration enabled, the model gets the plugin name, ID and view type to help interpret your request. Beam leaves your search query, selection and unsaved drafts out of this context. Tools can read saved data. You can ask about another enabled integration in the same conversation. Use **Tools** in the side panel to limit integrations for just this conversation.
+With the current integration enabled, the model gets the plugin name, ID and view type to help interpret your request. Beam leaves your search query, selection and unsaved drafts out of this automatic context. Choose `@current` to share the saved title and ID of the selected item when you send. If the selection changes, remove the mention or select the original item again. Tools can read saved data. You can ask about another enabled integration in the same conversation. Use **Tools** in the side panel to limit integrations for just this conversation.
 
 Use **New chat** to start over, or **Chat history** to switch between recent and archived conversations for your current profile. Open **…** beside a saved conversation to rename, archive, restore or delete it. Deletion requires confirmation and removes the local conversation from this profile. Unsent drafts stay with each conversation during the session. Choose **Open in AI Chat** to move the selected conversation and draft to the full window. Finish or stop the current reply first.
 
+Drag the divider or focus it and use the left and right arrow keys. Double-click the divider to reset to 360 px. Beam remembers the width and fits it to the available space.
+
 Press **Esc** to collapse the panel. Reopen it to continue, including any unsent draft. Each editor tab has its own chat. Leaving the plugin or closing its tab ends the session and discards unsent text. Find sent messages in **AI Chat** history under the same profile.
+
+## Undo a change
+
+Use **Undo** beneath the conversation to review and reverse supported changes from the latest applied batch. This includes task and list edits, pins and creating, editing or moving notes. Undoing creation removes the new item. Created notes go to Trash. Deletes and folder operations have no undo.
+
+Undo is available only in this chat session. Closing or transferring the chat, changing access or applying another batch can clear it. Beam checks for newer data and reports skipped changes. Tasks and lists share one saved snapshot, so changing another task can also prevent undo.
 
 ## What your provider receives
 

@@ -8,7 +8,7 @@ export type Dispatch = (event: PluginEvent) => number | undefined;
 export type Run = (action: ActionItem, itemId?: string) => void;
 
 export function Status({ status, children }: { status: ViewStatus; children?: ReactNode }) {
-  return <div role={status.kind === "error" ? "alert" : "status"} className="ext-status">
+  return <div role={status.kind === "error" ? "alert" : "status"} className={status.kind === "loading" ? "ext-status delayed-loading" : "ext-status"}>
     {status.kind === "loading" && <LoaderCircle className="spin" size={14} />}
     {status.message}
     {children}

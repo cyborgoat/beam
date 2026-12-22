@@ -149,3 +149,29 @@ test("side chat adds workspace guidance only to the outgoing turn", async () => 
   assert.match(requests[0].messages[0].content, /other enabled plugins/);
   assert.doesNotMatch(JSON.stringify(chat.messages), /Board|table/);
 });
+
+test("retry after a write only retries the answer, without forwarding local summaries", async () => {
+  const requests = [];
+  let calls = 0;
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    if (requests.length === 1)
+      return reply({ tool_calls: [{id:"a",function:{name:"board__edit",arguments:"{}"}}] });
+    if (requests.length === 2) return { status: 500, body: "" };
+    return reply({ content: "Finished." });
+  }, cfg, () => ({
+    list: async () => [{ function: {name: "board__edit"} }],
+    execute: async () => { calls++; return [{ summary: "Local title", value: { applied: true } }]; },
+    close() {},
+  })), () => {});
+  await chat.send("@current edit", { mentions: [{start:0, end:8, pluginId:"board", item:{id:"42",title:"Item"}}] });
+  assert.match(requests[0].messages.at(-1).content, /"id":"42"/);
+  assert.equal(chat.retryId, "user-0");
+  await chat.retry(chat.retryId);
+  assert.equal(calls, 1);
+  assert.equal(requests.at(-1).tools, undefined);
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)), /Local title/);
+  assert.equal(chat.messages.length, 2);
+  assert.equal(textOf(chat.messages[1]), "Finished.");
+  assert.equal(chat.messages[1].parts[0].type, "dynamic-tool");
+});

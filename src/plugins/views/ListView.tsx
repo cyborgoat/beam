@@ -49,12 +49,13 @@ function ListIndicator({
 }
 
 export function ListBody({
-  view,
+  view, changedIds,
   selectedIndex,
   onSelect,
   onAction,
 }: {
   view: ListView;
+  changedIds?: ReadonlySet<string>;
   selectedIndex: number;
   onSelect: (id: string) => void;
   onAction: (action: ActionItem, itemId?: string) => void;
@@ -90,7 +91,7 @@ export function ListBody({
                 const isSelected = pos === selectedIndex;
                 return (
                   <li
-                    key={item.id}
+                    key={item.id} data-list-id={item.id} data-changed={changedIds?.has(item.id) || undefined}
                     id={`beam-ext-option-${pos}`}
                     aria-current={isSelected || undefined}
                     className={"result ext-row" + (item.completed ? " is-completed" : "")}

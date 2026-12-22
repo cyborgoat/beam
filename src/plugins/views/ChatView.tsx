@@ -1,6 +1,6 @@
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
-import { ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, LoaderCircle, MessageSquareText, Wrench } from "lucide-react";
+import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, LoaderCircle, MessageSquareText, Wrench } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ToolRun } from "../../ai/broker";
 import { formatElapsed, groupActivity, type ActivityGroup } from "./chatActivity";
@@ -37,7 +37,7 @@ function ToolProgress({ run }: { run: ToolRun }) {
     return () => window.clearInterval(interval);
   }, [startedAt, pausedAt]);
   const message = pausedAt !== undefined ? "Waiting for approval…"
-    : count === 1 ? "Executing tool…" : "Executing " + count + " tools…";
+    : run.label ? run.label : count === 1 ? "Executing tool…" : "Executing " + count + " tools…";
   return <Status status={{ kind: "loading", message }}>
     <span className="ext-tool-elapsed" role="timer" aria-label="Tool execution time" aria-live="off">
       {formatElapsed((pausedAt ?? performance.now()) - startedAt)}
@@ -107,7 +107,7 @@ function DestinationCards({message, run}: {message: ChatMessage; run: Run}) {
 }
 
 // Adapted from shadcn AI Elements' Base UI Chat, Message and Prompt Input patterns.
-function Message({ message, run, openLink, dispatch }: Pick<ChatProps, "run" | "openLink" | "dispatch"> & { message: ChatMessage }) {
+function Message({ message, run, openLink, dispatch, editable, retry }: Pick<ChatProps, "run" | "openLink" | "dispatch"> & { message: ChatMessage; editable?: boolean; retry?: boolean }) {
   const user = message.role === "user";
   return <MessageScroller.Item messageId={message.id} scrollAnchor={user} data-role={message.role}>
     <article aria-label={message.author ?? (user ? "You" : message.role)}>
@@ -127,6 +127,14 @@ function Message({ message, run, openLink, dispatch }: Pick<ChatProps, "run" | "
         {message.actions?.filter(action => !action.card).map(action => <InlineAction key={action.id} action={action} run={a => run(a, message.id)} />)}
       </div>
     </article>
+    {user && editable && <div className="ext-prompt-actions">
+      <button className="icon-button" title="Copy prompt" aria-label="Copy prompt"
+        onClick={() => dispatch({ type: "action", actionId: "copy", itemId: message.id })}><Copy size={13}/></button>
+      <button className="icon-button" title="Edit in a new chat" aria-label="Edit in a new chat"
+        onClick={() => dispatch({ type: "action", actionId: "chat.branch", itemId: message.id })}><Pencil size={13}/></button>
+      {retry && <button className="text-button" title="Retry response without running tools"
+        onClick={() => dispatch({ type: "action", actionId: "chat.retry", itemId: message.id })}><RotateCcw size={12}/> Retry</button>}
+    </div>}
   </MessageScroller.Item>;
 }
 
@@ -135,6 +143,16 @@ export default function ChatBody(props: ChatProps) {
   const { drafts } = props;
   const activeId = view.sessions?.activeId ?? view.navigationKey;
   const incoming = props.tab?.draft;
+  const [notice, setNotice] = useState<{ id: string; text: string }>();
+  const undo = !view.stopAction && activeId && props.ai?.session.current?.undoAction(activeId);
+  useEffect(() => {
+    if (props.ai && view.branchDraft && activeId) props.dispatch({ type: "action", actionId: "chat.draftReceived", itemId: activeId });
+  }, [activeId, view.branchDraft]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(undefined), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   useEffect(() => {
     if (props.tab && incoming && incoming.sessionId === activeId) props.tab.draft = undefined;
   }, [props.tab, incoming, activeId]);
@@ -151,7 +169,7 @@ export default function ChatBody(props: ChatProps) {
     {view.textPreview && <FilePreview file={view.textPreview}
       close={() => props.dispatch({ type: "action", actionId: "chat.preview" })} />}
     {view.sessions && !props.sidebar && <SessionTabs sessions={view.sessions} run={run} dispatch={props.dispatch} />}
-    <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollPreviousItemPeek={24}>
+    <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollEdgeThreshold={36} scrollPreviousItemPeek={24}>
       <MessageScroller.Root className="ext-thread">
         <MessageScroller.Viewport className="ext-scroll" aria-label="Conversation">
           <MessageScroller.Content className="ext-messages" data-empty={welcome || undefined}>
@@ -160,19 +178,24 @@ export default function ChatBody(props: ChatProps) {
               <strong>{view.status?.message ?? "Start a conversation"}</strong>
               <span>{props.ai ? "@ for tools · Enter to send" : "Enter to send · Shift + Enter for a new line"}</span>
             </div>}
-            {view.messages.map(message => <Message key={message.id} message={message} run={run} openLink={openLink} dispatch={props.dispatch} />)}
+            {view.messages.map(message => <Message key={message.id} message={message} run={run} editable={!!props.ai && !view.stopAction} retry={view.retryId === message.id} openLink={openLink} dispatch={props.dispatch} />)}
+            {undo && <button type="button" className="text-button ext-undo" onClick={async () => {
+              const text = await undo.run();
+              if (text && activeId) setNotice({ id: activeId, text });
+            }}><Undo2 size={13}/>{undo.label}</button>}
+            {notice && notice.id === activeId && <div role="status" className="ext-status">{notice.text}</div>}
             {view.status && !welcome && !pinned && <Status status={view.status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
         <MessageScroller.Button className="ext-jump" aria-label="Latest message" render={<Button />}>
-          <ArrowDown size={15} />
+          <ArrowDown size={13} /> Latest
         </MessageScroller.Button>
       </MessageScroller.Root>
     </MessageScroller.Provider>
     {props.toolRun ? <ToolProgress run={props.toolRun} /> : pinned && view.status && <Status status={view.status} />}
     {feedback}
     <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
-      ai={props.ai} initialDraft={incoming?.sessionId === activeId ? incoming?.content : undefined}
+      ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming?.sessionId === activeId ? incoming?.content : undefined)}
       view={view} run={run} dispatch={props.dispatch} actionsTrigger={props.actionsTrigger} />
     {grip}
   </div>;

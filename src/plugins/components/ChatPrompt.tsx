@@ -2,7 +2,7 @@ import { ArrowUp, Paperclip, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ChatView, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "../../ai/broker";
-import { changeText, fileAccept, insertMention, mentionQuery, readTextFiles, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
+import { changeText, fileAccept, insertMention, mentionQuery, readTextFiles, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
 import { ignoreKey } from "../../useLauncherFocus";
 import { Button } from "../../ui/controls";
 import { InlineAction } from "./InlineAction";
@@ -28,7 +28,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, d
   const { stopAction } = view;
   const { text, textFiles = [], mentions = [] } = draft;
   const catalog = useMentionCatalog(ai, id, !!range || !!mentions.length);
-  const options = range && catalog.options ? searchOptions(catalog.options, range.query) : [];
+  const options = range && catalog.options ? searchOptions(catalog.options, range.query, ai?.pluginId) : [];
   const index = Math.min(active, Math.max(0, options.length - 1));
   const missing = catalog.options && unavailable(mentions, catalog.options);
   const blocked = !!missing || (!!mentions.length && !catalog.options) || reading;
@@ -115,7 +115,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, d
       <small>Sent to your model and saved with this chat.</small>
     </div>}
     {(error || missing) && <div role="alert" className="ext-file-error">
-      {missing ? <>{text.slice(missing.start, missing.end)} is unavailable. Check Tools or{" "}
+      {missing ? <>{missing.item ? "The selected item changed. Select it again" : text.slice(missing.start, missing.end) + " is unavailable. Check Tools"} or{" "}
         <button type="button" className="text-button" onClick={() =>
           edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>remove mention</button>.</> : error}
     </div>}
@@ -132,6 +132,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, d
             setError("This message is too large for the remaining chat. Remove files or start a new chat.");
             return;
           }
+          recordUsage(mentions);
           dispatch({ type: "chat_submit", value: text, ...(context && { context }) });
           setRange(undefined);
           edit({ text: "" });
@@ -149,7 +150,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, d
           {!!mentions.length && <div className="ext-mention-mirror" dir="auto" aria-hidden ref={mirror}>
             <MentionText text={text} mentions={mentions} />
           </div>}
-          <textarea ref={input} data-session-id={id} autoFocus dir="auto" aria-label="Message" placeholder={view.placeholder ?? "Message…"}
+          <textarea ref={input} data-session-id={id} autoFocus dir="auto" aria-label="Message" placeholder={ai?.placeholder ?? view.placeholder ?? "Message…"}
             aria-autocomplete={ai ? "list" : undefined} aria-controls={range ? listId : undefined}
             aria-activedescendant={options.length ? listId + "-" + index : undefined}
             rows={Math.min(5, text.split("\n").length)} value={text}
@@ -169,6 +170,15 @@ export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, d
             }}
             onKeyDown={e => {
               if (ignoreKey(e)) return;
+              const field = e.currentTarget;
+              if (e.key === "Backspace" && !e.altKey && !e.metaKey && !e.ctrlKey && field.selectionStart === field.selectionEnd) {
+                const token = mentions.find(m => m.end === field.selectionEnd);
+                if (token) {
+                  e.preventDefault();
+                  field.setSelectionRange(token.start, token.end);
+                  return;
+                }
+              }
               if (range && (e.key === "Escape" || (options.length && ["ArrowUp", "ArrowDown", "Enter", "Tab"].includes(e.key) && !e.shiftKey))) {
                 e.preventDefault();
                 e.stopPropagation();

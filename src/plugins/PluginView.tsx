@@ -311,9 +311,16 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const screen = view?.navigationKey;
   const previousScreen = useRef<string>(undefined);
   const returning = screen !== undefined && previousScreen.current !== screen;
+  type Change = { pluginId: string; documents: Record<string, string | null>; affectedIds?: string[];
+    changeType?: "create" | "update" | "delete" };
+  const pendingChange = useRef<{ eventId: number; ids: Set<string>; anchor?: string; offset: number;
+    documents: Change["documents"]; changeType?: Change["changeType"] } | null>(null);
   const previewSelection = !selection || selection.returning ? list?.preview?.itemId : undefined;
   const selectionId = returning ? history.get(screen)?.id ?? previewSelection : previewSelection ?? selection?.id;
-  const foundIndex = flatListItems.findIndex((item) => item.id === selectionId);
+  const change = pendingChange.current;
+  const movedId = change && change.eventId <= acknowledgedEvent && selectionId && Object.hasOwn(change.documents, selectionId)
+    ? change.documents[selectionId] : selectionId;
+  const foundIndex = flatListItems.findIndex((item) => item.id === movedId);
   const selectedIndex = foundIndex >= 0 ? foundIndex :
     Math.min(returning ? 0 : selection?.index ?? 0, flatListItems.length - 1);
   const selectedItem = flatListItems[selectedIndex];
@@ -326,12 +333,32 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     return () => clearTimeout(timer);
   }, [trackedId, generation, screen]);
 
+  const [changedIds, setChangedIds] = useState<Set<string>>();
+  const preserveScroll = useRef(false);
   useEffect(() => {
+    if (!changedIds) return;
+    const timer = window.setTimeout(() => setChangedIds(undefined), 1800);
+    return () => clearTimeout(timer);
+  }, [changedIds]);
+
+  useEffect(() => {
+    pendingChange.current = null;
     if (!bundle?.tools) return;
-    type Change = { pluginId: string; documents: Record<string, string | null> };
     const stop = listen<Change>("beam://agent-data-change", ({ payload }) => {
       if (payload.pluginId === target.pluginId) {
-        dispatch({ type: "agent_data_change", documents: payload.documents });
+        const { documents, affectedIds, changeType } = payload;
+        const eventId = dispatch({ type: "agent_data_change", documents, affectedIds, changeType });
+        if (eventId === undefined) return;
+        const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
+        const top = pane?.getBoundingClientRect().top ?? 0;
+        const first = pane && Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"))
+          .find(row => row.getBoundingClientRect().bottom > top);
+        const prior = pendingChange.current;
+        pendingChange.current = {
+          eventId, ids: new Set([...(prior?.ids ?? []), ...(affectedIds ?? [])]), changeType,
+          documents: { ...prior?.documents, ...documents },
+          anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
+        };
       }
     });
     return () => { void stop.then(unlisten => unlisten()); };
@@ -347,15 +374,39 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     return () => { clearTimeout(timer); void stop.then(remove => remove()); };
   }, [bundle]);
 
+  useLayoutEffect(() => {
+    const change = pendingChange.current;
+    if (!change || change.eventId > acknowledgedEvent) return;
+    pendingChange.current = null;
+    const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
+    if (!pane || !list) return;
+    preserveScroll.current = true;
+    const bounds = pane.getBoundingClientRect();
+    const rows = Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"));
+    const mapped = (id?: string) => id && Object.hasOwn(change.documents, id) ? change.documents[id] : id;
+    const anchor = rows.find(row => row.dataset.listId === mapped(change.anchor));
+    if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - bounds.top - change.offset;
+    const visible = rows.filter(row => {
+      if (!change.ids.has(row.dataset.listId!)) return false;
+      const rect = row.getBoundingClientRect();
+      return rect.bottom > bounds.top && rect.top < bounds.bottom;
+    });
+    setChangedIds(prev => new Set([...prev ?? [], ...change.ids]));
+    if (change.changeType === "delete") showToast("Item removed");
+    else if (visible.length < change.ids.size) showToast("Updated outside this view");
+    else if (!change.ids.size) showToast("Changes applied");
+  }, [acknowledgedEvent]);
+
   useEffect(() => {
     if (!selectedItem) return;
     setSelection((current) => current?.id === selectedItem.id && current.index === selectedIndex && !current.returning
       ? current : { id: selectedItem.id, index: selectedIndex });
   }, [selectedIndex, selectedItem?.id]);
   useEffect(() => {
-    if (returning && history.has(screen)) return;
+    if (preserveScroll.current || (returning && history.has(screen))) return;
     contentRef.current?.querySelector(`#beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex, selectedItem?.id, height, screen]);
+  useEffect(() => { preserveScroll.current = false; }, [acknowledgedEvent]);
 
   useLayoutEffect(() => {
     previousScreen.current = screen;
@@ -908,7 +959,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         {view?.kind === "list" && (
           <div key={screen} className={previewId ? "ext-split" : "ext-list-only"}>
             <ListBody
-              view={view}
+              changedIds={changedIds} view={view}
               selectedIndex={selectedIndex}
               onSelect={id => {
                 selectItem(id);
@@ -1043,6 +1094,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     </div>
     {canAsk && bundle && view && side !== "new" && <SideChat
       pluginId={target.pluginId} name={bundle.name} kind={view.kind} open={sideOpen}
+      item={selectedItem?.aiCurrent ?? view.aiCurrent} placeholder={view.aiPlaceholder}
       panel={sidePanel} tab={tab} onHandoff={finishExternalOpen}
       onTransferred={hasOtherDrafts => {
         if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onHandoff?.();

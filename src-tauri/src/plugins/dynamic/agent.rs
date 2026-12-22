@@ -21,11 +21,16 @@ struct Request {
     value: Value,
 }
 
+enum Change {
+    Proposal(Value),
+    StorageUndo(Value),
+    NoteUndo(notes::NoteUndo),
+}
 struct Ticket {
     created: Instant,
     window: String,
-    effect: Value,
-    target: (String, u32, String),
+    change: Change,
+    target: (String, u32, String, String),
 }
 
 static PENDING: LazyLock<Mutex<HashMap<String, Ticket>>> = LazyLock::new(Default::default);
@@ -257,10 +262,18 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
 
 // Notify open views at commit time, independently of the next model response.
 // Only opaque note IDs cross the bridge, never filenames or document contents.
-pub(super) fn data_changed(app: &AppHandle, plugin: &str, documents: Value) {
+pub(super) fn data_changed(app: &AppHandle, plugin: &str, documents: Value, effect: Value) {
+    let ids: Vec<_> = effect["affectedIds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|s| s.len() <= 256)
+        .take(100)
+        .collect();
     let _ = app.emit(
         "beam://agent-data-change",
-        json!({ "pluginId": plugin, "documents": documents }),
+        json!({ "pluginId": plugin, "documents": documents, "affectedIds": ids, "changeType": effect["changeType"].as_str().filter(|s|matches!(*s,"create"|"update"|"delete")) }),
     );
 }
 
@@ -354,7 +367,12 @@ pub async fn agent_request(
             "compareSet" => storage_change(&app, &req, &req.value)?,
             _ => {
                 check_access(&app, &req)?;
-                let target = (req.id.clone(), req.revision, req.profile.clone());
+                let target = (
+                    req.id.clone(),
+                    req.revision,
+                    req.profile.clone(),
+                    req.source.clone(),
+                );
                 match req.op.as_str() {
                     "check" => Value::Null,
                     "folder" => {
@@ -362,8 +380,16 @@ pub async fn agent_request(
                     }
                     "stage" => {
                         let mut pending = PENDING.lock().unwrap();
-                        pending.retain(|_, t| t.created.elapsed() < Duration::from_secs(600));
-                        if pending.len() >= 48 {
+                        pending.retain(|_, t| {
+                            !matches!(t.change, Change::Proposal(_))
+                                || t.created.elapsed() < Duration::from_secs(600)
+                        });
+                        if pending
+                            .values()
+                            .filter(|t| matches!(t.change, Change::Proposal(_)))
+                            .count()
+                            >= 48
+                        {
                             return Err("Too many pending changes.".into());
                         }
                         let ticket = next_file_id();
@@ -372,35 +398,92 @@ pub async fn agent_request(
                             Ticket {
                                 created: Instant::now(),
                                 window: label,
-                                effect: req.value,
+                                change: Change::Proposal(req.value),
                                 target,
                             },
                         );
                         json!(ticket)
                     }
-                    "commit" | "cancel" => {
+                    "commit" | "cancel" | "undo" => {
                         let ticket = PENDING
                             .lock()
                             .unwrap()
                             .remove(req.value.as_str().ok_or(STALE)?)
                             .ok_or(STALE)?;
-                        if ticket.window != label
-                            || ticket.target != target
-                            || ticket.created.elapsed() >= Duration::from_secs(600)
-                        {
+                        if ticket.window != label || ticket.target != target {
                             return Err(STALE.into());
                         }
-                        let effect = ticket.effect;
-                        if req.op == "cancel" {
-                            Value::Null
-                        } else if effect["kind"] == "storage" {
-                            let value = storage_change(&app, &req, &effect)?;
-                            data_changed(&app, &req.id, json!({}));
-                            value
-                        } else if effect["kind"] == "folder" {
-                            notes::agent_folder(&app, &req.id, req.revision, &effect, true)?
-                        } else {
-                            notes::agent_write(&app, &req.id, req.revision, effect)?
+                        match (req.op.as_str(), ticket.change) {
+                            ("cancel", _) => Value::Null,
+                            ("undo", Change::StorageUndo(effect)) => {
+                                storage_change(&app, &req, &effect)?;
+                                data_changed(&app, &req.id, json!({}), effect);
+                                Value::Null
+                            }
+                            ("undo", Change::NoteUndo(note)) => {
+                                note.run(&app, &req.id, req.revision)?;
+                                Value::Null
+                            }
+                            ("commit", Change::Proposal(mut effect))
+                                if ticket.created.elapsed() < Duration::from_secs(600) =>
+                            {
+                                let reversible = effect["undoable"] == true;
+                                let inverse = if effect["kind"] == "storage" {
+                                    storage_change(&app, &req, &effect)?;
+                                    data_changed(&app, &req.id, json!({}), effect.clone());
+                                    let after = effect["after"].take();
+                                    effect["after"] = effect["before"].take();
+                                    effect["before"] = after;
+                                    effect["changeType"] = if effect["changeType"] == "create" {
+                                        json!("delete")
+                                    } else {
+                                        json!("update")
+                                    };
+                                    Some(Change::StorageUndo(effect))
+                                } else if effect["kind"] == "folder" {
+                                    notes::agent_folder(
+                                        &app,
+                                        &req.id,
+                                        req.revision,
+                                        &effect,
+                                        true,
+                                    )?;
+                                    None
+                                } else {
+                                    notes::agent_write(&app, &req.id, req.revision, effect)?
+                                        .map(Change::NoteUndo)
+                                };
+                                if let Some(change) = inverse.filter(|_| reversible) {
+                                    let mut pending = PENDING.lock().unwrap();
+                                    // Bound memory even if a webview terminates without cleanup.
+                                    if pending.len() >= 96 {
+                                        if let Some(key) = pending
+                                            .iter()
+                                            .filter(|(_, t)| {
+                                                !matches!(t.change, Change::Proposal(_))
+                                            })
+                                            .min_by_key(|(_, t)| t.created)
+                                            .map(|(key, _)| key.clone())
+                                        {
+                                            pending.remove(&key);
+                                        }
+                                    }
+                                    let token = next_file_id();
+                                    pending.insert(
+                                        token.clone(),
+                                        Ticket {
+                                            created: Instant::now(),
+                                            window: label,
+                                            change,
+                                            target,
+                                        },
+                                    );
+                                    json!(token)
+                                } else {
+                                    Value::Null
+                                }
+                            }
+                            _ => return Err(STALE.into()),
                         }
                     }
                     _ => return Err("Unknown agent operation.".into()),

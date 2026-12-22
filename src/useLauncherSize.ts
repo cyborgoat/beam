@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { sideWidth, widthEvent } from "./ai/sideWidth";
 import { commands } from "./bindings";
 import { errorMessage } from "./preferences-client";
 
@@ -18,6 +19,16 @@ export function useLauncherSize(
     let active = true;
     let height = 0;
     let resize = Promise.resolve();
+    let width = sideWidth();
+    const changeWidth = (event: Event) => {
+      width = (event as CustomEvent<number>).detail;
+      const requested = width;
+      resize = resize.then(async () => {
+        if (active && expanded && height && width === requested)
+          await commands.resizeLauncher(height, true, width);
+      }).catch(reason => { if (active) report(errorMessage(reason)); });
+    };
+    window.addEventListener(widthEvent, changeWidth);
     const animations: Animation[] = [];
     const observe = () => observer.observe(root, { box: "border-box" });
     const observer = new ResizeObserver(() => {
@@ -26,7 +37,7 @@ export function useLauncherSize(
       if (height === nextHeight) return;
       height = nextHeight;
       resize = resize.then(async () => {
-        if (active && height === nextHeight) await commands.resizeLauncher(nextHeight, expanded);
+        if (active && height === nextHeight) await commands.resizeLauncher(nextHeight, expanded, width);
       }).catch(reason => { if (active) report(errorMessage(reason)); });
     });
 
@@ -58,7 +69,7 @@ export function useLauncherSize(
       let shiftY = before.shiftY;
       if (expanded) {
         const top = window.screenY;
-        await commands.resizeLauncher(target, true);
+        await commands.resizeLauncher(target, true, width);
         if (!active) return;
         height = target;
         shiftY = top - window.screenY;
@@ -71,7 +82,7 @@ export function useLauncherSize(
       await animations[0].finished;
       if (!active) return;
       if (!expanded) {
-        await commands.resizeLauncher(target, false);
+        await commands.resizeLauncher(target, false, null);
         if (!active) return;
         height = target;
       }
@@ -87,6 +98,7 @@ export function useLauncherSize(
     });
     return () => {
       active = false;
+      window.removeEventListener(widthEvent, changeWidth);
       observer.disconnect();
       clear();
     };

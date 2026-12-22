@@ -1,3 +1,5 @@
+import { listen } from "@tauri-apps/api/event";
+import { AI_CHAT_ID } from "../ai/access";
 import type { PluginView } from "@beam/plugin-sdk";
 import { useEffect, useRef, useState } from "react";
 import type { LaunchArgument } from "../launcherActivation";
@@ -72,7 +74,13 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       onHandoff: () => handoffRef.current?.(),
     }, tab, sideContext);
     sessionRef.current = session;
+    const listeners = pluginId === AI_CHAT_ID ? ["beam://agent-settings", "beam://plugins-changed"].map(event =>
+      listen(event, () => {
+        session.discardUndo();
+        setRuns(previous => new Map(previous));
+      })) : [];
     return () => {
+      for (const stop of listeners) void stop.then(off => off(), () => {});
       if (sideContext) void session.closeSideChat();
       else session.terminate();
       sessionRef.current = null;

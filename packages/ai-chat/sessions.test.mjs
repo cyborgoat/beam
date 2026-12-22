@@ -254,3 +254,20 @@ test("history changes reach another live window without disturbing its other tab
   assert.ok(!panel.view.items.some(item => item.id === id));
   assert.equal(textOf(panel.current.messages[0]), "Keep open");
 });
+
+test("editing branches only the preceding turns and restores the prompt and files", async () => {
+  const sessions = await fixture().load();
+  await send(sessions, "First");
+  const context = { textFiles: [{ name: "x.txt", sizeBytes: 1, text: "x" }],
+    mentions: [{ start: 0, end: 6, pluginId: "board" }] };
+  await send(sessions, "@Board add", context);
+  const original = sessions.activeId;
+  await sessions.action("chat.branch", sessions.current.messages[2].id);
+  assert.notEqual(sessions.activeId, original);
+  assert.equal(sessions.current.messages.length, 2);
+  assert.deepEqual(sessions.current.branchDraft, { text: "@Board add", ...context });
+  await sessions.action("chat.draftReceived", sessions.activeId);
+  await send(sessions, "New prompt");
+  await sessions.action("select", original);
+  assert.equal(textOf(sessions.current.messages[2]), "@Board add");
+});

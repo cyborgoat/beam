@@ -383,7 +383,12 @@ fn set_launcher_plugin_active(window: WebviewWindow, active: bool) -> Result<(),
 
 #[tauri::command]
 #[specta::specta]
-fn resize_launcher(window: WebviewWindow, height: u32, side_chat: bool) -> Result<(), String> {
+fn resize_launcher(
+    window: WebviewWindow,
+    height: u32,
+    side_chat: bool,
+    side_width: Option<u32>,
+) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Only the launcher can be resized.".into());
     }
@@ -398,9 +403,10 @@ fn resize_launcher(window: WebviewWindow, height: u32, side_chat: bool) -> Resul
     let width = if side_chat
         && monitor
             .as_ref()
-            .is_some_and(|m| f64::from(m.work_area().size.width) >= 1056.0 * scale)
+            .is_some_and(|m| f64::from(m.work_area().size.width) >= 996.0 * scale)
     {
-        696.0 + 360.0
+        (696.0 + f64::from(side_width.unwrap_or(360).clamp(300, 520)))
+            .min((f64::from(monitor.as_ref().unwrap().work_area().size.width) / scale).floor())
     } else {
         696.0
     };

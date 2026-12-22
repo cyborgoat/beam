@@ -178,7 +178,10 @@ export interface ListAccessory {
   tooltip?: string;
 }
 
+/** Saved, tool-addressable identity only. Never supply draft values here. */
+export type AiCurrent = { id: string; title: string };
 export interface ListItem {
+  aiCurrent?: AiCurrent;
   id: string;
   title: string;
   subtitle?: string;
@@ -390,6 +393,8 @@ export interface ViewStatus {
 }
 
 export interface ViewLayout<Control = ViewControl> {
+  aiCurrent?: AiCurrent;
+  aiPlaceholder?: string;
   /** Supply on editors that support detaching, including their nested screens in a tab. */
   tab?: TabMetadata;
   controls?: Control[];
@@ -414,7 +419,7 @@ export type ChatActivity =
   | { kind: "tool"; name: string; input: string; state: "pending" | "unavailable" | "success" | "error"; output?: string };
 
 /** UTF-16 offsets in the user's original text. tool is the plugin-local MCP name. */
-export type ChatMention = { start: number; end: number; pluginId: string; tool?: string };
+export type ChatMention = { start: number; end: number; pluginId: string; tool?: string; item?: AiCurrent };
 export type ChatTextFile = { name: string; sizeBytes: number; text: string };
 export type ChatContext = { mentions?: ChatMention[]; textFiles?: ChatTextFile[] };
 
@@ -454,6 +459,8 @@ export interface ChatSessions {
 }
 
 export interface ChatView extends Workspace {
+  branchDraft?: ChatContext & { text: string };
+  retryId?: string;
   /** Only the currently requested preview includes the file contents. */
   textPreview?: ChatTextFile;
   remainingBytes?: number;
@@ -519,7 +526,7 @@ export type PluginEvent =
   | { type: "selection_change"; itemId: string }
   | { type: "notes_change" }
   /** A reviewed tool write committed. Refresh saved data without replacing unsaved edits. */
-  | { type: "agent_data_change"; documents?: Record<string, string | null> }
+  | { type: "agent_data_change"; affectedIds?: string[]; changeType?: "create" | "update" | "delete"; documents?: Record<string, string | null> }
   | { type: "search_change"; value: string }
   | { type: "filter_change"; filterId: string; value: string }
   | { type: "action"; actionId: string; itemId?: string; payload?: unknown; confirmed?: true }
