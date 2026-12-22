@@ -279,6 +279,7 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
 
 #[derive(Serialize, Type)]
 struct ModuleInfo {
+    settings_action: Option<dynamic::PluginSettingsAction>,
     search_example: Option<dynamic::UsageExample>,
     alias_group: Option<dynamic::AliasGroup>,
     icon: String,

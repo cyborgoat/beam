@@ -365,7 +365,11 @@ async fn open_browser(app: AppHandle, url: String) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 fn hide_window(window: WebviewWindow) -> Result<(), String> {
-    window.hide().map_err(error_message)
+    window.hide().map_err(error_message)?;
+    if window.label() == "main" {
+        let _ = window.emit("launcher://hidden", ());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1056,12 +1060,14 @@ pub fn run() {
             plugins::quicklinks::preview_quicklink,
             plugins::update_plugins,
             plugins::dynamic::plugin_load_bundle,
+            plugins::dynamic::open_plugin_settings_action,
             plugins::dynamic::plugin_http,
             plugins::dynamic::plugin_cancel_http,
             plugins::dynamic::plugin_network_grant,
             plugins::dynamic::plugin_resource,
             plugins::dynamic::agent_request,
             plugins::dynamic::plugin_storage_get,
+            plugins::dynamic::plugin_copy_temporary,
             plugins::dynamic::plugin_storage_set,
             plugins::dynamic::plugin_storage_remove,
             plugins::dynamic::plugin_notes,
@@ -1223,7 +1229,7 @@ pub fn run() {
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
-                    let _ = window.hide();
+                    hide_launcher(window.app_handle());
                 }
                 WindowEvent::Focused(false) => {
                     let tutorial_active = window

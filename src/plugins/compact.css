@@ -1,0 +1,174 @@
+/* Shared plugin layouts use the launcher palette and native focus rings. */
+.ext-view:is([data-composition], [data-compact-list]) .ext-topbar { border-bottom: 0; }
+.ext-view[data-composition=centered] .ext-topbar-title {
+  align-items: end;
+  padding-right: 4px;
+  color: var(--muted);
+}
+.ext-view[data-composition=centered] .ext-topbar-title strong { font-size: 12px; font-weight: 500; }
+.ext-view[data-composition=centered] .ext-body { border-top: 0; min-height: 258px; }
+.ext-view[data-compact-list] .ext-body { min-height: var(--panel-height); }
+.ext-view[data-compact-list] .ext-list { padding: 4px 7px 8px; }
+.ext-view[data-compact-list] .ext-row {
+  min-height: 42px;
+  gap: 8px;
+  padding-inline: 7px;
+}
+.ext-view[data-compact-list] .ext-section-label { font-size: 11px; margin: 0; padding: 10px 9px 5px; }
+.ext-view[data-compact-list] .ext-section-label::after { display: none; }
+.ext-view[data-compact-list] .ext-leading { width: 19px; color: var(--muted); }
+.ext-view[data-compact-list] .ext-leading svg { width: 16px; height: 16px; }
+.ext-view[data-compact-list] .ext-row-main strong { font-weight: 540; }
+.ext-view[data-compact-list] .ext-row-main > span { font-size: 12px; line-height: 1.25; }
+.ext-view[data-compact-list] .ext-row[aria-current] .ext-leading-mark { color: var(--text); }
+.ext-view[data-compact-list] .ext-empty { gap: 9px; min-height: 290px; }
+
+/* The record reader also supplies the default detail metadata layout. */
+.ext-record { padding: 12px 20px 18px; font-size: 13px; }
+.ext-record header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0 16px;
+  border-bottom: 1px solid var(--divider);
+}
+.ext-record header > svg { flex: none; margin-right: 7px; }
+.ext-record header > div { flex: 1; min-width: 0; }
+.ext-record h2, .ext-form[data-composition] h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -.025em;
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ext-record header span { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
+.ext-record dl { margin: 0; }
+.ext-record dl:not(:empty) + :is(.ext-detail-body, .rich-body),
+.ext-record .ext-detail-attachments { margin-top: 12px; }
+.ext-split .ext-record:has(dl[data-default]) { padding: 6px 14px 12px; }
+.ext-record dl:not([data-default]) dt + dd { grid-column: 1; }
+.ext-record:not([data-centered]) dl:not([data-default]) .ext-record-actions {
+  align-self: start;
+  margin-top: 5px;
+}
+.ext-record-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  padding: 10px 0;
+  align-items: center;
+}
+.ext-record-field + .ext-record-field { border-top: 1px solid var(--divider); }
+.ext-record-field dt { color: var(--muted); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.ext-record-field dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.45; }
+.ext-record-field dd[data-mono] { font: 13px/1.5 ui-monospace, monospace; }
+.ext-record-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-self: center; }
+.ext-record-field .icon-button, .ext-record header .icon-button { width: 28px; height: 28px; }
+.ext-record[data-sensitive] :is(dl, .ext-detail-body) { -webkit-user-select: none; user-select: none; }
+.ext-record button[data-destructive] { color: var(--error-text); }
+.ext-record button[data-destructive]:hover { background: var(--error-panel); }
+.ext-record small { display: block; color: var(--muted); margin-top: 14px; font-size: 11.5px; }
+.ext-record [data-default] .ext-record-field {
+  grid-template-columns: minmax(72px, 26%) minmax(0, 1fr) auto;
+  padding: 8px 0;
+  align-items: baseline;
+}
+.ext-record [data-default] .ext-record-actions { grid-column: 3; grid-row: 1; }
+.ext-view[data-composition=inspector] .ext-body { min-height: 310px; }
+
+/* Centered prompts and forms */
+.ext-record[data-centered], .ext-form[data-composition=centered] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: min(100%, 368px);
+  margin: auto;
+  gap: 10px;
+  padding: 16px 24px 30px;
+  flex: none;
+  max-height: var(--panel-height);
+}
+.ext-record[data-centered] { width: min(100%, 520px); text-align: center; }
+.ext-record[data-centered] header, .ext-form[data-composition=centered] header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  border: none;
+  padding: 0 0 7px;
+}
+.ext-record[data-centered] header svg { margin: 0; }
+.ext-record[data-centered] h2, .ext-form[data-composition=centered] h2 { font-size: 18px; }
+.ext-record[data-centered] .ext-record-field {
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  background: var(--raised);
+  padding: 8px 10px 8px 14px;
+}
+.ext-record[data-centered] .ext-record-field dt + dd { grid-row: 1 / span 2; }
+.ext-record[data-centered] .ext-record-field dd[data-mono] { font-size: 14px; }
+.ext-record[data-centered] .ext-detail-body {
+  color: var(--muted);
+  margin: 3px auto 0;
+  max-width: 410px;
+  font-size: 12.5px;
+}
+.ext-form[data-composition] > * { flex-shrink: 0; }
+.ext-form[data-composition] .ext-editor-notice {
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  padding: 0;
+  text-align: center;
+}
+.ext-form[data-composition] .ext-field { position: relative; }
+.ext-form[data-composition] .ext-input { height: 32px; padding: 0 10px; }
+.ext-form[data-composition=centered] .ext-input { height: 36px; }
+.ext-form[data-composition=centered] .ui-select-trigger { width: 100%; max-width: none; height: 36px; padding-inline: 11px; font-size: 13px; }
+.ext-centered-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.ext-centered-actions .text-button { color: var(--muted); font-size: 12px; }
+.ext-centered-actions .text-button[data-destructive] { color: var(--error-text); }
+.ext-form[data-composition] .ext-input[data-masked-field] { padding-right: 36px; }
+.ext-form[data-composition] .ext-input[aria-invalid=true] { border-color: var(--error-text); }
+.ext-form .ext-visibility { position: absolute; right: 3px; top: 3px; }
+
+/* Grouped editors */
+.ext-form[data-composition=grouped] { padding: 0 18px 12px; gap: 0; }
+.ext-form[data-composition=grouped] header { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.ext-form[data-composition=grouped] header .ext-field { flex: 1; }
+.ext-form[data-composition=grouped] header .ext-input {
+  font-size: 16px;
+  font-weight: 580;
+  letter-spacing: -.02em;
+  background: transparent;
+  border-color: transparent;
+  padding-left: 4px;
+}
+.ext-form[data-composition=grouped] header .icon-button[aria-pressed=true] { color: var(--text); }
+.ext-form[data-composition=grouped] .ext-editor-notice { padding-top: 8px; color: var(--error-text); }
+.ext-field-group { border-top: 1px solid var(--divider); padding: 10px 0; display: grid; gap: 8px; }
+.ext-field-row { display: flex; gap: 16px; align-items: start; }
+.ext-field-row > * { flex: 1; min-width: 0; }
+.ext-field-row .ext-field { display: grid; align-items: center; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 8px; }
+.ext-field-row .ext-field-error { grid-column: 2; }
+.ext-field-row .ext-visibility { top: 1px; }
+.ext-field-row .ext-field + .ext-field { grid-template-columns: minmax(32px, auto) minmax(0, 1fr); flex: .7; }
+.ext-disclosure summary { display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 12px; font-weight: 500; color: var(--muted); min-height: 24px; }
+.ext-disclosure summary::-webkit-details-marker { display: none; }
+.ext-disclosure summary span { margin-left: auto; }
+.ext-disclosure[open] summary svg { transform: rotate(90deg); }
+.ext-disclosure textarea { margin-top: 6px; }
+@container (max-width: 520px) {
+  .ext-field-row { flex-direction: column; gap: 8px; }
+  .ext-field-row > * { width: 100%; }
+  .ext-field-row .ext-field, .ext-field-row .ext-field + .ext-field { grid-template-columns: 96px minmax(0,1fr); }
+}
+
+/* Icon pickers stay flat until hover or keyboard selection. */
+.ext-body:has(> .ext-grid[data-compact]) { height: auto; min-height: 222px; }
+.ext-grid[data-compact] { gap: 5px; padding: 14px 18px; }
+.ext-grid[data-compact] button { gap: 8px; padding: 14px 4px; font-size: 13px; }
+.ext-grid[data-compact] .ext-art { width: 26px; height: 26px; color: var(--text); }
+.ext-grid[data-compact] .plugin-icon { background: none; box-shadow: none; color: inherit; }
+.ext-grid[data-compact] .plugin-icon, .ext-grid[data-compact] .plugin-icon svg { width: 22px; height: 22px; }

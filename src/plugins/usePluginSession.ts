@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { AI_CHAT_ID } from "../ai/access";
 import type { PluginView } from "@beam/plugin-sdk";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LaunchArgument } from "../launcherActivation";
 import type { SideContext, ToolRun } from "../ai/broker";
 import type { PluginBundle } from "../bindings";
@@ -90,6 +90,48 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
   useEffect(() => {
     void sessionRef.current?.refresh();
   }, [pluginId, commandId, argument, revision, onToast, sideContext]);
+
+  // Private inline commands must never resume their old worker or mounted form.
+  useLayoutEffect(() => {
+    const session = sessionRef.current;
+    if (!session || tab || !view?.sensitiveSession) return;
+    const idleMs = 5 * 60_000;
+    let deadline = Date.now() + idleMs;
+    let ended = false;
+    let timer: number;
+    function end() {
+      if (ended || sessionRef.current !== session) return;
+      ended = true;
+      session?.terminate();
+      setView(null);
+      onPopRef.current();
+    }
+    function check() {
+      if (Date.now() >= deadline) end();
+      else timer = window.setTimeout(check, deadline - Date.now());
+    }
+    function activity(event: Event) {
+      if (Date.now() >= deadline) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        end();
+      } else {
+        deadline = Date.now() + idleMs;
+      }
+    }
+    const events = ["keydown", "pointerdown", "wheel", "input"];
+    for (const event of events) window.addEventListener(event, activity, true);
+    const stop = listen("launcher://hidden", end);
+    window.addEventListener("blur", end);
+    check();
+    return () => {
+      ended = true;
+      window.clearTimeout(timer);
+      for (const event of events) window.removeEventListener(event, activity, true);
+      window.removeEventListener("blur", end);
+      void stop.then(off => off(), () => {});
+    };
+  }, [view?.sensitiveSession, tab, sessionRef, generation]);
 
   const toolRun = view?.kind === "chat" && view.stopAction
     ? runs.get(view.sessions?.activeId ?? view.navigationKey ?? "") : undefined;

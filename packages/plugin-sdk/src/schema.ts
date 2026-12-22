@@ -73,6 +73,8 @@ export interface TabMetadata {
 }
 
 export interface PluginManifest {
+  /** A separate worker command launched from plugin settings, outside launcher search. */
+  settingsAction?: { commandId: string; label: string; description: string };
   /** Expose the internal MCP tool listener in a separate worker. */
   tools?: boolean;
   presentation?: PluginPresentation;
@@ -206,6 +208,7 @@ export interface ListSection {
 export type ListControl = ViewControl | { kind: "filter"; filter: ListFilter };
 
 export interface ListView extends ViewLayout<ListControl> {
+  headerActions?: ActionItem[];
   /** Receive selection_change even without a side preview. */
   trackSelection?: boolean;
   split?: boolean;
@@ -219,6 +222,7 @@ export interface ListView extends ViewLayout<ListControl> {
   filter?: ListFilter;
   sections: ListSection[];
   emptyState?: {
+    icon?: string;
     title: string;
     description?: string;
     action?: ActionItem;
@@ -269,6 +273,8 @@ export type FormField =
   | { kind: "color"; id: string; label: string; value: string }
   | {
       kind: "text";
+      /** Password input held locally until form_submit. Requires maskedFields. */
+      masked?: boolean;
       id: string;
       label: string;
       value: string;
@@ -280,6 +286,7 @@ export type FormField =
     }
   | {
       kind: "textarea";
+      collapsed?: boolean;
       id: string;
       label: string;
       value: string;
@@ -320,7 +327,14 @@ export type FormField =
       openActionId?: string;
     };
 
+export type FormComposition =
+  | { kind: "centered"; icon: string }
+  | { kind: "grouped"; icon: string; titleField: string; toggle?: { field: string; icon: string };
+      /** Sections of rows. Each row names one or two fields. */
+      groups: string[][][] };
+
 export interface FormView extends ViewLayout {
+  composition?: FormComposition;
   editor?: boolean;
   /** Document uses a destination selector. Composer keeps extra form fields below the body. */
   layout?: "document" | "composer";
@@ -340,6 +354,8 @@ export interface FormView extends ViewLayout {
 }
 
 export interface DetailMetadataItem {
+  actions?: ActionItem[];
+  monospace?: boolean;
   label: string;
   value: string;
   color?: SemanticColor;
@@ -356,6 +372,7 @@ export interface DetailAttachment {
 }
 
 export interface DetailView extends ViewLayout {
+  composition?: { kind: "inspector" | "centered"; icon: string; actions?: ActionItem[]; footnote?: string };
   kind: "detail";
   title: string;
   subtitle?: string;
@@ -393,6 +410,8 @@ export interface ViewStatus {
 }
 
 export interface ViewLayout<Control = ViewControl> {
+  /** Inline only. End the session on hide or five minutes idle and expire clipboard copies. */
+  sensitiveSession?: boolean;
   aiCurrent?: AiCurrent;
   aiPlaceholder?: string;
   /** Supply on editors that support detaching, including their nested screens in a tab. */
@@ -491,6 +510,7 @@ export interface GridItem extends ListItem {
   swatch?: string;
 }
 export interface GridView extends Workspace {
+  compact?: boolean;
   kind: "grid";
   columns: number;
   sections: { id: string; title: string; items: GridItem[] }[];
@@ -531,7 +551,7 @@ export type PluginEvent =
   | { type: "filter_change"; filterId: string; value: string }
   | { type: "action"; actionId: string; itemId?: string; payload?: unknown; confirmed?: true }
   | { type: "form_change"; fieldId: string; value: string }
-  | { type: "form_submit"; actionId: string; confirmed?: true }
+  | { type: "form_submit"; actionId: string; confirmed?: true; maskedValues?: Record<string, string> }
   | { type: "pop" }
   | { type: "preferences_change"; preferences: Record<string, string> };
 

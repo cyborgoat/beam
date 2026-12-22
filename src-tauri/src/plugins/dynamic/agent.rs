@@ -352,7 +352,7 @@ pub async fn agent_request(
             crate::show_launcher(&app, false);
             app.emit_to(
                 "main",
-                "beam://agent-open",
+                "beam://plugin-open",
                 json!({"pluginId":plugin_id,"commandId":command_id,
                 "title":title,"icon":icon,"argument":argument}),
             )

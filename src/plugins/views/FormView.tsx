@@ -1,7 +1,7 @@
 import { parseTags } from "@beam/plugin-sdk";
 import { formatBytes } from "../../formatBytes";
 import type { ActionItem, FormField, FormView } from "@beam/plugin-sdk";
-import { CalendarDays, Link2, Paperclip, Plus, X } from "lucide-react";
+import { CalendarDays, Eye, EyeOff, ChevronRight, Link2, Paperclip, Plus, X } from "lucide-react";
 import { IconPicker } from "../../IconPicker";
 import { Choices } from "../../ui/choices";
 import { Select } from "../../ui/controls";
@@ -59,10 +59,26 @@ export function FormBody({
   onSubmit: () => void;
 }) {
   const prefix = useId();
+  const layout = view.composition;
+  const [visible, setVisible] = useState<string>();
+  const centered = layout?.kind === "centered";
+  const grouped = layout?.kind === "grouped";
+  const HeadingIcon = layout && resolveIconGlyph(layout.icon);
+  const toggle = grouped ? layout.toggle : undefined;
+  const ToggleIcon = toggle && resolveIconGlyph(toggle.icon);
+  const byId = new Map(view.fields.map(field => [field.id, field]));
+  const toggleField = toggle && byId.get(toggle.field);
   let boundAutoFocus = false;
   const [edits, setEdits] = useState<Record<string, { eventId: number; value: string }>>({});
 
   function onFieldChange(id: string, value: string) {
+    // A sensitive prompt can switch identities. Clear credentials before showing
+    // the next choice, including while the worker is still handling the switch.
+    if (centered && view.sensitiveSession && byId.get(id)?.kind === "select") {
+      firstInputRef.current?.form?.querySelectorAll<HTMLInputElement>("input[data-masked-field]")
+        .forEach(input => { input.value = ""; });
+      setVisible(undefined);
+    }
     const eventId = sendFieldChange(id, value);
     if (eventId !== undefined) setEdits((current) => ({ ...current, [id]: { eventId, value } }));
   }
@@ -72,8 +88,9 @@ export function FormBody({
     return edit && edit.eventId > acknowledgedEvent ? edit.value : "value" in field ? field.value : "";
   }
 
+  const checked = toggleField && fieldValue(toggleField) === "true";
   const documentForm = view.layout === "document";
-  const title = view.layout && view.fields.find(field => field.kind === "text");
+  const title = grouped ? byId.get(layout.titleField) : view.layout && view.fields.find(field => field.kind === "text");
   const body = view.layout && view.fields.find(field => field.kind === "textarea");
   const destination = documentForm && view.fields.find(field => field.kind === "select");
   const words = documentForm && body ? fieldValue(body).match(/\S+/g)?.length ?? 0 : 0;
@@ -103,38 +120,65 @@ export function FormBody({
         return <TagField key={field.id} field={field} value={value} error={fieldError}
           onChange={next => onFieldChange(field.id, next)} />;
       case "text": {
+        const reveal = field.masked && layout && visible === field.id;
+        const Visibility = reveal ? EyeOff : Eye;
+        const toggleLabel = (reveal ? "Hide " : "Show ") + field.label;
         const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? (!title || field === title));
         if (useRefForFocus) boundAutoFocus = true;
         return (
           <div key={field.id} className="ext-field" data-title={field === title || undefined}>
-            <label className={field === title ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
+            <label className={field === title || centered ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <input
               ref={useRefForFocus ? firstInputRef : undefined}
               id={`${prefix}-ext-field-${field.id}`}
-              type="text"
+              type={field.masked && !reveal ? "password" : "text"}
+              aria-invalid={!!fieldError || undefined}
+              data-masked-field={field.masked ? field.id : undefined}
+              autoComplete={field.masked || view.sensitiveSession ? "off" : undefined}
+              autoCapitalize={field.masked || view.sensitiveSession ? "off" : undefined}
+              spellCheck={field.masked || view.sensitiveSession ? false : undefined}
               className="ext-input"
               required={field.required}
               list={field.suggestions?.length ? `${prefix}-ext-suggestions-${field.id}` : undefined}
               onKeyDown={event => {
+                if ((field.masked || view.sensitiveSession) && event.key === "Enter" && !event.nativeEvent.isComposing &&
+                    !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+                  event.preventDefault();
+                  if (!event.repeat) onSubmit();
+                  return;
+                }
                 if (field !== title || !body || event.key !== "Enter" || event.nativeEvent.isComposing ||
                     event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault();
                 event.currentTarget.form?.querySelector("textarea")?.focus();
               }}
               maxLength={field.maxLength}
-              placeholder={field.placeholder}
-              value={value}
-              onChange={(event) => onFieldChange(field.id, event.target.value)}
+              placeholder={field.placeholder ?? (centered ? field.label : undefined)}
+              {...(field.masked ? { defaultValue: field.value } : {
+                value, onChange: (event) => onFieldChange(field.id, event.target.value),
+              })}
             />
+            {layout && field.masked && <button type="button" className="icon-button ext-visibility"
+              title={toggleLabel} aria-label={toggleLabel} aria-pressed={!!reveal}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => setVisible(reveal ? undefined : field.id)}><Visibility size={15} /></button>}
             {!!field.suggestions?.length && <datalist id={`${prefix}-ext-suggestions-${field.id}`}>
               {field.suggestions.map(item => <option key={item} value={item}/>)}
             </datalist>}
-            {fieldError && <span className="ext-field-error">{fieldError}</span>}
+            {fieldError && <span role="alert" className="ext-field-error">{fieldError}</span>}
           </div>
         );
       }
 
       case "textarea":
+        if (grouped && field.collapsed) return <details key={field.id} className="ext-disclosure">
+          <summary><ChevronRight size={14} aria-hidden="true" />{field.label}
+            {value && <span>••••••••</span>}</summary>
+          <textarea className="ext-textarea" rows={field.rows ?? 3} aria-label={field.label}
+            autoComplete="off" spellCheck={false} maxLength={field.maxLength} value={value}
+            onChange={event => onFieldChange(field.id, event.target.value)} />
+          {fieldError && <span role="alert" className="ext-field-error">{fieldError}</span>}
+        </details>;
         return (
           <div key={field.id} className="ext-field" data-body={field === body || undefined}>
             <label className={field === body ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
@@ -142,6 +186,8 @@ export function FormBody({
               id={`${prefix}-ext-field-${field.id}`}
               className="ext-textarea"
               rows={field.rows ?? 3}
+              autoComplete={view.sensitiveSession ? "off" : undefined}
+              spellCheck={view.sensitiveSession ? false : undefined}
               maxLength={field.maxLength}
               placeholder={field.placeholder}
               value={value}
@@ -413,23 +459,46 @@ export function FormBody({
 
   return (
     <form
+      data-composition={layout?.kind}
+      onInput={event => { if (grouped) event.currentTarget.dataset.edited = "true"; }}
       className="ext-scroll ext-form" data-editor={view.editor || undefined} data-layout={view.layout}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
+      {centered && HeadingIcon && <header><HeadingIcon size={25} strokeWidth={1.6} aria-hidden="true" />
+        <h2>{view.title}</h2></header>}
       {view.notice && <div role="status" className="ext-editor-notice">{view.notice}</div>}
-      {!documentForm && view.toolbar && <div className="ext-editor-tools">{view.toolbar.map(action =>
+      {!documentForm && !centered && view.toolbar && <div className="ext-editor-tools">{view.toolbar.map(action =>
         <button key={action.id} type="button" className="text-button" onClick={() => onAction(action)}>{action.label}</button>
       )}</div>}
-      {view.layout === "composer" && title && body ? <>
+      {grouped && title && HeadingIcon ? <>
+        <header>
+          <HeadingIcon size={20} aria-hidden="true" />
+          {renderField(title)}
+          {toggleField && ToggleIcon && <button className="icon-button" type="button"
+            aria-label={toggleField.label} aria-pressed={checked} title={toggleField.label}
+            onClick={event => {
+              event.currentTarget.form!.dataset.edited = "true";
+              onFieldChange(toggleField.id, checked ? "false" : "true");
+            }}><ToggleIcon size={17} fill={checked ? "currentColor" : "none"} /></button>}
+        </header>
+        {layout.groups.map((rows, index) => <div className="ext-field-group" key={index}>
+          {rows.map(row => <div className="ext-field-row" key={row[0]}>
+            {row.map(id => renderField(byId.get(id)!))}
+          </div>)}
+        </div>)}
+      </> : view.layout === "composer" && title && body ? <>
         {renderField(title)}
         {renderField(body)}
         <div className="ext-composer-options">
           {view.fields.filter(field => field !== title && field !== body).map(renderField)}
         </div>
       </> : view.fields.map(field => field === destination ? null : renderField(field))}
+      {centered && !!view.toolbar?.length && <div className="ext-centered-actions">
+        {view.toolbar.map(action => <InlineAction key={action.id} action={action} run={onAction} />)}
+      </div>}
       {!!view.outputs?.length && <div className="ext-outputs">
         {view.outputs.map(({label, value, action, highlighted}) =>
           <div key={label} data-highlighted={highlighted || undefined}>

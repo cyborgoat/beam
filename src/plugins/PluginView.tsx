@@ -15,6 +15,7 @@ import { errorMessage } from "../preferences-client";
 import { actionKeys, canRunActionShortcut, formatShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
 import { Button, ConfirmDialog, Select } from "../ui/controls";
 import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
+import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
 import { FormBody } from "./views/FormView";
 import { DetailBody } from "./views/DetailView";
@@ -22,6 +23,7 @@ import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
 import { useTablePage } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
 import "./views.css";
+import "./compact.css";
 import { capturePosition, restorePosition, useDetach, type EditorTab } from "./editorTransfer";
 import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
@@ -133,9 +135,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
     usePluginSession(target, revision, onPop, showToast, tab, finishExternalOpen);
 
+  const formDirty = useCallback(() => view?.kind === "form" &&
+    (view.dirty || !!contentRef.current?.querySelector(".ext-form[data-edited]")), [view]);
+
   function hasUnsavedWork(transferred = false) {
     return sideBusy || (!transferred && sidePanel.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")) ||
-      view?.tab?.dirty || (view?.kind === "form" && view.dirty) ||
+      view?.tab?.dirty || formDirty() ||
       (view?.kind === "chat" && (view.stopAction ||
         contentRef.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")));
   }
@@ -309,6 +314,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   // On return a split view may already be previewing a newly created or moved item.
   const [history] = useState(() => new Map<string, { id?: string; scroll: number }>());
   const screen = view?.navigationKey;
+  const composed = (view?.kind === "form" || view?.kind === "detail") && view.composition;
+  const ownTitle = composed && composed.kind !== "grouped";
   const previousScreen = useRef<string>(undefined);
   const returning = screen !== undefined && previousScreen.current !== screen;
   type Change = { pluginId: string; documents: Record<string, string | null>; affectedIds?: string[];
@@ -329,9 +336,15 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const trackedId = trackSelection ? selectedItem?.id : previewId;
   useEffect(() => {
     if (!trackedId) return;
-    const timer = setTimeout(() => sessionRef.current?.dispatch({ type: "selection_change", itemId: trackedId }), 60);
+    const select = () => sessionRef.current?.dispatch({ type: "selection_change", itemId: trackedId });
+    // A sensitive preview needs to clear reveals even on a quick round trip between rows.
+    if (list?.sensitiveSession) {
+      select();
+      return;
+    }
+    const timer = setTimeout(select, 60);
     return () => clearTimeout(timer);
-  }, [trackedId, generation, screen]);
+  }, [trackedId, generation, screen, list?.sensitiveSession]);
 
   const [changedIds, setChangedIds] = useState<Set<string>>();
   const preserveScroll = useRef(false);
@@ -439,19 +452,23 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         .catch(reason => setError(errorMessage(reason)));
       return;
     }
-    if (view?.kind === "form" && confirmed && action.id === "discard" && view.dirty) {
+    if (confirmed && action.id === "discard" && formDirty()) {
       sessionRef.current?.dispatch({ type: "pop" });
       return;
     }
     if (view?.kind === "form" && action.id === view.submitActionId) {
-      sessionRef.current?.dispatch({ type: "form_submit", actionId: action.id, confirmed });
+      const inputs = contentRef.current?.querySelectorAll<HTMLInputElement>(".ext-form input[data-masked-field]");
+      const maskedValues = inputs?.length
+        ? Object.fromEntries(Array.from(inputs, input => [input.dataset.maskedField!, input.value]))
+        : undefined;
+      sessionRef.current?.dispatch({ type: "form_submit", actionId: action.id, confirmed, maskedValues });
       return;
     }
     const eventId = sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId, payload: action.payload, confirmed });
     if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
-  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError, tab, onHandoff]);
+  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError, tab, onHandoff, formDirty]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -603,7 +620,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
   function navigateBack() {
     pendingOpen.cancel();
-    if (view?.kind === "form" && view.dirty) {
+    if (formDirty()) {
       dispatchAction({id:"discard", label:"Discard changes", style:"destructive", confirmation:{
         title:"Discard changes?", description:"Your unsaved edits will be lost.", confirmLabel:"Discard"
       }});
@@ -669,6 +686,14 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     const element = event.target instanceof HTMLElement ? event.target : null;
     const editing = element !== searchInputRef.current && element?.closest("input, textarea, select, [contenteditable]");
     const modified = event.metaKey || event.ctrlKey || event.altKey;
+    if (editing && view.sensitiveSession && matchesShortcut(event, "mod+KeyL")) {
+      const lock = boundAction(event, availableActions);
+      if (lock) {
+        event.preventDefault();
+        if (!event.repeat) dispatchAction(lock.action, lock.itemId);
+        return;
+      }
+    }
     if (!editing && canRunActionShortcut(event, element === searchInputRef.current ? searchInputRef.current : null)) {
       const bound = boundAction(event, availableActions);
       if (bound) {
@@ -778,6 +803,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         }
       }}
       data-inline-chat={inlineChat || undefined}
+      data-composition={composed ? composed.kind : undefined}
+      data-compact-list={list?.headerActions ? true : undefined}
       data-view={view?.kind} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
       onScrollCapture={event => {
         if (screen === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains("ext-scroll")) return;
@@ -835,11 +862,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           </>
         ) : (
           <div className="ext-topbar-title">
-            <strong>{view?.title ?? target.title}</strong>
+            <strong>{ownTitle ? target.title : view?.title ?? target.title}</strong>
             {chat && badgeLabel !== view.title && (bundle?.connection_profiles.length ?? 0) <= 1 && <span>{badgeLabel}</span>}
-            {view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
+            {!ownTitle && view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
         )}
+        {list?.headerActions?.map(action => <InlineAction key={action.id} action={action} run={dispatchAction} />)}
         {askButton}
         {chat && !setupRequired && target.pluginId === AI_CHAT_ID && <ChatTools />}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
@@ -971,8 +999,10 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
               onAction={dispatchAction}
             />
             {previewId && <aside key={previewId} aria-label="Preview">
-              <strong>{selectedItem.title}</strong>
-              {view.preview?.itemId === previewId && <DetailBody view={view.preview.detail} onAction={dispatchAction}/>}
+              {!view.preview?.detail.composition && <strong>{selectedItem.title}</strong>}
+              {view.preview?.itemId === previewId && <DetailBody
+                view={{ ...view.preview.detail, sensitiveSession: view.sensitiveSession || view.preview.detail.sensitiveSession }}
+                onAction={action => dispatchAction(action, previewId)}/>}
             </aside>}
           </div>
         )}

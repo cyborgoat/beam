@@ -21,6 +21,7 @@
   "clock",
   "trash",
   "search",
+  "settings",
   "camera",
   "video",
   "headphones",
@@ -40,5 +41,16 @@
   "image",
   "copy",
   "arrow-left-right",
-  "eye"
+  "eye",
+  "key",
+  "lock",
+  "credit-card",
+  "landmark",
+  "wifi",
+  "notebook",
+  "pencil",
+  "eye-off",
+  "plus",
+  "check",
+  "star-filled"
 ]

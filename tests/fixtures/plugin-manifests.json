@@ -8,6 +8,8 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": { "settingsAction": { "commandId": "manage", "label": "Manage", "description": "Open the editor." } } },
+    { "valid": false, "patch": { "settingsAction": { "commandId": "demo", "label": "Manage", "description": "Open the editor." } } },
     { "valid": true, "patch": { "commands": [{ "id": "demo", "name": "Open", "acceptsArgument": false }] } },
     { "valid": false, "patch": { "commands": [{ "id": "demo", "name": "Open", "acceptsArgument": "false" }] } },
     { "valid": false, "patch": {

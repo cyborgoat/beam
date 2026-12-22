@@ -248,7 +248,7 @@ export function App({
       }).catch(reportError);
     }
 
-    const onAgentOpen = listen<ActivePluginTarget>("beam://agent-open", ({ payload }) => {
+    const onPluginOpen = listen<ActivePluginTarget>("beam://plugin-open", ({ payload }) => {
       if (!active) return;
       pendingOpen.cancel();
       const open = () => {
@@ -291,7 +291,7 @@ export function App({
     return () => {
       window.removeEventListener("blur", cancelOpen);
       active = false;
-      void onAgentOpen.then((stop) => stop?.(), reportError);
+      void onPluginOpen.then((stop) => stop?.(), reportError);
       void onPlugins.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);
       void onHide.then((stop) => stop?.(), reportError);

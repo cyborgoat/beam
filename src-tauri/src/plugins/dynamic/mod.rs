@@ -47,6 +47,8 @@ mod notes;
 pub use notes::*;
 mod network;
 pub use network::*;
+mod clipboard;
+pub use clipboard::*;
 mod storage;
 pub use storage::*;
 mod watcher;
@@ -87,6 +89,35 @@ fn next_file_id() -> String {
 
 #[tauri::command]
 #[specta::specta]
+pub fn open_plugin_settings_action(
+    app: AppHandle,
+    window: WebviewWindow,
+    plugin_id: String,
+    revision: u32,
+) -> Result<(), String> {
+    if window.label() != crate::preferences::WINDOW_LABEL {
+        return Err("Open this action from Settings.".into());
+    }
+    let target = {
+        let registry = app.state::<Registry>();
+        let config = registry.config.read().unwrap();
+        let plugin = config
+            .plugins
+            .iter()
+            .find(|p| p.id() == plugin_id && p.fingerprint == revision && config.enabled(*p))
+            .ok_or("Plugin changed or disabled. Reopen its settings.")?;
+        let action = plugin.manifest.settings_action.as_ref().ok_or("Action unavailable.")?;
+        serde_json::json!({
+            "pluginId": plugin_id, "commandId": action.command_id, "title": plugin.name(),
+            "icon": plugin.icon(), "argument": null
+        })
+    };
+    crate::show_launcher(&app, false);
+    app.emit_to("main", "beam://plugin-open", target).map_err(crate::error_message)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn plugin_load_bundle(
     app: AppHandle,
     plugin_id: String,
@@ -103,7 +134,9 @@ pub fn plugin_load_bundle(
         return Err("Plugin is disabled.".into());
     }
     let full_cmd_id = format!("beam.{plugin_id}/{command_id}");
-    if !plugin.manifest.commands.iter().any(|c| c.id == command_id) {
+    let settings_action = plugin.manifest.settings_action.as_ref()
+        .is_some_and(|action| action.command_id == command_id);
+    if !settings_action && !plugin.manifest.commands.iter().any(|c| c.id == command_id) {
         return Err("Plugin command unavailable.".into());
     }
     if let Some(opts) = config.options.commands.get(&full_cmd_id) {
@@ -185,6 +218,27 @@ mod tests {
             }}"#
         );
         fs::write(dir.join("manifest.json"), manifest).unwrap();
+    }
+
+    #[test]
+    fn validates_settings_action_outside_launcher_commands() {
+        let dir = tempdir().unwrap();
+        write_sample_plugin(dir.path(), "sample", "Sample", "dist/index.js");
+        let path = dir.path().join("manifest.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        manifest["settingsAction"] = serde_json::json!({
+            "commandId": "manage", "label": "Manage", "description": "Open the editor."
+        });
+        fs::write(&path, manifest.to_string()).unwrap();
+        let plugin = load_plugin_dir(dir.path(), PluginSource::User).unwrap();
+        assert_eq!(plugin.commands().len(), 1);
+        assert_eq!(plugin.manifest.settings_action.unwrap().command_id, "manage");
+        for id in ["list", "../invalid"] {
+            manifest["settingsAction"]["commandId"] = id.into();
+            fs::write(&path, manifest.to_string()).unwrap();
+            assert!(load_plugin_dir(dir.path(), PluginSource::User).is_err());
+        }
     }
 
     #[test]

@@ -200,6 +200,19 @@ Call `definePlugin` in the worker entry point and register one `defineCommand` p
 
 A tap on a list row selects it. Double-click runs its optional `openAction` and falls back to its primary or first action. Enter runs the selected primary action. An actionable leading indicator dispatches its action with the row ID. Supply a stable accessible `leading.label` and set `leading.checked` when it represents a toggle.
 
+### Open a command from Settings
+
+To provide a plugin action above Management and in the installed plugin menu, add a top-level `settingsAction` to the manifest. Give it a unique `commandId`, a `label` of up to 48 characters and a one-line `description` of up to 160 characters. Register that ID with `definePlugin` and omit it from the manifest’s searchable `commands`. Beam launches the worker with no argument. Opening the action should display a view. Require explicit confirmation in that view before destructive work. Keep the same feature accessible from a regular command on older hosts.
+
+### Compact layouts
+
+Check `ctx.capabilities.includes("compactViews")` before using these optional v1 layouts. Keep ordinary fields, actions and submit IDs available for older hosts.
+
+- Detail metadata uses aligned label and value rows by default. Use `metadataStyle: "inline"` for short, read-only summaries. Set `composition: { kind: "inspector", icon: "server" }` to show a title, optional header `actions` and `footnote`. Each metadata entry accepts `monospace` and `actions`. In a split list, action events include the previewed item ID.
+- Lists accept `headerActions` next to the filter. A grid with `compact: true` is a single-click icon picker. Keep labels short and supply a primary action on each item.
+- Set `composition: { kind: "centered", icon: "key" }` on a short prompt or form. Field labels become placeholders. Use descriptive labels and reserve the toolbar for secondary actions. In centered sensitive forms, changing a select field clears the masked inputs immediately.
+- For a grouped form, use `composition: { kind: "grouped", icon: "server", titleField: "name", toggle: { field: "favorite", icon: "star" }, groups: [[["host", "port"]], [["notes"]]] }`. The title is a text field. The optional toggle is a checkbox. Include each remaining field ID exactly once, in sections of rows with one or two fields each. Text areas can start folded with `collapsed: true`. Beam confirms before discarding edits on Back.
+
 ### Platform shortcuts
 
 Import `shortcuts` from `@x21labs/beam-plugin-sdk` and set the action's `keybinding` to a shared default. Beam uses the same binding to draw the keycaps and run the action in the plugin and its Actions panel.
@@ -428,3 +441,11 @@ export const tools = {
 The worker starts in a separate instance for tool calls. Avoid module-level side effects. Beam uses an internal MessagePort for MCP discovery and calls. Supported fields are strings, booleans and string arrays. Declare `search` for limited metadata, `private` for contents, `write` for edits and `destructive` for removals. Never return private text as search metadata.
 
 Read only the data needed for each call through `ctx.get` or scoped `ctx.notes`. For a storage edit, return `{ data, change: { label, detail, effect: { kind: "storage", key, before, after } } }`. Use the exact value read from storage for `before` and a string or null for `after`. Show every affected item in the review. The host handles approval and rejects stale edits. Keep tool descriptions and input schemas free of user data because they are sent during model requests.
+
+### Sensitive inline commands
+
+Check for `maskedFields`, `sensitiveSession` and `temporaryClipboard` in `ctx.capabilities` before collecting secrets. Older hosts can ignore optional properties. Show an upgrade message if a required capability is missing.
+
+Set `sensitiveSession: true` on every view. Beam closes the command on launcher hide, focus loss or five minutes without interaction, discarding unsaved drafts. Clipboard writes through `ctx.copyText` still require the clipboard permission. Beam attempts to clear them after 30 seconds if the clipboard is unchanged. Clipboard managers may keep copies.
+
+Use `{ kind: "text", masked: true, id: "secret", label: "Secret", value: "" }` without suggestions. The input keeps edits locally until submission. Read `event.maskedValues?.secret` on `form_submit`. Change the navigation key to reset the input. Masking does not encrypt storage.

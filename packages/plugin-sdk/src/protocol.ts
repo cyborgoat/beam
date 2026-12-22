@@ -112,11 +112,13 @@ function field(v: unknown): boolean {
       return text(v.value) && /^#[a-f0-9]{6}$/i.test(v.value);
     case "tags":
     case "text":
+      if (v.masked !== undefined && (v.kind !== "text" || typeof v.masked !== "boolean" ||
+          (v.masked && v.suggestions !== undefined))) return false;
       return text(v.value) && strings(v, "placeholder") &&
         optional(v.autoFocus, b => typeof b === "boolean") &&
         optional(v.suggestions, items => array(items, text));
     case "textarea":
-      return text(v.value) && strings(v, "placeholder");
+      return text(v.value) && strings(v, "placeholder") && optional(v.collapsed, b => typeof b === "boolean");
     case "select":
       return (
         text(v.value) &&
@@ -185,10 +187,28 @@ function chatSessions(value: unknown): boolean {
   return active;
 }
 
+function formComposition(value: unknown, fields: unknown): boolean {
+  if (!object(value) || !text(value.icon) || !Array.isArray(fields)) return false;
+  if (value.kind === "centered") return true;
+  if (value.kind !== "grouped" || !Array.isArray(value.groups)) return false;
+  const remaining = new Map(fields.map(f => [f.id, f]));
+  if (remaining.size !== fields.length || remaining.get(value.titleField)?.kind !== "text") return false;
+  remaining.delete(value.titleField);
+  if (value.toggle !== undefined) {
+    const toggle = value.toggle;
+    if (!object(toggle) || !text(toggle.icon) || remaining.get(toggle.field)?.kind !== "checkbox") return false;
+    remaining.delete(toggle.field);
+  }
+  return value.groups.every(group => Array.isArray(group) && group.length > 0 &&
+    group.every(row => Array.isArray(row) && row.length >= 1 && row.length <= 2 &&
+      row.every(id => remaining.delete(id)))) && !remaining.size;
+}
+
 function view(v: unknown): boolean {
   if (
     !object(v) ||
     !actions(v) ||
+    !optional(v.sensitiveSession, s => typeof s === "boolean") ||
     !optional(v.preferredHeight, validHeight) ||
     !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&
       optional(t.panel, flag => typeof flag === "boolean" && (!flag || (v.kind === "chat" && !!t.documentId))) &&
@@ -225,7 +245,7 @@ function view(v: unknown): boolean {
         optional(v.debounceMs, ms => range(ms, 0, 60000)) &&
         optional(v.resultActions, a => array(a, validAction));
     case "grid":
-      return text(v.title) && range(v.columns, 1, 12) && strings(v, "searchValue", "searchPlaceholder") &&
+      return optional(v.compact, b => typeof b === "boolean") && text(v.title) && range(v.columns, 1, 12) && strings(v, "searchValue", "searchPlaceholder") &&
         array(v.sections, s => object(s) && text(s.id) && text(s.title) && array(s.items, item =>
           object(item) && validItem(item) && strings(item, "emoji", "imageFileId") &&
           optional(item.swatch, c => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c))));
@@ -242,6 +262,7 @@ function view(v: unknown): boolean {
           optional(r.trend, t => Array.isArray(t) && t.length <= 256 && t.every(Number.isFinite)));
     case "list":
       return (
+        optional(v.headerActions, a => array(a, validAction)) &&
         optional(v.trackSelection, b => typeof b === "boolean") &&
         optional(v.split, b => typeof b === "boolean") &&
         optional(v.preview, p => object(p) && text(p.itemId) && object(p.detail) && p.detail.kind === "detail" && view(p.detail)) &&
@@ -252,7 +273,7 @@ function view(v: unknown): boolean {
         ) &&
         optional(
           v.emptyState,
-          (e) => object(e) && text(e.title) && strings(e, "description") && optional(e.action, validAction),
+          (e) => object(e) && text(e.title) && strings(e, "description", "icon") && optional(e.action, validAction),
         ) &&
         optional(v.filter, validFilter) &&
         array(
@@ -273,6 +294,7 @@ function view(v: unknown): boolean {
         text(v.submitLabel) &&
         text(v.submitActionId) &&
         array(v.fields, field) &&
+        optional(v.composition, c => v.layout === undefined && formComposition(c, v.fields)) &&
         optional(v.errors, (e) => object(e) && Object.values(e).every(text))
       );
     case "detail":
@@ -280,7 +302,10 @@ function view(v: unknown): boolean {
         text(v.title) &&
         rich(v) &&
         optional(v.metadataStyle, style => style === "inline") &&
-        array(v.metadata, option) &&
+        optional(v.composition, c => object(c) && (c.kind === "inspector" || c.kind === "centered") &&
+          text(c.icon) && strings(c, "footnote") && optional(c.actions, a => array(a, validAction))) &&
+        array(v.metadata, m => object(m) && option(m) && optional(m.monospace, b => typeof b === "boolean") &&
+          optional(m.actions, a => array(a, validAction))) &&
         optional(v.attachments, a => array(a, attachment))
       );
     default:

@@ -325,6 +325,8 @@ export class PluginSession {
         snapshot: this.tab?.snapshot,
         capabilities: [...(this.broker ? ["agent"] : []), ...(this.sideContext ? ["chatSidebar"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
+          "compactViews",
+          ...(!this.tab ? ["maskedFields", "sensitiveSession", "temporaryClipboard"] : []),
           "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,
         argument: typeof this.argument === "function" ? this.argument() : this.argument,
@@ -500,7 +502,11 @@ export class PluginSession {
           if (!this.permissions.has("clipboard")) {
             throw new Error("Plugin does not declare the “clipboard” permission.");
           }
-          await navigator.clipboard.writeText(String(args.text ?? ""));
+          if (this.latest?.sensitiveSession) {
+            await commands.pluginCopyTemporary(this.pluginId, revision, String(args.text ?? ""));
+          } else {
+            await navigator.clipboard.writeText(String(args.text ?? ""));
+          }
           if (!this.tab && args.hide && this.worker === worker) {
             await commands.hideWindow();
           }

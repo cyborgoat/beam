@@ -29,14 +29,18 @@ export default function GridBody({ view, selectedIndex, select, run, thumbnail }
   view: GridView; selectedIndex: number; select: (id: string) => void; run: Run; thumbnail: Thumbnail;
 }) {
   let cursor = 0;
-  return <div className="ext-scroll ext-grid" style={{ gridTemplateColumns: `repeat(${view.columns}, minmax(0,1fr))` }}>
+  return <div className="ext-scroll ext-grid" data-compact={view.compact || undefined} style={{ gridTemplateColumns: `repeat(${view.columns}, minmax(0,1fr))` }}>
     {view.sections.map(section => <Fragment key={section.id}>
       <strong className="ext-section-label">{section.title}</strong>
       {section.items.map(item => {
         const index = cursor++;
         return <button key={item.id} id={"beam-ext-option-" + index} aria-current={selectedIndex === index}
-          tabIndex={-1} title={item.title} onClick={() => select(item.id)}
-          onDoubleClick={() => {
+          tabIndex={-1} title={item.title} onClick={() => {
+            if (!view.compact) return select(item.id);
+            const action = item.openAction ?? item.primaryAction ?? item.actions?.[0];
+            if (action) run(action, item.id);
+          }}
+          onDoubleClick={view.compact ? undefined : () => {
             const action = item.openAction ?? item.primaryAction ?? item.actions?.[0];
             if (action) run(action, item.id);
           }}>

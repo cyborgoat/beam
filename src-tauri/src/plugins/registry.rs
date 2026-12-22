@@ -303,6 +303,7 @@ impl Registry {
             network_domains: plugin
                 .map(|p| p.network_targets(config))
                 .unwrap_or_default(),
+            settings_action: plugin.and_then(|p| p.manifest.settings_action.clone()),
             oauth: plugin.and_then(|p| p.manifest.oauth.clone()),
             plugin_revision: plugin.map_or(0, |p| p.fingerprint),
             search_example: module.search_example(config),

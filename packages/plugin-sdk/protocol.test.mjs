@@ -149,3 +149,40 @@ test("chat sessions require distinct ids, an open active tab and valid actions",
   assert.ok(check({ rename: action }));
   assert.equal(check({ rename: {} }), false);
 });
+
+test("private forms support masked fields without suggestions", () => {
+  const field = { kind: "text", id: "secret", label: "Secret", value: "", masked: true };
+  const form = { kind: "form", title: "Unlock", sensitiveSession: true, fields: [field],
+    submitLabel: "Unlock", submitActionId: "unlock" };
+  assert.ok(render(form));
+  assert.equal(render({ ...form, sensitiveSession: "true" }), false);
+  assert.equal(render({ ...form, fields: [{ ...field, masked: 1 }] }), false);
+  assert.equal(render({ ...form, fields: [{ ...field, suggestions: ["a"] }] }), false);
+});
+
+test("compact views validate controls, field coverage and preview actions", () => {
+  const action = { id: "copy", label: "Copy", icon: "copy" };
+  const composition = { kind: "grouped", icon: "server", titleField: "name",
+    toggle: { field: "flag", icon: "star" }, groups: [[["host", "port"]], [["notes"]]] };
+  const form = { kind: "form", title: "Record", submitLabel: "Save", submitActionId: "save", composition,
+    fields: [
+      ...["name", "host", "port"].map(id => ({ kind: "text", id, label: id, value: "" })),
+      { kind: "checkbox", id: "flag", label: "Favorite", value: "false" },
+      { kind: "textarea", id: "notes", label: "Notes", value: "", collapsed: true },
+    ] };
+  assert.ok(render(form));
+  assert.ok(render({ ...form, composition: { kind: "centered", icon: "lock" } }));
+  for (const groups of [[[["host"]]], [[["port", "port"], ["notes"]]], [[["host", "port", "notes"]]]]) {
+    assert.equal(render({ ...form, composition: { ...composition, groups } }), false);
+  }
+  const field = { label: "Host", value: "example.org", monospace: true, actions: [action] };
+  const detail = { kind: "detail", title: "Record", metadata: [field],
+    composition: { kind: "inspector", icon: "server", actions: [action], footnote: "Today" } };
+  const list = { kind: "list", sections: [], headerActions: [action], preview: { itemId: "a", detail } };
+  assert.ok(render(list));
+  assert.equal(render({ ...list, headerActions: [{}] }), false);
+  assert.equal(render({ ...detail, metadata: [{ ...field, actions: [{}] }] }), false);
+  const grid = { kind: "grid", title: "Picker", columns: 4, sections: [], compact: true };
+  assert.ok(render(grid));
+  assert.equal(render({ ...grid, compact: "true" }), false);
+});

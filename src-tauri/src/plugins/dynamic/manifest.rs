@@ -54,9 +54,18 @@ pub struct SearchExampleSpec {
     pub description: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginSettingsAction {
+    pub command_id: String,
+    pub label: String,
+    pub description: String,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    pub settings_action: Option<PluginSettingsAction>,
     pub presentation: Option<PluginPresentation>,
     #[serde(default, deserialize_with = "aliases::deserialize_group")]
     pub alias_group: Option<AliasGroup>,
@@ -598,6 +607,18 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         }
     }
 
+    if let Some(action) = &manifest.settings_action {
+        let valid = |s: &str, max| {
+            !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
+        };
+        if !valid_slug(&action.command_id)
+            || seen_cmds.contains(&action.command_id)
+            || !valid(&action.label, 48)
+            || !valid(&action.description, 160)
+        {
+            return Err("Invalid settingsAction or duplicate command ID.".into());
+        }
+    }
     if let Some(p) = &manifest.presentation {
         let w = &p.window;
         if p.mode != "detachable" || w.layout != "tabs"

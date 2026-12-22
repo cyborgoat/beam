@@ -12,7 +12,7 @@ import { NewProfile } from "./plugins/NewProfile";
 import { ConnectionProfiles } from "./plugins/ConnectionProfiles";
 import { endpointBase, resolveEndpoint } from "./plugins/endpoint";
 import { PluginAccess, Permissions } from "./plugins/PluginAccess";
-import { Check, LoaderCircle, ChevronLeft, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, Check, LoaderCircle, ChevronLeft, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
   type CatalogPlugin_Serialize,
@@ -159,6 +159,15 @@ const managementActions = [
 
 type ManagementAction = typeof managementActions[number]["id"];
 
+async function openSettingsAction(state: State, plugin: ModuleInfo) {
+  state.setError("");
+  try {
+    await commands.openPluginSettingsAction(plugin.id, plugin.plugin_revision);
+  } catch (reason) {
+    state.setError(errorMessage(reason));
+  }
+}
+
 function actionsForPlugin(plugin: ModuleInfo) {
   return managementActions.filter(({ id }) =>
     id === "reset" || (plugin.source !== "builtin" && (id === "uninstall" || plugin.overriding_bundled))
@@ -237,6 +246,10 @@ function InstalledRow({ item, state, update, open, ask }: {
       }} />
     <OverflowMenu trigger={trigger} label={"Manage " + item.name} disabled={busy}>
       <MenuItem onClick={() => open(true)}><Settings2 size={14}/> Settings</MenuItem>
+      {item.settings_action && <MenuItem disabled={!item.enabled}
+        onClick={() => void openSettingsAction(state, item)}>
+        <ArrowUpRight size={14}/> {item.settings_action.label}
+      </MenuItem>}
       {actionsForPlugin(item).map(({ id, label, Icon }) => (
         <MenuItem key={id} className={id === "uninstall" ? "danger" : undefined}
           onClick={() => ask(id, trigger.current)}>
@@ -652,6 +665,17 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {keyGroup === undefined && <PluginAccess module={module} notify={notify}/>}
       </>}
       {id === AI_CHAT_ID && <AgentSettings enabled={module.enabled} />}
+      {module.settings_action && <section className="plugin-section">
+        <h2 className="preferences-section-label">Plugin Action</h2>
+        <div className="preference-card">
+          <div className="plugin-row">
+            <span>{module.enabled ? module.settings_action.description : "Enable this plugin to open its action."}</span>
+            <Button disabled={busy || !module.enabled} onClick={() => void openSettingsAction(state, module)}>
+              {module.settings_action.label} <ArrowUpRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </section>}
       <section className="plugin-section">
         <h2 className="preferences-section-label">Management</h2>
         <div className="preference-card plugin-management">

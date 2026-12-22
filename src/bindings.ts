@@ -42,12 +42,14 @@ export const commands = {
 	previewQuicklink: (url: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_quicklink", { url, query }, options),
 	updatePlugins: (change: PluginChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
+	openPluginSettingsAction: (pluginId: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plugin_settings_action", { pluginId, revision }, options),
 	pluginHttp: (pluginId: string, session: number, requestId: string, request: HttpRequest_Deserialize, onChunk: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_http", { pluginId, session, requestId, request, onChunk }, options),
 	pluginCancelHttp: (pluginId: string, session: number, requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("plugin_cancel_http", { pluginId, session, requestId }, options),
 	pluginNetworkGrant: (pluginId: string, session: number, domain: string, profileId: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, profileId, operation, token }, options),
 	pluginResource: (pluginId: string, session: number, fileId: string, kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_resource", { pluginId, session, fileId, kind }, options),
 	agentRequest: (request: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("agent_request", { request }, options),
 	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
+	pluginCopyTemporary: (pluginId: string, session: number, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_copy_temporary", { pluginId, session, text }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
 	pluginNotes: (pluginId: string, session: number, request: NoteRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_notes", { pluginId, session, request }, options),
@@ -355,6 +357,7 @@ export type MediaFolders_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
+	settings_action?: PluginSettingsAction | null,
 	search_example?: UsageExample_Deserialize | null,
 	alias_group?: AliasGroup | null,
 	icon: string,
@@ -374,6 +377,7 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
+	settings_action: PluginSettingsAction | null,
 	search_example: UsageExample_Serialize | null,
 	alias_group: AliasGroup | null,
 	icon: string,
@@ -511,6 +515,12 @@ export type PluginPreview = {
 };
 
 export type PluginSettings = PluginSettings_Serialize | PluginSettings_Deserialize;
+
+export type PluginSettingsAction = {
+	commandId: string,
+	label: string,
+	description: string,
+};
 
 export type PluginSettings_Deserialize = {
 	modules: ModuleInfo_Deserialize[],

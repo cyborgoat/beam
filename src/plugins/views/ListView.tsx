@@ -60,6 +60,8 @@ export function ListBody({
   onSelect: (id: string) => void;
   onAction: (action: ActionItem, itemId?: string) => void;
 }) {
+  const EmptyIcon = view.emptyState?.icon && resolveIconGlyph(view.emptyState.icon);
+  const EmptyAction = view.emptyState?.action?.icon ? resolveIconGlyph(view.emptyState.action.icon) : Plus;
   let cursor = 0;
   return (
     <div className="ext-scroll">
@@ -160,13 +162,14 @@ export function ListBody({
         </ul>
       ) : (
         <div className="empty-state ext-empty">
+          {EmptyIcon && <EmptyIcon size={24} strokeWidth={1.6} aria-hidden="true" />}
           <p role="status">{view.emptyState?.title ?? "Nothing here yet"}</p>
           {view.emptyState?.description && (
             <span className="ext-empty-desc">{view.emptyState.description}</span>
           )}
           {view.emptyState?.action && (
             <button type="button" className="text-button" onClick={() => onAction(view.emptyState!.action!)}>
-              <Plus size={14} /> {view.emptyState.action.label}
+              <EmptyAction size={14} /> {view.emptyState.action.label}
             </button>
           )}
         </div>
