@@ -52,11 +52,17 @@ enum LauncherAction {
     ShowOnActiveScreen,
 }
 
+// Only remember an offset while a tall view is pushed up to fit the display.
+struct VerticalAnchor {
+    preferred: i32,
+    placed: i32,
+}
+
 struct NativeState {
     launcher_keep_visible: AtomicBool,
     picking_dialog: AtomicBool,
     pending_initial_show: AtomicBool,
-    anchor_y: Mutex<Option<i32>>,
+    anchor_y: Mutex<Option<VerticalAnchor>>,
 }
 
 impl NativeState {
@@ -73,6 +79,20 @@ impl NativeState {
         if let Ok(mut anchor) = self.anchor_y.lock() {
             *anchor = None;
         }
+    }
+
+    fn resize_y(&self, current: i32, top: i32, bottom: i32) -> i32 {
+        let Ok(mut anchor) = self.anchor_y.lock() else {
+            return current.clamp(top, bottom);
+        };
+        // Dragging changes the window position independently of content resizing.
+        let preferred = anchor
+            .as_ref()
+            .filter(|last| last.placed == current)
+            .map_or(current, |last| last.preferred);
+        let placed = preferred.clamp(top, bottom);
+        *anchor = (preferred != placed).then_some(VerticalAnchor { preferred, placed });
+        placed
     }
 
     fn hide_on_blur(&self) -> bool {
@@ -404,26 +424,21 @@ fn resize_launcher(
 
     let position = window.outer_position().map_err(error_message)?;
     let mut target_x = position.x + ((size.width - width) * scale / 2.0).round() as i32;
-    let mut target_y = position.y;
-    if let Some(state) = window.try_state::<NativeState>() {
-        if let Ok(mut anchor) = state.anchor_y.lock() {
-            let base_y = *anchor.get_or_insert(position.y);
-            target_y = base_y;
-            if let Some(monitor) = monitor {
-                let area = monitor.work_area();
-                let space = area
-                    .size
-                    .width
-                    .saturating_sub((width * scale).round() as u32);
-                target_x = target_x.clamp(area.position.x, area.position.x + space as i32);
-                let monitor_top = area.position.y;
-                let monitor_bottom = monitor_top + area.size.height as i32;
-                let physical_height = (height * scale).round() as i32;
-                let max_y = (monitor_bottom - physical_height - 12).max(monitor_top);
-                target_y = base_y.clamp(monitor_top, max_y);
-            }
-        }
-    }
+    let target_y = if let Some(monitor) = monitor {
+        let area = monitor.work_area();
+        let space = area
+            .size
+            .width
+            .saturating_sub((width * scale).round() as u32);
+        target_x = target_x.clamp(area.position.x, area.position.x + space as i32);
+        let top = area.position.y;
+        let bottom = top + area.size.height as i32 - (height * scale).round() as i32 - 12;
+        window
+            .state::<NativeState>()
+            .resize_y(position.y, top, bottom.max(top))
+    } else {
+        position.y
+    };
 
     window
         .set_size(LogicalSize::new(width, height))
@@ -922,6 +937,18 @@ mod tests {
             browser_target("github.com/x21labs/beam").unwrap(),
             "https://github.com/x21labs/beam"
         );
+    }
+
+    #[test]
+    fn resizing_respects_a_drag_but_restores_temporary_screen_edge_adjustments() {
+        let state = NativeState::new(false);
+        assert_eq!(state.resize_y(400, 0, 300), 300);
+        assert_eq!(state.resize_y(300, 0, 600), 400);
+        assert_eq!(state.resize_y(400, 0, 300), 300);
+        assert_eq!(state.resize_y(170, 0, 600), 170);
+        assert_eq!(state.resize_y(-220, -900, -300), -300);
+        state.reset_anchor_y();
+        assert_eq!(state.resize_y(-300, -900, -100), -300);
     }
 
     #[test]

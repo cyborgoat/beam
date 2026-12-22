@@ -14,6 +14,8 @@ Search matches file names and paths. To search a particular folder or extension,
 
 By default, switching apps hides Beam. Ordinary search clears immediately. If a plugin or Quick AI was open, use the global shortcut to return to it with your work in place.
 
+Drag the plugin title bar or the plugin name at the bottom left to move Beam. This works with the padlock open or closed. Use the center grip to adjust the height.
+
 Click the open padlock at the bottom right for **Keep on screen**. Click the closed padlock for **Hide when unfocused**. Beam remembers this choice separately for each plugin across launches. The shortcut refocuses a visible plugin or hides it if Beam already has focus.
 
 Use **Back** or **Esc** to step back through a plugin and return to empty search. Quitting Beam ends live sessions. Private commands discard unsaved inputs on hide or after five minutes of inactivity, even if you keep the window on screen.

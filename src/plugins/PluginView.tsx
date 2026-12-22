@@ -73,7 +73,7 @@ function PluginRecovery({ target, message, back, retry, windowLock }: {
   return <section className="ext-render-error" role="alert" onKeyDown={event => {
     if (event.key === "Escape") { event.stopPropagation(); back(); }
   }}>
-    <strong>{target.title} couldn’t continue</strong>
+    <strong data-tauri-drag-region={windowLock && "deep"}>{target.title} couldn’t continue</strong>
     <p>{message}</p>
     {error && <p>{error}</p>}
     <div>
@@ -782,6 +782,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     {sideBusy && !sideOpen ? <LoaderCircle size={14} className="spin" /> : <MessageSquareText size={14} />}
     Ask AI
   </button>;
+  // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
+  const dragRegion = windowLock && "deep";
   const lockButton = windowLock && <WindowLock {...windowLock} />;
   const actionsTrigger = (
     <button
@@ -827,7 +829,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         history.set(screen, { id: selectedItem?.id, scroll: event.target.scrollTop });
       }}
       data-resizable={style || tab ? true : undefined} data-document={documentForm || undefined} style={style}>
-      {!paired && <div className="ext-topbar">
+      {!paired && <div className="ext-topbar" data-tauri-drag-region={dragRegion}>
         {!(tab && (panel || (view?.kind === "form" && view.editor))) && back}
         {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}
 
@@ -1072,9 +1074,9 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           : <PluginRecovery target={target} message={error} back={onPop}
               retry={() => void sessionRef.current?.refresh(true)} />)}
 
-        {!chat && <footer className="footer ext-footer" data-create-hint={separateCreate || undefined}>
+        {!chat && <footer className="footer ext-footer" data-tauri-drag-region={dragRegion} data-create-hint={separateCreate || undefined}>
           <div className="ext-footer-left">
-            <span className="ext-command-pill" title={commandLabel}>
+            <span className="ext-command-pill" title={windowLock ? commandLabel + " · Drag to move Beam" : commandLabel}>
               <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />
               <span className="ext-command-label">{commandLabel}</span>
             </span>

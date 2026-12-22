@@ -51,6 +51,9 @@
 .ext-chat { position: relative; }
 .ext-chat-setup { align-items: center; justify-content: center; padding: 22px; }
 .ext-chat-setup .ui-button { margin-top: 8px; }
+[data-tauri-drag-region="deep"] { cursor: grab; }
+[data-tauri-drag-region="deep"]:active { cursor: grabbing; }
+[data-tauri-drag-region="deep"] .ext-search-input { cursor: text; }
 .ext-window-lock { flex: none; }
 .ext-render-error:has(> .ext-window-lock) { position: relative; }
 :is(.ext-chat-setup, .ext-render-error) > .ext-window-lock { position: absolute; right: 12px; bottom: 12px; }
