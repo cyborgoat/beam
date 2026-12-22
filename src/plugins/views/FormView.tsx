@@ -158,7 +158,7 @@ export function FormBody({
                 value, onChange: (event) => onFieldChange(field.id, event.target.value),
               })}
             />
-            {layout && field.masked && <button type="button" className="icon-button ext-visibility"
+            {layout && field.masked && <button type="button" className="icon-button ext-visibility" tabIndex={-1}
               title={toggleLabel} aria-label={toggleLabel} aria-pressed={!!reveal}
               onMouseDown={event => event.preventDefault()}
               onClick={() => setVisible(reveal ? undefined : field.id)}><Visibility size={15} /></button>}
@@ -477,7 +477,8 @@ export function FormBody({
         <header>
           <HeadingIcon size={20} aria-hidden="true" />
           {renderField(title)}
-          {toggleField && ToggleIcon && <button className="icon-button" type="button"
+          {toggleField && ToggleIcon && <button className="icon-button" type="button" tabIndex={-1}
+            onMouseDown={event => event.preventDefault()}
             aria-label={toggleField.label} aria-pressed={checked} title={toggleField.label}
             onClick={event => {
               event.currentTarget.form!.dataset.edited = "true";
