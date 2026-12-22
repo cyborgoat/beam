@@ -67,7 +67,7 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
   const href = suffix ? getInstallerUrl(release, suffix, true).href : "/#download";
   const appearance = navbar
     ? "nav-download min-h-10 border border-border bg-background px-4 hover:bg-muted"
-    : "hero-download min-h-12 bg-primary px-5 text-primary-foreground hover:bg-neutral-800";
+    : "min-h-12 bg-primary px-5 text-primary-foreground hover:bg-neutral-800";
 
   return (
     <a

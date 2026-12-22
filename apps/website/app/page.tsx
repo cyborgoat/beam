@@ -1,5 +1,4 @@
-import { ChevronRight, CirclePlay, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
-import { AiShowcase } from "@/components/ai-showcase";
+import { ChevronRight, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
 import { aiDemos } from "@/lib/ai-demos";
 import { PluginIcon } from "@/components/plugin-icon";
 import { examples } from "@/lib/examples";
@@ -97,19 +96,13 @@ export default function Home() {
             <p className="hero-description">
               Launch an app, find a file or run a command without leaving the keyboard. Add plugins for the tasks you repeat every day.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <DownloadButton />
-              <a href="#ai" className="hero-tour inline-flex min-h-12 items-center gap-2 rounded-md border border-border px-4 text-sm font-medium hover:bg-muted">
-                <CirclePlay size={17} aria-hidden="true" /> Watch AI Chat
-              </a>
-            </div>
+            <DownloadButton />
             <p className="hero-availability">
               <VersionBadge /> <span aria-hidden="true">·</span> Free and open source
             </p>
           </div>
           <HeroShowcase />
         </section>
-        <AiShowcase />
         <section id="features" aria-labelledby="features-title" className="examples-section">
           <Examples />
         </section>

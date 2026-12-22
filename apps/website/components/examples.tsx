@@ -1,9 +1,18 @@
 "use client";
 
 import * as Tabs from "@radix-ui/react-tabs";
-import { Pause, Play } from "lucide-react";
+import { MessageSquareText, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { examples } from "@/lib/examples";
+import { examples as previews } from "@/lib/examples";
+import { AiShowcase } from "./ai-showcase";
+
+const ai = {
+  id: "ai",
+  icon: MessageSquareText,
+  title: "AI Chat",
+  description: "Type “ai” to ask a question. Connect your own model to summarize notes or review changes to your tasks.",
+};
+const examples = [previews[0], ai, ...previews.slice(1)];
 
 const AUTO_ADVANCE_MS = 6000;
 
@@ -16,6 +25,24 @@ export function Examples() {
   const [reducedMotion, setReducedMotion] = useState(true);
   const [paused, setPaused] = useState(true);
   const index = examples.findIndex(example => example.id === selected);
+  const showingAI = selected === ai.id;
+
+  useEffect(() => {
+    function followLink() {
+      if (window.location.hash === "#ai") setSelected(ai.id);
+      if (window.location.hash === "#features") setSelected(examples[0].id);
+    }
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, []);
+
+  function select(id: string) {
+    if (id !== ai.id && window.location.hash === "#ai") {
+      window.history.replaceState(window.history.state, "", "#features");
+    }
+    setSelected(id);
+  }
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -47,12 +74,14 @@ export function Examples() {
   }, [selected, paused]);
 
   useEffect(() => {
-    if (hovered || focused || paused || reducedMotion) return;
+    // The longer AI demos open on demand, outside the short preview rotation.
+    if (showingAI || hovered || focused || paused || reducedMotion) return;
+    const next = previews[(previews.findIndex(item => item.id === selected) + 1) % previews.length].id;
     let timer: number | undefined;
     function schedule() {
       window.clearTimeout(timer);
       if (document.hidden) return;
-      timer = window.setTimeout(() => setSelected(examples[(index + 1) % examples.length].id), AUTO_ADVANCE_MS);
+      timer = window.setTimeout(() => setSelected(next), AUTO_ADVANCE_MS);
     }
     schedule();
     document.addEventListener("visibilitychange", schedule);
@@ -60,15 +89,15 @@ export function Examples() {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [index, hovered, focused, paused, reducedMotion]);
+  }, [selected, showingAI, hovered, focused, paused, reducedMotion]);
 
   return (
     <>
-      <h2 id="features-title" className="section-title">Inside the launcher</h2>
+      <h2 id="features-title" className="section-title"><span id="ai">Inside the launcher</span></h2>
       <Tabs.Root
         className="example-layout"
         value={selected}
-        onValueChange={setSelected}
+        onValueChange={select}
         orientation="vertical"
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
@@ -82,7 +111,10 @@ export function Examples() {
             <Tabs.Trigger key={id} value={id} className="example-choice">
               <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
               <span>
-                <span className="example-title">{title}</span>
+                <span className="example-title">
+                  {title}
+                  {id === ai.id && <span className="ai-badge">Built in</span>}
+                </span>
                 <span className="example-description" aria-hidden={selected !== id}>
                   <span>{description}</span>
                 </span>
@@ -90,48 +122,54 @@ export function Examples() {
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        <div
-          className="launcher-stage example-stage"
-          onTouchStart={event => {
-            const touch = event.touches[0];
-            touchStart.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
-          }}
-          onTouchEnd={event => {
-            const start = touchStart.current;
-            touchStart.current = null;
-            if (!start) return;
-            const touch = event.changedTouches[0];
-            const dx = touch.clientX - start.x;
-            if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(touch.clientY - start.y)) return;
-            const next = (index + (dx < 0 ? 1 : -1) + examples.length) % examples.length;
-            setSelected(examples[next].id);
-          }}
-        >
-          {examples.map(({ id, alt }) => (
-            <Tabs.Content key={id} value={id} forceMount inert={selected !== id} className="example-panel">
-              <video
-                ref={el => { videos.current[id] = el; }}
-                loop
-                muted
-                playsInline
-                preload="metadata"
-                poster={`/examples/${id}-poster.webp`}
-                aria-label={alt}
-              >
-                <source src={`/examples/${id}.webm`} type="video/webm" />
-                <source src={`/examples/${id}.mp4`} type="video/mp4" />
-              </video>
-            </Tabs.Content>
-          ))}
-          <button
-            type="button"
-            className="hero-video-toggle"
-            aria-label={paused ? "Play preview video" : "Pause preview video"}
-            onClick={() => setPaused(value => !value)}
+        {showingAI ? (
+          <Tabs.Content value={ai.id} className="ai-preview">
+            <AiShowcase autoPlay={!paused && !reducedMotion} />
+          </Tabs.Content>
+        ) : (
+          <div
+            className="launcher-stage example-stage"
+            onTouchStart={event => {
+              const touch = event.touches[0];
+              touchStart.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+            }}
+            onTouchEnd={event => {
+              const start = touchStart.current;
+              touchStart.current = null;
+              if (!start) return;
+              const touch = event.changedTouches[0];
+              const dx = touch.clientX - start.x;
+              if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(touch.clientY - start.y)) return;
+              const next = (index + (dx < 0 ? 1 : -1) + examples.length) % examples.length;
+              select(examples[next].id);
+            }}
           >
-            {paused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
-          </button>
-        </div>
+            {previews.map(({ id, alt }) => (
+              <Tabs.Content key={id} value={id} forceMount inert={selected !== id} className="example-panel">
+                <video
+                  ref={el => { videos.current[id] = el; }}
+                  loop
+                  muted
+                  playsInline
+                  preload="metadata"
+                  poster={`/examples/${id}-poster.webp`}
+                  aria-label={alt}
+                >
+                  <source src={`/examples/${id}.webm`} type="video/webm" />
+                  <source src={`/examples/${id}.mp4`} type="video/mp4" />
+                </video>
+              </Tabs.Content>
+            ))}
+            <button
+              type="button"
+              className="hero-video-toggle"
+              aria-label={paused ? "Play preview video" : "Pause preview video"}
+              onClick={() => setPaused(value => !value)}
+            >
+              {paused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
+            </button>
+          </div>
+        )}
       </Tabs.Root>
     </>
   );
