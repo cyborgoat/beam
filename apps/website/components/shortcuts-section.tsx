@@ -14,7 +14,7 @@ interface ShortcutRow {
 const shortcuts: ShortcutRow[] = [
   {
     action: "Show or hide Beam",
-    detail: "Open the launcher on the display under your pointer",
+    detail: "Open the launcher on the same display as the focused window",
     mac: ["⌥", "Space"],
     win: ["Alt", "Space"],
   },

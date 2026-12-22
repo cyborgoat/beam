@@ -544,11 +544,17 @@ fn configure_macos_launcher_window(window: &WebviewWindow) {
 }
 
 #[cfg(target_os = "macos")]
-fn active_macos_screen(
-    main_thread: objc2::MainThreadMarker,
-) -> Option<objc2::rc::Retained<objc2_app_kit::NSScreen>> {
+type LauncherScreen = objc2::rc::Retained<objc2_app_kit::NSScreen>;
+
+#[cfg(target_os = "macos")]
+fn launcher_screen(_window: &WebviewWindow) -> Option<LauncherScreen> {
     use objc2_app_kit::{NSEvent, NSScreen};
 
+    let main_thread = objc2::MainThreadMarker::new()?;
+    // AppKit's main screen follows keyboard focus, which can move without the mouse.
+    if let Some(screen) = NSScreen::mainScreen(main_thread) {
+        return Some(screen);
+    }
     let mouse = NSEvent::mouseLocation();
     let screens = NSScreen::screens(main_thread);
     screens
@@ -560,17 +566,20 @@ fn active_macos_screen(
                 && mouse.y >= frame.origin.y
                 && mouse.y < frame.origin.y + frame.size.height
         })
-        .or_else(|| NSScreen::mainScreen(main_thread))
+        .or_else(|| screens.firstObject())
 }
 
 #[cfg(target_os = "macos")]
-fn launcher_on_active_space_and_screen(window: &WebviewWindow) -> bool {
+fn launcher_on_active_space_and_screen(
+    window: &WebviewWindow,
+    target: Option<&LauncherScreen>,
+) -> bool {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSWindow;
 
-    let Some(main_thread) = MainThreadMarker::new() else {
+    if MainThreadMarker::new().is_none() {
         return true;
-    };
+    }
     let Ok(ptr) = window.ns_window() else {
         return true;
     };
@@ -578,28 +587,25 @@ fn launcher_on_active_space_and_screen(window: &WebviewWindow) -> bool {
     if !ns_window.isOnActiveSpace() {
         return false;
     }
-    match (ns_window.screen(), active_macos_screen(main_thread)) {
+    match (ns_window.screen(), target) {
         (Some(current), Some(target)) => current.frame() == target.frame(),
         _ => true,
     }
 }
 
 #[cfg(target_os = "macos")]
-fn position_launcher_on_active_screen(window: &WebviewWindow) {
+fn position_launcher(window: &WebviewWindow, screen: &LauncherScreen) {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSWindow;
     use objc2_foundation::NSPoint;
 
-    let Some(main_thread) = MainThreadMarker::new() else {
+    if MainThreadMarker::new().is_none() {
         return;
-    };
+    }
     let Ok(ptr) = window.ns_window() else {
         return;
     };
     let ns_window = unsafe { &*(ptr as *const NSWindow) };
-    let Some(screen) = active_macos_screen(main_thread) else {
-        return;
-    };
 
     let visible = screen.visibleFrame();
     let window_frame = ns_window.frame();
@@ -611,33 +617,88 @@ fn position_launcher_on_active_screen(window: &WebviewWindow) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn position_launcher_on_active_screen(window: &WebviewWindow) {
-    let monitor = window
+type LauncherScreen = tauri::Monitor;
+
+#[cfg(target_os = "windows")]
+fn foreground_monitor(window: &WebviewWindow) -> Option<LauncherScreen> {
+    use windows::Win32::{
+        Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL},
+        UI::WindowsAndMessaging::GetForegroundWindow,
+    };
+
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // Use the monitor with the largest share of the foreground window.
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground.is_invalid() {
+            return None;
+        }
+        let monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL);
+        if monitor.is_invalid() || !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return None;
+        }
+    }
+    let rect = info.rcMonitor;
+    window
+        .monitor_from_point(
+            f64::from(rect.left + rect.right) / 2.0,
+            f64::from(rect.top + rect.bottom) / 2.0,
+        )
+        .ok()
+        .flatten()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn launcher_screen(window: &WebviewWindow) -> Option<LauncherScreen> {
+    #[cfg(target_os = "windows")]
+    if let Some(monitor) = foreground_monitor(window) {
+        return Some(monitor);
+    }
+    window
         .cursor_position()
         .ok()
         .and_then(|cursor| window.monitor_from_point(cursor.x, cursor.y).ok().flatten())
         .or_else(|| window.current_monitor().ok().flatten())
-        .or_else(|| window.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else {
-        return;
-    };
-    let Ok(window_size) = window.outer_size() else {
+        .or_else(|| window.primary_monitor().ok().flatten())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn launcher_on_active_space_and_screen(
+    window: &WebviewWindow,
+    target: Option<&LauncherScreen>,
+) -> bool {
+    match (window.current_monitor().ok().flatten(), target) {
+        (Some(current), Some(target)) => current.position() == target.position(),
+        _ => true,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn position_launcher(window: &WebviewWindow, monitor: &LauncherScreen) {
+    let (Ok(window_size), Ok(old_scale)) = (window.outer_size(), window.scale_factor()) else {
         return;
     };
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
     let anchor_height =
         ((LAUNCHER_ANCHOR_LOGICAL_HEIGHT * scale).round() as i32).min(area.size.height as i32);
-    let x = area.position.x + ((area.size.width as i32 - window_size.width as i32) / 2).max(0);
-    let y = area.position.y + ((area.size.height as i32 - anchor_height) / 2).max(12);
+    let size = window_size
+        .to_logical::<f64>(old_scale)
+        .to_physical::<i32>(scale);
+    let x = area.position.x + ((area.size.width as i32 - size.width) / 2).max(0);
+    let available = area.size.height as i32;
+    let offset = ((available - anchor_height) / 2).max(12);
+    let y = area.position.y + offset.min((available - size.height).max(0));
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
 fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool, grace: Duration) {
-    #[cfg(target_os = "macos")]
-    let on_active = launcher_on_active_space_and_screen(window);
-    #[cfg(not(target_os = "macos"))]
-    let on_active = true;
+    // Resolve once before showing or focusing Beam can change the active window.
+    let target = launcher_screen(window);
+    let on_active = launcher_on_active_space_and_screen(window, target.as_ref());
 
     let state = app.state::<NativeState>();
     let action = state.launcher_action(
@@ -652,10 +713,12 @@ fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool, grace
     state.arm_blur_grace(grace);
     #[cfg(target_os = "macos")]
     configure_macos_launcher_window(window);
-    // Refocusing an open plugin should not move it under the pointer.
+    // Keep the current session in place when it is already on the target display.
     if action == LauncherAction::ShowOnActiveScreen {
         state.reset_anchor_y();
-        position_launcher_on_active_screen(window);
+        if let Some(screen) = target.as_ref() {
+            position_launcher(window, screen);
+        }
     }
     #[cfg(target_os = "macos")]
     {
