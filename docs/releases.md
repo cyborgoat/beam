@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.11` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.12` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.11` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.11`, the tag is `v0.1.11`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.12`, the tag is `v0.1.12`.
 
 ```sh
-git tag -a v0.1.11 -m "Beam v0.1.11"
-git push upstream v0.1.11
+git tag -a v0.1.12 -m "Beam v0.1.12"
+git push upstream v0.1.12
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -35,8 +35,10 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-**Unreleased** — In any Beam chat, type `@` to mention an integration or action. Attach up to five text files with the paperclip or drag and drop. Their contents stay with the conversation for follow-up questions.
+### Beam 0.1.12
 
+- Beam opens on the display containing the focused window, including when you resume an open plugin on another monitor.
+- In any Beam chat, type `@` to mention an integration or action. Attach up to five text files with the paperclip or drag and drop. Their contents stay with the conversation for follow-up questions.
 - Resize Ask AI, mention a saved selection with `@current`, branch from a prompt or retry an interrupted reply without running tools again.
 - Review the latest supported changes with **Undo**. Open plugin lists highlight updated items.
 - Launcher results highlight title matches and show shortcut hints on the active row.
