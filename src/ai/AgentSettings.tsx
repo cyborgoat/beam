@@ -61,7 +61,7 @@ export function AgentTools({ enabled }: { enabled: boolean }) {
               <p className="ai-hint">
                 {tools
                   ? "Turn off a plugin to stop sharing its data. Model providers may retain previous results."
-                  : "AI can suggest opening these plugins. You complete the action yourself."}
+                  : "Beam AI can suggest opening these plugins. You complete the action yourself."}
               </p>
             </section>
           );
@@ -94,7 +94,7 @@ export function AgentSettings({ enabled }: { enabled: boolean }) {
         </Button>
         <p className="ai-hint">
           {notice ||
-            "Disable AI Chat to clear local history across profiles. Connections and keys are preserved."}
+            "Disable Beam AI to clear local history across profiles. Connections and keys are preserved."}
         </p>
         <p className="ai-hint">
           Upgrading from the downloadable version? Re-enter your API key once in the selected profile. Keyless

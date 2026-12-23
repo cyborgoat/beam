@@ -225,8 +225,10 @@ impl DynamicPlugin {
 
     // A panel title can start with a sibling command's alias.
     fn named_panel(&self, query: &str, config: &Config) -> Option<&str> {
+        // The former panel name must not send "chat" through the ai shortcut.
+        let legacy_chat = self.id() == AI_ID && query.eq_ignore_ascii_case("AI Chat");
         self.manifest.commands.iter().find(|cmd| {
-            cmd.panel_id.is_some() && query.eq_ignore_ascii_case(&cmd.name)
+            cmd.panel_id.is_some() && (query.eq_ignore_ascii_case(&cmd.name) || legacy_chat)
                 && config.options.commands.get(&self.command_full_id(&cmd.id)).is_some_and(|o| o.enabled)
         }).map(|cmd| cmd.id.as_str())
     }
@@ -564,7 +566,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         );
     }
     if manifest.id == AI_ID && source != PluginSource::Builtin {
-        return Err("AI Chat is included in Beam.".into());
+        return Err("Beam AI is built in. No installation is needed.".into());
     }
     if RESERVED_IDS.contains(&manifest.id.as_str()) {
         return Err(format!("Plugin id “{}” is reserved by Beam.", manifest.id));

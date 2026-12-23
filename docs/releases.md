@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.15` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.16` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.15` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.15`, the tag is `v0.1.15`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.16`, the tag is `v0.1.16`.
 
 ```sh
-git tag -a v0.1.15 -m "Beam v0.1.15"
-git push upstream v0.1.15
+git tag -a v0.1.16 -m "Beam v0.1.16"
+git push upstream v0.1.16
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -34,6 +34,12 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+### Beam 0.1.16
+
+- **Quick AI** opens Beam AI inline. Use the **…** menu for **New Chat**, **Chat History** and **Beam AI Settings**. Choose **Open in Separate Window** to move the conversation and draft to a tab. Existing profiles, chats and the `ai` alias carry over.
+- Starting a new conversation keeps your other drafts available. Moving a chat to its own window keeps the other drafts in the launcher.
+- Searching for the former **AI Chat** name opens Beam AI without sending a message.
 
 ### Beam 0.1.15
 
@@ -93,7 +99,7 @@ Beam 0.1.1 adds grouped shortcuts to the plugin SDK. The worker API stays at v1.
 
 ## Plugin distribution
 
-Calculator, Quicklinks and AI Chat ship with the desktop app. Bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
+Calculator, Quicklinks and Beam AI ship with the desktop app. Bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins) for each package update and verify the exported catalog and versioned `.beam-plugin` archive before merging. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
 
 When a plugin adopts [grouped aliases](plugin-developer-guide.md#grouped-aliases), verify its full shortcuts and command names. Check that disabling the plugin releases its prefix and that a conflict blocks reactivation. A plugin catalog deployment does not update the desktop host or publish the SDK.
 
@@ -105,7 +111,7 @@ Public releases must increase the semantic version whenever archive contents cha
 2. Run the [website build](website.md#local-development) against those archives. Check the catalog revision and SHA-256 after deployment. The production job verifies manifest fields, sizes, static WebP previews and version progression before uploading. Keep the worker within 4 MiB, the unpacked package within 32 MiB and the public download within 25 MiB.
 3. After an SDK release, the [SDK upgrade workflow](https://github.com/x21labs/beam-plugins/actions/workflows/update-sdk.yml) checks npm daily, compares the SDK with the tagged Beam build and verifies every consumer. Review the generated branch or pull request using the [upgrade checklist](https://github.com/x21labs/beam-plugins#sdk-upgrades). The CLI packages keep their own release cycle. A desktop build continues to work without the catalog checkout.
 
-## Built-in AI Chat rollout
+## Built-in Beam AI rollout
 
 Build the worker from `packages/ai-chat` with the desktop release. Check both a fresh profile and an upgrade with existing chat history. Existing downloadable files remain in place for older clients. The built-in worker owns the ID on new clients.
 

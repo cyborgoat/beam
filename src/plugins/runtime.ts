@@ -322,7 +322,7 @@ export class PluginSession {
         documentId: this.tab?.documentId,
         openDocuments: this.tab?.openDocuments,
         snapshot: this.tab?.snapshot,
-        capabilities: [...(this.broker ? ["agent"] : []), ...(this.sideContext ? ["chatSidebar"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
+        capabilities: [...(this.broker ? ["agent"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
           "compactViews", "reminders", "checklist",
           ...(!this.tab ? ["maskedFields", "sensitiveSession", "temporaryClipboard"] : []),

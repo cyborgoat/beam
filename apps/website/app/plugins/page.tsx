@@ -22,7 +22,7 @@ export default function PluginsPage() {
         <h1 className="section-title">Plugins</h1>
         <p className="mt-3 max-w-[62ch] leading-7 text-muted-foreground">
           Plugins with <strong className="font-medium text-foreground">AI tools</strong> can answer questions and propose changes.
-          For other plugins, <a href="/docs/ai-chat" className="underline underline-offset-4">AI Chat</a> can offer a shortcut to open a command in Beam.
+          For other plugins, <a href="/docs/ai-chat" className="underline underline-offset-4">Beam AI</a> can offer a shortcut to open a command in Beam.
         </p>
         <PluginDirectory entries={plugins.map(plugin => ({
           id: plugin.id,

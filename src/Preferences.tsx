@@ -450,7 +450,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
           {aiChat && (
             <button type="button" onClick={() => selectSection({ plugin: aiChat.id })}
               aria-current={moduleId === aiChat.id ? "page" : undefined}>
-              <PluginIcon icon={aiChat.icon} pluginId={aiChat.id} /> AI
+              <PluginIcon icon={aiChat.icon} pluginId={aiChat.id} /> {aiChat.name}
             </button>
           )}
           {installed.length > 0 && <h2 className="plugin-nav-label">Installed</h2>}

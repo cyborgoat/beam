@@ -94,7 +94,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           const draft = payload.draft;
           const local = draft && existing.mount.chatDrafts?.get(draft.sessionId);
           if (local && JSON.stringify(local) !== JSON.stringify(draft?.content)) {
-            throw new Error("This chat already has an unsent message in AI Chat. Finish it there first.");
+            throw new Error("This chat already has an unsent message in Beam AI. Finish it there first.");
           }
           existing.mount.draft = draft;
           try {

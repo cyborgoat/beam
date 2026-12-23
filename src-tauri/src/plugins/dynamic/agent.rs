@@ -207,7 +207,7 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
     }
     if req.op == "clear" {
         if config.enabled(ai) {
-            return Err("Disable AI Chat before clearing its history.".into());
+            return Err("Disable Beam AI before clearing its history.".into());
         }
         db.0.execute(
             "DELETE FROM plugin_kv WHERE plugin_id=?1 AND key LIKE 'chats:%'",

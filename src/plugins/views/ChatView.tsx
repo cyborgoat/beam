@@ -20,10 +20,9 @@ type ChatProps = {
   toolRun?: ToolRun;
   drafts: Drafts;
   initialPrompt?: string;
-  sidebar?: boolean;
   ai?: AiComposer;
   composerRef?: (node: HTMLFormElement | null) => void;
-  actionsTrigger: ReactNode; feedback: ReactNode; grip: ReactNode;
+  lockButton?: ReactNode; feedback: ReactNode; grip: ReactNode;
   view: ChatView; run: Run; dispatch: Dispatch; openLink?: (url: string) => void;
 };
 
@@ -172,7 +171,7 @@ export default function ChatBody(props: ChatProps) {
   return <div className="ext-chat">
     {view.textPreview && <FilePreview file={view.textPreview}
       close={() => props.dispatch({ type: "action", actionId: "chat.preview" })} />}
-    {view.sessions && !props.sidebar && <SessionTabs sessions={view.sessions} run={run} dispatch={props.dispatch} />}
+    {view.sessions && (!props.ai || props.tab) && <SessionTabs sessions={view.sessions} run={run} />}
     <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollEdgeThreshold={36} scrollPreviousItemPeek={24}>
       <MessageScroller.Root className="ext-thread">
         <MessageScroller.Viewport className="ext-scroll" aria-label="Conversation">
@@ -200,7 +199,7 @@ export default function ChatBody(props: ChatProps) {
     {feedback}
     <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
-      view={view} run={run} dispatch={props.dispatch} actionsTrigger={props.actionsTrigger} />
+      view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />
     {grip}
   </div>;
 }

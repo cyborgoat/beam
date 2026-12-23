@@ -9,9 +9,9 @@ import { InlineAction } from "./InlineAction";
 import { FileChips, FilePreview, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
 import type { Dispatch, Run } from "./ViewTools";
 
-export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, drafts, initialDraft, ai }: {
+export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, drafts, initialDraft, ai }: {
   composerRef?: (node: HTMLFormElement | null) => void;
-  view: ChatView; run: Run; dispatch: Dispatch; actionsTrigger: ReactNode;
+  view: ChatView; run: Run; dispatch: Dispatch; lockButton?: ReactNode;
   drafts: Drafts; initialDraft?: ChatDraft; ai?: AiComposer;
 }) {
   const id = view.sessions?.activeId ?? view.navigationKey ?? "";
@@ -197,7 +197,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, actionsTrigger, d
           <Square size={12} fill="currentColor" />
         </Button> : <Button type="submit" aria-label="Send" disabled={!text.trim() || blocked}><ArrowUp size={17} /></Button>}
       </form>
-      {actionsTrigger}
+      {lockButton}
     </div>
   </>;
 }

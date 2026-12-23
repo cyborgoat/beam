@@ -94,7 +94,7 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
             <p>Version {plugin.version}</p>
             <p>Requires <a href="/" className="underline">Beam for macOS or Windows</a></p>
             <div className="border-t border-border pt-5">
-              <h3 className="font-medium"><a className="underline underline-offset-4" href="/docs/ai-chat">AI Chat</a> · {plugin.tools ? "AI tools" : "Open in Beam"}</h3>
+              <h3 className="font-medium"><a className="underline underline-offset-4" href="/docs/ai-chat">Beam AI</a> · {plugin.tools ? "AI tools" : "Open in Beam"}</h3>
               <p className="mt-2 leading-6 text-muted-foreground">{plugin.tools
                 ? "Enable agent tool calls and this integration in Settings to let chat look up items and propose edits. You review changes before they apply."
                 : "Chat can suggest a command. Select Open to finish the task yourself in Beam."}</p>

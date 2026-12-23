@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Beam AI</title>
+  <defs>
+    <linearGradient id="graphite" x2=".7" y2="1">
+      <stop stop-color="#273141"/>
+      <stop offset=".55" stop-color="#141922"/>
+      <stop offset="1" stop-color="#0e121b"/>
+    </linearGradient>
+    <linearGradient id="strands" gradientUnits="userSpaceOnUse" x1="16" x2="110">
+      <stop stop-color="#b1bfd2"/>
+      <stop offset=".32" stop-color="#f8f9fb"/>
+      <stop offset=".65" stop-color="#d2dff0"/>
+      <stop offset="1" stop-color="#83a5d1"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="url(#graphite)"/>
+  <rect x=".75" y=".75" width="126.5" height="126.5" rx="28.25" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="1.5"/>
+  <g fill="none" stroke="url(#strands)" stroke-width="5.4" stroke-linecap="round">
+    <path d="M21 29 C47 6 40 103 76 88 C92 81 98 65 111 64"/>
+    <path d="M18 46 C47 24 48 104 111 64"/>
+    <path d="M16 64 C44 67 51 17 87 44 C99 53 100 61 111 64"/>
+    <path d="M18 83 C46 99 51 26 84 53 C94 61 100 64 111 64"/>
+    <path d="M22 101 C46 121 45 48 75 64 C89 71 99 65 111 64"/>
+  </g>
+</svg>

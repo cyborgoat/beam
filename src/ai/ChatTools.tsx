@@ -25,7 +25,7 @@ export function ChatTools({ local }: { local?: LocalTools }) {
       <Popover.Positioner className="ext-chat-position" align="end" side="bottom" sideOffset={5}>
         <Popover.Popup className="ext-chat-popover ext-chat-tools">
           <Popover.Title>AI integrations</Popover.Title>
-          {!state.enabled ? <p>Turn on “Allow agent tool calls” in Settings → AI → Tools.</p>
+          {!state.enabled ? <p>Turn on “Allow agent tool calls” in Settings → Beam AI → Tools.</p>
             : !tools.length ? <p>No enabled plugins offer AI tools.</p>
             : <>
               <div className="ext-tool-list">

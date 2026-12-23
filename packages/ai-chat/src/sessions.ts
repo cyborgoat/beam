@@ -31,7 +31,6 @@ export class Sessions {
   private transport: ChatTransport<UIMessage>;
   private key = "";
   private quick = false;
-  private sidebar = false;
   private quickWrites = 0;
   private changes?: BroadcastChannel;
   activeId = "";
@@ -46,7 +45,6 @@ export class Sessions {
   static async load(ctx: CommandContext, transport: ChatTransport<UIMessage>, fresh = false) {
     const sessions = new Sessions(ctx, transport);
     sessions.quick = ctx.presentation === "inline" && ctx.capabilities.includes("chatPanel");
-    sessions.sidebar = sessions.quick && ctx.capabilities.includes("chatSidebar");
     const { endpoint, model } = ctx.preferences;
     const profile = ctx.preferences["network.profileId"];
     // Earlier hosts cannot distinguish profiles pointing to the same URL.
@@ -57,7 +55,7 @@ export class Sessions {
         // A failed read must never replace saved history or retain the previous profile.
         sessions.key = "";
         sessions.items = [];
-        sessions.saveError = "Could not load chat history. Reopen AI Chat before starting a saved conversation.";
+        sessions.saveError = "Could not load chat history. Reopen Beam AI before starting a saved conversation.";
       }
     }
     if (!sessions.activeId) sessions.create();
@@ -96,7 +94,7 @@ export class Sessions {
   }
 
   get view() {
-    if (!this.key || (this.quick && !this.sidebar)) return undefined;
+    if (!this.key) return undefined;
     return {
       ...actions,
       activeId: this.activeId,
@@ -135,7 +133,7 @@ export class Sessions {
   async openPanel(snapshot?: unknown) {
     const incoming = snapshot as { scope: string; id?: string; empty?: boolean } | undefined;
     if (!incoming && !this.key) return;
-    if (incoming && (!this.key || incoming.scope !== this.key)) throw new Error("The connection changed. Reopen AI Chat.");
+    if (incoming && (!this.key || incoming.scope !== this.key)) throw new Error("The connection changed. Reopen Beam AI.");
     const prefix = this.key + ":quick:";
     await this.pending;
     const pending = (await this.storage.list()).filter(key => key.startsWith(prefix));
@@ -239,7 +237,7 @@ export class Sessions {
 
   private async activate(item: Session) {
     if (!this.conversations.has(item.id)) {
-      const quick = this.sidebar && await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id);
+      const quick = this.quick && await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id);
       const messages = quick && quick.item.id === item.id && quick.item.updatedAt >= item.updatedAt
         ? quick.messages : await this.storage.getJson<UIMessage[]>(this.key + ":" + item.id);
       if (!messages) throw new Error("Could not load the saved conversation.");
@@ -283,7 +281,7 @@ export class Sessions {
     else this.items = this.items.filter(other => other !== item);
     if (item.id !== this.activeId) return;
     const next = this.items.filter(other => other.state === "open" &&
-      (!this.sidebar || this.conversations.has(other.id))).at(-1);
+      (!this.quick || this.conversations.has(other.id))).at(-1);
     if (next) await this.activate(next);
     else this.create();
   }
@@ -304,7 +302,7 @@ export class Sessions {
     this.render();
   }
 
-  // A sidebar can see chats from other windows. Patch just the requested row
+  // Inline chat can see chats from other windows. Patch just the requested row
   // and its pending quick copy, keeping unrelated tabs and their focus intact.
   private async editHistory(item: Session, operation: "rename" | "archive" | "restore" | "delete", title?: string) {
     const id = item.id;
@@ -318,7 +316,7 @@ export class Sessions {
     const update = (row: Session) => {
       if (operation === "rename" && title) row.title = title;
       if (operation === "archive") row.state = "archived";
-      if (operation === "restore") row.state = this.sidebar ? "closed" : "open";
+      if (operation === "restore") row.state = this.quick ? "closed" : "open";
     };
     if (operation === "delete") {
       await this.storage.remove(quickKey);
@@ -331,7 +329,7 @@ export class Sessions {
       if (saved) update(saved);
     }
     if (index && saved) {
-      if (!this.sidebar && operation === "restore") index.activeId = id;
+      if (!this.quick && operation === "restore") index.activeId = id;
       if (index.activeId === id && (operation === "archive" || operation === "delete")) {
         index.activeId = index.items.filter(other => other.state === "open").at(-1)?.id ?? "";
       }
@@ -362,8 +360,8 @@ export class Sessions {
       this.current.branchDraft = { text: textOf(source), ...contextOf(source) };
       return;
     }
-    if (this.sidebar && action === "history") return this.refreshHistory();
-    if (this.sidebar && action === "transferred") {
+    if (this.quick && action === "history") return this.refreshHistory();
+    if (this.quick && action === "transferred") {
       // The full window now owns this chat. Don't keep a second writable copy.
       this.conversations.delete(this.activeId);
       this.items = this.items.filter(item => item.id !== this.activeId);
@@ -371,7 +369,7 @@ export class Sessions {
       return;
     }
     if (action === "new") {
-      this.create(this.sidebar && !!id);
+      this.create(!!id);
       return;
     }
     if (action === "stop") {
@@ -384,7 +382,7 @@ export class Sessions {
       await this.activate(item);
       return this.save();
     }
-    if (!this.sidebar && action === "close") {
+    if (!this.quick && action === "close") {
       this.stop(item);
       await this.dismiss(item, "closed");
       return this.save();

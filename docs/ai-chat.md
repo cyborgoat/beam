@@ -1,13 +1,17 @@
-# AI Chat
+# Beam AI
 
-Beam 0.1.10 includes Quick AI in the launcher and a separate chat window with tabs and history. AI Chat starts enabled. It makes no model requests until you configure a connection and send a message.
+Choose **Quick AI** in the launcher or a plugin to open Beam AI inline. Open **Beam AI** directly for a separate window with tabs. All three views share model profiles and conversation history. Beam AI starts enabled and makes no model requests until you configure a connection and send a message.
 
 ## Connect a model
 
-1. Open **Settings → AI**. Give the connection a name. Use **Add Profile** to set up another connection.
+1. Open **Settings → Beam AI**. Give the connection a name. Use **Add Profile** to set up another connection.
 2. Enter the **Base URL** for an OpenAI-compatible Chat Completions server. For a local server listening on port 1234, this might be `http://127.0.0.1:1234/v1`. Beam appends `/chat/completions`.
 3. Enter the exact **Model** identifier your server provides. Add the API key if the provider requires one, then choose **Save Profile**.
-4. Open Beam and type `ai Give me three ideas for a team lunch`. Press **Enter** to send it. Type follow-ups below the answer or choose **Open in AI Chat** to continue in a larger window.
+4. Open Beam and type `ai Give me three ideas for a team lunch`. Press **Enter** to send it. Type follow-ups below the answer or choose **… → Open in Separate Window** to continue in a larger window.
+
+In any chat, open the top-right **…** menu for **New Chat**, **Chat History** and **Beam AI Settings**. You can also open the menu with the Actions shortcut (⌘K or Ctrl+K by default).
+
+To review a question first, type it in Beam’s search bar and press **Tab**. Beam AI opens inline with an editable draft. Press **Enter** to send it.
 
 Use the profile selector to switch models. Each profile has its own connection settings. Beam keeps API keys in your system credential store. Choose **Replace** to change a saved key.
 
@@ -15,7 +19,7 @@ If you used the downloadable version, your conversations and profiles carry over
 
 ## Work with plugins
 
-Start with a model that supports tool calls. [Install a plugin](plugins.md) and enable its commands. In **Settings → AI → Tools**, turn on **Allow agent tool calls**. Each plugin has one switch shared across chats and model profiles.
+Start with a model that supports tool calls. [Install a plugin](plugins.md) and enable its commands. In **Settings → Beam AI → Tools**, turn on **Allow agent tool calls**. Each plugin has one switch shared across chats and model profiles.
 
 - **Integrations** can look up information and propose edits. Try asking what’s due tomorrow with a task plugin that supports AI tools.
 - **Open in Beam** offers a button to open a command, sometimes with fields filled in. You complete the action yourself.
@@ -32,21 +36,21 @@ Hover over a prompt or use Tab to copy it or edit it in a new conversation. The 
 
 ## Attach text files
 
-Choose the paperclip or drop files into Quick AI, the side panel or the full AI Chat window. Add a message describing what you want. Click a filename to preview its contents. Use the × beside a draft attachment to remove it before sending.
+Choose the paperclip or drop files into any Beam AI conversation. Add a message describing what you want. Click a filename to preview its contents. Use the × beside a draft attachment to remove it before sending.
 
 Attach up to five UTF-8 text files totaling 256 KiB per message. Beam accepts plain text, Markdown, CSV, JSON, logs and common source code formats. Binary files, PDFs and office documents are unsupported. Long conversations or smaller models can leave less room for files.
 
-## Ask AI inside a plugin
+## Quick AI inside a plugin
 
-In a plugin with AI tools, select **Ask AI** in the toolbar or Actions menu, or press **⌘J** on macOS or **Ctrl+J** on Windows. The side panel uses your active model profile. Opening the panel sends nothing.
+In a plugin with AI tools, select **Quick AI** in the toolbar or Actions menu, or press **⌘J** on macOS or **Ctrl+J** on Windows. The side panel uses your active model profile. Opening the panel sends nothing.
 
 With the current integration enabled, the model gets the plugin name, ID and view type to help interpret your request. Beam leaves your search query, selection and unsaved drafts out of this automatic context. Choose `@current` to share the saved title and ID of the selected item when you send. If the selection changes, remove the mention or select the original item again. Tools can read saved data. You can ask about another enabled integration in the same conversation. Use **Tools** in the side panel to limit integrations for just this conversation.
 
-Use **New chat** to start over, or **Chat history** to switch between recent and archived conversations for your current profile. Open **…** beside a saved conversation to rename, archive, restore or delete it. Deletion requires confirmation and removes the local conversation from this profile. Unsent drafts stay with each conversation during the session. Choose **Open in AI Chat** to move the selected conversation and draft to the full window. Finish or stop the current reply first.
+Use **… → New Chat** to start over, or **… → Chat History** to switch between recent and archived conversations for your current profile. Open **…** beside a saved conversation to rename, archive, restore or delete it. Deletion requires confirmation and removes the local conversation from this profile. Unsent drafts stay with each conversation during the session. Choose **… → Open in Separate Window** to move the selected conversation and draft to the full window. Finish or stop the current reply first.
 
 Drag the divider or focus it and use the left and right arrow keys. Double-click the divider to reset to 360 px. Beam remembers the width and fits it to the available space.
 
-Press **Esc** to collapse the panel. Reopen it to continue, including any unsent draft. Each editor tab has its own chat. Leaving the plugin or closing its tab ends the session and discards unsent text. Find sent messages in **AI Chat** history under the same profile.
+Press **Esc** to collapse the panel. Reopen it to continue, including any unsent draft. Each editor tab has its own chat. Leaving the plugin or closing its tab ends the session and discards unsent text. Find sent messages in **Beam AI** history under the same profile.
 
 ## Undo a change
 
@@ -62,6 +66,6 @@ A provider may retain what you send. Later replies can quote shared content. Use
 
 ## Turn off access or clear history
 
-Turn off a plugin under **Settings → AI → Tools** to prevent future calls. Turn off **Allow agent tool calls** to hide all integrations and keep chatting.
+Turn off a plugin under **Settings → Beam AI → Tools** to prevent future calls. Turn off **Allow agent tool calls** to hide all integrations and keep chatting.
 
-To remove local conversations across profiles, disable AI Chat in **Settings → AI** and choose **Clear chat history**. This preserves your connection profiles and keys. It cannot delete content already received by a provider.
+To remove local conversations across profiles, disable Beam AI in **Settings → Beam AI** and choose **Clear chat history**. This preserves your connection profiles and keys. It cannot delete content already received by a provider.

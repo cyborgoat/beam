@@ -412,7 +412,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 .example-choice[data-state="active"]::before { transform: scaleY(1); }
 .example-choice[data-state="active"], .example-choice:hover { color: var(--foreground); }
 .example-choice:focus-visible { outline: 2px solid #476da9; outline-offset: 2px; }
-.example-choice svg { margin-top: .2rem; }
+.example-choice :is(svg, img) { margin-top: .2rem; }
 .example-choice[data-state="active"] svg { color: #4168a4; }
 
 .example-title {

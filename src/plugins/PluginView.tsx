@@ -4,7 +4,7 @@ import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
-import { Lock, LockOpen, ExternalLink, Check, ListTree, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
+import { Lock, LockOpen, ExternalLink, Check, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LauncherLock } from "../useLauncherLock";
 import { PendingOpen } from "../launcherActivation";
@@ -19,6 +19,7 @@ import { Button, ConfirmDialog, Select } from "../ui/controls";
 import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
 import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
+import { beamChatActions, History, type ChatMenu } from "./views/ChatSessions";
 import { FormBody } from "./views/FormView";
 import { DetailBody } from "./views/DetailView";
 import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
@@ -129,7 +130,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const returnFocus = useRef<HTMLElement | null>(null);
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
-  const [actionsOpen, setActionsOpen] = useState(false);
+  const [actionMenu, setActionMenu] = useState<ChatMenu>(null);
+  const actionsOpen = actionMenu === "actions";
   const [filterId, setFilterId] = useState<string>();
   const [filterQuery, setFilterQuery] = useState("");
   const [filterActiveIndex, setFilterActiveIndex] = useState(0);
@@ -162,7 +164,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   function hasUnsavedWork(transferred = false) {
     return sideBusy || (!transferred && sidePanel.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")) ||
       view?.tab?.dirty || formDirty() ||
-      (view?.kind === "chat" && (view.stopAction ||
+      (view?.kind === "chat" && (view.stopAction || view.sessions?.items.some(item => item.busy) || drafts.size > 0 ||
         contentRef.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")));
   }
 
@@ -172,9 +174,19 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const setupRequired = view?.kind === "chat" && view.setupRequired;
   const inlineChat = panel && !tab && !setupRequired;
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
-  const popOutLabel = panel && bundle ? "Open in " + bundle.name : "Pop Out";
+  const popOutLabel = panel ? "Open in Separate Window" : "Pop Out";
   const detachable = showPopOut && !(panel && view.stopAction);
-  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, onTransferred ?? onPop, setError, drafts);
+  function finishTransfer() {
+    if (inlineChat && target.pluginId === AI_CHAT_ID && view.sessions) {
+      drafts.delete(view.sessions.activeId);
+      if (drafts.size || view.sessions.items.some(item => item.busy)) {
+        sessionRef.current?.dispatch({ type: "action", actionId: "transferred" });
+        return;
+      }
+    }
+    (onTransferred ?? onPop)();
+  }
+  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, finishTransfer, setError, drafts);
   useLayoutEffect(() => {
     if (tab && stopped) tab.onFailure(error);
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
@@ -215,7 +227,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const searchValue = searchable ? pendingSearch ?? searchable.searchValue ?? "" : "";
 
   useEffect(() => {
-    setActionsOpen(false);
+    setActionMenu(null);
     setFilterId(undefined);
     setConfirmation(null);
     setUrlDrafts({});
@@ -253,7 +265,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       returnFocus.current = field instanceof HTMLElement && contentRef.current?.contains(field)
         && !field.closest("button, .action-panel") ? field : focusTarget();
       setFilterId(undefined);
-      setActionsOpen(false);
+      setActionMenu(null);
       setSide("open");
     }
   }, [sideOpen, focusTarget]);
@@ -262,7 +274,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const hasPairedControls = !!paired;
   const previousSummon = useRef(summonTick);
   // The active layer owns focus. Do not refocus the editor on every worker render.
-  const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionsOpen ? "actions" : filterOpen ? "filter" : null;
+  const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
   useLayoutEffect(() => {
     const resuming = previousSummon.current !== summonTick;
     previousSummon.current = summonTick;
@@ -294,7 +306,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
   useLayoutEffect(() => {
     if (!active) {
-      setActionsOpen(false);
+      setActionMenu(null);
       setFilterId(undefined);
       setConfirmation(null);
       pendingOpen.cancel();
@@ -495,7 +507,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
     pendingOpen.cancel();
-    setActionsOpen(false);
+    setActionMenu(null);
     if (action.confirmation) {
       setConfirmation({ action, itemId, generation });
       return;
@@ -556,39 +568,48 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     }
   }, [overlay, view, error, searchEdit, pendingSearch, pendingOpen]);
 
-  const closeActions = useCallback(() => setActionsOpen(false), []);
+  const closeActions = useCallback(() => setActionMenu(null), []);
 
   const configurePlugin = useCallback(() => {
-    setActionsOpen(false);
+    setActionMenu(null);
     void commands.openPreferences({ plugin: target.pluginId }).catch(reason => setError(errorMessage(reason)));
   }, [target.pluginId, setError]);
 
+  const chatSessions = chat && !setupRequired ? view.sessions : undefined;
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
+    if (target.pluginId === AI_CHAT_ID && chat && !setupRequired) {
+      return beamChatActions({ sessions: chatSessions, drafts, dispatch, setMenu: setActionMenu,
+        detach: detachable ? () => void detach(false) : undefined, settings: configurePlugin });
+    }
     const entries = availableActions.map(({ action, itemId }) =>
       toPanelEntry(action, () => dispatchAction(action, itemId)),
     );
+    if (chatSessions) entries.push({
+      id: "__beam_chat_history", label: "Chat History", group: 0, icon: HistoryIcon,
+      run: () => setActionMenu("history"),
+    });
     if (canAsk) entries.push({
-      id: "__beam_ask_ai", label: sideOpen ? "Collapse Quick AI" : "Ask AI",
+      id: "__beam_ask_ai", label: sideOpen ? "Collapse Quick AI" : "Quick AI",
       group: 98, icon: MessageSquareText, keybinding: askShortcut,
-      run: () => { setActionsOpen(false); toggleSide(); },
+      run: () => { setActionMenu(null); toggleSide(); },
     });
     if (detachable) entries.push({
       id: "__beam_pop_out", label: popOutLabel, group: 98, icon: ExternalLink, keybinding: "mod+shift+Enter",
-      run: () => { setActionsOpen(false); void detach(false); },
+      run: () => { setActionMenu(null); void detach(false); },
     });
     entries.push({
       id: "__beam_configure_plugin",
-      label: "Configure Plugin…",
+      label: target.pluginId === AI_CHAT_ID ? "Beam AI Settings…" : "Configure Plugin…",
       group: 99,
       icon: Settings,
       run: configurePlugin,
     });
     return entries;
-  }, [availableActions, dispatchAction, configurePlugin, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
+  }, [availableActions, chat, setupRequired, chatSessions, drafts, dispatch, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
 
   function toggleFilter(id: string, button: HTMLButtonElement) {
     filterTriggerRef.current = button;
-    setActionsOpen(false);
+    setActionMenu(null);
     setFilterId(filterId === id ? undefined : id);
     setFilterQuery("");
     setFilterActiveIndex(0);
@@ -658,7 +679,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       return;
     }
 
-    if (event.target instanceof Element && event.target.closest(".ui-dialog, .ext-chat-popover, .ext-history-trigger[aria-expanded=true], .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
+    if (event.target instanceof Element && event.target.closest(".ui-dialog, .ext-chat-popover, .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
     if (canAsk && (matchesShortcut(event, askShortcut) || (sideOpen && !overlay && event.key === "Escape"))) {
       event.preventDefault();
       event.stopPropagation();
@@ -669,7 +690,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       event.preventDefault();
       if (event.repeat) return;
       setFilterId(undefined);
-      setActionsOpen((open) => !open);
+      setActionMenu(current => current === "actions" ? null : "actions");
       return;
     }
 
@@ -680,9 +701,9 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       // Keep the opening Escape from also dismissing the new discard dialog.
       event.stopPropagation();
       if (event.repeat) return;
-      if (filterOpen || actionsOpen) {
+      if (filterOpen || actionMenu) {
         setFilterId(undefined);
-        setActionsOpen(false);
+        setActionMenu(null);
       } else if (tab?.presentation === "picker") {
         onPop();
       } else if (tab && (panel || (view?.kind === "form" && view.editor))) {
@@ -696,7 +717,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       return;
     }
 
-    if (!view || actionsOpen || filterOpen) return;
+    if (!view || actionMenu || filterOpen) return;
 
     if (view.kind === "form" && (matchesShortcut(event, shortcuts.submit) ||
         matchesShortcut(event, activePrimaryAction?.action.keybinding))) {
@@ -787,23 +808,24 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
   const lockButton = windowLock && <WindowLock {...windowLock} />;
+  const actionsLabel = chat ? "Chat actions" : "Actions";
   const actionsTrigger = (
     <button
       ref={actionsTriggerRef}
       disabled={!view}
       type="button"
-      className={"actions-trigger" + (actionsOpen ? " is-open" : "")}
-      title={"Actions · " + formatShortcut(launcherShortcuts.actions)}
-      aria-label="Actions"
+      className={"actions-trigger" + (chat ? " icon-button" : "") + (actionsOpen ? " is-open" : "")}
+      title={actionsLabel + " · " + formatShortcut(launcherShortcuts.actions)}
+      aria-label={actionsLabel}
       aria-haspopup="menu"
-      aria-expanded={actionsOpen}
+      aria-expanded={!!actionMenu}
       aria-keyshortcuts={launcherShortcuts.actions}
       onClick={() => {
         setFilterId(undefined);
-        setActionsOpen((open) => !open);
+        setActionMenu(current => current === "actions" ? null : "actions");
       }}
     >
-      {chat && view.sessions ? <ListTree size={17} /> : chat ? <Ellipsis size={19} /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
+      {chat ? <Ellipsis size={18} aria-hidden="true" /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
     </button>
   );
   const feedback = toast && (
@@ -896,15 +918,16 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             onChange={name => void commands.updatePlugins({ kind: "profile", id: bundle.plugin_id, operation: "select", name })
               .catch(reason => showToast(errorMessage(reason)))} />}
         {headerTools && tools}
-        {showPopOut && <button className={panel ? "toolbar-button" : "icon-button"}
+        {showPopOut && target.pluginId !== AI_CHAT_ID && <button className={panel ? "toolbar-button" : "icon-button"}
           title={!detachable ? "Finish or stop the reply to continue in a separate window"
             : panel ? "Continue this conversation in a separate window." : popOutLabel + " · " + formatShortcut("mod+shift+Enter")}
           aria-label={popOutLabel} disabled={moving || !detachable} onMouseDown={e => e.preventDefault()} onClick={() => void detach(false)}>
           <ExternalLink size={16} />{panel && popOutLabel}
         </button>}
-        {chat && activePrimaryAction && <button className="toolbar-button" onClick={activatePrimary}>
-          {activePrimaryAction.action.label}
-        </button>}
+        {chat && !setupRequired && actionsTrigger}
+        {chatSessions && <History sessions={chatSessions} dispatch={dispatch} anchor={actionsTriggerRef}
+          inlineDrafts={inlineChat ? drafts : undefined}
+          open={actionMenu === "history"} onClose={closeActions} />}
         {documentForm && view.toolbar?.map(action => {
           const Icon = action.icon && resolveIconGlyph(action.icon);
           return <button key={action.id} type="button" className="toolbar-button ext-document-action"
@@ -1059,7 +1082,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             {lockButton}
           </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts} initialPrompt={target.initialPrompt}
             ai={target.pluginId === AI_CHAT_ID ? { session: sessionRef } : undefined} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
-            actionsTrigger={<>{actionsTrigger}{lockButton}</>} feedback={feedback} grip={tab ? null : grip} />)}
+            lockButton={lockButton} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
             panes={paired} back={<>{back}{paired && askButton}</>} onControlChange={changeControl}
             acknowledgedEvent={acknowledgedEvent} run={dispatchAction} openLink={openLink} />}
@@ -1121,6 +1144,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
                 ? selectedItem.title
                 : view?.title ?? target.title
             }
+            compact={chat}
             actions={actionPanelEntries}
             actionsShortcut={launcherShortcuts.actions}
             triggerRef={actionsTriggerRef}
@@ -1128,8 +1152,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           />
         )}
         {pendingHandoff && (
-          <ConfirmDialog title={chat ? "Leave Quick AI?" : "Discard changes?"}
-            description={chat ? "Opening this plugin stops any active reply and discards your draft." : "Opening this plugin discards your unsaved changes."}
+          <ConfirmDialog title={chat ? "Leave Beam AI?" : "Discard changes?"}
+            description={chat ? "Opening this plugin stops active replies and discards unsent drafts." : "Opening this plugin discards your unsaved changes."}
             confirmLabel={chat ? "Leave and Open" : "Discard and Open"} returnFocus={focusTarget}
             onCancel={() => setPendingHandoff(undefined)}
             onConfirm={pendingHandoff} />
@@ -1147,7 +1171,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     {canAsk && bundle && view && side !== "new" && <SideChat
       pluginId={target.pluginId} name={bundle.name} kind={view.kind} open={sideOpen}
       item={selectedItem?.aiCurrent ?? view.aiCurrent} placeholder={view.aiPlaceholder}
-      panel={sidePanel} tab={tab}
+      panel={sidePanel} tab={tab} actionsShortcut={launcherShortcuts.actions}
       onTransferred={hasOtherDrafts => {
         if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onTransferred?.();
         else toggleSide();

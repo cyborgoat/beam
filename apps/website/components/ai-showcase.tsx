@@ -14,7 +14,7 @@ export function AiShowcase({ autoPlay }: { autoPlay: boolean }) {
     <>
       {interactive ? <ChatDemo /> : (
         <div className="ai-player">
-          <div className="ai-chapters" role="group" aria-label="AI Chat demos">
+          <div className="ai-chapters" role="group" aria-label="Beam AI demos">
             {aiDemos.map(({ id, title }, i) => (
               <button key={id} type="button" aria-pressed={i === index} onClick={() => setIndex(i)}>
                 {title}
@@ -36,7 +36,7 @@ export function AiShowcase({ autoPlay }: { autoPlay: boolean }) {
         <button type="button" onClick={() => setInteractive(value => !value)}>
           {interactive ? <><ArrowLeft size={14} />Back to videos</> : <><MousePointerClick size={14} />Try it yourself</>}
         </button>
-        <a href="/docs/ai-chat">Set up AI Chat <ArrowUpRight size={14} /></a>
+        <a href="/docs/ai-chat">Set up Beam AI <ArrowUpRight size={14} /></a>
       </div>
     </>
   );

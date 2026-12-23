@@ -15,8 +15,8 @@ type Delta = {
 class ChatError extends Error {}
 
 function statusError(status: number) {
-  if (status === 401 || status === 403) return "Check the LLM API Key in AI Chat settings.";
-  if (status === 404) return "Check the Base URL and model name in AI Chat settings.";
+  if (status === 401 || status === 403) return "Check the LLM API Key in Beam AI settings.";
+  if (status === 404) return "Check the Base URL and model name in Beam AI settings.";
   if (status === 429) return "The server is rate limiting requests. Try again later.";
   return "The model server returned HTTP " + status + ". Check the endpoint and model.";
 }
@@ -52,7 +52,7 @@ export function liveTransport(
     async sendMessages({ messages, abortSignal, chatId, body }) {
       const { endpoint, model } = config;
       if (!endpoint?.trim() || !model?.trim())
-        throw new ChatError("Set up an LLM profile in AI Chat settings.");
+        throw new ChatError("Set up an LLM profile in Beam AI settings.");
       // Never replay provider thinking or unexecuted tool requests as chat history.
       const hasFiles = messages.some(m => contextOf(m)?.textFiles?.length);
       const retry = body && "replyOnly" in body && body.replyOnly === true;
@@ -204,14 +204,14 @@ export function liveTransport(
                 if (abortSignal?.aborted) return;
                 if (/allow this|connect an account|permission missing/i.test(String(error))) {
                   throw new ChatError(
-                    "Check the Base URL and LLM API Key in AI Chat settings or update Beam.",
+                    "Check the Base URL and LLM API Key in Beam AI settings or update Beam.",
                   );
                 }
                 if (/proxy/i.test(String(error)))
-                  throw new ChatError("Check the proxy URL in AI Chat settings.");
+                  throw new ChatError("Check the proxy URL in Beam AI settings.");
                 if (/timed out/i.test(String(error)))
                   throw new ChatError(
-                    "Request timed out. Check the model server and HTTP timeout in AI Chat settings.",
+                    "Request timed out. Check the model server and HTTP timeout in Beam AI settings.",
                   );
                 if (/credential store/i.test(String(error)))
                   throw new ChatError(
@@ -247,7 +247,7 @@ export function liveTransport(
               if (interrupted && tools.size)
                 throw new ChatError("The model response was cut off or filtered. No tools ran in this step.");
               if (malformed || !finished)
-                throw new ChatError("Incomplete response. Check the Base URL in AI Chat settings.");
+                throw new ChatError("Incomplete response. Check the Base URL in Beam AI settings.");
               endThinking();
               if (answering) writer.write({ type: "text-end", id: "answer-" + step });
 

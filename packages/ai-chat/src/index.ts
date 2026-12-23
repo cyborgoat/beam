@@ -83,13 +83,12 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
   },
   render({ sessions, setupRequired }, ctx) {
     const panel = ctx.capabilities.includes("chatPanel");
-    const quick = panel && ctx.presentation === "inline";
     const { messages, busy, error, progress } = sessions.current;
     const problem = error ?? sessions.saveError;
     return {
       kind: "chat",
-      title: quick ? "Quick AI" : "AI Chat",
-      tab: panel ? { title: "AI Chat", documentId: "chat-panel", dirty: false, panel: true } : undefined,
+      title: "Beam AI",
+      tab: panel ? { title: "Beam AI", documentId: "chat-panel", dirty: false, panel: true } : undefined,
       setupRequired,
       badge: setupRequired ? undefined : { label: ctx.preferences.model },
       navigationKey: sessions.activeId,
@@ -98,9 +97,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       remainingBytes: busy ? undefined : remainingBytes(messages),
       textPreview: sessions.current.textPreview,
       sessions: sessions.view,
-      placeholder: quick ? (messages.length ? "Ask a follow-up…" : "Ask Quick AI…") : "Message AI Chat…",
-      primaryAction:
-        quick || setupRequired ? undefined : { id: "new", label: "New Chat", icon: "plus-circle" },
+      placeholder: messages.length ? "Ask a follow-up…" : "Message Beam AI…",
       stopAction: busy ? { id: "stop", label: "Stop generating" } : undefined,
       status: setupRequired
         ? { kind: "empty", message: "Set up an LLM profile to start chatting" }

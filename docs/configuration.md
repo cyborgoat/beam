@@ -4,7 +4,7 @@ Type `beam settings` in the launcher or open **Settings** from the menu bar or s
 
 ## AI connections and access
 
-In **Settings → AI**, [connect a model](ai-chat.md) or disable AI Chat. Choose **Tools** to allow agent tool calls and manage access separately for each plugin.
+In **Settings → Beam AI**, [connect a model](ai-chat.md) or disable Beam AI. Choose **Tools** to allow agent tool calls and manage access separately for each plugin.
 
 ## Change a shortcut
 

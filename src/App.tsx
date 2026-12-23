@@ -421,7 +421,7 @@ export function App({
     transition.capture("search");
     clearSearch();
     setViewStack([{
-      pluginId: AI_CHAT_ID, commandId: "chat", title: "Quick AI", icon: "star",
+      pluginId: AI_CHAT_ID, commandId: "chat", title: "Beam AI", icon: "message-circle",
       argument: null, initialPrompt: searchTerm || undefined,
     }]);
   }

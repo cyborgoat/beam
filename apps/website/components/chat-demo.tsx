@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUp, Check, CheckCheck, Circle, RotateCcw, Sparkles } from "lucide-react";
+import { BeamAIIcon } from "./beam-ai-icon";
+import { ArrowUp, Check, CheckCheck, Circle, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 const existing = ["Review the launch brief", "Send the team update"];
@@ -21,8 +22,8 @@ export function ChatDemo() {
     <div className="rounded-3xl border border-border bg-muted p-2.5 sm:p-6">
       <div className="overflow-hidden rounded-2xl border border-black/10 bg-surface text-sm shadow-[0_10px_30px_-12px_#1b212c30]">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <Sparkles aria-hidden="true" size={16} />
-          <span className="font-semibold">Quick AI</span>
+          <BeamAIIcon size={18} />
+          <span className="font-semibold">Beam AI</span>
           <span className="ml-auto text-xs text-muted-foreground">Demo · Sample tasks</span>
         </div>
         <div aria-live="polite" aria-atomic="true">

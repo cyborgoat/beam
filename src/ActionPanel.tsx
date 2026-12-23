@@ -18,12 +18,14 @@ export function ActionPanel({
   title,
   actions,
   actionsShortcut,
+  compact = false,
   triggerRef,
   onClose,
 }: {
   title: string;
   actions: ActionPanelEntry[];
   actionsShortcut: string;
+  compact?: boolean;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
@@ -109,14 +111,14 @@ export function ActionPanel({
   return (
     <div
       ref={panelRef}
-      className="action-panel"
+      className="action-panel" data-compact={compact || undefined}
       role="dialog"
       aria-label="Actions"
       onKeyDown={handleKeyDown}
     >
-      <div className="action-panel-header" title={title}>
+      {!compact && <div className="action-panel-header" title={title}>
         {title}
-      </div>
+      </div>}
       <div className="action-panel-list" role="menu">
         {filtered.length > 0 ? (
           filtered.map((action, idx) => {
@@ -158,7 +160,8 @@ export function ActionPanel({
           <div className="action-panel-empty">No matching actions</div>
         )}
       </div>
-      <div className="action-panel-search">
+      {/* Keep type-to-filter available without a permanent field in short menus. */}
+      <div className={compact && actions.length <= 4 && !filter ? "sr-only" : "action-panel-search"}>
         <input
           ref={inputRef}
           type="text"

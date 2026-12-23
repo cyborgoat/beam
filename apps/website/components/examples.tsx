@@ -1,15 +1,16 @@
 "use client";
 
 import * as Tabs from "@radix-ui/react-tabs";
-import { MessageSquareText, Pause, Play } from "lucide-react";
+import { BeamAIIcon } from "./beam-ai-icon";
+import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { examples as previews } from "@/lib/examples";
 import { AiShowcase } from "./ai-showcase";
 
 const ai = {
   id: "ai",
-  icon: MessageSquareText,
-  title: "AI Chat",
+  icon: BeamAIIcon,
+  title: "Beam AI",
   description: "Type “ai” to ask a question. Connect your own model to summarize notes or review changes to your tasks.",
 };
 const examples = [previews[0], ai, ...previews.slice(1)];

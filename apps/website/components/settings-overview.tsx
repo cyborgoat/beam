@@ -1,4 +1,5 @@
-import { Sparkles, Puzzle, FolderTree, Palette, Settings2 } from "lucide-react";
+import { BeamAIIcon } from "./beam-ai-icon";
+import { Puzzle, FolderTree, Palette, Settings2 } from "lucide-react";
 
 const sections = [
   {
@@ -42,9 +43,9 @@ const sections = [
     ],
   },
   {
-    icon: Sparkles,
-    title: "AI",
-    summary: "Connect a model or disable AI Chat.",
+    icon: BeamAIIcon,
+    title: "Beam AI",
+    summary: "Connect a model and manage chat access.",
     items: [
       "Switch between local and hosted model profiles",
       "Turn on agent tool calls and choose which plugins to include",

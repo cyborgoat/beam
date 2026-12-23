@@ -81,7 +81,7 @@ export default function Home() {
             downloadUrl: site + "/#download",
             featureList: [
               ...examples.map(example => example.title),
-              ...aiDemos.map(demo => "AI Chat · " + demo.title),
+              ...aiDemos.map(demo => "Beam AI · " + demo.title),
               ...highlights.map(feature => feature.title),
             ],
           },
@@ -122,7 +122,7 @@ export default function Home() {
         <section aria-labelledby="plugins-title" className="plugin-section">
           <div>
             <h2 id="plugins-title" className="section-title">Plugins</h2>
-            <p className="mt-2 max-w-[42ch] text-muted-foreground">Give commands short aliases, then choose which plugins AI Chat can use.</p>
+            <p className="mt-2 max-w-[42ch] text-muted-foreground">Give commands short aliases, then choose which plugins Beam AI can use.</p>
             <a className="mt-6 inline-block text-sm font-medium underline underline-offset-4" href="/plugins">Browse plugins →</a>
           </div>
           {plugins.length > 0 && (

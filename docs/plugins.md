@@ -1,6 +1,6 @@
 # Plugins and commands
 
-Beam includes Calculator, Quicklinks and [AI Chat](ai-chat.md). Install additional commands from the [plugin directory](https://beam.x21labs.com/plugins) or from a package you trust.
+Beam includes Calculator, Quicklinks and [Beam AI](ai-chat.md). Install additional commands from the [plugin directory](https://beam.x21labs.com/plugins) or from a package you trust.
 
 ## Install a plugin
 

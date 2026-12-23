@@ -1,9 +1,9 @@
 {
   "apiVersion": 1,
   "id": "ai-chat",
-  "name": "AI Chat",
-  "description": "Stream replies from OpenAI-compatible models. Switch between local and hosted models with connection profiles.",
-  "icon": "star",
+  "name": "Beam AI",
+  "description": "Chat with a local or hosted model. Continue a conversation inline or in a separate window with tabs.",
+  "icon": "message-circle",
   "iconFile": "icon.webp",
   "entry": "dist/index.js",
   "permissions": [
@@ -26,10 +26,11 @@
   "commands": [
     {
       "id": "panel",
-      "name": "AI Chat",
+      "name": "Beam AI",
       "panelId": "chat-panel",
       "subtitle": "Open the chat window with tabs and history",
       "keywords": [
+        "AI Chat",
         "chatbot",
         "assistant",
         "conversation",
@@ -51,7 +52,7 @@
   "searchExample": {
     "commandId": "chat",
     "argument": "Show me a code example",
-    "description": "Ask Quick AI in the launcher."
+    "description": "Ask a question in the launcher."
   },
   "networkEndpointPreference": "endpoint",
   "networkProfiles": {

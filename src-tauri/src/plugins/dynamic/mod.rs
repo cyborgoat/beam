@@ -222,6 +222,35 @@ mod tests {
     }
 
     #[test]
+    fn legacy_chat_title_opens_the_panel_instead_of_sending_an_ai_prompt() {
+        let dir = tempdir().unwrap();
+        write_sample_plugin(dir.path(), AI_ID, "Beam AI", "dist/index.js");
+        let file = dir.path().join("manifest.json");
+        let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        manifest["presentation"] = serde_json::json!({
+            "mode": "detachable", "window": {"layout": "tabs", "width": 900, "height": 720, "minWidth": 560, "minHeight": 420},
+            "newTabCommand": "panel", "openTabCommand": "panel"
+        });
+        manifest["commands"] = serde_json::json!([
+            {"id": "panel", "name": "Beam AI", "panelId": "chat-panel", "keywords": ["AI Chat"]},
+            {"id": "chat", "name": "Quick AI", "alias": "ai"}
+        ]);
+        fs::write(file, manifest.to_string()).unwrap();
+        let plugin = load_plugin_dir(dir.path(), PluginSource::Builtin).unwrap();
+        let mut config = Config::default();
+        for cmd in plugin.commands() {
+            config.options.commands.insert(cmd.id, cmd.options);
+        }
+        for (query, command) in [("AI Chat", "panel"), ("beam ai", "panel"), ("ai chat about music", "chat")] {
+            let mut rows = Vec::new();
+            plugin.search(query, SearchScope::All, &config, &mut rows);
+            let exact: Vec<_> = rows.iter().filter(|row| row.exact).collect();
+            assert_eq!(exact.len(), 1, "{query}");
+            assert_eq!(exact[0].id, plugin.command_full_id(command));
+        }
+    }
+
+    #[test]
     fn validates_settings_action_outside_launcher_commands() {
         let dir = tempdir().unwrap();
         write_sample_plugin(dir.path(), "sample", "Sample", "dist/index.js");

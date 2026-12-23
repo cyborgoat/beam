@@ -22,11 +22,11 @@ const faqs = [
   },
   {
     question: "Do I need an AI account to use Beam?",
-    answer: "No. AI Chat comes with Beam and sends no model requests until you connect a provider. Use a local or hosted OpenAI-compatible model, or disable chat in Settings → AI. Your provider may charge for usage.",
+    answer: "No. Beam AI sends no model requests until you connect a provider and send a message. Use a local or hosted OpenAI-compatible model, or disable chat in Settings → Beam AI. Your provider may charge for usage.",
     guide: "/docs/ai-chat",
   },
   {
-    question: "What can AI Chat see or change?",
+    question: "What can Beam AI see or change?",
     answer: "Your provider receives conversation text, including the names and contents of attached files. Beam saves those snapshots with the chat and sends them again on follow-ups. Tools start off. When you enable them, Beam sends tool definitions and command names. Enabled integrations can share results, including private text, with the active model in any chat or profile. You choose which changes to apply. Destructive actions need separate confirmation.",
     guide: "/docs/ai-chat#what-your-provider-receives",
   },
@@ -75,7 +75,7 @@ export function FaqSection() {
             </summary>
             <p className="faq-answer">
               {answer}
-              {guide && <> <a href={guide} className="underline underline-offset-4">{guide === installGuidePath ? "See installation steps" : "Read the AI Chat guide"}</a>.</>}
+              {guide && <> <a href={guide} className="underline underline-offset-4">{guide === installGuidePath ? "See installation steps" : "Read the Beam AI guide"}</a>.</>}
             </p>
           </details>
         ))}

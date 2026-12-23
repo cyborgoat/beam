@@ -13,9 +13,9 @@ function fixture() {
     list: async () => [...values.keys()],
   };
   const preferences = { "network.profileId": "local", endpoint: "http://localhost:1234/chat", model: "example" };
-  const load = (overrides = {}, presentation, extra = [], rerender = () => {}) => Sessions.load({
+  const load = (overrides = {}, presentation, rerender = () => {}) => Sessions.load({
     presentation,
-    preferences: { ...preferences, ...overrides }, capabilities: ["chatSessions", "chatPanel", ...extra], storage, rerender,
+    preferences: { ...preferences, ...overrides }, capabilities: ["chatSessions", "chatPanel"], storage, rerender,
   }, createChat().transport({ delayMs: 0, fallback: "Hello there" }));
   return { load, values, storage };
 }
@@ -92,7 +92,7 @@ test("quick chats transfer to a single panel without overwriting its open sessio
   const first = panel.activeId;
   const quick = await load({}, "inline");
   await send(quick, "Quick question");
-  assert.equal(quick.view, undefined);
+  assert.equal(quick.view.activeId, quick.activeId);
   assert.equal(quick.current.messages.length, 2);
   const snapshot = quick.transfer();
   await panel.openPanel(snapshot);
@@ -161,12 +161,24 @@ test("failed transfer preserves the source and deleting it after recovery is per
   assert.ok(![...values.values()].some(value => value.includes("Temporary")));
 });
 
-test("sidebar switches between profile history and quick chats without modifying the window index", async () => {
+test("inline chat keeps an unsent session accessible after starting another chat", async () => {
+  const { load } = fixture();
+  const chat = await load({}, "inline");
+  const first = chat.activeId;
+  await chat.action("new", first);
+  assert.notEqual(chat.activeId, first);
+  await chat.action("history");
+  assert.ok(chat.view.items.some(item => item.id === first));
+  await chat.action("select", first);
+  assert.equal(chat.activeId, first);
+});
+
+test("inline chat switches between profile history and quick chats without modifying the window index", async () => {
   const { load, values } = fixture();
   const panel = await load({}, "tab");
   await send(panel, "Saved in the window");
   const saved = panel.activeId;
-  const sidebar = await load({}, "inline", ["chatSidebar"]);
+  const sidebar = await load({}, "inline");
   const blank = sidebar.activeId;
   assert.equal(sidebar.current.messages.length, 0);
   const quick = await load({}, "inline");
@@ -199,7 +211,7 @@ test("sidebar switches between profile history and quick chats without modifying
 
 test("sidebar edits survive import and confirmed deletion clears pending and saved copies", async () => {
   const { load, values } = fixture();
-  const sidebar = await load({}, "inline", ["chatSidebar"]);
+  const sidebar = await load({}, "inline");
   await send(sidebar, "Initial prompt");
   const id = sidebar.activeId;
   const title = session => session.view.items.find(item => item.id === id)?.title;
@@ -232,14 +244,14 @@ test("history changes reach another live window without disturbing its other tab
   globalThis.self = globalThis;
   t.after(() => { if (previous === undefined) delete globalThis.self; else globalThis.self = previous; });
   let changed;
-  const panel = await load({}, "tab", [], () => changed?.());
+  const panel = await load({}, "tab", () => changed?.());
   t.after(() => panel.dispose());
   await send(panel, "History item");
   const id = panel.activeId;
   await panel.action("new");
   const other = panel.activeId;
   await send(panel, "Keep open");
-  const sidebar = await load({}, "inline", ["chatSidebar"]);
+  const sidebar = await load({}, "inline");
   t.after(() => sidebar.dispose());
   await sidebar.action("history");
   async function edit(action, label) {

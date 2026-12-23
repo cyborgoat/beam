@@ -2,7 +2,7 @@
 
 A Beam plugin is a TypeScript worker. It receives a command, returns a description of the view, and handles the user’s actions. Beam renders the interface. Start with the [plugin tutorial](build-a-plugin.md) if you don’t have a project yet.
 
-## Optional Ask AI metadata
+## Optional Quick AI metadata
 
 Plugins with tools can return `aiCurrent: { id, title }` on a list item or view. Use a saved, tool-addressable record. Omit the field for new or conflicting drafts. The sidebar exposes this reference as `@current` when the integration is enabled. Set `aiPlaceholder` on the view for a short contextual prompt.
 
