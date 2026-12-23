@@ -64,6 +64,14 @@ When you send a message, your configured provider receives conversation text. Th
 
 A provider may retain what you send. Later replies can quote shared content. Use a local model if you want to keep the conversation on your computer and check how that server handles requests.
 
+## Organize chat history
+
+Open **… → Chat History**. Beam moves conversations to **Archived** after three days without activity. Sending a message, opening the conversation to read it, or restoring it restarts that timer. Background tabs can be archived. Active conversations, pinned chats, unsent drafts and running replies are protected. Archiving keeps messages and attachments on this device.
+
+Choose **Pin** from a conversation’s menu to keep it at the top. Use **Settings → Beam AI → History & privacy** to choose Never, 3, 7, 14 or 30 days. The interval applies across profiles. Each profile has its own history.
+
+For permanent local removal, choose **Select** in Recent or Archived. **Select All** stays within that tab and skips pins. You can check a pinned chat individually. Review the count and confirm **Delete Selected** once. Escape exits selection mode. Beam never automatically deletes chats.
+
 ## Turn off access or clear history
 
 Turn off a plugin under **Settings → Beam AI → Tools** to prevent future calls. Turn off **Allow agent tool calls** to hide all integrations and keep chatting.

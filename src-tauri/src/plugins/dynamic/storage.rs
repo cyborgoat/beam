@@ -73,6 +73,9 @@ pub fn plugin_storage_set(
         session,
         PluginPermission::Storage,
     )?;
+    if plugin_id == AI_ID && key.starts_with("chats:") {
+        return history::save(&db, &key, &value);
+    }
     reminders::save(&db, &app.state::<Registry>(), &plugin_id, session, &key, &value)
 }
 

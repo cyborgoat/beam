@@ -482,6 +482,9 @@ export interface ChatSessions {
     title: string;
     /** Unix milliseconds, or zero for an empty draft. */
     updatedAt: number;
+    /** Reading a chat counts as activity without changing the last message timestamp. */
+    lastActiveAt?: number;
+    pinned?: boolean;
     state: "open" | "closed" | "archived";
     busy?: boolean;
   }[];

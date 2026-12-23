@@ -605,7 +605,20 @@
 .ext-tool-list .plugin-icon { width: 19px; height: 19px; }
 .ext-tool-list label[data-off] .plugin-icon { opacity: .55; }
 .ext-tool-list span[title] { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ext-chat-history h2 { font-size: 14px; margin: 3px 6px 10px; }
+.ext-history-heading, .ext-history-select, .ext-history-delete {
+  display: flex; align-items: center; justify-content: space-between; flex: none;
+}
+.ext-history-heading { margin: 0 0 6px 6px; }
+.ext-chat-history h2 { font-size: 14px; margin: 0; }
+.ext-history-select { margin: 0 8px; padding: 6px 0 9px; color: var(--muted); font-size: 12px; }
+.ext-history-select label, .ext-history-check { display: flex; align-items: center; cursor: pointer; }
+.ext-history-select label { gap: 8px; color: var(--text); }
+.ext-history-check { flex: 1; min-width: 0; padding-left: 8px; }
+.ext-history-check:has(:disabled) { opacity: .6; cursor: default; }
+.ext-chat-history input[type=checkbox] { margin: 0; flex: none; accent-color: var(--accent); }
+.ext-history-delete { justify-content: flex-end; border-top: 1px solid var(--divider); margin-top: 5px; padding-top: 8px; }
+.ext-history-error { color: var(--error-text); padding: 6px; font-size: 12px; }
+.ext-history-row > svg { flex: none; color: var(--muted); }
 .ext-history-filters { gap: 4px; margin-bottom: 6px; color: var(--muted); }
 .ext-history-filters button { flex: 1; border-radius: 7px; padding: 6px; font-size: 12px; }
 .ext-history-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }

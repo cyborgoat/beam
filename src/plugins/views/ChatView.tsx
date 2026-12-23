@@ -7,6 +7,7 @@ import { formatElapsed, groupActivity, type ActivityGroup } from "./chatActivity
 import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
 import type { Drafts } from "../../ai/chatDraft";
 import { FileChips, FilePreview, MentionText, type AiComposer } from "../components/ChatContext";
+import { useHistoryProtection } from "../../ai/history";
 import { ChatPrompt } from "../components/ChatPrompt";
 import type { EditorTab } from "../editorTransfer";
 import { SessionTabs } from "./ChatSessions";
@@ -141,6 +142,7 @@ function Message({ message, run, openLink, dispatch, editable, retry }: Pick<Cha
 export default function ChatBody(props: ChatProps) {
   const { view, run, openLink, feedback, grip } = props;
   const { drafts } = props;
+  const setDirtyId = useHistoryProtection(props.ai ? view.sessions : undefined, drafts);
   const activeId = view.sessions?.activeId ?? view.navigationKey;
   const incoming = props.tab?.draft;
   // Apply launcher text once, without bringing it back on session switches.
@@ -197,7 +199,7 @@ export default function ChatBody(props: ChatProps) {
     </MessageScroller.Provider>
     {props.toolRun ? <ToolProgress run={props.toolRun} /> : pinned && view.status && <Status status={view.status} />}
     {feedback}
-    <ChatPrompt key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
+    <ChatPrompt onDirty={setDirtyId} key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />
     {grip}

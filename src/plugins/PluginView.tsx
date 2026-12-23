@@ -926,7 +926,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         </button>}
         {chat && !setupRequired && actionsTrigger}
         {chatSessions && <History sessions={chatSessions} dispatch={dispatch} anchor={actionsTriggerRef}
-          inlineDrafts={inlineChat ? drafts : undefined}
+          inlineDrafts={inlineChat ? drafts : undefined} aiDrafts={target.pluginId === AI_CHAT_ID ? drafts : undefined}
           open={actionMenu === "history"} onClose={closeActions} />}
         {documentForm && view.toolbar?.map(action => {
           const Icon = action.icon && resolveIconGlyph(action.icon);

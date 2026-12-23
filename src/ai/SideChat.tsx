@@ -167,7 +167,7 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
           onClick={() => setMenu(menu === "actions" ? null : "actions")}>
           <Ellipsis size={18} aria-hidden="true" />
         </button>
-        {sessions && <History sessions={sessions} inlineDrafts={drafts} dispatch={dispatch}
+        {sessions && <History sessions={sessions} inlineDrafts={drafts} aiDrafts={drafts} dispatch={dispatch}
           anchor={actionsTrigger} open={menu === "history"} onClose={closeMenu} />}
       </>}
       <button className="icon-button" title="Collapse Quick AI (Esc)" aria-label="Collapse Quick AI"

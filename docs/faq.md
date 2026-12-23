@@ -56,6 +56,10 @@ Search for part of the file name without filters. Check that its folder and file
 
 Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat. If you used the legacy AI Chat plugin, your profiles and conversations carry over. Re-enter saved API keys once because the built-in worker has a new credential identity.
 
+## Where did my older chats go?
+
+Open **… → Chat History → Archived** under the same Beam AI profile and choose a chat to restore it. Beam archives inactive conversations after three days by default and never deletes them automatically. Pin a chat to keep it in Recent, or change the interval in **Settings → Beam AI → History & privacy**.
+
 ## What can an AI model see?
 
 With tools off, chats send conversation text and any files you attach to the configured provider. The filename and text remain in the local conversation and are sent again when you follow up. Preview files before sending. Deleting a chat removes its local snapshots. Turning on tools also sends available tool definitions and command names. Enabled integrations can send results, including private text, to the active model across all chats and profiles without another prompt. You still review edits and confirm destructive actions separately. Providers may retain content, and model responses can quote it in later turns.

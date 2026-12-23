@@ -35,7 +35,7 @@ struct Ticket {
 
 static PENDING: LazyLock<Mutex<HashMap<String, Ticket>>> = LazyLock::new(Default::default);
 
-fn context(config: &Config) -> String {
+pub(super) fn context(config: &Config) -> String {
     use sha2::{Digest, Sha256};
     let identity = (
         config.options.profile(AI_ID).map(|p| &p.id),
@@ -363,6 +363,7 @@ pub async fn agent_request(
     tauri::async_runtime::spawn_blocking(move || {
         let result = match req.op.as_str() {
             "status" | "enable" | "integration" | "clear" => status(&app, &req, &label)?,
+            op if op.starts_with("history.") => history::request(&app, &label, op, &req.value)?,
             "compareSet" => storage_change(&app, &req, &req.value)?,
             _ => {
                 check_access(&app, &req)?;

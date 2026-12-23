@@ -1140,6 +1140,7 @@ pub fn run() {
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;
             plugins::dynamic::reminders::start(app.handle());
+            plugins::dynamic::history::start(app.handle());
             #[cfg(debug_assertions)]
             plugins::dynamic::listen_for_local_installs(app.handle());
             {
@@ -1212,6 +1213,7 @@ pub fn run() {
             if let tauri::RunEvent::WindowEvent {
                 ref label, event: WindowEvent::Destroyed, ..
             } = _event {
+                plugins::dynamic::history::forget_window(label);
                 if label.starts_with(editor_windows::PREFIX) {
                     editor_windows::destroyed(_app, label);
                 }

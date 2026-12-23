@@ -7,6 +7,12 @@ type Session = {
   title: string;
   state: "open" | "closed" | "archived";
   updatedAt: number;
+  lastActiveAt?: number;
+  pinned?: boolean;
+  pinChangedAt?: number;
+  archivedAt?: number;
+  archiveOrigin?: "manual" | "auto";
+  stateChangedAt?: number;
 };
 type QuickChat = { item: Session; messages: UIMessage[] };
 type Index = { activeId: string; items: Session[] };
@@ -64,7 +70,7 @@ export class Sessions {
       sessions.changes = new BroadcastChannel(sessions.key);
       sessions.changes.onmessage = ({ data }) => {
         if (typeof data !== "string") return;
-        void sessions.syncItem(data).catch(() => {
+        void sessions.syncItems([data]).catch(() => {
           sessions.saveError = "Could not refresh chat history.";
           sessions.render();
         });
@@ -97,6 +103,7 @@ export class Sessions {
     if (!this.key) return undefined;
     return {
       ...actions,
+      historyScope: this.key,
       activeId: this.activeId,
       items: this.items.map(item => ({ ...item, busy: this.conversations.get(item.id)?.busy })),
     };
@@ -151,6 +158,11 @@ export class Sessions {
       await this.storage.set(this.key + ":" + item.id, JSON.stringify(messages));
       if (existing) {
         existing.updatedAt = item.updatedAt;
+        existing.lastActiveAt = Math.max(item.lastActiveAt ?? 0, existing.lastActiveAt ?? 0, item.updatedAt);
+        if ((item.pinChangedAt ?? 0) > (existing.pinChangedAt ?? 0)) {
+          existing.pinned = item.pinned;
+          existing.pinChangedAt = item.pinChangedAt;
+        }
         const chat = this.conversations.get(item.id);
         if (chat) chat.messages.splice(0, chat.messages.length, ...messages);
       } else {
@@ -251,7 +263,7 @@ export class Sessions {
     if (!value.trim() || this.current.busy) return;
     const item = this.items.find(item => item.id === this.activeId)!;
     if (!item.updatedAt) item.title = Array.from(value.trim().replace(/\s+/g, " ")).slice(0, 64).join("");
-    item.updatedAt = Date.now();
+    item.lastActiveAt = item.updatedAt = Date.now();
     void this.current.send(value, context);
     void this.save(item);
   }
@@ -286,17 +298,25 @@ export class Sessions {
     else this.create();
   }
 
-  private async syncItem(id: string) {
-    const item = this.items.find(other => other.id === id);
-    if (!item?.updatedAt) return;
+  private async syncItems(ids: string[]) {
     await this.pending;
+    const changed = new Set(ids);
     const index = await this.storage.getJson<Index>(this.key);
-    const saved = index?.items.find(other => other.id === id) ??
-      (await this.storage.getJson<QuickChat>(this.key + ":quick:" + id))?.item;
-    if (!saved) await this.dismiss(item);
-    else {
-      item.title = saved.title;
-      if (saved.state === "archived") await this.dismiss(item, "archived");
+    const saved = new Map(index?.items.map(item => [item.id, item]));
+    // Dismiss background tabs first so a deleted chat is never selected as a fallback.
+    const affected = this.items.filter(item => item.updatedAt && changed.has(item.id))
+      .sort((a, b) => Number(a.id === this.activeId) - Number(b.id === this.activeId));
+    for (const item of affected) {
+      const row = saved.get(item.id) ?? (await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id))?.item;
+      if (!row) { await this.dismiss(item); continue; }
+      item.title = row.title;
+      item.pinned = row.pinned;
+      item.pinChangedAt = row.pinChangedAt;
+      item.lastActiveAt = Math.max(item.lastActiveAt ?? 0, row.lastActiveAt ?? row.updatedAt);
+      item.archivedAt = row.archivedAt;
+      item.archiveOrigin = row.archiveOrigin;
+      item.stateChangedAt = row.stateChangedAt;
+      if (row.state === "archived") await this.dismiss(item, "archived");
       else if (item.state === "archived") item.state = "closed";
     }
     this.render();
@@ -304,7 +324,7 @@ export class Sessions {
 
   // Inline chat can see chats from other windows. Patch just the requested row
   // and its pending quick copy, keeping unrelated tabs and their focus intact.
-  private async editHistory(item: Session, operation: "rename" | "archive" | "restore" | "delete", title?: string) {
+  private async editHistory(item: Session, operation: "rename" | "archive" | "restore" | "delete" | "pin" | "unpin" | "read", title?: string) {
     const id = item.id;
     if (operation === "archive" || operation === "delete") this.stop(item);
     await this.pending;
@@ -313,10 +333,25 @@ export class Sessions {
     const saved = index?.items.find(other => other.id === id);
     const quick = await this.storage.getJson<QuickChat>(quickKey);
     if (!saved && !quick && operation !== "delete") throw Error("This conversation is no longer available.");
+    const now = Date.now();
     const update = (row: Session) => {
       if (operation === "rename" && title) row.title = title;
-      if (operation === "archive") row.state = "archived";
-      if (operation === "restore") row.state = this.quick ? "closed" : "open";
+      if (operation === "read" || operation === "restore") row.lastActiveAt = now;
+      if (operation === "pin" || operation === "unpin") {
+        row.pinned = operation === "pin";
+        row.pinChangedAt = now;
+      }
+      if (operation === "archive") {
+        row.state = "archived";
+        row.archivedAt = row.stateChangedAt = now;
+        row.archiveOrigin = "manual";
+      }
+      if (operation === "restore") {
+        row.state = this.quick ? "closed" : "open";
+        row.stateChangedAt = now;
+        delete row.archivedAt;
+        delete row.archiveOrigin;
+      }
     };
     if (operation === "delete") {
       await this.storage.remove(quickKey);
@@ -337,10 +372,10 @@ export class Sessions {
     }
     if (operation === "delete") await this.storage.remove(this.key + ":" + id);
     this.changes?.postMessage(id);
+    update(item);
     if (operation === "delete" || operation === "archive") {
       await this.dismiss(item, operation === "archive" ? "archived" : undefined);
     } else if (operation === "restore") await this.activate(item);
-    else update(item);
     this.saveError = undefined;
   }
 
@@ -359,6 +394,9 @@ export class Sessions {
       this.current.messages.push(...messages.slice(0, index));
       this.current.branchDraft = { text: textOf(source), ...contextOf(source) };
       return;
+    }
+    if (action === "history.sync" && id === this.key && Array.isArray(payload)) {
+      return this.syncItems(payload.filter((id): id is string => typeof id === "string"));
     }
     if (this.quick && action === "history") return this.refreshHistory();
     if (this.quick && action === "transferred") {
@@ -380,6 +418,10 @@ export class Sessions {
     if (!item) return;
     if (action === "select") {
       await this.activate(item);
+      if (item.updatedAt) {
+        if (this.quick) return this.editHistory(item, "read");
+        item.lastActiveAt = Date.now();
+      }
       return this.save();
     }
     if (!this.quick && action === "close") {
@@ -388,6 +430,7 @@ export class Sessions {
       return this.save();
     }
     if (!item.updatedAt || !this.key) return;
+    if (action === "pin" || action === "unpin") return this.editHistory(item, action);
     if (action === "rename") {
       const title = typeof payload === "string" ? payload.trim() : "";
       if (!title || title.length > 100 || title === item.title) return;

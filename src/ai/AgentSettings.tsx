@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PluginIcon } from "../PluginIcon";
-import { Alert, Button, ConfirmDialog, Switch } from "../ui/controls";
+import { Alert, Button, ConfirmDialog, Select, Switch } from "../ui/controls";
 import { agentRequest, useAgentStatus } from "./access";
 import "./tools.css";
 
@@ -70,10 +70,27 @@ export function AgentTools({ enabled }: { enabled: boolean }) {
   );
 }
 
+const periods = ["Never", "3 days", "7 days", "14 days", "30 days"];
 export function AgentSettings({ enabled }: { enabled: boolean }) {
   const [error, problem] = useState("");
   const [clear, confirm] = useState(false);
   const [notice, notify] = useState("");
+  const [days, setDays] = useState<number>();
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    void agentRequest<number>("history.policy").then(setDays).catch(reason => problem(String(reason)));
+  }, []);
+  async function changePeriod(period: string) {
+    setSaving(true);
+    problem("");
+    try {
+      setDays(await agentRequest<number>("history.setPolicy", parseInt(period, 10) || 0));
+    } catch (reason) {
+      problem(String(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
   async function clearHistory() {
     notify("");
     problem("");
@@ -89,6 +106,14 @@ export function AgentSettings({ enabled }: { enabled: boolean }) {
     <>
       <section className="plugin-section">
         <h2 className="preferences-section-label">History & privacy</h2>
+        <div className="preference-card">
+          <div className="plugin-row">
+            <span>Auto-archive inactive chats</span>
+            <Select label="Auto-archive inactive chats" options={periods} disabled={days === undefined || saving}
+              value={days ? days + " days" : "Never"} onChange={changePeriod} />
+          </div>
+        </div>
+        <p className="ai-hint">Applies to all profiles. Pinned chats, active conversations, drafts and running replies stay in Recent. Archiving never deletes a chat.</p>
         <Button disabled={enabled} onClick={() => confirm(true)}>
           Clear chat history…
         </Button>

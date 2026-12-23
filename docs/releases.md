@@ -35,6 +35,10 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- Beam AI archives inactive chats after three days by default. Change the interval in History & privacy, pin chats you want to keep in Recent, or select several chats to delete with one confirmation.
+
 ### Beam 0.1.16
 
 - **Quick AI** opens Beam AI inline. Use the **…** menu for **New Chat**, **Chat History** and **Beam AI Settings**. Choose **Open in Separate Window** to move the conversation and draft to a tab. Existing profiles, chats and the `ai` alias carry over.

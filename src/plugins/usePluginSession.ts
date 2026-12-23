@@ -78,6 +78,11 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
         session.discardUndo();
         setRuns(previous => new Map(previous));
       })) : [];
+    if (pluginId === AI_CHAT_ID) {
+      listeners.push(listen<{ scope: string; ids: string[] }>("beam://chat-history", ({ payload }) => {
+        session.dispatch({ type: "action", actionId: "history.sync", itemId: payload.scope, payload: payload.ids });
+      }));
+    }
     return () => {
       for (const stop of listeners) void stop.then(off => off(), () => {});
       if (sideContext) void session.closeSideChat();

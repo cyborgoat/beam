@@ -173,7 +173,7 @@ test("inline chat keeps an unsent session accessible after starting another chat
   assert.equal(chat.activeId, first);
 });
 
-test("inline chat switches between profile history and quick chats without modifying the window index", async () => {
+test("inline chat reads only update activity, preserving window tabs and message timestamps", async () => {
   const { load, values } = fixture();
   const panel = await load({}, "tab");
   await send(panel, "Saved in the window");
@@ -194,7 +194,9 @@ test("inline chat switches between profile history and quick chats without modif
   assert.equal(textOf(sidebar.current.messages[0]), "From the launcher");
   await sidebar.action("new");
   assert.equal(sidebar.activeId, blank);
-  assert.deepEqual([...values], before);
+  const withoutActivity = entries => entries.map(([key, value]) => [key,
+    JSON.parse(value, (field, v) => field === "lastActiveAt" ? undefined : v)]);
+  assert.deepEqual(withoutActivity([...values]), withoutActivity(before));
   await send(sidebar, "From this plugin");
   await sidebar.action("new");
   assert.notEqual(sidebar.activeId, blank);
@@ -207,6 +209,50 @@ test("inline chat switches between profile history and quick chats without modif
   assert.equal(textOf(panel.current.messages[2]), "Continue this in the window");
   assert.equal(panel.view.items.filter(i => i.id === saved).length, 1);
   assert.ok(panel.view.items.some(i => i.id === blank));
+});
+
+test("pinning, reading and restoring preserve the last message timestamp", async () => {
+  const { load, values } = fixture();
+  const chat = await load({}, "inline");
+  await send(chat, "Long lived");
+  const id = chat.activeId;
+  const key = chat.transfer().scope + ":quick:" + id;
+  const item = () => JSON.parse(values.get(key)).item;
+  const messageTime = item().updatedAt;
+  await chat.action("pin", id);
+  assert.equal(item().pinned, true);
+  await chat.action("archive", id);
+  assert.equal(item().archiveOrigin, "manual");
+  assert.ok(item().archivedAt >= messageTime);
+  await chat.action("restore", id);
+  assert.equal(item().archivedAt, undefined);
+  assert.equal(item().archiveOrigin, undefined);
+  assert.ok(item().lastActiveAt >= messageTime);
+  await chat.action("unpin", id);
+  assert.equal(item().pinned, false);
+  await chat.action("new");
+  await chat.action("select", id);
+  assert.equal(item().updatedAt, messageTime);
+  assert.equal(chat.view.items.find(row => row.id === id).lastActiveAt, item().lastActiveAt);
+});
+
+test("batch changes cannot select a deleted background tab or affect another profile", async () => {
+  const { load, values } = fixture();
+  const chat = await load({}, "tab");
+  await send(chat, "First");
+  const first = chat.activeId;
+  await chat.action("new");
+  await send(chat, "Second");
+  const second = chat.activeId;
+  const key = chat.transfer().scope;
+  values.set(key, JSON.stringify({ activeId: "", items: [] }));
+  for (const id of [first, second]) values.delete(key + ":" + id);
+  await chat.action("history.sync", "other", false, [first, second]);
+  assert.equal(chat.activeId, second);
+  await chat.action("history.sync", key, false, [first, second]);
+  assert.equal(chat.view.items.length, 1);
+  assert.equal(chat.current.messages.length, 0);
+  assert.ok(![first, second].includes(chat.activeId));
 });
 
 test("sidebar edits survive import and confirmed deletion clears pending and saved copies", async () => {

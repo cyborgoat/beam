@@ -31,6 +31,7 @@ const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024;
 const PLUGIN_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PLUGIN_POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const AI_ID: &str = "ai-chat";
+pub(crate) mod history;
 mod agent;
 pub use agent::*;
 const RESERVED_IDS: &[&str] = &["core", "calculator", "quicklinks"];

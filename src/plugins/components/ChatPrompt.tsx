@@ -1,5 +1,5 @@
 import { ArrowUp, Paperclip, Square } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatView, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "../../ai/broker";
 import { changeText, fileAccept, insertMention, mentionQuery, readTextFiles, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
@@ -9,7 +9,8 @@ import { InlineAction } from "./InlineAction";
 import { FileChips, FilePreview, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
 import type { Dispatch, Run } from "./ViewTools";
 
-export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, drafts, initialDraft, ai }: {
+export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, drafts, initialDraft, ai, onDirty }: {
+  onDirty: (id?: string) => void;
   composerRef?: (node: HTMLFormElement | null) => void;
   view: ChatView; run: Run; dispatch: Dispatch; lockButton?: ReactNode;
   drafts: Drafts; initialDraft?: ChatDraft; ai?: AiComposer;
@@ -34,6 +35,10 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
   const blocked = !!missing || (!!mentions.length && !catalog.options) || reading;
   const [dragging, setDragging] = useState(false);
   const canAttach = !!ai;
+  const dirty = !!(text || textFiles.length || reading);
+  useLayoutEffect(() => {
+    onDirty(dirty ? id : undefined);
+  }, [dirty, id, onDirty]);
 
   useEffect(() => {
     if (initialDraft && id) {
