@@ -9,7 +9,7 @@ import { destinationActions } from "./destinations.ts";
 // The optional chatActivity fields are ignored by earlier SDK v1 hosts.
 function activityLabel(activity: import("@x21labs/beam-plugin-sdk").ChatActivity[]) {
   const calls = activity.filter((a) => a.kind === "tool");
-  if (!calls.length) return;
+  if (!calls.length) return activity.length ? "Thinking" : undefined;
   const pending = calls.find((c) => c.state === "pending");
   if (pending) return pending.name + "…";
   const failed = calls.filter((c) => c.state === "error" || c.state === "unavailable").length;
@@ -17,11 +17,11 @@ function activityLabel(activity: import("@x21labs/beam-plugin-sdk").ChatActivity
   return calls.length === 1 ? "1 tool call" : calls.length + " tool calls";
 }
 
-function activityOf(message: UIMessage, busy: boolean) {
+function activityOf(message: UIMessage, liveParts?: UIMessage["parts"]) {
   const activity: import("@x21labs/beam-plugin-sdk").ChatActivity[] = [];
   for (const part of message.parts) {
     if (part.type === "reasoning" && part.text) {
-      activity.push({ kind: "thinking", text: part.text, active: busy && part.state === "streaming" });
+      activity.push({ kind: "thinking", text: part.text, active: part.state === "streaming" && !!liveParts?.includes(part) });
     } else if (part.type === "dynamic-tool") {
       activity.push({
         kind: "tool",
@@ -39,7 +39,7 @@ function activityOf(message: UIMessage, busy: boolean) {
             ? "success"
             : part.state === "output-error"
               ? "error"
-              : busy
+              : liveParts?.includes(part)
                 ? "pending"
                 : "unavailable",
       });
@@ -112,7 +112,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
         const generating = busy && index === messages.length - 1;
         const body = textOf(message);
         const context = contextOf(message);
-        const activity = activityOf(message, generating);
+        const activity = activityOf(message, generating ? sessions.current.liveParts : undefined);
         return {
           id: message.id,
           role: message.role,

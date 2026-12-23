@@ -81,6 +81,7 @@ test("agent preserves provider IDs, returns approved results once and saves only
   await turn;
   assert.ok(progress.has("Running tools…"));
   assert.ok(progress.has("Preparing reply…"));
+  assert.ok(progress.has("Writing response…"));
   assert.equal(chat.progress, undefined);
   assert.equal(chat.error, undefined);
   assert.equal(closed, true);

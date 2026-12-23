@@ -17,6 +17,12 @@ Use the profile selector to switch models. Each profile has its own connection s
 
 If you used the downloadable version, your conversations and profiles carry over. Re-enter saved keys once for the built-in version.
 
+## Follow a reply
+
+Beam shows what it’s doing from the moment you send a message. If the model shares thinking or calls tools, **Activity** opens automatically. The current step shimmers as Beam works. Expand individual steps to inspect details, or collapse **Activity** to see just the current step.
+
+When Beam needs your approval, the animation and tool timer pause while you review the proposed changes. The answer appears as the model writes it. When the reply finishes, **Activity** collapses. You can reopen the summary below the answer at any time.
+
 ## Work with plugins
 
 Start with a model that supports tool calls. [Install a plugin](plugins.md) and enable its commands. In **Settings → Beam AI → Tools**, turn on **Allow agent tool calls**. Each plugin has one switch shared across chats and model profiles.

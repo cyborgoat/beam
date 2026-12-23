@@ -1,4 +1,5 @@
 import type { ChatActivity } from "@beam/plugin-sdk";
+import type { ToolRun } from "../../ai/broker";
 
 export function formatElapsed(milliseconds: number) {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
@@ -18,6 +19,21 @@ type ToolGroup = {
 };
 
 export type ActivityGroup = Exclude<ChatActivity, Tool> | ToolGroup;
+
+export type ChatProgress = { label: string; run?: ToolRun };
+export type ActiveStage = ChatProgress & { target?: ActivityGroup; paused?: boolean };
+
+// A batch can contain several pending tools. Highlight one stage, without
+// implying that every queued call is executing or awaiting its own approval.
+export function activeStage(groups: ActivityGroup[], { label, run }: ChatProgress): ActiveStage {
+  if (run?.pausedAt !== undefined) return { label: "Waiting for your approval", paused: true, run };
+  if (run?.label) return { label: run.label, run };
+  const pending = groups.filter(group => group.kind === "tool" && group.pending);
+  const target = pending.length === 1 ? pending[0] : undefined;
+  if (target?.kind === "tool") return { label: target.name + "…", target, run };
+  if (run) return { label: run.count === 1 ? "Running tool…" : "Running " + run.count + " tools…", run };
+  return { label, target: groups.find(group => group.kind === "thinking" && group.active) };
+}
 
 // Group display rows only. Calls with the same name may have used different
 // private inputs, even when their visible summaries are identical.

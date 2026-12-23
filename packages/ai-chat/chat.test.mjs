@@ -19,12 +19,14 @@ test("streams Markdown into a single reply and accepts follow-ups", async () => 
   const updates = [];
   const chat = new Conversation(fixtureTransport(), () => {
     const last = chat.messages.at(-1);
-    updates.push({ id: last.id, text: textOf(last) });
+    updates.push({ id: last.id, text: textOf(last), progress: chat.progress });
   });
   await chat.send("Show me some code");
   assert.equal(chat.messages.length, 2);
   assert.equal(new Set(updates.map(update => update.id)).size, 1);
   assert.ok(updates[0].text.length < updates.at(-1).text.length);
+  assert.equal(updates[0].progress, "Writing response…");
+  assert.equal(updates.at(-1).progress, undefined);
   assert.match(textOf(chat.messages[1]), /```js/);
   await chat.send("An arbitrary question");
   assert.match(textOf(chat.messages[3]), /Follow-up/);
@@ -39,6 +41,7 @@ test("stop keeps partial text, rejects overlapping sends and permits a new turn"
   const first = chat.send("Plan my day");
   await chat.send("ignored");
   await first;
+  assert.equal(chat.progress, undefined);
   assert.equal(chat.messages.length, 2);
   const partial = textOf(chat.messages[1]);
   assert.ok(partial && !partial.includes("Check in"));

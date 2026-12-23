@@ -20,8 +20,13 @@ test("streams split reasoning and tool deltas, sending only visible text on foll
     for (let i = 0; i < body.length; i += 7) options.onChunk(body.slice(i, i + 7));
     return { body, status: 200 };
   };
-  const conversation = new Conversation(liveTransport(http, config), () => {});
+  const stages = [];
+  const conversation = new Conversation(liveTransport(http, config), () => stages.push(conversation.progress));
   await conversation.send("Hello");
+  assert.ok(stages.includes("Thinking…"));
+  assert.ok(stages.indexOf("Writing response…") > stages.indexOf("Thinking…"));
+  assert.ok(stages.indexOf("Running tools…") > stages.indexOf("Writing response…"));
+  assert.equal(stages.at(-1), undefined);
   assert.equal(conversation.error, undefined);
   const [thinking, answer, tool] = conversation.messages[1].parts;
   assert.equal(thinking.type, "reasoning");
@@ -45,6 +50,7 @@ test("handles API failures without showing provider bodies and accepts buffered 
   const conversation = new Conversation(liveTransport(async () => replies.shift(), config), () => {});
   await conversation.send("Hello");
   assert.match(conversation.error, /LLM API Key/);
+  assert.equal(conversation.progress, undefined);
   assert.doesNotMatch(conversation.error, /sensitive/);
   await conversation.send("Hello again");
   assert.equal(textOf(conversation.messages.at(-1)), "Welcome");

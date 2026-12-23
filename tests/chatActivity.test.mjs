@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatElapsed, groupActivity } from "../src/plugins/views/chatActivity.ts";
+import { activeStage, formatElapsed, groupActivity } from "../src/plugins/views/chatActivity.ts";
 
 test("tool time shows whole seconds, minutes and hours", () => {
   assert.equal(formatElapsed(999), "00:00");
@@ -13,6 +13,27 @@ test("tool time shows whole seconds, minutes and hours", () => {
 
 const search = { kind: "tool", name: "Todo · Search tasks", state: "success", input: "", output: "Read tasks" };
 const thought = { kind: "thinking", text: "Checking dates", active: false };
+
+test("only the active step is highlighted, including repeated calls and approval pauses", () => {
+  const thinking = groupActivity([{ ...thought, active: true }]);
+  assert.equal(activeStage(thinking, { label: "Thinking…" }).target, thinking[0]);
+  const pending = { ...search, state: "pending", output: undefined };
+  const groups = groupActivity([thought, search, pending]);
+  const run = { count: 1, startedAt: 100 };
+  const progress = { label: "Running tools…", run };
+  assert.equal(activeStage(groups, progress).target, groups[1]);
+  assert.equal(groups[1].count, 2);
+  const batch = groupActivity([pending, { ...pending, name: "Another tool" }]);
+  assert.equal(activeStage(batch, { ...progress, run: { ...run, count: 2 } }).target, undefined);
+  const applying = { ...run, label: "Applying 1 change…" };
+  const paused = { ...applying, pausedAt: 1200 };
+  assert.deepEqual(activeStage(groups, { ...progress, run: paused }),
+    { label: "Waiting for your approval", paused: true, run: paused });
+  assert.equal(activeStage(groups, { ...progress, run: applying }).label, applying.label);
+  const writing = activeStage(groupActivity([thought, search]), { label: "Writing response…" });
+  assert.equal(writing.target, undefined);
+  assert.equal(writing.label, "Writing response…");
+});
 
 test("repeated calls keep their count and share a single visible result and thinking row", () => {
   const parts = [thought, search, search, thought, { ...thought, text: "Checking lists", active: true }];

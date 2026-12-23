@@ -194,7 +194,8 @@
 .ext-chat .ext-status, .ext-transform .ext-status { border: 0; }
 .ext-chat > .ext-status { overflow: visible; padding: 4px 16px 8px; line-height: 20px; }
 .ext-tool-elapsed {
-  margin-inline-start: auto;
+  flex: none;
+  margin-inline-start: 6px;
   font-variant-numeric: tabular-nums;
   font-size: 11px;
   line-height: 18px;
@@ -325,6 +326,40 @@
   line-height: 1.4;
 }
 .ext-activity summary { cursor: pointer; }
+.ext-activity-group[open] > summary > [role="status"],
+.ext-activity-group:not([open]) > summary > .ext-activity-title { display: none; }
+.ext-messages > .ext-progress-line { margin-top: 10px; }
+.ext-shimmer, .ext-approval { color: var(--text); font-weight: 500; }
+.ext-approval {
+  background: var(--selected);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+@keyframes chat-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ext-activity summary > svg:last-child { transition: transform 150ms ease; }
+  @supports (background-clip: text) {
+    .ext-shimmer {
+      background: linear-gradient(105deg, var(--muted) 35%, var(--text) 50%, var(--muted) 65%) 100% 0 / 300% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: chat-shimmer 2s linear infinite;
+    }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .ext-activity-group::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      opacity: 0;
+      transition: block-size 180ms ease, opacity 150ms ease, content-visibility 180ms allow-discrete;
+    }
+    .ext-activity-group[open]::details-content { block-size: auto; opacity: 1; }
+  }
+}
 .ext-activity summary::-webkit-details-marker { display: none; }
 .ext-activity summary:hover { color: var(--text); }
 .ext-activity svg { flex: none; }

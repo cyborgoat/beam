@@ -23,6 +23,9 @@ export function remainingBytes(messages: UIMessage[]) {
 // The worker consumes the SDK stream directly. Never block Beam's event queue on a reply.
 export class Conversation {
   readonly messages: UIMessage[] = [];
+  // A text-only retry carries old tool results alongside the new stream.
+  // Only parts received in this request can be active.
+  liveParts: UIMessage["parts"] = [];
   private request?: AbortController;
   error?: string;
   textPreview?: ChatTextFile;
@@ -47,12 +50,11 @@ export class Conversation {
   // still take seconds. Keep progress local to the active, cancellable turn.
   get progress() {
     if (!this.busy) return;
-    const message = this.messages.at(-1);
-    if (message?.role === "user") return "Waiting for reply…";
-    if (!message?.parts.some((part) => part.type === "dynamic-tool")) return;
-    const last = message.parts.at(-1);
-    if (last?.type === "text" && last.text) return;
-    const running = message.parts.some(
+    const last = this.liveParts.at(-1);
+    if (!last) return "Waiting for reply…";
+    if (last.type === "reasoning" && last.state === "streaming") return "Thinking…";
+    if (last.type === "text" && last.text) return "Writing response…";
+    const running = this.liveParts.some(
       (part) => part.type === "dynamic-tool" &&
         (part.state === "input-streaming" || part.state === "input-available"),
     );
@@ -63,6 +65,7 @@ export class Conversation {
     if (this.request) this.retryId = this.messages.slice().reverse().find(m => m.role === "user")?.id;
     this.request?.abort();
     this.request = undefined;
+    this.liveParts = [];
   }
 
   retry(id: string) {
@@ -108,6 +111,7 @@ export class Conversation {
           continue;
         if ((message.metadata as { retryable?: boolean } | undefined)?.retryable)
           this.retryId = history.at(-1)?.id;
+        this.liveParts = message.parts;
         this.messages[index] = activity.length ? { ...message, parts: [...activity, ...message.parts] } : message;
         this.onChange();
       }
@@ -118,6 +122,7 @@ export class Conversation {
     } finally {
       if (this.request === request) {
         this.request = undefined;
+        this.liveParts = [];
         this.onChange();
       }
     }
