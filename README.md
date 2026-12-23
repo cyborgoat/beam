@@ -10,7 +10,25 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p align="center">Beam is a free, open-source desktop launcher for macOS and Windows. Use the keyboard to launch apps, search local files and folders, preview documents and run commands.</p>
+<p align="center">Beam is a free, open-source keyboard launcher for macOS and Windows. Launch apps, search local files offline and run commands from one search bar.</p>
+
+<p align="center">
+  <a href="#download"><strong>Download Beam</strong></a> ·
+  <a href="https://beam.x21labs.com/docs/install">Getting started</a> ·
+  <a href="https://beam.x21labs.com/plugins">Plugins</a> ·
+  <a href="#beam-ai">Beam AI</a>
+</p>
+
+<p align="center">
+  <a href="https://beam.x21labs.com/launcher/beam-demo.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="apps/website/public/launcher/beam-demo-poster.webp">
+      <img src="docs/media/beam-demo.gif" width="800" alt="Beam calculates a total, finds Project Brief.pdf with a file filter and copies its path from Actions.">
+    </picture>
+  </a>
+</p>
+
+<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 11-second tour</a> · <a href="https://beam.x21labs.com/examples/documents.mp4">Preview PDFs and Markdown in 6 seconds</a></p>
 
 ## What can I do with Beam?
 
@@ -29,13 +47,22 @@ Local file search works offline and matches names and paths. You choose which fo
 
 ## Beam AI
 
+Ask Beam AI to plan tomorrow’s work. In this [14-second demo](https://beam.x21labs.com/ai/todos.mp4), Beam proposes three tasks. Select just two and Beam adds them to your work list.
+
+<p align="center">
+  <a href="https://beam.x21labs.com/ai/todos.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="apps/website/public/ai/todos-poster.webp">
+      <img src="docs/media/review-tasks.gif" width="720" alt="Beam AI proposes three tasks. The user deselects printing and applies the other two changes.">
+    </picture>
+  </a>
+</p>
+
 Type `@` in a chat to choose an enabled plugin or action. In a plugin’s Quick AI panel, choose `@current` to reference a saved task or note. Undo supported changes during the same session. Attach UTF-8 text files with the paperclip or drop them into the chat. Sent files stay with the conversation and are shared with your configured model on follow-ups.
 
-Open **Settings → Beam AI** to connect an OpenAI-compatible model or disable Beam AI. Use `ai` for a quick question. The **…** menu opens chat history or moves the conversation into a separate window. Beam archives inactive chats after three days by default. Pin a chat to keep it in Recent or change the interval in **History & privacy**. In a plugin with AI tools, choose **Quick AI** or press ⌘J / Ctrl+J to chat alongside your work. To let a tool-capable model work with enabled plugins, open **Settings → Beam AI → Tools** and switch on **Allow agent tool calls**. Choose which plugins are available with one switch per plugin. You can inspect proposed edits, choose which to apply and revoke access at any time. See the [setup guide](docs/ai-chat.md) and [privacy FAQ](docs/faq.md#what-can-an-ai-model-see).
+Open **Settings → Beam AI** to connect an OpenAI-compatible model or disable Beam AI. Use `ai` for a quick question. The **…** menu opens chat history or moves the conversation into a separate window. Beam archives inactive chats after three days by default. Pin a chat to keep it in Recent or change the interval in **History & privacy**. In a plugin with AI tools, choose **Quick AI** or press ⌘J / Ctrl+J to chat alongside your work.
 
-Updated plugins can show a multi-day agenda, recover unfinished edits, generate passwords in masked fields and let you select a screen color. See the [SDK controls](docs/plugin-developer-guide.md#workspace-views-and-controls).
-
-Plugins can schedule local reminders. Leave Beam running in the tray to see reminders in the top-right corner, even when the launcher is hidden. You can open the item, snooze for ten minutes or dismiss it.
+To let a tool-capable model work with enabled plugins, open **Settings → Beam AI → Tools** and switch on **Allow agent tool calls**. Choose which plugins are available with one switch per plugin. You can inspect proposed edits, choose which to apply and revoke access at any time. See the [setup guide](docs/ai-chat.md) and [privacy FAQ](docs/faq.md#what-can-an-ai-model-see).
 
 ## Download
 
@@ -113,6 +140,10 @@ Open **Settings → Plugins → Installed** to enable or disable plugins, open a
 Try the examples from Calculator’s Overview in Beam, or edit a calculation in its Settings preview. In Quicklinks, start from a search template and preview the destination before saving. Both plugins come with Beam.
 
 ## Downloadable plugins
+
+Updated plugins can show a multi-day agenda, recover unfinished edits, generate passwords in masked fields and let you select a screen color. See the [SDK controls](docs/plugin-developer-guide.md#workspace-views-and-controls).
+
+Plugins can schedule local reminders. Leave Beam running in the tray to see reminders in the top-right corner, even when the launcher is hidden. You can open the item, snooze for ten minutes or dismiss it.
 
 Try the [interactive starter](https://beam.x21labs.com/docs/build-a-plugin), then create your own plugin with `pnpm create @x21labs/beam-plugin my-plugin`. Follow the [first command tutorial](docs/plugin-developer-guide.md#write-your-first-command) to build and install it using your existing Beam app.
 
