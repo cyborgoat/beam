@@ -20,6 +20,7 @@ import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelE
 import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
 import { beamChatActions, History, type ChatMenu } from "./views/ChatSessions";
+import { calendarRows } from "./views/calendarRows";
 import { FormBody } from "./views/FormView";
 import { DetailBody } from "./views/DetailView";
 import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
@@ -219,8 +220,9 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   }, [sideOpen, onSideChat]);
   const hasEditor = view?.kind === "form" || chat || transform;
   const list = view?.kind === "list" ? view : undefined;
+  const mainFilter = view?.kind === "calendar" ? view.filter : list?.filter;
   const filters = list?.controls?.flatMap(c => c.kind === "filter" ? [c.filter] : []);
-  const activeFilter = list?.filter?.id === filterId ? list?.filter : filters?.find(f => f.id === filterId);
+  const activeFilter = mainFilter?.id === filterId ? mainFilter : filters?.find(f => f.id === filterId);
   const filterOpen = !!activeFilter;
   const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
   const pendingSearch = searchEdit && searchEdit.eventId > acknowledgedEvent ? searchEdit.value : undefined;
@@ -335,7 +337,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
   const flatListItems: ListItem[] = useMemo(() => {
     if (view?.kind === "table") return table.rows;
-    if (view?.kind === "calendar") return view.events.filter(e => e.date === view.date);
+    if (view?.kind === "calendar") return calendarRows(view);
     if (!searchable) return [];
     return searchable.sections.flatMap((section) => section.items);
   }, [view, searchable, table.rows]);
@@ -474,7 +476,31 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     (searchInputRef.current ?? contentRef.current)?.focus({ preventScroll: true });
   }
 
+  const sampler = view?.kind === "form" && !tab
+    ? view.fields.flatMap(field => field.kind === "text" && field.pickColor ? [field.pickColor] : [])[0] : undefined;
+  const sampling = useRef(false);
+  const sampledOnLaunch = useRef(false);
+  const sample = useCallback(async (actionId: string) => {
+    const session = sessionRef.current;
+    if (sampling.current || !session) return;
+    sampling.current = true;
+    try {
+      const color = await commands.pluginPickColor();
+      if (session === sessionRef.current && color) session.dispatch({ type: "action", actionId, payload: color });
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      sampling.current = false;
+    }
+  }, [sessionRef, setError]);
+  useEffect(() => {
+    if (!view || sampledOnLaunch.current) return;
+    sampledOnLaunch.current = true;
+    if (sampler?.launchCommand === target.commandId) void sample(sampler.id);
+  }, [view, sampler, sample, target.commandId]);
+
   const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
+    if (action.id === sampler?.id) return void sample(action.id);
     if (target.pluginId === AI_CHAT_ID && action.id.startsWith("agent.open.") && action.payload) {
       void openAgentDestination(action.payload)
         .catch(reason => setError(errorMessage(reason)));
@@ -502,7 +528,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
-  }, [sessionRef, view, searchValue, searchable, target.pluginId, setError, formDirty]);
+  }, [sampler, sample, sessionRef, view, searchValue, searchable, target.pluginId, setError, formDirty]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -622,7 +648,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       filterId: activeFilter.id,
       value: option.value,
     });
-    if (activeFilter !== list?.filter) trackListChange(eventId);
+    if (activeFilter !== mainFilter) trackListChange(eventId);
     if (!option.value.startsWith("toggle:")) {
       setFilterId(undefined);
       setFilterQuery("");
@@ -729,6 +755,11 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     const element = event.target instanceof HTMLElement ? event.target : null;
     const editing = element !== searchInputRef.current && element?.closest("input, textarea, select, [contenteditable]");
     const modified = event.metaKey || event.ctrlKey || event.altKey;
+    if (sampler?.keybinding && matchesShortcut(event, sampler.keybinding)) {
+      event.preventDefault();
+      if (!event.repeat) dispatchAction(sampler);
+      return;
+    }
     if (editing && view.sensitiveSession && matchesShortcut(event, "mod+KeyL")) {
       const lock = boundAction(event, availableActions);
       if (lock) {
@@ -885,22 +916,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
               </button>
             )}
             {selectedItem && <span className="sr-only" role="status">{selectedItem.title}</span>}
-            {view.kind === "list" && view.filter && (
-              <button
-                type="button"
-                className={"ext-filter-trigger" + (activeFilter === view.filter ? " is-open" : "")}
-                aria-haspopup="menu"
-                aria-expanded={activeFilter === view.filter}
-                onClick={event => toggleFilter(view.filter!.id, event.currentTarget)}
-              >
-                {(() => {
-                  const Icon = view.filter.icon ? resolveIconGlyph(view.filter.icon) : ListFilter;
-                  return <Icon size={14} aria-hidden="true" />;
-                })()}
-                <span>{view.filter.label}</span>
-                {activeFilter === view.filter ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
-            )}
           </>
         ) : (
           <div className="ext-topbar-title">
@@ -908,6 +923,22 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             {chat && badgeLabel !== view.title && (bundle?.connection_profiles.length ?? 0) <= 1 && <span>{badgeLabel}</span>}
             {!ownTitle && view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
+        )}
+        {mainFilter && (
+          <button
+            type="button"
+            className={"ext-filter-trigger" + (activeFilter === mainFilter ? " is-open" : "")}
+            aria-haspopup="menu"
+            aria-expanded={activeFilter === mainFilter}
+            onClick={event => toggleFilter(mainFilter.id, event.currentTarget)}
+          >
+            {(() => {
+              const Icon = mainFilter.icon ? resolveIconGlyph(mainFilter.icon) : ListFilter;
+              return <Icon size={14} aria-hidden="true" />;
+            })()}
+            <span>{mainFilter.label}</span>
+            {activeFilter === mainFilter ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
         )}
         {list?.headerActions?.map(action => <InlineAction key={action.id} action={action} run={dispatchAction} />)}
         {askButton}
@@ -947,7 +978,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             ref={filterPopoverRef}
             className="ext-filter-popover"
             role="dialog"
-            aria-label={activeFilter.label} data-control={activeFilter !== list?.filter || undefined}
+            aria-label={activeFilter.label} data-control={activeFilter !== mainFilter || undefined}
             data-first={activeFilter === filters?.[0] || undefined}
             onKeyDown={handleFilterKeyDown}
           >
@@ -1054,6 +1085,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           <FormBody key={screen}
             view={view}
             acknowledgedEvent={acknowledgedEvent}
+            copyTemporary={async value => { await commands.pluginCopyTemporary(target.pluginId, bundle!.revision, value); }}
             firstInputRef={firstFormInputRef}
             urlDrafts={urlDrafts}
             onUrlDraftChange={(fieldId, value) =>
@@ -1090,7 +1122,10 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             run={dispatchAction} thumbnail={thumbnail} />}
           {view?.kind === "table" && <TableBody view={view} page={table} selectedIndex={selectedIndex}
             select={selectItem} run={dispatchAction} />}
-          {view?.kind === "calendar" && <CalendarBody view={view} dispatch={dispatch} selectedIndex={selectedIndex}
+          {view?.kind === "calendar" && <CalendarBody view={view} dispatch={event => {
+            if (event.type === "date_change") setSelection(null);
+            return dispatch(event);
+          }} selectedIndex={selectedIndex}
             select={selectItem} run={dispatchAction} />}
         </Suspense>
 
@@ -1156,7 +1191,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             description={chat ? "Opening this plugin stops active replies and discards unsent drafts." : "Opening this plugin discards your unsaved changes."}
             confirmLabel={chat ? "Leave and Open" : "Discard and Open"} returnFocus={focusTarget}
             onCancel={() => setPendingHandoff(undefined)}
-            onConfirm={pendingHandoff} />
+            onConfirm={() => void sessionRef.current?.discardRecovery().then(pendingHandoff).catch(reason => setError(errorMessage(reason)))} />
         )}
         {pendingConfirmation?.action.confirmation && (
           <ConfirmDialog {...pendingConfirmation.action.confirmation} returnFocus={focusTarget}

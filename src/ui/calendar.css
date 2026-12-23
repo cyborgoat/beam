@@ -20,6 +20,11 @@
 .ui-calendar .rdp-caption_label { font-size: 14px; }
 .ui-calendar .rdp-day_button:hover { background: var(--selected); }
 .ui-calendar .rdp-selected .rdp-day_button { color: var(--accent); background: var(--selected); font-size: 13px; }
+.ui-calendar[data-counts] .rdp-root { --rdp-day-width: 38px; --rdp-day_button-width: 36px; --rdp-day-height: 34px; --rdp-day_button-height: 32px; margin-bottom: 6px; }
+.ui-calendar[data-counts] .rdp-day_button { position: relative; padding-bottom: 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ui-calendar[data-counts] .rdp-day_button small { position: absolute; bottom: 1px; font-size: 9px; line-height: 10px; color: var(--accent); font-weight: 650; }
+.ui-calendar[data-counts] .ui-marked::after { display: none; }
+.ui-calendar[data-counts] .rdp-selected .rdp-day_button { outline-width: 1px; }
 .ui-calendar .ui-marked { position: relative; }
 .ui-calendar .ui-marked::after {
   content: "";

@@ -217,6 +217,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     this.closing = true;
     this.setState({ closing: true, picker: undefined, error: undefined });
     try {
+      const discards: Page[] = [];
       // Don't discard any tabs until the entire close has been approved.
       for (const page of only ? [only] : this.state.tabs) {
         if (page.pending !== undefined) throw new Error("Wait for this document to finish opening.");
@@ -231,6 +232,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           await commands.closePluginWindow(true);
           return;
         }
+        if (choice === "discard") discards.push(page);
         if (choice === "save") {
           page.session.dispatch({ type: "tab_save" });
           const { tab } = await page.session.checkpoint();
@@ -238,6 +240,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         }
       }
       await Promise.all((only ? [only] : this.state.tabs).map(page => page.mount.finishSideChat?.()));
+      await Promise.all(discards.map(page => page.session?.discardRecovery()));
       if (!only || this.state.tabs.length === 1) await commands.closePluginWindow(false);
       else this.remove(only);
     } catch (reason) {

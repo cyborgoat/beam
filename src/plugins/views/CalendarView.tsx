@@ -1,21 +1,28 @@
-import type { CalendarView } from "@beam/plugin-sdk";
+import type { CalendarView, ListSection } from "@beam/plugin-sdk";
 import { Calendar } from "../../ui/calendar";
 import type { Dispatch, Run } from "../components/ViewTools";
 import { ListBody } from "./ListView";
+import { calendarRows } from "./calendarRows";
+
+const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" });
+const heading = (date: string) => dayLabel.format(new Date(date + "T12:00:00"));
 
 export default function CalendarBody({ view, selectedIndex, dispatch, select, run }: {
   view: CalendarView; selectedIndex: number; dispatch: Dispatch; select: (id: string) => void; run: Run;
 }) {
-  const title = new Date(view.date + "T12:00:00").toLocaleDateString(undefined,
-    { weekday: "long", day: "numeric", month: "long" });
-  const items = view.events.filter(event => event.date === view.date).map(event => ({
-    ...event, meta: event.time ?? event.meta ?? "All day", metaColor: event.color ?? event.metaColor,
-  }));
+  const counts = new Map<string, number>();
+  for (const event of view.events) counts.set(event.date, (counts.get(event.date) ?? 0) + 1);
+  const sections: ListSection[] = [];
+  for (const event of calendarRows(view)) {
+    if (sections.at(-1)?.id !== event.date) sections.push({ id: event.date, title: heading(event.date), items: [] });
+    sections.at(-1)!.items.push({ ...event, meta: event.time ?? event.meta ?? (view.agenda ? undefined : "All day"),
+      metaColor: event.color ?? event.metaColor });
+  }
   return <div className="ext-calendar">
-    <Calendar value={view.date} marked={new Set(view.events.map(e => e.date))}
+    <Calendar value={view.date} marked={new Set(counts.keys())} counts={view.showCounts ? counts : undefined}
       onChange={value => { if (value !== view.date) dispatch({ type: "date_change", value }); }} />
-    <ListBody view={{ kind: "list", title, sections: items.length ? [{ id: view.date, title, items }] : [],
-      emptyState: { title, description: "No events" } }}
+    <ListBody view={{ kind: "list", title: view.title, sections,
+      emptyState: { title: heading(view.date), description: view.agenda ? "Nothing scheduled from this date" : "No events" } }}
       selectedIndex={selectedIndex} onSelect={select} onAction={run} />
   </div>;
 }

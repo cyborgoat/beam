@@ -15,6 +15,41 @@ async function fixture(t) {
   return server;
 }
 
+test("recovery follows checkpoints and explicit discard without restaging", async t => {
+  const server = await fixture(t);
+  const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const calls = [];
+  const recovery = { key: "draft:example", value: "draft text" };
+  let worker;
+  globalThis.window = globalThis;
+  globalThis.Worker = class {
+    constructor() { worker = this; }
+    postMessage(message) {
+      if (message.type === "checkpoint") this.send({ type: "checkpoint", id: message.id });
+      if (message.type === "event") calls.push(message.event.type);
+    }
+    send(data) { this.onmessage({ data }); }
+    terminate() {}
+  };
+  commands.pluginLoadBundle = async () => ({ permissions: ["storage"], code: "", revision: 1, preferences: {} });
+  commands.pluginDraft = async (id, revision, key, value, release) => calls.push([key, value, release]);
+  commands.pluginStorageRemove = async (id, revision, key) => calls.push(key);
+  const session = new PluginSession("fixture", "edit", null, {
+    onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail, onToast: assert.fail,
+  });
+  t.after(() => { session.terminate(); delete globalThis.Worker; delete globalThis.window; });
+  await session.refresh();
+  worker.send({ type: "ready", protocolVersion: 1 });
+  const render = { type: "render", view: { kind: "detail", title: "Edit", body: "Example", metadata: [], recovery } };
+  worker.send(render);
+  worker.send(render);
+  await session.checkpoint();
+  await session.discardRecovery();
+  worker.send(render);
+  assert.deepEqual(calls, [["draft:example", "draft text", false], ["draft:example", null, false], "draft:example", "draft_discard"]);
+});
+
 test("worker startup, dialog deadlines and session isolation", async t => {
   const server = await fixture(t);
   const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");

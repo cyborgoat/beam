@@ -3,6 +3,23 @@ import test from "node:test";
 import { validMessage, viewError } from "./src/protocol.ts";
 
 const render = view => validMessage({ type: "render", view });
+test("agenda, sampler, generator and recovery are opt-in and type checked", () => {
+  const field = { kind: "text", label: "Value", id: "value", value: "" };
+  const form = { kind: "form", title: "Edit", fields: [field], submitLabel: "Save", submitActionId: "save" };
+  const recovery = { key: "draft:example", value: "copy" };
+  assert.ok(render({ ...form, recovery }));
+  assert.ok(!render({ ...form, recovery: { key: "settings", value: "copy" } }));
+  assert.ok(!render({ ...form, recovery, sensitiveSession: true }));
+  assert.ok(!render({ ...form, recovery, fields: [{ ...field, masked: true }] }));
+  assert.ok(render({ ...form, fields: [{ ...field, pickColor: { id: "pick", label: "Pick" } }] }));
+  assert.ok(!render({ ...form, fields: [{ ...field, pickColor: true }] }));
+  assert.ok(render({ ...form, sensitiveSession: true, fields: [{ ...field, masked: true, generator: true }] }));
+  assert.ok(!render({ ...form, fields: [{ ...field, generator: true }] }));
+  const calendar = { kind: "calendar", title: "Schedule", date: "2026-12-23", events: [] };
+  assert.ok(render({ ...calendar, agenda: true, showCounts: true }));
+  assert.ok(!render({ ...calendar, showCounts: 1 }));
+});
+
 test("checklists require unique stable IDs and boolean completion", () => {
   const row = { id: "first", title: "Step", completed: false };
   const accepts = items => render({ kind: "form", title: "Sample", submitLabel: "Save", submitActionId: "save",

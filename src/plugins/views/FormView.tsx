@@ -1,9 +1,10 @@
+import { PasswordGenerator } from "./PasswordGenerator";
 import { DateTimeInput } from "./DateTimeInput";
 import { Checklist } from "./Checklist";
 import { parseTags } from "@beam/plugin-sdk";
 import { formatBytes } from "../../formatBytes";
 import type { ActionItem, FormField, FormView } from "@beam/plugin-sdk";
-import { CalendarDays, Eye, EyeOff, ChevronRight, Link2, Paperclip, Plus, X } from "lucide-react";
+import { CalendarDays, Pipette, Eye, EyeOff, ChevronRight, Link2, Paperclip, Plus, X } from "lucide-react";
 import { IconPicker } from "../../IconPicker";
 import { Choices } from "../../ui/choices";
 import { Select } from "../../ui/controls";
@@ -50,7 +51,9 @@ export function FormBody({
   onFieldChange: sendFieldChange,
   onAction,
   onSubmit,
+  copyTemporary,
 }: {
+  copyTemporary: (value: string) => Promise<void>;
   view: FormView;
   acknowledgedEvent: number;
   firstInputRef: RefObject<HTMLInputElement | null>;
@@ -170,6 +173,19 @@ export function FormBody({
                 value, onChange: (event) => onFieldChange(field.id, event.target.value),
               })}
             />
+            {field.pickColor && <button type="button" className="icon-button ext-pipette"
+              title={field.pickColor.label} aria-label={field.pickColor.label}
+              onClick={() => onAction(field.pickColor!)}><Pipette size={16} /></button>}
+            {field.generator && field.masked && view.sensitiveSession && <PasswordGenerator copy={copyTemporary}
+              apply={password => {
+                const input = document.getElementById(`${prefix}-ext-field-${field.id}`) as HTMLInputElement | null;
+                if (!input) return;
+                setVisible(undefined);
+                input.type = "password";
+                input.value = password;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                input.focus();
+              }} />}
             {layout && field.masked && <button type="button" className="icon-button ext-visibility" tabIndex={-1}
               title={toggleLabel} aria-label={toggleLabel} aria-pressed={!!reveal}
               onMouseDown={event => event.preventDefault()}

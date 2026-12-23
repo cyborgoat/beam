@@ -207,6 +207,35 @@ export class PluginSession {
     if (this.panelError) throw new Error(this.panelError);
   }
 
+  private draftKey?: string;
+  private draftWrite: Promise<void> = Promise.resolve();
+
+  // Serialize stage, transfer and release, including worker replacements.
+  private draft(key: string, value: string | null, release = false) {
+    const revision = this.bundle!.revision;
+    this.draftWrite = this.trackWrite(this.draftWrite.catch(() => {}).then(() =>
+      commands.pluginDraft(this.pluginId, revision, key, value, release)).then(() => {}));
+    void this.draftWrite.catch(() => this.callbacks.onToast("Could not save a recovery copy. Save your work before closing."));
+    return this.draftWrite;
+  }
+
+  async discardRecovery(notify = true) {
+    const key = this.draftKey;
+    if (!key || !this.bundle) return;
+    await this.draftWrite.catch(() => {});
+    await this.trackWrite(commands.pluginStorageRemove(this.pluginId, this.bundle.revision, key));
+    this.draftKey = undefined;
+    if (notify && this.worker && this.rendered) {
+      this.dispatch({ type: "draft_discard", key });
+      await this.checkpoint();
+    }
+  }
+
+  private releaseDraft() {
+    if (this.draftKey) void this.draft(this.draftKey, null, true);
+    this.draftKey = undefined;
+  }
+
   // The SDK processes this after preceding events, including async saves.
   async checkpoint(exportState = false) {
     if (!this.worker || !this.rendered) throw new Error("The editor is unavailable.");
@@ -222,6 +251,7 @@ export class PluginSession {
       this.post({ type: "checkpoint", id, exportState });
     });
     await Promise.all(pendingWrites.get(this.pluginId) ?? []);
+    if (this.draftKey) await this.draft(this.draftKey, null);
     return { snapshot, tab: this.latest?.tab };
   }
 
@@ -267,6 +297,7 @@ export class PluginSession {
   }
 
   private stopWorker() {
+    this.releaseDraft();
     this.broker?.dispose();
     this.broker = undefined;
     this.snapshots.clear();
@@ -324,8 +355,8 @@ export class PluginSession {
         snapshot: this.tab?.snapshot,
         capabilities: [...(this.broker ? ["agent"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
-          "compactViews", "reminders", "checklist",
-          ...(!this.tab ? ["maskedFields", "sensitiveSession", "temporaryClipboard"] : []),
+          "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",
+          ...(!this.tab ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
           "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,
         argument: typeof this.argument === "function" ? this.argument() : this.argument,
@@ -346,6 +377,13 @@ export class PluginSession {
       if (!this.mounted) {
         this.fail("Plugin sent an unsupported view.");
         return;
+      }
+      const recovery = message.view.recovery;
+      if (recovery?.key !== this.draftKey) this.releaseDraft();
+      if (recovery && this.permissions.has("storage") && !message.view.sensitiveSession &&
+          (recovery.key !== this.latest?.recovery?.key || recovery.value !== this.latest.recovery.value)) {
+        this.draftKey = recovery.key;
+        void this.draft(recovery.key, recovery.value);
       }
       this.rendered = true;
       this.latest = message.view;
@@ -452,13 +490,15 @@ export class PluginSession {
         }
         case "storage.get":
           result = await commands.pluginStorageGet(this.pluginId, revision, String(args.key ?? ""));
-          if (this.bundle.tools && this.worker === worker) this.snapshots.set(String(args.key), result as string | null);
+          if (this.bundle.tools && this.worker === worker && !String(args.key).startsWith("draft:")) this.snapshots.set(String(args.key), result as string | null);
           break;
         case "storage.set":
         case "storage.remove": {
           const key = String(args.key ?? "");
           const after = method === "storage.remove" ? null : String(args.value ?? "");
-          if (this.bundle.tools && this.snapshots.has(key)) {
+          if (key === this.draftKey && after === null) {
+            await this.discardRecovery(false);
+          } else if (this.bundle.tools && this.snapshots.has(key)) {
             await this.trackWrite(commands.agentRequest(JSON.stringify({
               op: "compareSet", id: this.pluginId, revision,
               value: { key, before: this.snapshots.get(key), after },

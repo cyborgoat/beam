@@ -356,6 +356,13 @@ Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader
 
 ### Workspace views and controls
 
+Check `ctx.capabilities` before using these extensions.
+
+- **calendarAgenda** — Set `CalendarView.agenda` to group events from the selected date onward and `showCounts` to show daily totals. Send all dated events for markers. Use the same `filter` and segmented `controls` as list views. Handle `date_change`, `filter_change` and `control_change`.
+- **draftRecovery** — With storage permission, supply `recovery: { key, value }` on each dirty editor view, including previews. Use a stable `draft:` key with a unique suffix and a serialized value under 2 MiB. Carry the key in transfer snapshots. The host debounces storage writes for 500 ms and flushes before transfers and on quit. Use `ctx.storage.list()` and `getJson` to find inactive drafts. Check the source identity and revision before saving. Call `ctx.storage.remove(key)` after successful saves, undoing all edits or intentional discard. A confirmed host discard removes the copy and sends `draft_discard` before leaving. Sensitive sessions and masked inputs cannot supply recovery data.
+- **passwordGenerator** — Set `generator: true` on a masked text field in a sensitive session. The host holds the chosen password until form submission. Clipboard permission enables temporary copies.
+- **screenColor** — Add `pickColor: { id, label, keybinding, launchCommand }` to one ordinary text field. Include the action in the form’s actions for keyboard access. Set the optional `launchCommand` only for a dedicated picker command. Selection sends an action with the matching ID and a `#RRGGBB` payload. Cancellation sends nothing. The plugin chooses how to display the value and whether to copy it.
+
 Workspace views use manifest API v1. Every new view requires a title. The [SDK types](../packages/plugin-sdk/src/schema.ts) define the complete payloads.
 
 - **Chat** takes `messages` with stable IDs, roles and rich bodies. Enter sends `chat_submit` with `value`. Shift+Enter inserts a line break. Set `stopAction` during a response and handle its action ID to abort the request. Update the same message ID for each partial response. Keep `navigationKey` stable during a conversation and change it when starting a new one to reset the draft and scroll position. Message actions carry the message ID as `itemId`. Sources use `open_url`. When `chatActivity` is available, attach `activity` entries to a message for collapsible thinking text or tool inputs, status and output. Tool entries are display-only. Set `active` to false when thinking ends or a stream stops.

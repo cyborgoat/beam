@@ -133,6 +133,23 @@
 .ext-form[data-composition] .ext-input[aria-invalid=true] { border-color: var(--error-text); }
 .ext-form .ext-visibility { position: absolute; right: 3px; top: 3px; }
 
+.ext-field:has(.ext-generator-trigger) .ext-input[data-masked-field] { padding-right: 64px; }
+.ext-field .ext-generator-trigger { position: absolute; right: 31px; top: 1px; }
+.ext-chat-popover.ext-generator { padding: 14px; gap: 12px; overflow-y: auto; font-size: 12px; }
+.ext-generator h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.ext-generator :is(label, footer, .ext-generator-preview) { display: flex; align-items: center; gap: 6px; }
+.ext-generator-preview { background: var(--raised); padding: 4px 5px 4px 9px; border-radius: var(--radius-control); }
+.ext-generator-preview input { font: 13px ui-monospace, monospace; background: transparent; border: 0; color: inherit; }
+.ext-generator :is(.ext-generator-preview input, input[type=range]) { flex: 1; min-width: 0; }
+.ext-generator input { accent-color: var(--accent); margin: 0; }
+.ext-generator output { width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.ext-generator-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ext-generator footer { justify-content: space-between; color: var(--muted); }
+.ext-field:has(.ext-pipette) { position: relative; }
+.ext-field:has(.ext-pipette) .ext-input { padding-right: 36px; }
+.ext-field .ext-pipette { position: absolute; right: 3px; bottom: 2px; }
+.ext-field:has(.ext-field-error) .ext-pipette { top: 21px; bottom: auto; }
+
 /* Grouped editors */
 .ext-form[data-composition=grouped] { padding: 0 18px 12px; gap: 0; }
 .ext-form[data-composition=grouped] header { display: flex; align-items: center; gap: 10px; padding: 9px 0; }

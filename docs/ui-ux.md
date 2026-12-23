@@ -4,6 +4,12 @@ Beam’s identity centers on a dotless five-ray scattered light beam: full-color
 
 Beam defaults to System and follows the OS appearance. Dark uses charcoal surfaces, fog-gray text and silver controls. Light keeps the blue accent. Primary actions and checked switches use the accent fill. Active search scope pills use a soft tint. Errors and destructive actions use a muted rose tint. Index status pairs a label with a checkmark, spinner or alert icon.
 
+## Agenda and field controls
+
+Use a segmented control to switch views. The calendar can show counts under dates and group rows from the selected date onward. Arrow-key navigation in the list follows the visible order.
+
+A dice button beside a masked field opens a generator. Applying a password fills only that field. Copy uses the temporary clipboard. The eyedropper hides the launcher for selection and restores its focus and pin preference after selection or cancellation.
+
 ## Reminders and checklists
 
 Show up to three compact 340 px reminders in the top-right work area. Keep focus with the current app until the user chooses Open. The native reminder picker stays visible. Clicking the empty field or starting a keyboard edit fills in a local time one hour ahead. Tabbing through leaves it unset. Checklist composers place tags below the title, compact options above the checklist and notes at the bottom. A checklist sits inside a form, with a count and inline steps. Enter adds a row, Backspace removes an empty row and Alt+Up or Alt+Down moves a row.

@@ -292,6 +292,10 @@ export type FormField =
       kind: "text";
       /** Password input held locally until form_submit. Requires maskedFields. */
       masked?: boolean;
+      /** Host-local generator for masked values. Requires a sensitive session. */
+      generator?: boolean;
+      /** Opens an interactive screen sampler. Successful selection returns an action with a #RRGGBB payload. */
+      pickColor?: ActionItem & { launchCommand?: string };
       id: string;
       label: string;
       value: string;
@@ -434,6 +438,8 @@ export interface ViewLayout<Control = ViewControl> {
   /** Supply on editors that support detaching, including their nested screens in a tab. */
   tab?: TabMetadata;
   controls?: Control[];
+  /** Opt-in local editor recovery. Use a stable draft: key. Omit only when leaving the editor. */
+  recovery?: { key: string; value: string };
   status?: ViewStatus;
   /** Stable identity for focus, selection and scroll restoration. */
   navigationKey?: string;
@@ -540,6 +546,10 @@ export interface GridView extends Workspace {
 
 export interface CalendarView extends Workspace {
   kind: "calendar";
+  /** Group calendar rows by date, starting at the selected date. */
+  agenda?: boolean;
+  showCounts?: boolean;
+  filter?: ListFilter;
   /** Local civil date, YYYY-MM-DD. */
   date: string;
   events: (ListItem & { date: string; time?: string; color?: SemanticColor })[];
@@ -558,6 +568,8 @@ export type PluginEvent =
   | { type: "panel_open"; snapshot?: string }
   | { type: "panel_close" }
   | { type: "tab_save" }
+  /** The host discarded a recovery copy after confirmation. */
+  | { type: "draft_discard"; key: string }
   | { type: "control_change"; controlId: string; value: string }
   | { type: "chat_submit"; value: string; context?: ChatContext }
   | { type: "transform_change"; value: string }

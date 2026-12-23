@@ -33,6 +33,8 @@ Type `@` in a chat to choose an enabled plugin or action. In a plugin’s Quick 
 
 Open **Settings → Beam AI** to connect an OpenAI-compatible model or disable Beam AI. Use `ai` for a quick question. The **…** menu opens chat history or moves the conversation into a separate window. Beam archives inactive chats after three days by default. Pin a chat to keep it in Recent or change the interval in **History & privacy**. In a plugin with AI tools, choose **Quick AI** or press ⌘J / Ctrl+J to chat alongside your work. To let a tool-capable model work with enabled plugins, open **Settings → Beam AI → Tools** and switch on **Allow agent tool calls**. Choose which plugins are available with one switch per plugin. You can inspect proposed edits, choose which to apply and revoke access at any time. See the [setup guide](docs/ai-chat.md) and [privacy FAQ](docs/faq.md#what-can-an-ai-model-see).
 
+Updated plugins can show a multi-day agenda, recover unfinished edits, generate passwords in masked fields and let you select a screen color. See the [SDK controls](docs/plugin-developer-guide.md#workspace-views-and-controls).
+
 Plugins can schedule local reminders. Leave Beam running in the tray to see reminders in the top-right corner, even when the launcher is hidden. You can open the item, snooze for ten minutes or dismiss it.
 
 ## Download

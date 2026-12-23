@@ -95,8 +95,9 @@ pub fn plugin_storage_remove(
         session,
         PluginPermission::Storage,
     )?;
-    db.plugin_kv_remove(&plugin_id, &key)
-        .map_err(crate::error_message)
+    db.plugin_kv_remove(&plugin_id, &key).map_err(crate::error_message)?;
+    drafts::forget(&plugin_id, &key);
+    Ok(())
 }
 
 #[tauri::command]
@@ -114,7 +115,9 @@ pub fn plugin_storage_list(
         session,
         PluginPermission::Storage,
     )?;
-    db.plugin_kv_list(&plugin_id).map_err(crate::error_message)
+    let mut keys = db.plugin_kv_list(&plugin_id).map_err(crate::error_message)?;
+    drafts::hide_open(&plugin_id, &mut keys);
+    Ok(keys)
 }
 
 #[tauri::command]

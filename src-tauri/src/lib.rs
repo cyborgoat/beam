@@ -1034,6 +1034,8 @@ pub fn run() {
             plugins::dynamic::plugin_network_grant,
             plugins::dynamic::plugin_resource,
             plugins::dynamic::agent_request,
+            plugins::dynamic::drafts::plugin_draft,
+            plugins::dynamic::plugin_pick_color,
             plugins::dynamic::plugin_storage_get,
             plugins::dynamic::plugin_copy_temporary,
             plugins::dynamic::plugin_storage_set,
@@ -1213,12 +1215,14 @@ pub fn run() {
             if let tauri::RunEvent::WindowEvent {
                 ref label, event: WindowEvent::Destroyed, ..
             } = _event {
+                plugins::dynamic::drafts::flush(_app, Some(label));
                 plugins::dynamic::history::forget_window(label);
                 if label.starts_with(editor_windows::PREFIX) {
                     editor_windows::destroyed(_app, label);
                 }
             }
             if let tauri::RunEvent::ExitRequested { ref api, .. } = _event {
+                plugins::dynamic::drafts::flush(_app, None);
                 if editor_windows::request_quit(_app) {
                     api.prevent_exit();
                 }

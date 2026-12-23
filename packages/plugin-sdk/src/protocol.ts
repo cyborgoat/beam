@@ -124,6 +124,9 @@ function field(v: unknown): boolean {
       return text(v.value) && /^#[a-f0-9]{6}$/i.test(v.value);
     case "tags":
     case "text":
+      if (v.generator !== undefined && (v.masked !== true || typeof v.generator !== "boolean")) return false;
+      if (v.pickColor !== undefined && (v.kind !== "text" || v.masked || !object(v.pickColor) ||
+          !validAction(v.pickColor) || !strings(v.pickColor, "launchCommand"))) return false;
       if (v.masked !== undefined && (v.kind !== "text" || typeof v.masked !== "boolean" ||
           (v.masked && v.suggestions !== undefined))) return false;
       return text(v.value) && strings(v, "placeholder") &&
@@ -222,6 +225,9 @@ function view(v: unknown): boolean {
   if (
     !object(v) ||
     !actions(v) ||
+    !optional(v.recovery, r => !v.sensitiveSession && object(r) && typeof r.key === "string" &&
+      /^draft:[a-zA-Z0-9._:-]{1,122}$/.test(r.key) && typeof r.value === "string" &&
+      (!Array.isArray(v.fields) || !v.fields.some(f => f?.masked))) ||
     !optional(v.sensitiveSession, s => typeof s === "boolean") ||
     !optional(v.preferredHeight, validHeight) ||
     !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&
@@ -264,7 +270,8 @@ function view(v: unknown): boolean {
           object(item) && validItem(item) && strings(item, "emoji", "imageFileId") &&
           optional(item.swatch, c => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c))));
     case "calendar":
-      return text(v.title) && date(v.date) && array(v.events, e =>
+      return text(v.title) && date(v.date) && optional(v.agenda, b => typeof b === "boolean") &&
+        optional(v.showCounts, b => typeof b === "boolean") && optional(v.filter, validFilter) && array(v.events, e =>
         object(e) && validItem(e) && date(e.date) && strings(e, "time", "color"));
     case "table":
       return text(v.title) && optional(v.pageSize, n => range(n, 1, 200)) &&
@@ -308,6 +315,7 @@ function view(v: unknown): boolean {
         text(v.submitLabel) &&
         text(v.submitActionId) &&
         array(v.fields, field) &&
+        (!Array.isArray(v.fields) || v.fields.every(f => (!f.generator || v.sensitiveSession) && (!f.pickColor || !v.sensitiveSession))) &&
         optional(v.composition, c => v.layout === undefined && formComposition(c, v.fields)) &&
         optional(v.errors, (e) => object(e) && Object.values(e).every(text))
       );

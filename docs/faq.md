@@ -56,6 +56,14 @@ Search for part of the file name without filters. Check that its folder and file
 
 Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat. If you used the legacy AI Chat plugin, your profiles and conversations carry over. Re-enter saved API keys once because the built-in worker has a new credential identity.
 
+## Can plugins recover unfinished edits?
+
+Editors that support recovery keep local copies separate from your saved files. The last half-second of typing may be lost in a crash. Explicitly discarding a draft removes its recovery copy. Recovery is unavailable for sensitive views and masked inputs.
+
+## What does a plugin receive when I pick a screen color?
+
+Beam returns the selected color as a hex value. Press Escape to cancel. On Windows the temporary desktop image used for magnification stays in native memory and is released when the picker closes.
+
 ## Where did my older chats go?
 
 Open **… → Chat History → Archived** under the same Beam AI profile and choose a chat to restore it. Beam archives inactive conversations after three days by default and never deletes them automatically. Pin a chat to keep it in Recent, or change the interval in **Settings → Beam AI → History & privacy**.

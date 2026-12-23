@@ -2,6 +2,10 @@
 
 Beam runs in a single Tauri desktop application. Rust owns native windows, filesystem access, search, and persistence. React renders in the system WebView and owns presentation state, including the query, active view, highlighted result ID, and action menu.
 
+Editor recovery is opt-in. The host stages the latest plugin-scoped draft, writes it to SQLite after 500 ms of inactivity and flushes on checkpoints or quit. The same key follows detached editors. Active drafts stay out of storage listings. Removing a copy cancels pending writes under the same database lock. Sensitive views and masked fields cannot opt in.
+
+The host owns password generation, temporary clipboard writes and color sampling. The macOS sampler uses AppKit. On Windows a native overlay magnifies an in-memory desktop snapshot. Only the selected sRGB hex value crosses the worker boundary.
+
 ```mermaid
 flowchart LR
     OS["Native shortcut, tray, and folder picker"] --> Host["Tauri host"]
