@@ -255,11 +255,69 @@ fn apply(db: &Database, id: i32, snooze: Option<i64>) -> rusqlite::Result<()> {
 }
 
 const WIDTH: f64 = 356.;
+
+#[cfg(any(target_os = "windows", test))]
+fn stack_bounds(
+    area: &tauri::PhysicalRect<i32, u32>,
+    scale: f64,
+    count: usize,
+) -> (i32, i32, i32, i32) {
+    let pixels = |logical: f64| (logical * scale).round() as i32;
+    let width = pixels(WIDTH);
+    let inset = pixels(8.);
+    let x = area.position.x + (area.size.width as i32 - width - inset).max(0);
+    (
+        x,
+        area.position.y + inset,
+        width,
+        pixels(stack_height(count)),
+    )
+}
+
+// Tauri's show() can activate even an initially unfocused window on Windows.
+// Keep both visibility transitions native so hiding and re-showing stay in sync.
+#[cfg(target_os = "windows")]
+fn present(window: &WebviewWindow, count: usize) -> tauri::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, HWND_TOPMOST, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, SWP_SHOWWINDOW,
+    };
+
+    let hwnd = window.hwnd()?;
+    if count == 0 {
+        let flags = SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER;
+        unsafe { SetWindowPos(hwnd, None, 0, 0, 0, 0, flags) }.map_err(std::io::Error::from)?;
+        return Ok(());
+    }
+    let Some(screen) = crate::launcher_screen(window) else {
+        return Ok(());
+    };
+    let (x, y, width, height) = stack_bounds(screen.work_area(), screen.scale_factor(), count);
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            x,
+            y,
+            width,
+            height,
+            SWP_SHOWWINDOW | SWP_NOACTIVATE,
+        )
+    }
+    .map_err(std::io::Error::from)?;
+    Ok(())
+}
+
+fn stack_height(count: usize) -> f64 {
+    (count as f64) * 132. + 8.
+}
+
+#[cfg(not(target_os = "windows"))]
 fn present(window: &WebviewWindow, count: usize) -> tauri::Result<()> {
     if count == 0 {
         return window.hide();
     }
-    let height = (count as f64) * 132. + 8.;
+    let height = stack_height(count);
     window.set_size(tauri::LogicalSize::new(WIDTH, height))?;
     let Some(screen) = crate::launcher_screen(window) else {
         return Ok(());
@@ -349,6 +407,20 @@ mod tests {
     fn snapshot(db: &Database, now: chrono::DateTime<Local>) -> Vec<Alert> {
         due(db, now, |_, _| Some(("Sample".into(), "bell".into()))).unwrap()
     }
+    #[test]
+    fn alerts_use_the_target_work_area_and_scale() {
+        let secondary = tauri::PhysicalRect {
+            position: tauri::PhysicalPosition::new(-2560, -360),
+            size: tauri::PhysicalSize::new(2560, 1400),
+        };
+        assert_eq!(stack_bounds(&secondary, 1.5, 3), (-546, -348, 534, 606));
+        let primary = tauri::PhysicalRect {
+            position: tauri::PhysicalPosition::new(0, 40),
+            size: tauri::PhysicalSize::new(1920, 1040),
+        };
+        assert_eq!(stack_bounds(&primary, 1., 1), (1556, 48, 356, 140));
+    }
+
     #[test]
     fn schedule_survives_restarts_edits_and_snooze_but_not_item_removal() {
         let temp = tempfile::tempdir().unwrap();

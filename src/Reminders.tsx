@@ -25,7 +25,8 @@ export default function Reminders() {
     void commands.reminderAction(id, action).catch(() => setError(id));
   }
 
-  return <main className="reminder-stack" aria-live="polite">
+  // Keep mouse clicks from focusing the webview's buttons. Open requests focus explicitly.
+  return <main className="reminder-stack" aria-live="polite" onMouseDown={event => event.preventDefault()}>
     {alerts.map(alert => {
       const at = new Date(alert.at);
       const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });

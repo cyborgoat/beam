@@ -175,6 +175,7 @@ export function FormBody({
             />
             {field.pickColor && <button type="button" className="icon-button ext-pipette"
               title={field.pickColor.label} aria-label={field.pickColor.label}
+              onMouseDown={event => event.preventDefault()}
               onClick={() => onAction(field.pickColor!)}><Pipette size={16} /></button>}
             {field.generator && field.masked && view.sensitiveSession && <PasswordGenerator copy={copyTemporary}
               apply={password => {

@@ -1,6 +1,7 @@
 //! A short-lived desktop snapshot and loupe. All GDI handles stay on this thread.
+use super::picker_geometry::{LensMetrics, RADIUS};
 use windows::{
-    core::w,
+    core::{w, Owned},
     Win32::{
         Foundation::{HWND, POINT, RECT},
         Graphics::Gdi::*,
@@ -9,14 +10,50 @@ use windows::{
     },
 };
 
+struct Buffer {
+    dc: HDC,
+    _bitmap: Owned<HBITMAP>,
+    previous: HGDIOBJ,
+}
+
+impl Buffer {
+    unsafe fn new(display: HDC, width: i32, height: i32) -> windows::core::Result<Self> {
+        let bitmap = Owned::new(CreateCompatibleBitmap(display, width, height));
+        if bitmap.is_invalid() {
+            return Err(windows::core::Error::from_thread());
+        }
+        let dc = CreateCompatibleDC(Some(display));
+        if dc.is_invalid() {
+            return Err(windows::core::Error::from_thread());
+        }
+        let previous = SelectObject(dc, HGDIOBJ(bitmap.0));
+        if previous.is_invalid() {
+            let error = windows::core::Error::from_thread();
+            let _ = DeleteDC(dc);
+            return Err(error);
+        }
+        Ok(Self {
+            dc,
+            _bitmap: bitmap,
+            previous,
+        })
+    }
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        unsafe {
+            SelectObject(self.dc, self.previous);
+            let _ = DeleteDC(self.dc);
+        }
+    }
+}
+
 #[derive(Default)]
 struct Surface {
     window: HWND,
     display: HDC,
     output: HDC,
-    image: HDC,
-    bitmap: HBITMAP,
-    previous: HGDIOBJ,
 }
 
 impl Drop for Surface {
@@ -27,15 +64,6 @@ impl Drop for Surface {
             }
             if !self.window.is_invalid() {
                 let _ = DestroyWindow(self.window);
-            }
-            if !self.previous.is_invalid() {
-                SelectObject(self.image, self.previous);
-            }
-            if !self.bitmap.is_invalid() {
-                let _ = DeleteObject(HGDIOBJ(self.bitmap.0));
-            }
-            if !self.image.is_invalid() {
-                let _ = DeleteDC(self.image);
             }
             if !self.display.is_invalid() {
                 ReleaseDC(None, self.display);
@@ -56,6 +84,102 @@ pub fn pick() -> Result<Option<String>, String> {
     }
 }
 
+struct Lens {
+    monitor: HMONITOR,
+    bounds: RECT,
+    metrics: LensMetrics,
+    preview: Buffer,
+    circle: Owned<HRGN>,
+}
+
+impl Lens {
+    unsafe fn new(display: HDC, monitor: HMONITOR) -> windows::core::Result<Self> {
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        GetMonitorInfoW(monitor, &mut info).ok()?;
+        let (mut dpi, mut dpi_y) = (0, 0);
+        if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y).is_err() || dpi == 0 {
+            dpi = 96;
+        }
+        let metrics = LensMetrics::new(dpi);
+        let size = metrics.size;
+        let preview = Buffer::new(display, size, size)?;
+        let circle = Owned::new(CreateEllipticRgn(0, 0, size, size));
+        if circle.is_invalid() {
+            return Err(windows::core::Error::from_thread());
+        }
+        SetStretchBltMode(preview.dc, COLORONCOLOR);
+        Ok(Self {
+            monitor,
+            bounds: info.rcMonitor,
+            metrics,
+            preview,
+            circle,
+        })
+    }
+
+    unsafe fn draw(
+        &self,
+        image: HDC,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    ) -> windows::core::Result<()> {
+        let dc = self.preview.dc;
+        let circle = *self.circle;
+        let cell = self.metrics.cell;
+        let size = self.metrics.size;
+        let line = self.metrics.line;
+        let black = HBRUSH(GetStockObject(BLACK_BRUSH).0);
+        let white = HBRUSH(GetStockObject(WHITE_BRUSH).0);
+        let grid = HBRUSH(GetStockObject(GRAY_BRUSH).0);
+
+        // Clip the source at desktop edges without shifting the pixel under the pointer.
+        let (left, cols, dest_x) = self.metrics.span(x, width);
+        let (top, rows, dest_y) = self.metrics.span(y, height);
+        FillRgn(dc, circle, black).ok()?;
+        StretchBlt(
+            dc,
+            dest_x,
+            dest_y,
+            cols * cell,
+            rows * cell,
+            Some(image),
+            left,
+            top,
+            cols,
+            rows,
+            SRCCOPY,
+        )
+        .ok()?;
+
+        let rect = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        for i in 1..=2 * RADIUS {
+            let p = i * cell;
+            FillRect(dc, &rect(p, 0, p + line, size), grid);
+            FillRect(dc, &rect(0, p, size, p + line), grid);
+        }
+
+        // Solid contrasting rings keep the sampled cell visible on light and dark pixels.
+        for offset in 0..4 * line {
+            let brush = if offset < 2 * line { white } else { black };
+            let near = RADIUS * cell - offset;
+            let far = size - near;
+            FrameRect(dc, &rect(near, near, far, far), brush);
+        }
+        FrameRgn(dc, circle, white, 3 * line, 3 * line).ok()?;
+        FrameRgn(dc, circle, black, line, line).ok()
+    }
+}
+
 unsafe fn run() -> windows::core::Result<Option<String>> {
     let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
     let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -63,17 +187,13 @@ unsafe fn run() -> windows::core::Result<Option<String>> {
     let height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
     let mut s = Surface::default();
     s.display = GetDC(None);
-    s.image = CreateCompatibleDC(Some(s.display));
-    s.bitmap = CreateCompatibleBitmap(s.display, width, height);
-    if s.display.is_invalid() || s.image.is_invalid() || s.bitmap.is_invalid() {
+    if s.display.is_invalid() {
         return Err(windows::core::Error::from_thread());
     }
-    s.previous = SelectObject(s.image, HGDIOBJ(s.bitmap.0));
-    if s.previous.is_invalid() {
-        return Err(windows::core::Error::from_thread());
-    }
+    let snapshot = Buffer::new(s.display, width, height)?;
+    let image = snapshot.dc;
     BitBlt(
-        s.image,
+        image,
         0,
         0,
         width,
@@ -102,76 +222,59 @@ unsafe fn run() -> windows::core::Result<Option<String>> {
     let _ = SetForegroundWindow(s.window);
     s.output = GetDC(Some(s.window));
     let _ = ValidateRect(Some(s.window), None);
-    BitBlt(s.output, 0, 0, width, height, Some(s.image), 0, 0, SRCCOPY)?;
+    BitBlt(s.output, 0, 0, width, height, Some(image), 0, 0, SRCCOPY)?;
     SetCursor(Some(cross));
     let mut pressed = false;
     let mut previous: Option<RECT> = None;
     let mut msg = MSG::default();
     let mut point = POINT::default();
     GetCursorPos(&mut point)?;
+    let mut lens = Lens::new(s.display, MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST))?;
     loop {
         let px = point.x - x;
         let py = point.y - y;
-        if let Some(rect) = previous.take() {
+        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        if monitor != lens.monitor {
+            lens = Lens::new(s.display, monitor)?;
+        }
+        let bounds = lens.bounds;
+        let size = lens.metrics.size;
+        let left = lens.metrics.origin(point.x, bounds.left, bounds.right) - x;
+        let top = lens.metrics.origin(point.y, bounds.top, bounds.bottom) - y;
+        let frame = RECT {
+            left,
+            top,
+            right: left + size,
+            bottom: top + size,
+        };
+
+        // Preserve the desktop in the four corners outside the circular clip.
+        let dc = lens.preview.dc;
+        BitBlt(dc, 0, 0, size, size, Some(image), left, top, SRCCOPY)?;
+        if SelectClipRgn(dc, Some(*lens.circle)) == RGN_ERROR {
+            return Err(windows::core::Error::from_thread());
+        }
+        lens.draw(image, px, py, width, height)?;
+        SelectClipRgn(dc, None);
+
+        if let Some(rect) = previous {
+            // Restore only the exposed area so overlapping frames don't flicker.
+            ExcludeClipRect(s.output, left, top, frame.right, frame.bottom);
             BitBlt(
                 s.output,
                 rect.left,
                 rect.top,
                 rect.right - rect.left,
                 rect.bottom - rect.top,
-                Some(s.image),
+                Some(image),
                 rect.left,
                 rect.top,
                 SRCCOPY,
             )?;
+            SelectClipRgn(s.output, None);
         }
-        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        GetMonitorInfoW(monitor, &mut info).ok()?;
-        let bounds = info.rcMonitor;
-        let size = 121;
-        let left = if point.x + size + 24 < bounds.right {
-            px + 20
-        } else {
-            px - size - 20
-        };
-        let top = if point.y + size + 24 < bounds.bottom {
-            py + 20
-        } else {
-            py - size - 20
-        };
-        let lens = RECT {
-            left,
-            top,
-            right: left + size,
-            bottom: top + size,
-        };
-        StretchBlt(
-            s.output,
-            left,
-            top,
-            size,
-            size,
-            Some(s.image),
-            px - 5,
-            py - 5,
-            11,
-            11,
-            SRCCOPY,
-        )
-        .ok()?;
-        let center = RECT {
-            left: left + 55,
-            top: top + 55,
-            right: left + 66,
-            bottom: top + 66,
-        };
-        FrameRect(s.output, &lens, HBRUSH(GetStockObject(BLACK_BRUSH).0));
-        let _ = DrawFocusRect(s.output, &center);
-        previous = Some(lens);
+        BitBlt(s.output, left, top, size, size, Some(dc), 0, 0, SRCCOPY)?;
+        previous = Some(frame);
 
         loop {
             let status = GetMessageW(&mut msg, None, 0, 0).0;
@@ -187,7 +290,7 @@ unsafe fn run() -> windows::core::Result<Option<String>> {
                     pressed = true;
                 }
                 WM_LBUTTONUP if pressed => {
-                    let rgb = GetPixel(s.image, msg.pt.x - x, msg.pt.y - y).0;
+                    let rgb = GetPixel(image, msg.pt.x - x, msg.pt.y - y).0;
                     if rgb == CLR_INVALID {
                         return Err(windows::core::Error::from_thread());
                     }
@@ -202,7 +305,7 @@ unsafe fn run() -> windows::core::Result<Option<String>> {
                 WM_KEYDOWN if msg.wParam.0 == 27 => return Ok(None),
                 WM_PAINT => {
                     let _ = ValidateRect(Some(s.window), None);
-                    BitBlt(s.output, 0, 0, width, height, Some(s.image), 0, 0, SRCCOPY)?;
+                    BitBlt(s.output, 0, 0, width, height, Some(image), 0, 0, SRCCOPY)?;
                     break;
                 }
                 WM_SETCURSOR => {

@@ -8,11 +8,11 @@ Beam defaults to System and follows the OS appearance. Dark uses charcoal surfac
 
 Use a segmented control to switch views. The calendar can show counts under dates and group rows from the selected date onward. Arrow-key navigation in the list follows the visible order.
 
-A dice button beside a masked field opens a generator. Applying a password fills only that field. Copy uses the temporary clipboard. The eyedropper hides the launcher for selection and restores its focus and pin preference after selection or cancellation.
+A dice button beside a masked field opens a generator. Applying a password fills only that field. Copy uses the temporary clipboard. The eyedropper hides the launcher for selection and restores its focus and pin preference after selection or cancellation. On Windows, a circular magnifier beside the pointer shows an 11 × 11 pixel grid. Its size follows the pointer’s display scale while each cell still represents one physical pixel. A black and white outline marks the exact pixel to be sampled.
 
 ## Reminders and checklists
 
-Show up to three compact 340 px reminders in the top-right work area. Keep focus with the current app until the user chooses Open. The native reminder picker stays visible. Clicking the empty field or starting a keyboard edit fills in a local time one hour ahead. Tabbing through leaves it unset. Checklist composers place tags below the title, compact options above the checklist and notes at the bottom. A checklist sits inside a form, with a count and inline steps. Enter adds a row, Backspace removes an empty row and Alt+Up or Alt+Down moves a row.
+Show up to three compact 340 px reminders in the top-right work area. On Windows, use the foreground window’s monitor when an alert arrives. Showing, updating, snoozing or dismissing reminders keeps keyboard focus with the current app, including an active launcher search. Only Open brings Beam forward. The native reminder picker stays visible. Clicking the empty field or starting a keyboard edit fills in a local time one hour ahead. Tabbing through leaves it unset. Checklist composers place tags below the title, compact options above the checklist and notes at the bottom. A checklist sits inside a form, with a count and inline steps. Enter adds a row, Backspace removes an empty row and Alt+Up or Alt+Down moves a row.
 
 ## Design tokens
 

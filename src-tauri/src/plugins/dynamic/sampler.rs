@@ -66,6 +66,10 @@ async fn sample(_: &AppHandle) -> Selection {
         .map_err(crate::error_message)?
 }
 
+#[cfg(any(target_os = "windows", test))]
+#[path = "picker_geometry.rs"]
+mod picker_geometry;
+
 #[cfg(target_os = "windows")]
 #[path = "windows_picker.rs"]
 mod windows_picker;
