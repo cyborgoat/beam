@@ -1,4 +1,5 @@
 import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
+import { watchChanges, type DataChange } from "../ai/dataChanges";
 import { SideChat } from "../ai/SideChat";
 import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
@@ -20,6 +21,7 @@ import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelE
 import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
 import { beamChatActions, History, type ChatMenu } from "./views/ChatSessions";
+import { resolveBatchActions, selectRows, type RowModifiers, type RowSelection } from "./batchSelection";
 import { calendarRows } from "./views/calendarRows";
 import { FormBody } from "./views/FormView";
 import { DetailBody } from "./views/DetailView";
@@ -131,6 +133,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const returnFocus = useRef<HTMLElement | null>(null);
   const [toast, setToast] = useState("");
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
+  const [multi, setMulti] = useState<RowSelection>();
   const [actionMenu, setActionMenu] = useState<ChatMenu>(null);
   const actionsOpen = actionMenu === "actions";
   const [filterId, setFilterId] = useState<string>();
@@ -232,11 +235,13 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     setActionMenu(null);
     setFilterId(undefined);
     setConfirmation(null);
+    setMulti(undefined);
     setUrlDrafts({});
     setSearchEdit(undefined);
   }, [generation, view?.navigationKey]);
 
   useEffect(() => {
+    setMulti(undefined);
     if (!searchable) {
       setSearchEdit(undefined);
       setSelection(current => current && { ...current, returning: true });
@@ -244,6 +249,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   }, [view?.kind]);
 
   function changeSearch(value: string) {
+    setMulti(undefined);
     trackListChange(sessionRef.current?.dispatch({ type: "search_change", value }), value);
   }
 
@@ -349,10 +355,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const ownTitle = composed && composed.kind !== "grouped";
   const previousScreen = useRef<string>(undefined);
   const returning = screen !== undefined && previousScreen.current !== screen;
-  type Change = { pluginId: string; documents: Record<string, string | null>; affectedIds?: string[];
-    changeType?: "create" | "update" | "delete" };
   const pendingChange = useRef<{ eventId: number; ids: Set<string>; anchor?: string; offset: number;
-    documents: Change["documents"]; changeType?: Change["changeType"] } | null>(null);
+    documents: DataChange["documents"]; changeType?: DataChange["changeType"] } | null>(null);
   const previewSelection = !selection || selection.returning ? list?.preview?.itemId : undefined;
   const selectionId = returning ? history.get(screen)?.id ?? previewSelection : previewSelection ?? selection?.id;
   const change = pendingChange.current;
@@ -362,6 +366,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const selectedIndex = foundIndex >= 0 ? foundIndex :
     Math.min(returning ? 0 : selection?.index ?? 0, flatListItems.length - 1);
   const selectedItem = flatListItems[selectedIndex];
+  const batchActions = tab?.presentation !== "picker" && (view?.kind === "list" || view?.kind === "calendar")
+    ? view.batchActions : undefined;
+  const selectedIds = batchActions?.length && pendingSearch === undefined ? multi?.ids : undefined;
+  const reviewIds = useMemo(() => pendingConfirmation?.itemIds && new Set(pendingConfirmation.itemIds), [pendingConfirmation]);
+  const batch = useMemo(() => selectedIds && batchActions
+    ? resolveBatchActions(batchActions, flatListItems, selectedIds) : undefined, [batchActions, flatListItems, selectedIds]);
   const previewId = view?.kind === "list" && view.split ? selectedItem?.id : undefined;
   const trackSelection = list ? list.trackSelection : view && hasSelectableRows(view);
   const trackedId = trackSelection ? selectedItem?.id : previewId;
@@ -388,24 +398,23 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   useEffect(() => {
     pendingChange.current = null;
     if (!bundle?.tools) return;
-    const stop = listen<Change>("beam://agent-data-change", ({ payload }) => {
-      if (payload.pluginId === target.pluginId) {
-        const { documents, affectedIds, changeType } = payload;
-        const eventId = dispatch({ type: "agent_data_change", documents, affectedIds, changeType });
-        if (eventId === undefined) return;
-        const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
-        const top = pane?.getBoundingClientRect().top ?? 0;
-        const first = pane && Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"))
-          .find(row => row.getBoundingClientRect().bottom > top);
-        const prior = pendingChange.current;
-        pendingChange.current = {
-          eventId, ids: new Set([...(prior?.ids ?? []), ...(affectedIds ?? [])]), changeType,
-          documents: { ...prior?.documents, ...documents },
-          anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
-        };
-      }
+    return watchChanges(target.pluginId, payload => {
+      const { documents, affectedIds, changeType } = payload;
+      setMulti(undefined);
+      setConfirmation(current => current?.itemIds ? null : current);
+      const eventId = dispatch({ type: "agent_data_change", documents, affectedIds, changeType });
+      if (eventId === undefined) return;
+      const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
+      const top = pane?.getBoundingClientRect().top ?? 0;
+      const first = pane && Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"))
+        .find(row => row.getBoundingClientRect().bottom > top);
+      const prior = pendingChange.current;
+      pendingChange.current = {
+        eventId, ids: new Set([...(prior?.ids ?? []), ...(affectedIds ?? [])]), changeType,
+        documents: { ...prior?.documents, ...documents },
+        anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
+      };
     });
-    return () => { void stop.then(unlisten => unlisten()); };
   }, [bundle?.tools, target.pluginId, dispatch]);
 
   useEffect(() => {
@@ -423,13 +432,16 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (!change || change.eventId > acknowledgedEvent) return;
     pendingChange.current = null;
     const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
-    if (!pane || !list) return;
+    if (!pane || (!list && view?.kind !== "calendar")) return;
     preserveScroll.current = true;
     const bounds = pane.getBoundingClientRect();
     const rows = Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"));
     const mapped = (id?: string) => id && Object.hasOwn(change.documents, id) ? change.documents[id] : id;
     const anchor = rows.find(row => row.dataset.listId === mapped(change.anchor));
-    if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - bounds.top - change.offset;
+    // Keeping the old first row pinned can hide a newly inserted row just above it.
+    const created = change.changeType === "create" && rows.find(row => change.ids.has(row.dataset.listId!));
+    if (created) created.scrollIntoView({ block: "nearest" });
+    else if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - bounds.top - change.offset;
     const visible = rows.filter(row => {
       if (!change.ids.has(row.dataset.listId!)) return false;
       const rect = row.getBoundingClientRect();
@@ -437,7 +449,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     });
     setChangedIds(prev => new Set([...prev ?? [], ...change.ids]));
     if (change.changeType === "delete") showToast("Item removed");
-    else if (visible.length < change.ids.size) showToast("Updated outside this view");
+    else if (visible.length < change.ids.size) showToast(created ? "More items added outside this view" :
+      change.changeType === "create" ? "Added outside this view" : "Updated outside this view");
     else if (!change.ids.size) showToast("Changes applied");
   }, [acknowledgedEvent]);
 
@@ -467,7 +480,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (history.size > 64) history.delete(history.keys().next().value!);
   }, [screen, selectedItem?.id, history]);
 
-  function selectItem(id: string) {
+  function selectItem(id: string, keys?: RowModifiers) {
+    if (batchActions?.length && pendingSearch === undefined && selectedItem && keys && (keys.metaKey || keys.ctrlKey || keys.shiftKey)) {
+      const next = selectRows(flatListItems, selectedItem.id, multi, id, keys);
+      setMulti(next.ids.size > 1 ? next : undefined);
+      if (!next.ids.has(id)) id = next.anchor;
+    } else setMulti(undefined);
     const index = flatListItems.findIndex((item) => item.id === id);
     if (index < 0) return;
     pendingOpen.cancel();
@@ -499,7 +517,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (sampler?.launchCommand === target.commandId) void sample(sampler.id);
   }, [view, sampler, sample, target.commandId]);
 
-  const runAction = useCallback(({ action, itemId }: ViewAction, confirmed?: true) => {
+  const runAction = useCallback(({ action, itemId, itemIds }: ViewAction, confirmed?: true) => {
     if (action.id === sampler?.id) return void sample(action.id);
     if (target.pluginId === AI_CHAT_ID && action.id.startsWith("agent.open.") && action.payload) {
       void openAgentDestination(action.payload)
@@ -524,7 +542,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       sessionRef.current?.dispatch({ type: "form_submit", actionId: action.id, confirmed, maskedValues });
       return;
     }
-    const eventId = sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId, payload: action.payload, confirmed });
+    if (itemIds) setMulti(undefined);
+    const eventId = sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId, itemIds, payload: action.payload, confirmed });
     if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
@@ -534,13 +553,14 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (!view) return;
     pendingOpen.cancel();
     setActionMenu(null);
+    const entry = batch?.find(candidate => candidate.action === action) ?? { action, itemId };
     if (action.confirmation) {
-      setConfirmation({ action, itemId, generation });
+      setConfirmation({ ...entry, generation });
       return;
     }
-    runAction({ action, itemId });
+    runAction(entry);
     searchInputRef.current?.focus({ preventScroll: true });
-  }, [generation, pendingOpen, runAction, view]);
+  }, [batch, generation, pendingOpen, runAction, view]);
 
   const filterGroupsFiltered = useMemo(() => {
     if (!activeFilter) return [];
@@ -568,11 +588,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     filterPopoverRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
   }, [safeFilterIndex, filterId, filterQuery]);
 
-  const activePrimaryAction = view ? primaryAction(view, selectedItem) : undefined;
-  const availableActions = useMemo(() => view ? resolveActions(view, selectedItem) : [], [view, selectedItem]);
+  const activePrimaryAction = batch ? batch.find(entry => entry.action.style !== "destructive") :
+    view ? primaryAction(view, selectedItem) : undefined;
+  const availableActions = useMemo(() => batch ?? (view ? resolveActions(view, selectedItem) : []), [batch, view, selectedItem]);
 
   function activatePrimary() {
-    if (searchable && pendingSearch !== undefined && searchEdit) {
+    if (!batch && searchable && pendingSearch !== undefined && searchEdit) {
       pendingOpen.queue(searchEdit.eventId, searchEdit.choice ?? null);
     } else if (activePrimaryAction) {
       dispatchAction(activePrimaryAction.action, activePrimaryAction.itemId);
@@ -643,6 +664,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
   function selectFilterOption(option: FilterOption) {
     if (!activeFilter) return;
+    setMulti(undefined);
     const eventId = sessionRef.current?.dispatch({
       type: "filter_change",
       filterId: activeFilter.id,
@@ -706,7 +728,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     }
 
     if (event.target instanceof Element && event.target.closest(".ui-dialog, .ext-chat-popover, .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
-    if (canAsk && (matchesShortcut(event, askShortcut) || (sideOpen && !overlay && event.key === "Escape"))) {
+    if (canAsk && (matchesShortcut(event, askShortcut) || (sideOpen && !overlay && !selectedIds && event.key === "Escape"))) {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) toggleSide();
@@ -730,6 +752,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       if (filterOpen || actionMenu) {
         setFilterId(undefined);
         setActionMenu(null);
+      } else if (selectedIds) {
+        setMulti(undefined);
       } else if (tab?.presentation === "picker") {
         onPop();
       } else if (tab && (panel || (view?.kind === "form" && view.editor))) {
@@ -754,6 +778,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
     const element = event.target instanceof HTMLElement ? event.target : null;
     const editing = element !== searchInputRef.current && element?.closest("input, textarea, select, [contenteditable]");
+    if (batchActions?.length && flatListItems.length > 1 && !editing && pendingSearch === undefined &&
+        !(element === searchInputRef.current && searchValue) && matchesShortcut(event, "mod+KeyA")) {
+      event.preventDefault();
+      setMulti({ anchor: selectedItem.id, ids: new Set(flatListItems.map(item => item.id)) });
+      return;
+    }
     const modified = event.metaKey || event.ctrlKey || event.altKey;
     if (sampler?.keybinding && matchesShortcut(event, sampler.keybinding)) {
       event.preventDefault();
@@ -793,12 +823,13 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         event.preventDefault();
         const step = view.kind === "grid" ? view.columns : 1;
         const index = (selectedIndex + nav * step % flatListItems.length + flatListItems.length) % flatListItems.length;
-        selectItem(flatListItems[index].id);
+        if (batchActions?.length && event.shiftKey && (selectedIndex + nav < 0 || selectedIndex + nav >= flatListItems.length)) return;
+        selectItem(flatListItems[index].id, event.shiftKey ? event : undefined);
         return;
       }
     }
 
-    if (!modified && !event.shiftKey && event.key === "Enter" && (activePrimaryAction || pendingSearch !== undefined)) {
+    if (!batch && !modified && !event.shiftKey && event.key === "Enter" && (activePrimaryAction || pendingSearch !== undefined)) {
       event.preventDefault();
       if (!event.repeat) activatePrimary();
     }
@@ -813,12 +844,13 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     ? availableActions.find(({ action }) => action.id === listPrimary.id && action.keybinding === shortcuts.new)
     : undefined;
   const separateCreate = createHint && createHint.action.id !== activePrimaryAction?.action.id;
-  const primaryKeys = activePrimaryAction && (hasEditor
+  const primaryKeys = activePrimaryAction && (hasEditor || batch
     ? actionKeys(activePrimaryAction.action) : ["↵"]);
-  const commandLabel = transform && paired && !view.badge ? view.title : badgeLabel;
+  const commandLabel = selectedIds ? selectedIds.size + " selected" : transform && paired && !view.badge ? view.title : badgeLabel;
   const controls = view?.controls ?? [];
   const headerTools = (chat || transform) && controls.length === 1 && controls[0].kind === "combobox";
   function changeControl(controlId: string, value: string) {
+    setMulti(undefined);
     const id = dispatch({ type: "control_change", controlId, value });
     if (searchable) trackListChange(id);
   }
@@ -1061,10 +1093,10 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         {view?.kind === "list" && (
           <div key={screen} className={previewId ? "ext-split" : "ext-list-only"}>
             <ListBody
-              changedIds={changedIds} view={view}
+              changedIds={changedIds} selectedIds={selectedIds} view={view}
               selectedIndex={selectedIndex}
-              onSelect={id => {
-                selectItem(id);
+              onSelect={(id, keys) => {
+                selectItem(id, keys);
                 if (tab?.presentation === "picker") {
                   const action = primaryAction(view, flatListItems.find(item => item.id === id));
                   if (action) dispatchAction(action.action, id);
@@ -1123,9 +1155,9 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           {view?.kind === "table" && <TableBody view={view} page={table} selectedIndex={selectedIndex}
             select={selectItem} run={dispatchAction} />}
           {view?.kind === "calendar" && <CalendarBody view={view} dispatch={event => {
-            if (event.type === "date_change") setSelection(null);
+            if (event.type === "date_change") { setMulti(undefined); setSelection(null); }
             return dispatch(event);
-          }} selectedIndex={selectedIndex}
+          }} selectedIndex={selectedIndex} selectedIds={selectedIds} changedIds={changedIds}
             select={selectItem} run={dispatchAction} />}
         </Suspense>
 
@@ -1175,7 +1207,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         {actionsOpen && (
           <ActionPanel
             title={
-              view?.kind === "list" && selectedItem
+              selectedIds ? commandLabel : view?.kind === "list" && selectedItem
                 ? selectedItem.title
                 : view?.title ?? target.title
             }
@@ -1195,11 +1227,17 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         )}
         {pendingConfirmation?.action.confirmation && (
           <ConfirmDialog {...pendingConfirmation.action.confirmation} returnFocus={focusTarget}
+            neutral={!!pendingConfirmation.itemIds && pendingConfirmation.action.style !== "destructive"}
             onCancel={() => setConfirmation(null)}
             onConfirm={() => {
               setConfirmation(null);
               runAction(pendingConfirmation, true);
-            }} />
+            }}>
+            {reviewIds && <div className="ext-batch-review">
+              {flatListItems.filter(row => reviewIds.has(row.id)).map(row =>
+                <div key={row.id}>{row.title}{row.batchNote && <small>{row.batchNote}</small>}</div>)}
+            </div>}
+          </ConfirmDialog>
         )}
       </section>
     </div>

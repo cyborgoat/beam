@@ -1,4 +1,5 @@
 import { agentRequest, type Provider, type Status } from "./access";
+import { storageCommit } from "./dataChanges";
 import { ask as review } from "./Review";
 import { connection, toolCallKey, type Overlay, type Spec } from "./mcp";
 import type { Call, Result } from "../../packages/ai-chat/src/agent";
@@ -14,6 +15,14 @@ type Staged = {
   danger: boolean;
   argument?: string;
 };
+// Only group deletions of individual records through the same tool. Folder
+// operations and removals with broader effects keep their own prompts.
+function deletionId(effect: Staged["effect"]) {
+  const ids = effect.affectedIds;
+  return effect.kind === "storage" && effect.changeType === "delete" && typeof effect.after === "string" &&
+    Array.isArray(ids) && ids.length === 1 && typeof ids[0] === "string" ? ids[0] : undefined;
+}
+
 const failed = (summary: string): Result => ({ error: summary, summary });
 const deny = "Declined. Do not retry.";
 const inactive = "Access changed. Start another turn.";
@@ -390,23 +399,28 @@ export class Broker {
           );
           for (const index of selection) chosen.add(ordinary[index].i);
         }
+        const reviewed = new Set<number>();
         const skipped = new Set<string>();
+        const expected = new Map<string, unknown>();
         for (const item of changes) {
           signal.throwIfAborted();
           const { i, provider: p, effect } = item;
           const k = effect.kind === "storage" ? p.id + ":" + effect.key : undefined;
-          if (item.danger) {
-            const answer = await ask(
-              {
-                title: item.label,
-                description: "Review this action separately.",
-                text: item.detail,
-                confirm: "Confirm",
-                danger: true,
-              },
-              signal,
-            );
-            if (answer.length) chosen.add(i);
+          if (k && !expected.has(k)) expected.set(k, effect.before);
+          if (item.danger && !reviewed.has(i)) {
+            const group = deletionId(effect) ? changes.filter(other =>
+              other.danger && other.provider.id === p.id && calls[other.i].name === calls[i].name &&
+              other.effect.key === effect.key && deletionId(other.effect)) : [item];
+            const answer = await ask(group.length > 1 ? {
+              title: "Review deletions · " + p.name,
+              description: "Choose which items to delete. This cannot be undone.",
+              entries: group, confirm: "Delete", danger: true,
+            } : {
+              title: item.label, description: "Review this action separately.",
+              text: item.detail, confirm: "Confirm", danger: true,
+            }, signal);
+            for (const entry of group) reviewed.add(entry.i);
+            for (const index of answer) chosen.add(group[index].i);
           }
           if (!chosen.has(i)) {
             if (k) skipped.add(k);
@@ -414,6 +428,7 @@ export class Broker {
           }
           try {
             let ticket = item.ticket;
+            let appliedEffect = effect;
             if (k && skipped.has(k)) {
               // Rebuild a selected edit from current storage, never commit the
               // combined snapshot that still contains an unchecked change.
@@ -426,8 +441,13 @@ export class Broker {
                 replacement.effect.key !== effect.key
               )
                 throw Error();
+              // Unchecking a sibling changes the snapshot. Reuse approval only
+              // for the same reviewed deletion on the expected storage version.
+              const sameDeletion = item.danger && deletionId(effect) && deletionId(effect) === deletionId(replacement.effect) &&
+                expected.get(k) === replacement.effect.before && item.label === p.name + " · " + replacement.label &&
+                item.detail === replacement.detail;
               if (
-                !(
+                !sameDeletion && !(
                   await ask(
                     {
                       title: "Review updated change",
@@ -441,11 +461,15 @@ export class Broker {
                 ).length
               )
                 continue;
+              appliedEffect = replacement.effect;
               ticket = await stage(p, item.danger ? { ...replacement.effect, undoable: false } : replacement.effect);
             }
             signal.throwIfAborted();
             if (run) update({ ...run, label: progress(chosen.size) ?? "Applying " + changesLabel(chosen.size) });
+            const notify = k ? storageCommit(p.id, appliedEffect) : undefined;
             const token = await agentRequest<string | null>("commit", ticket, p, status.profile);
+            notify?.();
+            if (k) expected.set(k, appliedEffect.after);
             if (!applied) {
               this.forget(chatId);
               applied = true;

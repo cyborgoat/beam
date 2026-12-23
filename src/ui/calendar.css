@@ -22,18 +22,50 @@
 .ui-calendar .rdp-selected .rdp-day_button { color: var(--accent); background: var(--selected); font-size: 13px; }
 .ui-calendar[data-counts] .rdp-root { --rdp-day-width: 38px; --rdp-day_button-width: 36px; --rdp-day-height: 34px; --rdp-day_button-height: 32px; margin-bottom: 6px; }
 .ui-calendar[data-counts] .rdp-day_button { position: relative; padding-bottom: 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.ui-calendar[data-counts] .rdp-day_button small { position: absolute; bottom: 1px; font-size: 9px; line-height: 10px; color: var(--accent); font-weight: 650; }
-.ui-calendar[data-counts] .ui-marked::after { display: none; }
 .ui-calendar[data-counts] .rdp-selected .rdp-day_button { outline-width: 1px; }
 .ui-calendar .ui-marked { position: relative; }
-.ui-calendar .ui-marked::after {
+.ui-calendar:not([data-counts]) .ui-marked::after,
+.ui-calendar [data-density]::after {
   content: "";
   position: absolute;
   inset: auto 0 3px;
   margin: auto;
-  width: 4px;
-  height: 4px;
+  width: var(--dot-size, 4px);
+  height: var(--dot-size, 4px);
   border-radius: 100%;
   pointer-events: none;
-  background: var(--accent);
+  background: var(--dot-color, var(--accent));
+}
+.ui-calendar [data-density] { --dot-size: 5px; }
+.ui-calendar [data-density="low"] { --dot-color: #6584ad; }
+.ui-calendar [data-density="medium"] { --dot-color: #6ea8fe; }
+.ui-calendar [data-density="high"] { --dot-color: #a5d4ff; }
+:root[data-theme="light"] .ui-calendar [data-density="low"] { --dot-color: #7088a8; }
+:root[data-theme="light"] .ui-calendar [data-density="medium"] { --dot-color: #3475ce; }
+:root[data-theme="light"] .ui-calendar [data-density="high"] { --dot-color: #103f8f; }
+
+.ui-calendar [data-count-label]::before {
+  content: attr(data-count-label);
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 5px);
+  padding: 3px 7px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+  pointer-events: none;
+  visibility: hidden;
+}
+.ui-calendar .rdp-day:first-child [data-count-label]::before { left: -2px; }
+.ui-calendar .rdp-day:last-child [data-count-label]::before { right: -2px; }
+.ui-calendar:not([data-keyboard]) [data-count-label]:hover::before,
+.ui-calendar[data-keyboard] [data-count-label]:focus-visible::before {
+  visibility: visible;
+  transition: visibility 0s 200ms;
 }

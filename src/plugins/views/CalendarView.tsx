@@ -2,13 +2,15 @@ import type { CalendarView, ListSection } from "@beam/plugin-sdk";
 import { Calendar } from "../../ui/calendar";
 import type { Dispatch, Run } from "../components/ViewTools";
 import { ListBody } from "./ListView";
+import type { RowModifiers } from "../batchSelection";
 import { calendarRows } from "./calendarRows";
 
 const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" });
 const heading = (date: string) => dayLabel.format(new Date(date + "T12:00:00"));
 
-export default function CalendarBody({ view, selectedIndex, dispatch, select, run }: {
-  view: CalendarView; selectedIndex: number; dispatch: Dispatch; select: (id: string) => void; run: Run;
+export default function CalendarBody({ view, selectedIndex, selectedIds, changedIds, dispatch, select, run }: {
+  view: CalendarView; selectedIndex: number; dispatch: Dispatch; select: (id: string, keys?: RowModifiers) => void; run: Run;
+  selectedIds?: ReadonlySet<string>; changedIds?: ReadonlySet<string>;
 }) {
   const counts = new Map<string, number>();
   for (const event of view.events) counts.set(event.date, (counts.get(event.date) ?? 0) + 1);
@@ -23,6 +25,6 @@ export default function CalendarBody({ view, selectedIndex, dispatch, select, ru
       onChange={value => { if (value !== view.date) dispatch({ type: "date_change", value }); }} />
     <ListBody view={{ kind: "list", title: view.title, sections,
       emptyState: { title: heading(view.date), description: view.agenda ? "Nothing scheduled from this date" : "No events" } }}
-      selectedIndex={selectedIndex} onSelect={select} onAction={run} />
+      selectedIndex={selectedIndex} selectedIds={selectedIds} changedIds={changedIds} onSelect={select} onAction={run} />
   </div>;
 }

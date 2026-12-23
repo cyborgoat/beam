@@ -66,6 +66,10 @@ function validAction(v: unknown): boolean {
     optional(v.confirmation, (c) => object(c) && text(c.title) && text(c.description) && text(c.confirmLabel))
   );
 }
+function batchActions(value: unknown) {
+  return array(value, a => object(a) && validAction(a) && optional(a.completed, b => typeof b === "boolean")
+    && (a.style !== "destructive" || !!a.confirmation));
+}
 function actions(v: RecordValue) {
   return (
     optional(v.primaryAction, validAction) &&
@@ -88,7 +92,7 @@ function validItem(v: unknown): boolean {
     object(v) &&
     text(v.id) &&
     text(v.title) &&
-    optional(v.aiCurrent, currentItem) && strings(v, "subtitle", "meta") &&
+    optional(v.aiCurrent, currentItem) && strings(v, "subtitle", "meta", "batchNote") &&
     actions(v) &&
     optional(v.trailingAction, validAction) &&
     optional(v.leading, (l) => object(l) && strings(l, "actionId", "icon", "label")) &&
@@ -270,7 +274,7 @@ function view(v: unknown): boolean {
           object(item) && validItem(item) && strings(item, "emoji", "imageFileId") &&
           optional(item.swatch, c => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c))));
     case "calendar":
-      return text(v.title) && date(v.date) && optional(v.agenda, b => typeof b === "boolean") &&
+      return optional(v.batchActions, batchActions) && text(v.title) && date(v.date) && optional(v.agenda, b => typeof b === "boolean") &&
         optional(v.showCounts, b => typeof b === "boolean") && optional(v.filter, validFilter) && array(v.events, e =>
         object(e) && validItem(e) && date(e.date) && strings(e, "time", "color"));
     case "table":
@@ -283,6 +287,7 @@ function view(v: unknown): boolean {
           optional(r.trend, t => Array.isArray(t) && t.length <= 256 && t.every(Number.isFinite)));
     case "list":
       return (
+        optional(v.batchActions, batchActions) &&
         optional(v.headerActions, a => array(a, validAction)) &&
         optional(v.trackSelection, b => typeof b === "boolean") &&
         optional(v.split, b => typeof b === "boolean") &&

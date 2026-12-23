@@ -7,6 +7,7 @@ import { matchesShortcut } from "../shortcuts";
 export interface ViewAction {
   action: ActionItem;
   itemId?: string;
+  itemIds?: string[];
 }
 
 export function hasSelectableRows(view: PluginView) {

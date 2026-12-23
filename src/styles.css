@@ -2582,6 +2582,14 @@ kbd {
 }
 
 .ext-row[aria-current="true"] { background: var(--selected); }
+.ext-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 13%, var(--search-bg));
+  box-shadow: inset 2px 0 var(--accent);
+}
+.ext-row[aria-selected="true"][aria-current] { background: color-mix(in srgb, var(--accent) 22%, var(--search-bg)); }
+.ext-batch-review { max-height: 35vh; overflow: auto; font-size: 13px; }
+.ext-batch-review div { padding: 5px 0; border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
+.ext-batch-review small { display: block; color: var(--muted); }
 .ext-row[data-changed] {
   box-shadow: inset 2px 0 var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--raised));

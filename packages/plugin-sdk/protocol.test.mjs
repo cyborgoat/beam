@@ -211,3 +211,13 @@ test("compact views validate controls, field coverage and preview actions", () =
   assert.ok(render(grid));
   assert.equal(render({ ...grid, compact: "true" }), false);
 });
+
+test("list and calendar batch actions validate completion filters and destructive confirmations", () => {
+  const confirmation = { title: "Remove?", description: "Permanent", confirmLabel: "Remove" };
+  for (const view of [{ kind: "list", sections: [] }, { kind: "calendar", date: "2026-12-23", events: [], title: "Schedule" }]) {
+    const action = { id: "remove", label: "Remove", style: "destructive" };
+    assert.ok(!render({ ...view, batchActions: [action] }));
+    assert.ok(render({ ...view, batchActions: [{ ...action, confirmation }] }));
+    assert.ok(!render({ ...view, batchActions: [{ ...action, completed: 1, confirmation }] }));
+  }
+});

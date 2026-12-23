@@ -1,3 +1,4 @@
+import type { RowModifiers } from "../batchSelection";
 import { Fragment } from "react";
 import type { ActionItem, ListItem, ListView } from "@beam/plugin-sdk";
 import { Check, Plus } from "lucide-react";
@@ -49,15 +50,16 @@ function ListIndicator({
 }
 
 export function ListBody({
-  view, changedIds,
+  view, changedIds, selectedIds,
   selectedIndex,
   onSelect,
   onAction,
 }: {
   view: ListView;
   changedIds?: ReadonlySet<string>;
+  selectedIds?: ReadonlySet<string>;
   selectedIndex: number;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, keys?: RowModifiers) => void;
   onAction: (action: ActionItem, itemId?: string) => void;
 }) {
   const EmptyIcon = view.emptyState?.icon && resolveIconGlyph(view.emptyState.icon);
@@ -81,7 +83,8 @@ export function ListBody({
       )}
 
       {view.sections.length > 0 ? (
-        <ul className="results ext-list" aria-label={view.title ?? "Items"}>
+        <ul className="results ext-list" aria-label={view.title ?? "Items"}
+          role={selectedIds ? "listbox" : undefined} aria-multiselectable={selectedIds ? true : undefined}>
           {view.sections.map((section) => (
             <Fragment key={section.id}>
               <li role="presentation" className="result-group-label ext-section-label">
@@ -96,10 +99,12 @@ export function ListBody({
                     key={item.id} data-list-id={item.id} data-changed={changedIds?.has(item.id) || undefined}
                     id={`beam-ext-option-${pos}`}
                     aria-current={isSelected || undefined}
+                    role={selectedIds ? "option" : undefined} aria-selected={selectedIds?.has(item.id)}
                     className={"result ext-row" + (item.completed ? " is-completed" : "")}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => onSelect(item.id)}
-                    onDoubleClick={() => {
+                    onClick={event => onSelect(item.id, event)}
+                    onDoubleClick={event => {
+                      if (event.shiftKey || event.ctrlKey || event.metaKey) return;
                       const action = item.openAction ?? item.primaryAction ?? item.actions?.[0];
                       if (action) onAction(action, item.id);
                     }}

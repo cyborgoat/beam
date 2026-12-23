@@ -4,9 +4,9 @@ import { createServer } from "vite";
 import { resolve } from "node:path";
 import { oneShotArgument } from "../src/launcherActivation.ts";
 
-async function fixture(t) {
+async function fixture(t, plugins = []) {
   const server = await createServer({
-    configFile: false,
+    configFile: false, plugins,
     resolve: { alias: { "@beam/plugin-sdk": resolve("packages/plugin-sdk/src/index.ts") } },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
@@ -326,4 +326,77 @@ test("side chat discovers third-party tools and only narrows global access", asy
   enabled = false;
   assert.deepEqual(await suggestions(), []);
   assert.deepEqual(await list(), []);
+});
+
+test("one deletion review can skip an earlier change without committing its snapshot", async t => {
+  const server = await fixture(t, [{
+    name: "fixture-approvals",
+    load(id) {
+      if (id.endsWith("/src/ai/Review.tsx")) return "export const ask = window.review";
+      if (id.endsWith("/src/ai/mcp.ts")) return "export const connection = window.connect, toolCallKey = (_, args) => args.id";
+    },
+  }]);
+  let saved = "abc";
+  const reviews = [], notifications = [], tickets = new Map();
+  const provider = { id: "board", selected: true, tools: true, name: "Board", commands: [] };
+  globalThis.window = {
+    review: async review => { reviews.push(review); return [1, 2]; },
+    connect: async () => ({
+      tools: [{ name: "remove", description: "Remove", inputSchema: { properties: {} },
+        _meta: { "beam.x21labs.com/access": "destructive" } }],
+      async call(_, { id }, overlay) {
+        const before = overlay.get("board:items") ?? saved;
+        return { _meta: { "beam.x21labs.com/change": { label: id, detail: "Remove " + id,
+          effect: { kind: "storage", key: "items", changeType: "delete", affectedIds: [id],
+            before, after: before.replace(id, "") } } } };
+      },
+    }),
+    __TAURI_INTERNALS__: { invoke: async () => 1, transformCallback: () => 1 },
+    __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+  };
+  const { Broker } = await server.ssrLoadModule("/src/ai/broker.ts");
+  const { watchChanges } = await server.ssrLoadModule("/src/ai/dataChanges.ts");
+  const stop = watchChanges("board", change => notifications.push(...change.affectedIds));
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  let seq = 0;
+  commands.agentRequest = async input => {
+    const { op, value } = JSON.parse(input);
+    if (op === "status") return JSON.stringify({ enabled: true, profile: "p", providers: [provider] });
+    if (op === "stage") {
+      tickets.set(String(++seq), value);
+      return JSON.stringify(String(seq));
+    }
+    if (op === "commit") {
+      const effect = tickets.get(value);
+      assert.equal(effect.undoable, false);
+      assert.equal(effect.before, saved);
+      saved = effect.after;
+    }
+    if (op === "commit" || op === "cancel") tickets.delete(value);
+    return "null";
+  };
+  const broker = new Broker();
+  const { port1, port2 } = new MessageChannel();
+  t.after(async () => {
+    stop();
+    broker.dispose();
+    port2.close();
+    await new Promise(resolve => setImmediate(resolve));
+    delete globalThis.window;
+  });
+  broker.attach(port1, "");
+  const request = message => new Promise(resolve => {
+    port2.onmessage = ({ data }) => resolve(data.value);
+    port2.postMessage(message);
+  });
+  await request({ type: "list" });
+  const calls = [...saved].map(id => ({ name: "board__remove", args: JSON.stringify({ id }) }));
+  const result = await request({ type: "execute", calls });
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].danger, true);
+  assert.equal(reviews[0].entries.length, 3);
+  assert.deepEqual(result.map(r => !!r.value?.applied), [false, true, true]);
+  assert.deepEqual(notifications, ["b", "c"]);
+  assert.equal(saved, "a");
+  assert.equal(tickets.size, 0);
 });

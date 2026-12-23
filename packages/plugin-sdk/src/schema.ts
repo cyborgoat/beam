@@ -184,6 +184,8 @@ export interface ListAccessory {
 /** Saved, tool-addressable identity only. Never supply draft values here. */
 export type AiCurrent = { id: string; title: string };
 export interface ListItem {
+  /** Extra context shown beside this row in batch confirmations. */
+  batchNote?: string;
   aiCurrent?: AiCurrent;
   id: string;
   title: string;
@@ -208,7 +210,13 @@ export interface ListSection {
 
 export type ListControl = ViewControl | { kind: "filter"; filter: ListFilter };
 
+/** Limit an action to selected rows with a particular completion state. */
+export interface BatchAction extends ActionItem {
+  completed?: boolean;
+}
+
 export interface ListView extends ViewLayout<ListControl> {
+  batchActions?: BatchAction[];
   headerActions?: ActionItem[];
   /** Receive selection_change even without a side preview. */
   trackSelection?: boolean;
@@ -545,6 +553,7 @@ export interface GridView extends Workspace {
 }
 
 export interface CalendarView extends Workspace {
+  batchActions?: BatchAction[];
   kind: "calendar";
   /** Group calendar rows by date, starting at the selected date. */
   agenda?: boolean;
@@ -581,7 +590,7 @@ export type PluginEvent =
   | { type: "agent_data_change"; affectedIds?: string[]; changeType?: "create" | "update" | "delete"; documents?: Record<string, string | null> }
   | { type: "search_change"; value: string }
   | { type: "filter_change"; filterId: string; value: string }
-  | { type: "action"; actionId: string; itemId?: string; payload?: unknown; confirmed?: true }
+  | { type: "action"; actionId: string; itemId?: string; itemIds?: string[]; payload?: unknown; confirmed?: true }
   | { type: "form_change"; fieldId: string; value: string }
   | { type: "form_submit"; actionId: string; confirmed?: true; maskedValues?: Record<string, string> }
   | { type: "pop" }

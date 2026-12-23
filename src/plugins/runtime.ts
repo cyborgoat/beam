@@ -355,7 +355,7 @@ export class PluginSession {
         snapshot: this.tab?.snapshot,
         capabilities: [...(this.broker ? ["agent"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
-          "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",
+          "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery", "batchActions",
           ...(!this.tab ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
           "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,

@@ -30,7 +30,7 @@ Start with a model that supports tool calls. [Install a plugin](plugins.md) and 
 - **Integrations** can look up information and propose edits. Try asking what’s due tomorrow with a task plugin that supports AI tools.
 - **Open in Beam** offers a button to open a command, sometimes with fields filled in. You complete the action yourself.
 
-For a batch of edits, expand a change to inspect it. Clear the checkboxes for edits you want to skip and apply the rest. Beam asks separately before a destructive operation. Cancel to leave the pending proposal unapplied.
+For a batch of edits, expand a change to inspect it. Clear the checkboxes for edits you want to skip and apply the rest. Deletions have a separate review. When the same tool proposes several individual deletions together, uncheck any items to keep and confirm the remaining count. Other destructive actions need individual approval. Cancel to leave the pending proposal unapplied.
 
 ## Mention an integration
 
