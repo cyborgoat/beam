@@ -146,7 +146,7 @@ Settings → Beam AI opens connection settings. Beam AI starts enabled. The laun
 
 A saved API key appears as a fixed mask. Choose **Replace** to type a new key. Cancelling leaves the original in the credential store.
 
-Beam AI shows progress in the conversation. **Activity** opens when the model shares thinking or requests tools. Only the current step shimmers, with a static label for reduced motion. Thinking and tool details stay closed until opened. Repeated calls show a count and keep distinct results and failures available for inspection. Manually collapsing the group keeps the current step visible in its heading. Answers stream above the activity, which collapses when the turn ends. Text-only replies show a single progress line.
+Beam AI shows progress in the conversation. **Activity** opens when the model shares thinking or requests tools. Only the current step shimmers, with a static label for reduced motion. Thinking and tool details stay closed until opened. Repeated calls show a count and keep distinct results and failures available for inspection. Manually collapsing the group keeps the current step visible in its heading. Answers stream below the activity, which collapses when the turn ends. **Copy Response** sits at the bottom left of each completed answer. Text-only replies show a single progress line.
 
 Successful edits can show a labeled Open card, grouped by destination. A normal lookup returns the answer directly. For a manual step, the card opens the suggested command when clicked.
 

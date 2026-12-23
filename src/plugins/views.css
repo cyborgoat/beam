@@ -239,6 +239,9 @@
 .ext-welcome strong { font-size: 17px; font-weight: 580; letter-spacing: -.025em; color: var(--text); overflow-wrap: anywhere; }
 .ext-messages article { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .ext-messages article > strong { font-size: 12px; color: var(--muted); text-transform: capitalize; }
+.ext-messages [data-role=assistant] .ext-inline-actions > .icon-button:first-child {
+  margin-inline-start: -7px;
+}
 .ext-messages [data-role=user]:has(.ext-prompt-actions) {
   display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 4px;
 }
@@ -310,7 +313,7 @@
   color: var(--muted);
 }
 .ext-activity { min-width: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.ext-activity-group { flex: 1; }
+.ext-activity-footer > .ext-activity-group { flex: 1; }
 .ext-activity-list {
   margin: 2px 0 4px 7px;
   padding-inline-start: 12px;

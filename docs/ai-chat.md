@@ -21,7 +21,7 @@ If you used the downloadable version, your conversations and profiles carry over
 
 Beam shows what it’s doing from the moment you send a message. If the model shares thinking or calls tools, **Activity** opens automatically. The current step shimmers as Beam works. Expand individual steps to inspect details, or collapse **Activity** to see just the current step.
 
-When Beam needs your approval, the animation and tool timer pause while you review the proposed changes. The answer appears as the model writes it. When the reply finishes, **Activity** collapses. You can reopen the summary below the answer at any time.
+When Beam needs your approval, the animation and tool timer pause while you review the proposed changes. The answer appears below **Activity** as the model writes it. When the reply finishes, **Activity** collapses. Reopen the summary above the answer to inspect the steps, or choose **Copy Response** at the bottom left of the answer.
 
 ## Work with plugins
 

@@ -130,12 +130,22 @@ function DestinationCards({message, run}: {message: ChatMessage; run: Run}) {
 }
 
 // Adapted from shadcn AI Elements' Base UI Chat, Message and Prompt Input patterns.
-function Message({ message, run, openLink, dispatch, editable, retry, progress }: Pick<ChatProps, "run" | "openLink" | "dispatch"> & { message: ChatMessage; editable?: boolean; retry?: boolean; progress?: ChatProgress }) {
+type MessageProps = Pick<ChatProps, "run" | "openLink" | "dispatch" | "ai"> & {
+  message: ChatMessage;
+  anchor: boolean;
+  editable: boolean;
+  retry: boolean;
+  progress?: ChatProgress;
+};
+
+function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry, progress }: MessageProps) {
   const user = message.role === "user";
-  return <MessageScroller.Item messageId={message.id} scrollAnchor={user} data-role={message.role}>
+  // Generic plugin chats can request a summary below the response.
+  const footerActivity = !ai && !!message.activityLabel;
+  return <MessageScroller.Item messageId={message.id} scrollAnchor={anchor} data-role={message.role}>
     <article aria-label={message.author ?? (user ? "You" : message.role)}>
       {(message.author || message.role === "system") && <strong>{message.author ?? "System"}</strong>}
-      {!message.activityLabel && <ChatActivityGroup message={message} />}
+      {!footerActivity && <ChatActivityGroup message={message} progress={progress}/>}
       {user && message.mentions?.length
         ? <div className="ext-detail-body ext-mentioned"><MentionText text={message.body ?? ""} mentions={message.mentions} /></div>
         : <Content view={message} openLink={openLink} />}
@@ -143,8 +153,8 @@ function Message({ message, run, openLink, dispatch, editable, retry, progress }
         dispatch({ type: "action", actionId: "chat.preview", itemId: message.id, payload: index })} />}
       {message.attachments && <AttachmentList attachments={message.attachments} onAction={a => run(a, message.id)} />}
       <DestinationCards message={message} run={run}/>
-      <div className={message.activityLabel ? "ext-activity-footer" : "ext-inline-actions"}>
-        {message.activityLabel && <ChatActivityGroup message={message} progress={progress}/>}
+      <div className={footerActivity ? "ext-activity-footer" : "ext-inline-actions"}>
+        {footerActivity && <ChatActivityGroup message={message}/>}
         {message.sources?.map(source => <button className="text-button" key={source.url}
           disabled={!openLink} title={source.url} onClick={() => openLink?.(source.url)}>{source.label}</button>)}
         {message.actions?.filter(action => !action.card).map(action => <InlineAction key={action.id} action={action} run={a => run(a, message.id)} />)}
@@ -190,6 +200,10 @@ export default function ChatBody(props: ChatProps) {
   }, [drafts, view.sessions]);
   const empty = !view.messages.length;
   const last = view.messages.at(-1);
+  // Replacing the waiting row with a reply can leave the item count unchanged.
+  // The scroller then looks for the first unhandled anchor, including history.
+  let anchorIndex = view.messages.length - 1;
+  while (anchorIndex >= 0 && view.messages[anchorIndex].role !== "user") anchorIndex--;
   const progress = props.ai && view.stopAction
     ? { label: view.status?.kind === "loading" ? view.status.message : "Working…", run: props.toolRun }
     : undefined;
@@ -209,7 +223,8 @@ export default function ChatBody(props: ChatProps) {
               <strong>{view.status?.message ?? "Start a conversation"}</strong>
               <span>{props.ai ? "@ for tools · Enter to send" : "Enter to send · Shift + Enter for a new line"}</span>
             </div>}
-            {view.messages.map(message => <Message key={message.id} message={message} run={run}
+            {view.messages.map((message, index) => <Message key={message.id} message={message} run={run}
+              ai={props.ai} anchor={index === anchorIndex}
               progress={message === last && grouped ? progress : undefined}
               editable={!!props.ai && !view.stopAction} retry={view.retryId === message.id} openLink={openLink} dispatch={props.dispatch} />)}
             {progress && !grouped && <ProgressLine stage={activeStage([], progress)}/>}
