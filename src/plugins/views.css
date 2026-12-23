@@ -38,6 +38,19 @@
   min-height: 30px;
 }
 .ext-form[data-checklist] .ext-composer-options > .ext-field:has(.ext-datetime) { grid-column: auto; }
+.ext-form[data-checklist] .ext-field-header:has(input[type=checkbox]) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  gap: inherit;
+  cursor: pointer;
+}
+.ext-form[data-checklist] .ext-field-header input[type=checkbox] {
+  justify-self: start;
+  margin: 0 6px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
 .ext-form[data-checklist] .ext-composer-options .ext-field-error { grid-column: 2; }
 .ext-form[data-checklist] .ext-composer-options :is(.ui-select-trigger, .ext-date-input, .ext-date-empty, .ext-preset) {
   height: 28px;

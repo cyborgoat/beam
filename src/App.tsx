@@ -633,7 +633,8 @@ export function App({
         run: () => void execute("open_in_terminal", actionItem),
       });
     }
-    if (hasQuery) actions.push({
+    const pluginCommand = !isLocal && actionItem.kind === "command" && actionItem.plugin !== "core";
+    if (hasQuery && !pluginCommand) actions.push({
       id: "search-web",
       label: "Search Web",
       group: 0,
@@ -651,7 +652,7 @@ export function App({
         run: () => void copyText(actionItem.path, "Copied path"),
       });
     }
-    actions.push({
+    if (!pluginCommand) actions.push({
       id: "copy-name",
       label: "Copy Name",
       group: 1,

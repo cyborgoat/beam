@@ -20,6 +20,10 @@ Yes. Leave Beam running in the tray. If you quit, pending reminders appear the n
 
 Press **Option+Space** on macOS or **Alt+Space** on Windows. To change the shortcut, open **Settings → General → Hotkeys** from the menu bar or system tray.
 
+## Does Beam follow me between macOS Spaces?
+
+A plugin with **Keep on screen** enabled stays in the Space where you opened it. Press **Option+Space** in another Space or full-screen app to bring the same session there.
+
 ## What if the shortcut does nothing?
 
 Look for Beam in the menu bar or system tray. If it isn’t there, launch Beam from your applications. If **Open Beam** works from the menu, [record a different shortcut](configuration.md#change-a-shortcut) and try again.

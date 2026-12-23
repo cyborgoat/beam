@@ -110,7 +110,7 @@ Type `beam settings`, `appearance`, `search scope`, `plugins`, or `about` in Bea
 
 **All** shows up to 20 apps, 20 ordinary commands, 10 folders and 10 files. Switch to **Files** for a longer list. Add parent folders in either order, such as `holiday memories images` or `images holiday memories`, to find `Holiday Memories/Images` even if it was missing from the shorter search. Manage learning and clear local history in **Settings → General → Search Ranking**.
 
-If the global launcher shortcut is occupied, Beam tries the same combination with Shift. Use the searchable **Actions** panel to open or reveal a result, copy its path or name, or jump to **Search Scope…**.
+If the global launcher shortcut is occupied, Beam tries the same combination with Shift. For files and folders, use **Actions** to open or reveal a result, copy its path or name, or jump to **Search Scope…**. For plugin commands, use **Actions** to run the command, pin or unpin it, or configure the plugin.
 
 **Open in Terminal** starts in the selected folder or the folder containing a selected file. Set your **Default terminal** in **Settings → General → Startup**. Beam supports Apple Terminal, Alacritty, and Warp on macOS, and Windows Terminal, Command Prompt, Alacritty, and Warp on Windows. **Automatic** uses Apple Terminal on macOS and prefers Windows Terminal on Windows, with Command Prompt as a fallback. When using Windows Terminal, configure PowerShell or a WSL distribution as its default profile to use that shell from Beam.
 

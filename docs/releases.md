@@ -35,6 +35,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- On macOS, a pinned launcher stays in its Space when you switch desktops. Summon Beam in another Space to bring the same session there.
+- Plugin command menus in search now focus on running, pinning and configuring the command. The Web row and web search shortcut remain available.
+
 ### Beam 0.1.17
 
 - Added SDK support for multi-day agendas, local recovery copies, an optional generator in masked inputs and interactive screen color selection on macOS and Windows.

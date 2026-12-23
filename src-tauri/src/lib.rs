@@ -52,6 +52,14 @@ enum LauncherAction {
     ShowOnActiveScreen,
 }
 
+#[derive(PartialEq)]
+enum LauncherLocation {
+    Here,
+    OtherDisplay,
+    #[cfg(target_os = "macos")]
+    OtherSpace,
+}
+
 // Only remember an offset while a tall view is pushed up to fit the display.
 struct VerticalAnchor {
     preferred: i32,
@@ -101,10 +109,19 @@ impl NativeState {
     }
 }
 
-fn launcher_action(visible: bool, on_active: bool, toggle_focused: bool) -> LauncherAction {
+fn launcher_action(
+    visible: bool,
+    location: LauncherLocation,
+    toggle_focused: bool,
+) -> LauncherAction {
+    // A pinned panel can still report focus while macOS is changing Spaces.
+    #[cfg(target_os = "macos")]
+    if location == LauncherLocation::OtherSpace {
+        return LauncherAction::ShowOnActiveScreen;
+    }
     if visible && toggle_focused {
         LauncherAction::Hide
-    } else if visible && on_active {
+    } else if visible && location == LauncherLocation::Here {
         LauncherAction::Refocus
     } else {
         LauncherAction::ShowOnActiveScreen
@@ -522,10 +539,12 @@ fn configure_macos_launcher_window(window: &WebviewWindow) {
         ns_window.setStyleMask(mask);
         // Replace rather than OR into tao's default behavior: resizable=false sets
         // FullScreenNone, which conflicts with FullScreenAuxiliary in AppKit.
+        // Move only when summoned. A pinned panel belongs to its current Space
+        // and should disappear with that Space during Mission Control transitions.
         ns_window.setCollectionBehavior(
-            NSWindowCollectionBehavior::CanJoinAllSpaces
+            NSWindowCollectionBehavior::MoveToActiveSpace
                 | NSWindowCollectionBehavior::FullScreenAuxiliary
-                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::Transient
                 | NSWindowCollectionBehavior::IgnoresCycle,
         );
         ns_window.setLevel(NSStatusWindowLevel);
@@ -569,26 +588,25 @@ fn launcher_screen(_window: &WebviewWindow) -> Option<LauncherScreen> {
 }
 
 #[cfg(target_os = "macos")]
-fn launcher_on_active_space_and_screen(
-    window: &WebviewWindow,
-    target: Option<&LauncherScreen>,
-) -> bool {
+fn launcher_location(window: &WebviewWindow, target: Option<&LauncherScreen>) -> LauncherLocation {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSWindow;
 
     if MainThreadMarker::new().is_none() {
-        return true;
+        return LauncherLocation::Here;
     }
     let Ok(ptr) = window.ns_window() else {
-        return true;
+        return LauncherLocation::Here;
     };
     let ns_window = unsafe { &*(ptr as *const NSWindow) };
     if !ns_window.isOnActiveSpace() {
-        return false;
+        return LauncherLocation::OtherSpace;
     }
     match (ns_window.screen(), target) {
-        (Some(current), Some(target)) => current.frame() == target.frame(),
-        _ => true,
+        (Some(current), Some(target)) if current.frame() != target.frame() => {
+            LauncherLocation::OtherDisplay
+        }
+        _ => LauncherLocation::Here,
     }
 }
 
@@ -665,13 +683,12 @@ fn launcher_screen(window: &WebviewWindow) -> Option<LauncherScreen> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn launcher_on_active_space_and_screen(
-    window: &WebviewWindow,
-    target: Option<&LauncherScreen>,
-) -> bool {
+fn launcher_location(window: &WebviewWindow, target: Option<&LauncherScreen>) -> LauncherLocation {
     match (window.current_monitor().ok().flatten(), target) {
-        (Some(current), Some(target)) => current.position() == target.position(),
-        _ => true,
+        (Some(current), Some(target)) if current.position() != target.position() => {
+            LauncherLocation::OtherDisplay
+        }
+        _ => LauncherLocation::Here,
     }
 }
 
@@ -697,12 +714,12 @@ fn position_launcher(window: &WebviewWindow, monitor: &LauncherScreen) {
 fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool) {
     // Resolve once before showing or focusing Beam can change the active window.
     let target = launcher_screen(window);
-    let on_active = launcher_on_active_space_and_screen(window, target.as_ref());
+    let location = launcher_location(window, target.as_ref());
 
     let state = app.state::<NativeState>();
     let action = launcher_action(
         window.is_visible().unwrap_or(false),
-        on_active,
+        location,
         toggle && window.is_focused().unwrap_or(false),
     );
     if action == LauncherAction::Hide {
@@ -969,13 +986,25 @@ mod tests {
         use super::{
             launcher_action,
             LauncherAction::{Hide, Refocus, ShowOnActiveScreen},
+            LauncherLocation::{Here, OtherDisplay},
         };
 
-        assert_eq!(launcher_action(true, true, false), Refocus);
-        assert_eq!(launcher_action(true, true, true), Hide);
-        assert_eq!(launcher_action(true, false, true), Hide);
-        assert_eq!(launcher_action(false, true, false), ShowOnActiveScreen);
-        assert_eq!(launcher_action(true, false, false), ShowOnActiveScreen);
+        assert_eq!(launcher_action(true, Here, false), Refocus);
+        assert_eq!(launcher_action(true, Here, true), Hide);
+        assert_eq!(launcher_action(true, OtherDisplay, true), Hide);
+        assert_eq!(launcher_action(false, Here, false), ShowOnActiveScreen);
+        assert_eq!(launcher_action(true, OtherDisplay, false), ShowOnActiveScreen);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn summon_brings_a_pinned_panel_from_another_space_even_with_stale_focus() {
+        use super::{
+            launcher_action, LauncherAction::ShowOnActiveScreen, LauncherLocation::OtherSpace,
+        };
+
+        assert_eq!(launcher_action(true, OtherSpace, false), ShowOnActiveScreen);
+        assert_eq!(launcher_action(true, OtherSpace, true), ShowOnActiveScreen);
     }
 
     #[test]
