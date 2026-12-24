@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.19` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.20` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.19` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.19`, the tag is `v0.1.19`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.20`, the tag is `v0.1.20`.
 
 ```sh
-git tag -a v0.1.19 -m "Beam v0.1.19"
-git push upstream v0.1.19
+git tag -a v0.1.20 -m "Beam v0.1.20"
+git push upstream v0.1.20
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -35,10 +35,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-### Unreleased
+### Beam 0.1.20
 
-- Fixed copying plugin results on macOS when WebKit loses track of the original key press.
-- The plugin registry is published at [catalog.json](https://beam.x21labs.com/plugins/catalog.json).
+- Restored plugin browsing, installation and updates through [catalog.json](https://beam.x21labs.com/plugins/catalog.json). Upgrade from v0.1.19 if the registry returns HTTP 404.
+- Fixed copying plugin results on macOS. Beam now uses the system clipboard after checking the plugin’s permission.
+- New installations include updated default plugins that return to search when you press Escape. On existing installations, update the plugins in **Settings → Plugins**. Review live search access after updating.
 - If you still use v0.1.18 or earlier, open [Beam v0.1.19](https://github.com/x21labs/beam/releases/tag/v0.1.19) once before moving to a later build. It transfers saved website shortcuts into plugin storage. Later builds leave the old records untouched and skip this transfer.
 
 ### Beam 0.1.19

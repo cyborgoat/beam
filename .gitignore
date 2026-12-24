@@ -162,7 +162,7 @@ vite.config.ts.timestamp-*
 /src-tauri/target/
 /src-tauri/gen/
 
-# Bundled plugins staged by pnpm build:plugins
+# Plugin resources staged by the desktop build
 /src-tauri/resources/plugins/*
 !/src-tauri/resources/plugins/.gitkeep
 
@@ -170,3 +170,4 @@ vite.config.ts.timestamp-*
 .DS_Store
 /apps/website/public/plugin-previews/
 /apps/website/public/plugins/
+/apps/website/.plugin-stage-*/

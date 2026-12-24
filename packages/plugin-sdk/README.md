@@ -29,7 +29,7 @@ Set [`primaryCommand`](https://github.com/x21labs/beam/blob/main/docs/plugin-dev
 
 Use [grouped aliases](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#grouped-aliases) to give a plugin a search prefix. Set `aliasGroup.alias`, map each command ID to an array of names in `aliasGroup.subcommands` and omit individual command aliases. The prefix lists commands. A complete subcommand passes the remaining text to its handler as `ctx.argument`.
 
-Active aliases share a case-insensitive namespace with Quicklinks. A disabled plugin keeps its saved alias and releases the name for reuse. If the name is taken, edit either alias before enabling it again.
+Command aliases, group prefixes and search item aliases share one case-insensitive namespace. A disabled plugin keeps its saved alias and releases the name for reuse. If the name is taken, edit either alias before enabling it again.
 
 Use `keybinding` with the SDK’s `shortcuts` constants for keyboard actions. The `shortcut` array displays hints only. Enter runs the primary action.
 
