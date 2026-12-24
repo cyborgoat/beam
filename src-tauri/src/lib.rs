@@ -636,23 +636,42 @@ fn position_launcher(window: &WebviewWindow, screen: &LauncherScreen) {
 #[cfg(not(target_os = "macos"))]
 type LauncherScreen = tauri::Monitor;
 
+#[cfg(any(target_os = "windows", test))]
+fn is_desktop_class(class: &[u16]) -> bool {
+    ["Progman", "WorkerW"]
+        .iter()
+        .any(|name| class.iter().copied().eq(name.encode_utf16()))
+}
+
 #[cfg(target_os = "windows")]
 fn foreground_monitor(window: &WebviewWindow) -> Option<LauncherScreen> {
     use windows::Win32::{
         Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL},
-        UI::WindowsAndMessaging::GetForegroundWindow,
+        UI::WindowsAndMessaging::{
+            GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow,
+        },
     };
 
     let mut info = MONITORINFO {
         cbSize: std::mem::size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    // Use the monitor with the largest share of the foreground window.
     unsafe {
         let foreground = GetForegroundWindow();
-        if foreground.is_invalid() {
+        // Explorer can host the desktop in a separate WorkerW spanning every
+        // display. Let launcher_screen use the pointer for either desktop host.
+        if foreground.is_invalid()
+            || foreground == GetDesktopWindow()
+            || foreground == GetShellWindow()
+        {
             return None;
         }
+        let mut class = [0u16; 256];
+        let len = GetClassNameW(foreground, &mut class);
+        if is_desktop_class(&class[..len as usize]) {
+            return None;
+        }
+        // Keep following the focused app even if the pointer is elsewhere.
         let monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL);
         if monitor.is_invalid() || !GetMonitorInfoW(monitor, &mut info).as_bool() {
             return None;
@@ -979,6 +998,17 @@ mod tests {
         assert!(!state.hide_on_blur());
         state.picking_dialog.store(false, Ordering::Release);
         assert!(state.hide_on_blur());
+    }
+
+    #[test]
+    fn windows_desktop_hosts_use_pointer_fallback_but_app_windows_keep_focus() {
+        let desktop =
+            |name: &str| super::is_desktop_class(&name.encode_utf16().collect::<Vec<_>>());
+        assert!(desktop("Progman"));
+        assert!(desktop("WorkerW"));
+        assert!(!desktop("CabinetWClass")); // File Explorer
+        assert!(!desktop("Chrome_WidgetWin_1"));
+        assert!(!desktop(""));
     }
 
     #[test]
