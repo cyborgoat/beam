@@ -112,19 +112,41 @@ function Setting({ field, save, disabled }: { field: Field; save: (value: string
 
 type Entry = CatalogPlugin_Serialize;
 
-function PluginIssue({ state }: { state: State }) {
-  const { failedEntry, error, busy } = state;
-  if (!error) return null;
-  return <Alert>{error}
-    {failedEntry && <Button variant="ghost" disabled={busy}
-      onClick={() => void state.installFromCatalog(failedEntry)}>Retry</Button>}
-    <Button variant="ghost" onClick={() => state.setError("")}>Dismiss</Button>
-  </Alert>;
+function PluginIssue({ state, id }: { state: State; id?: string }) {
+  return <>
+    {state.error && <Alert>{state.error}
+      <Button variant="ghost" onClick={() => state.setError("")}>Dismiss</Button>
+    </Alert>}
+    {state.transfers.map(({ entry, progress }) => progress.stage === "failed" && (!id || id === entry.id) &&
+      <Alert key={entry.id}>{progress.message}
+        <Button variant="ghost" disabled={!state.canDownload(entry.id)}
+          onClick={() => void state.installFromCatalog(entry)}>Retry</Button>
+        <Button variant="ghost" onClick={() => state.dismissTransfer(entry.id)}>Dismiss</Button>
+      </Alert>)}
+  </>;
 }
 
-function DownloadStatus({ transfer }: { transfer?: Transfer }) {
-  if (!transfer) return null;
-  const { name, update, progress } = transfer;
+function DownloadStatus({ transfers }: { transfers: Transfer[] }) {
+  const visible = transfers.filter(t => !["finished", "failed"].includes(t.progress.stage));
+  if (!visible.length) return null;
+  const batch = transfers.filter(t => t.batch);
+  const queued = visible.filter(t => t.progress.stage === "queued");
+  const running = visible.filter(t => t.progress.stage !== "queued");
+  const counts = [
+    batch.length > 1 && `${batch.filter(t => t.progress.stage === "finished").length} of ${batch.length} updates processed`,
+    queued.length === 1 ? `Queued · ${queued[0].entry.name}` : queued.length > 1 && `${queued.length} queued`,
+  ].filter(Boolean).join(" · ");
+  return <div className="download-status">
+    {counts && <small role="status" title={queued.map(t => t.entry.name).join(", ")}>{counts}</small>}
+    {running.map(transfer => <DownloadRow key={transfer.entry.id} transfer={transfer} />)}
+  </div>;
+}
+
+function DownloadRow({ transfer }: { transfer: Transfer }) {
+  const { entry, progress } = transfer;
+  if (progress.stage === "finished" || progress.stage === "failed" || progress.stage === "queued") return null;
+  const { name } = entry;
+  const update = entry.action === "Update";
   const labels = {
     connecting: `Connecting to registry for ${name}…`,
     downloading: `Downloading ${name}`,
@@ -132,12 +154,12 @@ function DownloadStatus({ transfer }: { transfer?: Transfer }) {
     installing: `${update ? "Updating" : "Installing"} ${name}…`,
     complete: `${name} ${update ? "updated" : "installed"}`,
   };
-  const label = transfer.position ? `${transfer.position} · ${labels[progress.stage]}` : labels[progress.stage];
+  const label = labels[progress.stage];
   const download = progress.stage === "downloading" ? progress : undefined;
   const percent = download?.total ? Math.min(100, Math.floor(100 * download.received / download.total)) : undefined;
   const value = download || progress.stage === "connecting" ? percent : 100;
 
-  return <div className="download-status">
+  return <div>
     <div className="download-summary">
       {progress.stage === "complete" ? <Check size={15}/> : <LoaderCircle className="spin" size={15}/>}
       <span role="status">{label}</span>
@@ -233,7 +255,7 @@ function InstalledRow({ item, state, update, open, ask }: {
       <strong>{item.name}</strong>
       {builtIn ? <Badge>Built-in</Badge> : item.version && <small>v{item.version}</small>}
     </button>
-    {update && <Button className="plugin-update" disabled={busy} title={"Update to v" + update.version}
+    {update && <Button className="plugin-update" disabled={saving || !state.canDownload(item.id)} title={"Update to v" + update.version}
       aria-label={`Update ${item.name} to ${update.version}`} onClick={() => void state.installFromCatalog(update)}>Update</Button>}
     {conflict && <Button variant="ghost" disabled={busy} title={conflict.issue}
       onClick={() => open(true)}>Fix alias</Button>}
@@ -274,7 +296,7 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast, open
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [checked, setChecked] = useState(false);
-  const batching = !!state.transfer?.position;
+  const pauseRefresh = state.downloading && !!catalog;
   const [selected, setSelected] = useState<Entry | ModuleInfo>();
   const request = useRef(0);
   const builtin = module?.source === "builtin";
@@ -297,7 +319,8 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast, open
   const available = catalog?.filter(matches) ?? [];
   const updates = availableUpdates(modules, error ? [] : catalog ?? []);
   const failedIds = new Set(state.summary?.failed.map(item => item.id));
-  const retry = [...updates.values()].filter(item => failedIds.has(item.id));
+  const remaining = [...updates.values()].filter(item => state.canDownload(item.id));
+  const retry = remaining.filter(item => failedIds.has(item.id));
   const pending = state.busy || loading || !state.settings;
 
   useEffect(() => {
@@ -342,9 +365,9 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast, open
   }, []);
 
   useEffect(() => {
-    if (!builtin && !batching && state.settings) void refresh();
+    if (!builtin && !pauseRefresh && state.settings) void refresh();
     return () => { request.current++; };
-  }, [refresh, builtin, batching, versions, !!state.settings]);
+  }, [refresh, builtin, pauseRefresh, versions, !!state.settings]);
 
   function checkForUpdates() {
     setNotice("");
@@ -365,6 +388,7 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast, open
       setLoading(true);
       await commands.setPluginRegistry(draft);
       cacheCatalogIcons([]);
+      for (const { entry } of state.transfers) state.dismissTransfer(entry.id);
       state.setError("");
       state.clearSummary();
       setDraft(undefined);
@@ -393,8 +417,8 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast, open
           <RefreshCw size={13} className={loading ? "spin" : undefined} />
           {loading ? "Checking…" : "Check for Updates"}
         </Button>
-        {updates.size > 0 && <Button className="plugin-update-all" disabled={pending}
-          onClick={() => updatePlugins([...updates.values()])}>Update All ({updates.size})</Button>}
+        {remaining.length > 0 && <Button className="plugin-update-all" disabled={loading || state.batching}
+          onClick={() => updatePlugins(remaining)}>Update All ({remaining.length})</Button>}
         <Button disabled={state.busy} onClick={() => void state.installFromFile()}>
           <PackagePlus size={14} /> Install from File…
         </Button>
@@ -423,7 +447,7 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast, open
         <div role="status">{state.summary.label}</div>
         {state.summary.failed.length > 0 && <>
           {state.summary.failed.map(item => <div key={item.id}><strong>{item.name}</strong> — {item.message}</div>)}
-          {!!retry.length && <Button disabled={pending} onClick={() => updatePlugins(retry)}>Retry Failed</Button>}
+          {!!retry.length && <Button disabled={loading || state.batching} onClick={() => updatePlugins(retry)}>Retry Failed</Button>}
           <Button variant="ghost" onClick={state.clearSummary}>Dismiss</Button>
         </>}
       </div>}
@@ -470,13 +494,13 @@ export function PluginBrowser({ state, module, browse, onBrowse, showToast, open
               <span><strong>{entry.name}</strong> <small>v{entry.version}</small>
                 <small className="manager-description" title={entry.description}>{entry.description}</small></span>
             </button>
-            {action ? <Button disabled={state.busy || loading || !!error}
+            {action ? <Button disabled={!state.canDownload(entry.id) || loading || !!error}
               onClick={() => void state.installFromCatalog(entry)}>{action}</Button> : <small>Installed</small>}
           </div>;
         })}</div>
       </Tabs.Panel>
     </Tabs.Root>
-    <DownloadStatus transfer={state.transfer}/>
+    <DownloadStatus transfers={state.transfers}/>
     {dialog && <ManagementDialog {...dialog} state={state} trigger={trigger} close={() => setDialog(undefined)} done={setNotice}/>}
   </div>;
 }
@@ -572,14 +596,14 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </div>
         <p>{description}</p>
       </div>
-      {canInstall && <Button disabled={busy} onClick={() => {
+      {canInstall && <Button disabled={!state.canDownload(id)} onClick={() => {
         setNotice("");
         void state.installFromCatalog(entry);
       }}><CloudDownload size={14} />{module ? entry.action : "Install"}</Button>}
     </header>
-    <DownloadStatus transfer={state.transfer}/>
+    <DownloadStatus transfers={state.transfers.filter(t => t.entry.id === id)}/>
     {notice && <p role="status">{notice}</p>}
-    {!action && !creating && !firstProfile && <PluginIssue state={state}/>}
+    {!action && !creating && !firstProfile && <PluginIssue state={state} id={id}/>}
     {conflict && tab !== "commands" && <Alert>{conflict.issue}
       {!conflict.link && <Button variant="ghost" onClick={() => setTab("commands")}>Edit alias</Button>}
     </Alert>}

@@ -35,7 +35,7 @@ For plugins that use online services, select the installed plugin in Settings. A
 
 ## Update a plugin
 
-Open **Settings → Plugins** and choose **Check for Updates**. Update one plugin or select **Update All**. Review new permissions in the plugin overview before updating. Beam reports any failures and continues with the remaining updates.
+Open **Settings → Plugins** and choose **Check for Updates**. Update one plugin or select **Update All**. You can start additional downloads while others run. Beam downloads up to three packages at once and queues the rest. Review new permissions in the plugin overview before updating. Beam reports any failures and continues with the remaining updates.
 
 ## Resolve a problem
 

@@ -3414,12 +3414,17 @@ button.ext-leading:hover { background: var(--raised); }
   position: sticky;
   bottom: 0;
   z-index: 1;
+  display: grid;
+  gap: 10px;
+  max-height: max(170px, 30vh);
+  overflow-y: auto;
   margin-top: 10px;
   padding: 10px 12px;
   border: 1px solid var(--divider);
   border-radius: 10px;
   background: var(--raised);
 }
+.download-status > small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .download-summary { display: flex; align-items: center; gap: 7px; font-size: 12px; }
 .download-summary svg { color: var(--accent); flex: none; }
 .download-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

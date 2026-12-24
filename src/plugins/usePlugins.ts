@@ -4,40 +4,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, type CatalogPlugin_Serialize as Entry, type InstallProgress, type PluginChange,
   type PluginSettings, type PluginUpdateProgress } from "../bindings";
 import { errorMessage } from "../preferences-client";
-import { updateSummary } from "./updates";
+import { reserveDownloads, updateSummary } from "./updates";
 
 export type Transfer = {
-  name: string;
-  update: boolean;
-  position?: string;
-  progress: InstallProgress | { stage: "connecting" | "complete" };
+  entry: Entry;
+  batch: boolean;
+  progress: InstallProgress | { stage: "queued" | "finished" | "complete" } | { stage: "failed"; message: string };
 };
 
 export function usePlugins() {
-  const [transfer, setTransfer] = useState<Transfer>();
+  const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const active = useRef(new Set<string>());
   const [summary, setSummary] = useState<ReturnType<typeof updateSummary>>();
   useEffect(() => {
     if (!summary || summary.failed.length) return;
     const timeout = window.setTimeout(() => setSummary(undefined), 5000);
     return () => window.clearTimeout(timeout);
   }, [summary]);
-  useEffect(() => {
-    if (transfer?.progress.stage !== "complete") return;
-    const timeout = window.setTimeout(() => setTransfer(undefined), 2500);
-    return () => window.clearTimeout(timeout);
-  }, [transfer]);
 
   const [settings, setSettings] = useState<PluginSettings>();
-  const [error, setErrorMessage] = useState("");
-  const [failedEntry, setFailedEntry] = useState<Entry>();
-  const setError = useCallback((message: string) => {
-    setErrorMessage(message);
-    setFailedEntry(undefined);
-  }, []);
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [exclusive, setExclusive] = useState(false);
   const queue = useRef(Promise.resolve());
 
-  const enqueue = useCallback((action: () => Promise<PluginSettings | null>, clear = true, context = "", entry?: Entry) => {
+  const enqueue = useCallback((action: () => Promise<PluginSettings | null>, clear = true, context = "") => {
     const pending = queue.current.then(async () => {
       if (clear) setError("");
       try {
@@ -46,19 +36,20 @@ export function usePlugins() {
         setSettings(next);
         return true;
       } catch (reason) {
-        setErrorMessage(context + errorMessage(reason));
-        setFailedEntry(entry);
+        setError(context + errorMessage(reason));
         return false;
       }
     });
     queue.current = pending.then(() => {});
     return pending;
-  }, [setError]);
+  }, []);
 
+  // Network requests may resolve out of order. Only publish settings read in
+  // the same queue as local edits, never an older snapshot from a download.
+  const refresh = useCallback(() => enqueue(() => commands.pluginSettings(), false), [enqueue]);
   useEffect(() => {
-    const refresh = () => void enqueue(() => commands.pluginSettings(), false);
-    refresh();
-    const stop = listen("beam://plugins-changed", refresh).catch((reason) => {
+    void refresh();
+    const stop = listen("beam://plugins-changed", () => void refresh()).catch((reason) => {
       setError(errorMessage(reason));
     });
     const failures = listen<string>("beam://plugin-install-failed", event => setError(event.payload))
@@ -67,7 +58,7 @@ export function usePlugins() {
       void stop.then(unlisten => unlisten?.());
       void failures.then(unlisten => unlisten?.());
     };
-  }, [enqueue, setError]);
+  }, [refresh]);
 
   function update(change: PluginChange) {
     return enqueue(() => commands.updatePlugins(change));
@@ -76,13 +67,14 @@ export function usePlugins() {
     return update({ kind: "command", id, options: { alias, enabled: true } });
   }
 
-  async function runPluginAction(action: () => Promise<PluginSettings | null>, context = "", entry?: Entry) {
-    setBusy(true);
+  async function runPluginAction(action: () => Promise<PluginSettings | null>, context = "") {
+    if (exclusive || active.current.size) return false;
+    setExclusive(true);
     setSummary(undefined);
     try {
-      return await enqueue(action, true, context, entry);
+      return await enqueue(action, true, context);
     } finally {
-      setBusy(false);
+      setExclusive(false);
     }
   }
 
@@ -90,42 +82,69 @@ export function usePlugins() {
     return runPluginAction(() => commands.installPluginFromFile(), "Couldn’t install this file. ");
   }
 
-  async function installFromCatalog(entry: Entry) {
-    const info = { name: entry.name, update: entry.action === "Update" };
-    const channel = new Channel<InstallProgress>();
-    setTransfer({ ...info, progress: { stage: "connecting" } });
-    channel.onmessage = progress => setTransfer({ ...info, progress });
-    const ok = await runPluginAction(
-      () => commands.installPluginFromCatalog(entry.id, entry.version, channel),
-      `Couldn’t ${info.update ? "update" : "install"} ${entry.name} v${entry.version}. `, entry,
-    );
-    channel.onmessage = () => {};
-    setTransfer(ok ? { ...info, progress: { stage: "complete" } } : undefined);
+  function start(requested: Entry[], batch: boolean) {
+    if (exclusive) return [];
+    const entries = reserveDownloads(active.current, requested);
+    if (entries.length) {
+      const ids = new Set(entries.map(entry => entry.id));
+      setTransfers(current => [
+        ...current.filter(t => !ids.has(t.entry.id)),
+        ...entries.map((entry): Transfer => ({ entry, batch, progress: { stage: "queued" } })),
+      ]);
+    }
+    return entries;
   }
 
-  async function updateAll(entries: Entry[]) {
-    if (!entries.length || busy) return;
-    const channel = new Channel<PluginUpdateProgress>();
-    const showProgress = ({ index, progress }: PluginUpdateProgress) => {
-      setTransfer({
-        name: entries[index].name,
-        update: true,
-        position: `${index + 1} of ${entries.length}`,
-        progress: progress ?? { stage: "connecting" },
-      });
-    };
-    channel.onmessage = showProgress;
-    showProgress({ index: 0, progress: null });
+  function report(entry: Entry, progress: Transfer["progress"]) {
+    setTransfers(current => current.map(t => t.entry.id === entry.id ? { ...t, progress } : t));
+  }
+
+  function dismissTransfer(id: string) {
+    setTransfers(current => current.filter(t => t.entry.id !== id));
+  }
+
+  async function installFromCatalog(entry: Entry) {
+    if (!start([entry], false).length) return;
+    const channel = new Channel<InstallProgress>();
+    channel.onmessage = progress => report(entry, progress);
     try {
-      await runPluginAction(async () => {
-        const targets = entries.map(({ id, version }) => ({ id, version }));
-        const result = await commands.updatePluginsFromCatalog(targets, channel);
-        setSummary(updateSummary(entries, result));
-        return result.settings;
-      }, "Couldn’t update plugins. ");
+      const installed = await commands.installPluginFromCatalog(entry.id, entry.version, channel);
+      channel.onmessage = () => {};
+      if (!installed) return dismissTransfer(entry.id);
+      await refresh();
+      const complete = { stage: "complete" } as const;
+      report(entry, complete);
+      window.setTimeout(() => setTransfers(current => current.filter(t => t.progress !== complete)), 2500);
+    } catch (reason) {
+      const action = entry.action === "Update" ? "update" : "install";
+      report(entry, { stage: "failed", message: `Couldn’t ${action} ${entry.name} v${entry.version}. ` + errorMessage(reason) });
     } finally {
       channel.onmessage = () => {};
-      setTransfer(undefined);
+      active.current.delete(entry.id);
+    }
+  }
+
+  const batching = transfers.some(t => t.batch);
+  async function updateAll(requested: Entry[]) {
+    if (batching) return;
+    const entries = start(requested, true);
+    if (!entries.length) return;
+    setSummary(undefined);
+    const channel = new Channel<PluginUpdateProgress>();
+    channel.onmessage = ({ index, progress }) => {
+      if (entries[index]) report(entries[index], progress ?? { stage: "finished" });
+    };
+    try {
+      const targets = entries.map(({ id, version }) => ({ id, version }));
+      const result = await commands.updatePluginsFromCatalog(targets, channel);
+      setSummary(updateSummary(entries, result));
+    } catch (reason) {
+      setError("Couldn’t update plugins. " + errorMessage(reason));
+    } finally {
+      channel.onmessage = () => {};
+      await refresh();
+      for (const entry of entries) active.current.delete(entry.id);
+      setTransfers(current => current.filter(t => !t.batch));
     }
   }
 
@@ -133,12 +152,16 @@ export function usePlugins() {
     return runPluginAction(() => commands.uninstallPlugin(pluginId, purgeData, hideBundled));
   }
 
+  const pending = new Set(transfers.filter(t => !["complete", "failed"].includes(t.progress.stage)).map(t => t.entry.id));
   return {
     settings,
     error,
-    failedEntry,
-    busy,
-    transfer,
+    busy: exclusive || pending.size > 0,
+    downloading: pending.size > 0,
+    canDownload: (id: string) => !exclusive && !pending.has(id),
+    batching,
+    transfers,
+    dismissTransfer,
     summary,
     clearSummary: () => setSummary(undefined),
     updateAll,

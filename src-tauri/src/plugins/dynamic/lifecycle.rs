@@ -1,5 +1,32 @@
 use super::*;
 use tauri::ipc::Channel;
+use tokio::{sync::Semaphore, task::JoinSet};
+
+// Shared by individual requests, Update All and website installs. Keep the
+// permit through verification and extraction to bound buffered archive data.
+const MAX_DOWNLOADS: usize = 3;
+static DOWNLOAD_SLOTS: Semaphore = Semaphore::const_new(MAX_DOWNLOADS);
+
+async fn download_slot() -> tokio::sync::SemaphorePermit<'static> {
+    DOWNLOAD_SLOTS
+        .acquire()
+        .await
+        .expect("download pool stays open")
+}
+
+// Reserve a slot before spawning so a large catalog cannot create an
+// unbounded backlog of tasks. A free slot immediately takes the next item.
+async fn schedule_update<T: Send + 'static>(
+    jobs: &mut JoinSet<T>,
+    update: impl std::future::Future<Output = T> + Send + 'static,
+) {
+    let slot = download_slot().await;
+    jobs.spawn(async move {
+        let _slot = slot;
+        update.await
+    });
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn install_plugin_from_file(window: WebviewWindow) -> Result<PluginSettings, String> {
@@ -345,7 +372,11 @@ async fn install_package(
     let parsed = registry_asset(registry, &entry.download_url)?;
     let bytes = download_bytes(registry, &parsed, &report).await?;
     report(InstallProgress::Verifying);
-    verify_download(&bytes, entry.sha256.as_deref(), registry.as_str() == PLUGIN_CATALOG_URL)?;
+    verify_download(
+        &bytes,
+        entry.sha256.as_deref(),
+        registry.as_str() == PLUGIN_CATALOG_URL,
+    )?;
     let (package, manifest) = prepare_package(&app, bytes).await?;
     if entry.id != manifest.id
         || entry.version != manifest.version
@@ -359,7 +390,11 @@ async fn install_package(
         return Err("Package ID, version or permissions differ from the catalog. Refresh the registry or contact the publisher.".into());
     }
     report(InstallProgress::Installing);
-    activate(&app, package, manifest, registry.as_str(), mode)
+    let source = registry.to_string();
+    // File operations and the database lock must not block other network tasks.
+    tauri::async_runtime::spawn_blocking(move || activate(&app, package, manifest, &source, mode))
+        .await
+        .map_err(crate::error_message)?
 }
 
 #[tauri::command]
@@ -374,19 +409,31 @@ pub async fn install_plugin_from_catalog(
         return Err("Invalid plugin id.".into());
     }
     let registry = registry_url(&plugin_registry(app.clone())?)?;
-    let catalog = load_catalog(&registry).await?;
-    let entry = catalog
+    install_requested(app, &registry, &plugin_id, Some(&version), |progress| {
+        let _ = on_progress.send(progress);
+    })
+    .await
+}
+
+async fn install_requested(
+    app: AppHandle,
+    registry: &tauri::Url,
+    plugin_id: &str,
+    version: Option<&str>,
+    report: impl Fn(InstallProgress),
+) -> Result<Option<PluginSettings>, String> {
+    let _slot = download_slot().await;
+    report(InstallProgress::Connecting);
+    let entry = load_catalog(registry)
+        .await?
         .plugins
         .into_iter()
         .find(|plugin| plugin.id == plugin_id)
         .ok_or_else(|| format!("Plugin “{plugin_id}” was not found in the catalog."))?;
-    if entry.version != version {
+    if version.is_some_and(|v| v != entry.version) {
         return Err("The catalog version changed. Check for updates and try again.".into());
     }
-    install_package(app, &registry, &entry, InstallMode::Direct, |progress| {
-        let _ = on_progress.send(progress);
-    })
-    .await
+    install_package(app, registry, &entry, InstallMode::Direct, report).await
 }
 
 #[derive(Deserialize, Type)]
@@ -398,6 +445,7 @@ pub struct PluginUpdateTarget {
 #[derive(Serialize, Type)]
 pub struct PluginUpdateProgress {
     index: u32,
+    // None retires this row. The final report distinguishes success, skip and failure.
     progress: Option<InstallProgress>,
 }
 
@@ -418,7 +466,7 @@ pub async fn update_plugins_from_catalog(
 ) -> Result<PluginUpdateReport, String> {
     // Take one fresh catalog snapshot. Never substitute a different version for a selected one.
     let registry = registry_url(&plugin_registry(app.clone())?)?;
-    let entries: HashMap<_, _> = load_catalog(&registry)
+    let mut entries: HashMap<_, _> = load_catalog(&registry)
         .await?
         .plugins
         .into_iter()
@@ -427,34 +475,45 @@ pub async fn update_plugins_from_catalog(
     let mut updated = 0;
     let mut skipped = 0;
     let mut failures = HashMap::new();
+    let mut jobs = JoinSet::new();
     for (index, target) in targets.into_iter().enumerate() {
-        let Some(entry) = entries
-            .get(&target.id)
-            .filter(|e| e.version == target.version)
-        else {
-            skipped += 1;
-            continue;
-        };
-        let report = |progress| {
+        let on_progress = on_progress.clone();
+        let report = move |progress| {
             let _ = on_progress.send(PluginUpdateProgress {
                 index: index as u32,
                 progress,
             });
         };
-        report(None);
-        match install_package(
-            app.clone(),
-            &registry,
-            entry,
-            InstallMode::UpdateOnly,
-            |p| report(Some(p)),
-        )
-        .await
+        // Consume a matching entry once, even if a caller repeats a target.
+        if entries
+            .get(&target.id)
+            .is_none_or(|e| e.version != target.version)
         {
-            Ok(Some(_)) => updated += 1,
-            Ok(None) => skipped += 1,
+            skipped += 1;
+            report(None);
+            continue;
+        }
+        let entry = entries.remove(&target.id).unwrap();
+        let app = app.clone();
+        let registry = registry.clone();
+        schedule_update(&mut jobs, async move {
+            report(Some(InstallProgress::Connecting));
+            let result = install_package(app, &registry, &entry, InstallMode::UpdateOnly, |p| {
+                report(Some(p))
+            })
+            .await;
+            report(None);
+            (entry.id, result.map(|settings| settings.is_some()))
+        })
+        .await;
+    }
+    while let Some(job) = jobs.join_next().await {
+        let (id, result) = job.map_err(crate::error_message)?;
+        match result {
+            Ok(true) => updated += 1,
+            Ok(false) => skipped += 1,
             Err(message) => {
-                failures.insert(target.id, message);
+                failures.insert(id, message);
             }
         }
     }
@@ -515,46 +574,12 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
                 return;
             }
         };
-        let entry = match load_catalog(&registry).await {
-            Ok(catalog) => catalog
-                .plugins
-                .into_iter()
-                .find(|plugin| plugin.id == plugin_id),
-            Err(error) => {
-                let _ = app_handle.emit("beam://plugin-install-failed", error);
-                let _ = crate::preferences::open_preferences(
-                    app_handle,
-                    crate::preferences::PreferencesSection::BrowsePlugins,
-                );
-                return;
-            }
-        };
-        let Some(entry) = entry else {
-            let _ = app_handle.emit(
-                "beam://plugin-install-failed",
-                format!("Plugin “{plugin_id}” was not found in the catalog."),
-            );
-            let _ = crate::preferences::open_preferences(
-                app_handle,
-                crate::preferences::PreferencesSection::BrowsePlugins,
-            );
-            return;
-        };
-
-        match install_package(
-            app_handle.clone(),
-            &registry,
-            &entry,
-            InstallMode::Direct,
-            |_| {},
-        )
-        .await
-        {
+        match install_requested(app_handle.clone(), &registry, &plugin_id, None, |_| {}).await {
             Ok(None) => return,
             Ok(Some(_)) => {
                 let _ = crate::preferences::open_preferences(
                     app_handle,
-                    crate::preferences::PreferencesSection::Plugin(entry.id),
+                    crate::preferences::PreferencesSection::Plugin(plugin_id),
                 );
             }
             Err(error) => {
@@ -573,6 +598,37 @@ mod tests {
     use super::super::tests::write_sample_plugin;
     use super::*;
     use crate::db::Database;
+
+    #[tokio::test]
+    async fn individual_and_batch_downloads_overlap_and_reuse_slots_after_failure() {
+        tokio::time::timeout(Duration::from_secs(3), async {
+            let direct = download_slot().await;
+            let mut jobs = JoinSet::new();
+            let (release, wait) = tokio::sync::oneshot::channel();
+            schedule_update(&mut jobs, async move {
+                wait.await.unwrap();
+                Err("offline")
+            })
+            .await;
+            let (finish, slow) = tokio::sync::oneshot::channel();
+            schedule_update(&mut jobs, async move {
+                slow.await.unwrap();
+                Ok("slow")
+            })
+            .await;
+            assert_eq!(DOWNLOAD_SLOTS.available_permits(), 0);
+            release.send(()).unwrap();
+            schedule_update(&mut jobs, async { Ok("next") }).await;
+            assert_eq!(jobs.join_next().await.unwrap().unwrap(), Err("offline"));
+            assert_eq!(jobs.join_next().await.unwrap().unwrap(), Ok("next"));
+            finish.send(()).unwrap();
+            assert_eq!(jobs.join_next().await.unwrap().unwrap(), Ok("slow"));
+            drop(direct);
+            assert_eq!(DOWNLOAD_SLOTS.available_permits(), MAX_DOWNLOADS);
+        })
+        .await
+        .expect("the slow download must not stall the rest of the queue");
+    }
 
     #[test]
     fn update_only_never_installs_removed_or_current_plugins() {

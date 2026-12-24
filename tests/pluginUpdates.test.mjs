@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableUpdates, updateSummary } from "../src/plugins/updates.ts";
+import { availableUpdates, reserveDownloads, updateSummary } from "../src/plugins/updates.ts";
 
 const installed = (id, extra) => ({ id, source: "user", version: "1.0.0", enabled: true, ...extra });
 const update = id => ({ id, name: id.toUpperCase(), action: "Update", version: "1.1.0" });
+
+test("direct downloads and Update All reserve only idle plugins and allow independent retries", () => {
+  const active = new Set();
+  const [one, two, three] = ["one", "two", "three"].map(update);
+  assert.deepEqual(reserveDownloads(active, [one]), [one]);
+  assert.deepEqual(reserveDownloads(active, [one, two, three, two]), [two, three]);
+  assert.deepEqual(reserveDownloads(active, [three]), []);
+  active.delete(two.id);
+  assert.deepEqual(reserveDownloads(active, [one, two]), [two]);
+});
 
 test("bulk updates use installed matches with a current catalog update action", () => {
   const modules = [

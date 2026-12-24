@@ -197,6 +197,7 @@ fn registry_client(registry: &tauri::Url) -> Result<reqwest::Client, String> {
 #[derive(Clone, Serialize, Type)]
 #[serde(tag = "stage", rename_all = "snake_case")]
 pub enum InstallProgress {
+    Connecting,
     Downloading { received: u32, total: Option<u32> },
     Verifying,
     Installing,

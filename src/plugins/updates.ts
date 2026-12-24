@@ -1,5 +1,15 @@
 import type { CatalogPlugin_Serialize as Entry, ModuleInfo, PluginUpdateReport } from "../bindings";
 
+// Reserve synchronously so rapid clicks and Update All cannot start the same
+// download before React has rendered the disabled button.
+export function reserveDownloads(active: Set<string>, requested: Entry[]) {
+  return requested.filter(({ id }) => {
+    if (active.has(id)) return false;
+    active.add(id);
+    return true;
+  });
+}
+
 export function isPluginUpdate(item: ModuleInfo, entry: Entry) {
   return item.source !== "builtin" && item.id === entry.id &&
     entry.action === "Update" && item.version !== entry.version;

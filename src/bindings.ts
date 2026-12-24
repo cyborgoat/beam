@@ -278,9 +278,9 @@ export type IndexStatus_Serialize = {
 
 export type InstallProgress = InstallProgress_Serialize | InstallProgress_Deserialize;
 
-export type InstallProgress_Deserialize = { stage: "downloading"; received: number; total?: number | null } | { stage: "verifying" } | { stage: "installing" };
+export type InstallProgress_Deserialize = { stage: "connecting" } | { stage: "downloading"; received: number; total?: number | null } | { stage: "verifying" } | { stage: "installing" };
 
-export type InstallProgress_Serialize = { stage: "downloading"; received: number; total: number | null } | { stage: "verifying" } | { stage: "installing" };
+export type InstallProgress_Serialize = { stage: "connecting" } | { stage: "downloading"; received: number; total: number | null } | { stage: "verifying" } | { stage: "installing" };
 
 export type Invocation = Invocation_Serialize | Invocation_Deserialize;
 
