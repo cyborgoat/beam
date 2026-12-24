@@ -508,11 +508,7 @@ export class PluginSession {
           if (!this.permissions.has("clipboard")) {
             throw new Error("Plugin does not declare the “clipboard” permission.");
           }
-          if (this.latest?.sensitiveSession) {
-            await commands.pluginCopyTemporary(this.pluginId, revision, String(args.text ?? ""));
-          } else {
-            await navigator.clipboard.writeText(String(args.text ?? ""));
-          }
+          await commands.pluginCopy(this.pluginId, revision, String(args.text ?? ""), Boolean(this.latest?.sensitiveSession));
           if (!this.settings && !this.tab && args.hide && this.worker === worker) {
             await commands.hideWindow();
           }

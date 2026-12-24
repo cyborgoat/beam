@@ -1097,7 +1097,7 @@ pub fn run() {
             plugins::dynamic::drafts::plugin_draft,
             plugins::dynamic::plugin_pick_color,
             plugins::dynamic::plugin_storage_get,
-            plugins::dynamic::plugin_copy_temporary,
+            plugins::dynamic::plugin_copy,
             plugins::dynamic::plugin_storage_set,
             plugins::dynamic::plugin_storage_remove,
             plugins::dynamic::plugin_notes,

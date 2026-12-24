@@ -2,11 +2,12 @@ use super::*;
 
 #[tauri::command]
 #[specta::specta]
-pub fn plugin_copy_temporary(
+pub fn plugin_copy(
     window: WebviewWindow,
     plugin_id: String,
     session: u32,
     text: String,
+    temporary: bool,
 ) -> Result<(), String> {
     require_plugin_permission(
         &window.state::<Registry>(),
@@ -14,16 +15,23 @@ pub fn plugin_copy_temporary(
         session,
         PluginPermission::Clipboard,
     )?;
-    if text.is_empty() || text.contains('\0') {
-        return Err("Invalid clipboard text.".into());
+    let token = copy_text(&window, &text, temporary)?;
+    if !temporary {
+        return Ok(());
     }
-    let token = platform::copy(&window, &text).ok_or("Could not copy to the clipboard.")?;
     // Keep only the OS ownership token. The worker can exit before the deadline.
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(30)).await;
         let _ = window.run_on_main_thread(move || platform::expire(token));
     });
     Ok(())
+}
+
+pub(super) fn copy_text(window: &WebviewWindow, text: &str, temporary: bool) -> Result<u64, String> {
+    if text.is_empty() || text.contains('\0') {
+        return Err("Invalid clipboard text.".into());
+    }
+    platform::copy(window, text, temporary).ok_or_else(|| "Could not copy to the clipboard.".into())
 }
 
 fn still_owned(token: u64, current: u64) -> bool {
@@ -36,13 +44,15 @@ mod platform {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
     use objc2_foundation::NSString;
 
-    pub fn copy(_: &WebviewWindow, text: &str) -> Option<u64> {
+    pub fn copy(_: &WebviewWindow, text: &str, temporary: bool) -> Option<u64> {
         let board = NSPasteboard::generalPasteboard();
         let token = board.clearContents();
-        board.setString_forType(
-            &NSString::from_str(""),
-            &NSString::from_str("org.nspasteboard.ConcealedType"),
-        );
+        if temporary {
+            board.setString_forType(
+                &NSString::from_str(""),
+                &NSString::from_str("org.nspasteboard.ConcealedType"),
+            );
+        }
         // AppKit exports this immutable string constant.
         board
             .setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString })
@@ -74,7 +84,7 @@ mod platform {
         }
     }
 
-    pub fn copy(window: &WebviewWindow, text: &str) -> Option<u64> {
+    pub fn copy(window: &WebviewWindow, text: &str, _: bool) -> Option<u64> {
         let owner = HWND(window.hwnd().ok()?.0);
         let data: Vec<u16> = text.encode_utf16().chain([0]).collect();
         // CF_UNICODETEXT requires a movable, NUL-terminated allocation. Windows
@@ -115,7 +125,7 @@ mod platform {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod platform {
     use super::*;
-    pub fn copy(_: &WebviewWindow, _: &str) -> Option<u64> {
+    pub fn copy(_: &WebviewWindow, _: &str, _: bool) -> Option<u64> {
         None
     }
     pub fn expire(_: u64) {}

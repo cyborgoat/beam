@@ -98,8 +98,7 @@ pub struct Invocation {
 #[serde(rename_all = "snake_case", tag = "kind", content = "value")]
 pub enum Outcome {
     Done,
-    Copy {
-        text: String,
+    Copied {
         hide: bool,
     },
     Prompt(String),

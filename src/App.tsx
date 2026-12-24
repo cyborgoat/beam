@@ -489,8 +489,7 @@ export function App({
         if (input.current?.value.trim() !== searchTerm) return;
         setArgument("");
         setPrompt({ row, label: outcome.value, action });
-      } else if (outcome.kind === "copy") {
-        await navigator.clipboard.writeText(outcome.value.text);
+      } else if (outcome.kind === "copied") {
         if (outcome.value.hide) await commands.hideWindow();
         else showToast("Copied");
       } else if (outcome.kind === "open_view") {

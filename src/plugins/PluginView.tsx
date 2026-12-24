@@ -1117,7 +1117,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           <FormBody key={screen}
             view={view}
             acknowledgedEvent={acknowledgedEvent}
-            copyTemporary={async value => { await commands.pluginCopyTemporary(target.pluginId, bundle!.revision, value); }}
+            copyTemporary={async value => { await commands.pluginCopy(target.pluginId, bundle!.revision, value, true); }}
             firstInputRef={firstFormInputRef}
             urlDrafts={urlDrafts}
             onUrlDraftChange={(fieldId, value) =>

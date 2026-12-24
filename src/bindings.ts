@@ -52,7 +52,7 @@ export const commands = {
 	pluginDraft: (pluginId: string, session: number, key: string, value: string | null, release: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_draft", { pluginId, session, key, value, release }, options),
 	pluginPickColor: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_pick_color", undefined, options),
 	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
-	pluginCopyTemporary: (pluginId: string, session: number, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_copy_temporary", { pluginId, session, text }, options),
+	pluginCopy: (pluginId: string, session: number, text: string, temporary: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_copy", { pluginId, session, text, temporary }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
 	pluginNotes: (pluginId: string, session: number, request: NoteRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_notes", { pluginId, session, request }, options),
@@ -462,8 +462,7 @@ export type OAuthConfig = {
 
 export type Outcome = Outcome_Serialize | Outcome_Deserialize;
 
-export type Outcome_Deserialize = { kind: "done" } | { kind: "copy"; value: {
-	text: string,
+export type Outcome_Deserialize = { kind: "done" } | { kind: "copied"; value: {
 	hide: boolean,
 } } | { kind: "prompt"; value: string } | { kind: "open_view"; value: {
 	plugin_id: string,
@@ -473,8 +472,7 @@ export type Outcome_Deserialize = { kind: "done" } | { kind: "copy"; value: {
 	argument?: string | null,
 } };
 
-export type Outcome_Serialize = { kind: "done" } | { kind: "copy"; value: {
-	text: string,
+export type Outcome_Serialize = { kind: "done" } | { kind: "copied"; value: {
 	hide: boolean,
 } } | { kind: "prompt"; value: string } | { kind: "open_view"; value: {
 	plugin_id: string,

@@ -389,10 +389,9 @@ pub async fn live_search_action(
             LiveAction::Copy { text, hide }
                 if plugin.has_permission(PluginPermission::Clipboard) && text.len() <= 65536 =>
             {
-                return Ok(Outcome::Copy {
-                    text: text.clone(),
-                    hide: *hide,
-                })
+                drop(config);
+                clipboard::copy_text(&window, text, false)?;
+                return Ok(Outcome::Copied { hide: *hide });
             }
             LiveAction::Prompt { label } if !label.is_empty() && label.len() <= 320 => {
                 return Ok(Outcome::Prompt(label.clone()))
