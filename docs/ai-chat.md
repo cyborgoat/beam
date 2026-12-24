@@ -13,6 +13,8 @@ In any chat, open the top-right **…** menu for **New Chat**, **Chat History** 
 
 To review a question first, type it in Beam’s search bar and press **Tab**. Beam AI opens inline with an editable draft. Press **Enter** to send it.
 
+Hiding the launcher for 10 seconds stops inline replies and clears unsent drafts. Use **Keep on screen** or a separate chat window to continue while switching apps.
+
 Use the profile selector to switch models. Each profile has its own connection settings. Beam keeps API keys in your system credential store. Choose **Replace** to change a saved key.
 
 ## Follow a reply

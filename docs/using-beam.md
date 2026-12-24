@@ -14,7 +14,9 @@ Search matches file names and paths. To search a particular folder or extension,
 
 ## Keep a plugin open
 
-By default, switching apps hides Beam. Ordinary search clears immediately. If a plugin or Quick AI was open, use the global shortcut to return to it with your work in place.
+By default, switching apps hides Beam and clears ordinary search immediately. Reopen Beam within 10 seconds to return to a plugin or Quick AI.
+
+After **10 seconds hidden**, Beam returns to main search without asking. This discards unsaved input and stops inline replies. Saved data, chat history and recovery copies remain available. Separate windows stay open.
 
 Drag the plugin title bar or the plugin name at the bottom left to move Beam. This works with the padlock open or closed. Use the center grip to adjust the height.
 

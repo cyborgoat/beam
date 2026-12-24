@@ -98,7 +98,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
     void sessionRef.current?.refresh();
   }, [pluginId, commandId, argument, revision, onToast, sideContext]);
 
-  // Only private views discard the worker and mounted inputs on hide or idle.
+  // Private views lock immediately on hide, before the launcher's session timeout.
   useLayoutEffect(() => {
     const session = sessionRef.current;
     if (!session || tab || !view?.sensitiveSession) return;

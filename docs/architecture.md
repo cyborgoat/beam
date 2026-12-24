@@ -24,7 +24,7 @@ The [Tauri host](../src-tauri/src/lib.rs) prewarms a transparent launcher and re
 | Shortcut, Open Beam, second instance or Dock/Finder reopen | Emit `launcher://summoned`. Target the focused display, falling back to the pointer. On Windows skip desktop hosts because the shell spans monitors. |
 | Resize | React measures content. Resize once with the search bar fixed in place. |
 | Blur | Recheck focus and `set_launcher_keep_visible` before hiding. The launcher stores pinned plugin IDs locally. Native and WebView pickers suppress dismissal. |
-| `launcher://hidden` | Clear root search. Keep ordinary workers mounted. Discard private workers and inputs, restarting without arguments on return. |
+| `launcher://hidden` | Clear search and lock private sessions immediately. After 10 seconds hidden, unmount the launcher’s plugin stack. Check the deadline on summon and targeted opens in case sleep delayed the timer. |
 | Settings | Stay open on blur and own the folder picker. Switch to regular macOS activation or clear Windows `skipTaskbar`. Restore tray-only presence after the last Settings or plugin window closes. |
 
 On macOS the non-activating `NSPanel` uses `NSStatusWindowLevel` with `MoveToActiveSpace | Transient | FullScreenAuxiliary | IgnoresCycle`. Keep it in its Space during transitions. On summon, check `isOnActiveSpace` before toggling focus to move the session intact.

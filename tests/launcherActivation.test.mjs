@@ -1,6 +1,40 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PendingOpen } from "../src/launcherActivation.ts";
+import { createLauncherReset, PendingOpen } from "../src/launcherActivation.ts";
+
+test("only ten continuous seconds hidden reset the launcher", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const reset = t.mock.fn();
+  const launcher = createLauncherReset(reset);
+  launcher.hide();
+  t.mock.timers.tick(9_999);
+  launcher.show();
+  t.mock.timers.tick(30_000);
+  assert.equal(reset.mock.callCount(), 0);
+
+  launcher.hide();
+  t.mock.timers.tick(9_999);
+  assert.equal(reset.mock.callCount(), 0);
+  launcher.hide(); // Duplicate notifications must not extend the timeout.
+  t.mock.timers.tick(1);
+  assert.equal(reset.mock.callCount(), 1);
+  launcher.show();
+  assert.equal(reset.mock.callCount(), 1);
+});
+
+test("a late return expires the session before opening a new destination", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const stack = ["list", "editor"];
+  const launcher = createLauncherReset(() => { stack.length = 0; });
+  launcher.hide();
+  t.mock.timers.setTime(Date.now() + 60_000); // Sleep without running the timer.
+  launcher.show();
+  assert.deepEqual(stack, []);
+  stack.push("new destination");
+  launcher.show();
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(stack, ["new destination"]);
+});
 
 test("a highlighted result still needs two clicks, and each pair opens only once", () => {
   const pending = new PendingOpen();

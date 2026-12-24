@@ -85,7 +85,7 @@ Pass `--background` or `--hidden` to the desktop app to start in the tray. For m
 
 ## Usage
 
-Clicking away hides Beam. Summon it again to resume an open plugin, or click the padlock beside **Actions** to keep the window visible. See [Using Beam](docs/using-beam.md) for launcher navigation.
+Clicking away hides Beam. Reopen it within 10 seconds to return to a plugin. After that, Beam starts at main search. Use the padlock beside **Actions** to [keep a plugin open](docs/using-beam.md#keep-a-plugin-open).
 
 | Action | macOS | Windows |
 | --- | --- | --- |

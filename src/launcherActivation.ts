@@ -10,6 +10,37 @@ export function oneShotArgument(value: string | null) {
 
 export type LaunchArgument = string | null | ReturnType<typeof oneShotArgument>;
 
+const hiddenTimeoutMs = 10_000;
+
+export function createLauncherReset(reset: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadline = 0;
+
+  function cancel() {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+
+  function expire() {
+    cancel();
+    reset();
+  }
+
+  return {
+    hide() {
+      if (timer !== undefined) return;
+      deadline = Date.now() + hiddenTimeoutMs;
+      timer = setTimeout(expire, hiddenTimeoutMs);
+    },
+    show() {
+      // Sleep and background webview throttling can delay the timer past summon.
+      if (timer !== undefined && Date.now() >= deadline) expire();
+      else cancel();
+    },
+    cancel,
+  };
+}
+
 // Keep only the search identity and explicit choice, never a stale row,
 // list position, or command version. Consume the request at most once.
 export class PendingOpen<Search> {

@@ -38,7 +38,7 @@ In **All**, an exact plugin name or alternate name puts its main command ahead o
 
 ## How do I keep a plugin visible when switching apps?
 
-Click the padlock beside **Actions** to keep the window on screen. Click it again to hide Beam when it loses focus. Beam remembers your choice per plugin. Private commands still lock when you hide Beam or leave it idle for five minutes.
+Click the padlock beside **Actions** to keep the window on screen. Click it again to hide Beam when it loses focus. Beam remembers your choice per plugin. After 10 seconds hidden, Beam closes the launcher session and clears unsaved input. Private commands lock immediately on hide or after five minutes of inactivity.
 
 ## Can I keep an editor open while searching?
 

@@ -500,6 +500,6 @@ return { data: {}, change: { label: "Update record · Project plan", ...preview,
 
 Check for `maskedFields`, `sensitiveSession` and `temporaryClipboard` in `ctx.capabilities` before collecting secrets. If a required capability is missing, stop before collecting secrets.
 
-Set `sensitiveSession: true` on every view. Users can keep the plugin on screen while switching apps. Hiding the launcher or leaving it idle for five minutes discards the worker and unsaved inputs. The command restarts without its initial argument. Clipboard writes through `ctx.copyText` still require the clipboard permission. Beam attempts to clear them after 30 seconds if the clipboard is unchanged. Clipboard managers may keep copies.
+Set `sensitiveSession: true` on every view. Users can keep the plugin on screen while switching apps. Hiding the launcher or leaving it idle for five minutes discards the worker and unsaved inputs. The command restarts without its initial argument on idle lock or a return within 10 seconds. After 10 seconds hidden, Beam returns to main search. Clipboard writes through `ctx.copyText` still require the clipboard permission. Beam attempts to clear them after 30 seconds if the clipboard is unchanged. Clipboard managers may keep copies.
 
 Use `{ kind: "text", masked: true, id: "secret", label: "Secret", value: "" }` without suggestions. The input keeps edits locally until submission. Read `event.maskedValues?.secret` on `form_submit`. Change the navigation key to reset the input. Masking does not encrypt storage.

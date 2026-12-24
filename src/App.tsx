@@ -4,7 +4,7 @@ import { useLauncherLock } from "./useLauncherLock";
 import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut } from "./shortcuts";
 import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
-import { oneShotArgument, PendingOpen } from "./launcherActivation";
+import { createLauncherReset, oneShotArgument, PendingOpen } from "./launcherActivation";
 import { AskAIButton, askShortcut } from "./ai/AskAIButton";
 import { AI_CHAT_ID } from "./ai/access";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
@@ -230,7 +230,7 @@ export function App({
     toastTimer.current = window.setTimeout(() => setToast(""), 1600);
   }
 
-  // The root search is disposable. Only navigation can remove a plugin.
+  // Search clears on hide even while a plugin is still available for a quick return.
   const clearSearch = useCallback(() => {
     pendingOpen.cancel();
     window.clearTimeout(toastTimer.current);
@@ -253,6 +253,14 @@ export function App({
 
     let active = true;
     let statusRequest = 0;
+    const reset = createLauncherReset(() => {
+      // Unmount the old session and its draft guard before handling a new destination.
+      flushSync(() => {
+        clearSearch();
+        setViewStack([]);
+      });
+    });
+
     function reportError(reason: unknown) {
       if (active) setError(errorMessage(reason));
     }
@@ -268,6 +276,8 @@ export function App({
 
     const onPluginOpen = listen<ActivePluginTarget & { reminderId?: number }>("beam://plugin-open", ({ payload }) => {
       if (!active) return;
+      // A targeted open can arrive before the corresponding summon event.
+      reset.show();
       pendingOpen.cancel();
       const open = () => {
         clearSearch();
@@ -293,6 +303,7 @@ export function App({
     }).catch(reportError);
     const onHide = listen("launcher://hidden", () => {
       if (!active) return;
+      reset.hide();
       // A rapid hide/summon pair must still unmount private inputs.
       flushSync(() => {
         clearSearch();
@@ -301,6 +312,7 @@ export function App({
     }).catch(reportError);
     const onSummon = listen("launcher://summoned", () => {
       if (!active) return;
+      reset.show();
       setHidden(false);
       setIconRevision((value) => value + 1);
       setSummonTick((value) => value + 1);
@@ -311,6 +323,7 @@ export function App({
     return () => {
       window.removeEventListener("blur", cancelOpen);
       active = false;
+      reset.cancel();
       void onPluginOpen.then((stop) => stop?.(), reportError);
       void onPlugins.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);

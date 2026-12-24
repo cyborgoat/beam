@@ -123,9 +123,10 @@ Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics
 
 | Event | What happens |
 | --- | --- |
-| Blur or open a link, file or Settings | Hide but retain the session unless **Keep on screen** is locked. This includes Quick AI. |
+| Blur or open a link, file or Settings | Hide unless **Keep on screen** is locked. Reopening before 10 seconds restores an ordinary plugin or Quick AI. |
+| Hidden for 10 seconds | Close the entire launcher session, discard unsaved input and stop inline replies without prompting. Return to focused, empty search with Favorites. Leave separate windows alone. |
 | Summon a pinned view | Refocus if inactive, hide if focused. On macOS keep it in its Space until explicitly summoned elsewhere, including over full-screen apps. |
-| Hide a private command or idle five minutes | Discard inputs and restart on return. Pinning allows app switching without extending the deadline. |
+| Hide a private command or idle five minutes | Discard inputs immediately. Reopening within 10 seconds of hiding restarts the command without arguments. Pinning allows app switching without extending the idle deadline. |
 | Esc in a form | Check dirty state even after focus leaves an input. Dim only the rounded launcher during confirmation. |
 | Crash, timeout or render failure | Offer Back to Search, Restart Plugin (original command) and Plugin Settings. Keep the view open for recoverable errors. |
 
