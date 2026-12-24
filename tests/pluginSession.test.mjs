@@ -328,7 +328,7 @@ test("side chat discovers third-party tools and only narrows global access", asy
   assert.deepEqual(await list(), []);
 });
 
-test("one deletion review can skip an earlier change without committing its snapshot", async t => {
+test("skipping a deletion rechecks dependent previews and prompts only for a changed one", async t => {
   const server = await fixture(t, [{
     name: "fixture-approvals",
     load(id) {
@@ -336,17 +336,19 @@ test("one deletion review can skip an earlier change without committing its snap
       if (id.endsWith("/src/ai/mcp.ts")) return "export const connection = window.connect, toolCallKey = (_, args) => args.id";
     },
   }]);
-  let saved = "abc";
+  let saved = "abcd";
   const reviews = [], notifications = [], tickets = new Map();
   const provider = { id: "board", selected: true, tools: true, name: "Board", commands: [] };
   globalThis.window = {
-    review: async review => { reviews.push(review); return [1, 2]; },
+    review: async review => { reviews.push(review); return reviews.length === 1 ? [1, 2, 3] : []; },
     connect: async () => ({
       tools: [{ name: "remove", description: "Remove", inputSchema: { properties: {} },
         _meta: { "beam.x21labs.com/access": "destructive" } }],
       async call(_, { id }, overlay) {
         const before = overlay.get("board:items") ?? saved;
         return { _meta: { "beam.x21labs.com/change": { label: id, detail: "Remove " + id,
+          review: { action: "Remove", title: id, warnings: id === "a" ? "invalid" :
+            id === "c" && !overlay.size ? ["Also removes a link"] : [] },
           effect: { kind: "storage", key: "items", changeType: "delete", affectedIds: [id],
             before, after: before.replace(id, "") } } } };
       },
@@ -392,11 +394,17 @@ test("one deletion review can skip an earlier change without committing its snap
   await request({ type: "list" });
   const calls = [...saved].map(id => ({ name: "board__remove", args: JSON.stringify({ id }) }));
   const result = await request({ type: "execute", calls });
-  assert.equal(reviews.length, 1);
+  assert.equal(reviews.length, 2);
   assert.equal(reviews[0].danger, true);
-  assert.equal(reviews[0].entries.length, 3);
-  assert.deepEqual(result.map(r => !!r.value?.applied), [false, true, true]);
-  assert.deepEqual(notifications, ["b", "c"]);
-  assert.equal(saved, "a");
+  assert.equal(reviews[0].entries.length, 4);
+  assert.deepEqual(reviews[0].entries[0], {
+    providerName: "Board", label: "Board · a", detail: "Remove a", review: undefined,
+  });
+  assert.deepEqual(reviews[0].entries[2].review.warnings, []);
+  assert.deepEqual(reviews[1].entries[0].review.warnings, ["Also removes a link"]);
+  assert.deepEqual(result.map(r => !!r.value?.applied), [false, true, false, true]);
+  assert.doesNotMatch(JSON.stringify(result), /warnings|Also removes a link/);
+  assert.deepEqual(notifications, ["b", "d"]);
+  assert.equal(saved, "ac");
   assert.equal(tickets.size, 0);
 });

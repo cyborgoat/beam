@@ -1,4 +1,5 @@
 import type { ChecklistItem, PluginPermission, StoredFile, WorkerToHostMessage } from "./schema.js";
+import type { ToolReview } from "./review.js";
 
 type Fields = Record<string, "string" | "boolean" | "optionalBoolean">;
 function method<Result>() {
@@ -56,6 +57,28 @@ const text = (v: unknown) => typeof v === "string";
 const optional = (v: unknown, valid: (item: unknown) => boolean) => v === undefined || valid(v);
 const array = (v: unknown, valid: (item: unknown) => boolean) => Array.isArray(v) && v.every(valid);
 const strings = (v: RecordValue, ...keys: string[]) => keys.every((key) => optional(v[key], text));
+
+/** Tool replies come from isolated workers, including older and third-party SDKs. */
+export function validToolReview(v: unknown): v is ToolReview {
+  const label = (s: unknown) => typeof s === "string" && !!s.trim();
+  const labels = (a: unknown) => array(a, label);
+  return object(v) && label(v.title) && label(v.action) &&
+    optional(v.summary, labels) && optional(v.warnings, labels) && optional(v.sections, sections =>
+      array(sections, section => {
+        if (!object(section) || !strings(section, "title")) return false;
+        switch (section.kind) {
+          case "fields": return array(section.fields, field => object(field) && label(field.label) &&
+            text(field.value) && strings(field, "previous") && optional(field.color, color =>
+              typeof color === "string" && ["default", "muted", "blue", "purple", "green", "amber", "red"].includes(color)));
+          case "text": return text(section.value) && strings(section, "previous");
+          case "tags": return labels(section.values) && optional(section.previous, labels);
+          case "list": return array(section.items, item => object(item) && label(item.label) &&
+            optional(item.checked, checked => typeof checked === "boolean"));
+          default: return false;
+        }
+      }));
+}
+
 function validAction(v: unknown): boolean {
   return (
     object(v) &&

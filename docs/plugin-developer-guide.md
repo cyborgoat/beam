@@ -455,6 +455,30 @@ The worker starts in a separate instance for tool calls. Avoid module-level side
 
 Read only the data needed for each call through `ctx.get` or scoped `ctx.notes`. For a storage edit, return `{ data, change: { label, detail, effect: { kind: "storage", key, before, after } } }`. Use the exact value read from storage for `before` and a string or null for `after`. Show every affected item in the review. Include `changeType` and `affectedIds` to reveal created rows and highlight changes. Single-record storage deletions with `changeType: "delete"` and one affected ID can share a deletion checklist for the same tool and storage key. The host handles approval and rejects stale edits. Keep tool descriptions and input schemas free of user data because they are sent during model requests.
 
+### Presenting a proposed change
+
+Use `toolReview` to add a local, read-only preview to a write or destructive tool result. It returns both `review` and a plain-text `detail` for hosts that only support text. Keep `label` short for the activity history. Supply human-readable names and dates, leaving internal IDs, storage snapshots and revisions in the effect.
+
+```ts
+import { reviewField, toolReview } from "@x21labs/beam-plugin-sdk";
+
+const preview = toolReview({
+  action: "Update record",
+  title: "Project plan",
+  summary: ["Workspace"],
+  sections: [
+    { kind: "fields", fields: [reviewField("Status", "Ready", "Draft", "green")] },
+    { kind: "tags", title: "Labels", values: ["Design"], previous: ["Draft"] },
+  ],
+});
+return { data: {}, change: { label: "Update record · Project plan", ...preview, effect } };
+```
+
+- Use `summary` for brief context. Put consequences in `warnings` so they remain visible when collapsed.
+- Use `fields` for labeled values, `text` for long content, `tags` for chips and `list` for affected items. A list item can include a read-only `checked` state. All strings render as plain text.
+- Pass the proposed value first and the saved value as `previous` for edits. The helper drops unchanged fields, text and tags. Use an empty string or array to show a removal.
+- Return one proposal per independently selectable operation. Keep related effects that must happen together in one proposal. Beam controls selection, confirmation and execution. Missing or invalid review metadata falls back to `detail`.
+
 ### Sensitive inline commands
 
 Check for `maskedFields`, `sensitiveSession` and `temporaryClipboard` in `ctx.capabilities` before collecting secrets. Older hosts can ignore optional properties. Show an upgrade message if a required capability is missing.

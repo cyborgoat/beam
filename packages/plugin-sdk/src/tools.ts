@@ -1,3 +1,5 @@
+import type { ToolReview } from "./review.js";
+
 /** Internal MCP transport. A tool worker receives a private channel instead
  * of mounting a command. It can read scoped data and propose a change, but
  * only the reviewing host can commit the change. */
@@ -14,7 +16,7 @@ export interface ToolContext {
 }
 export interface ToolResult {
   data: unknown;
-  change?: { label: string; detail: string; effect: Record<string, unknown> };
+  change?: { label: string; detail: string; review?: ToolReview; effect: Record<string, unknown> };
 }
 export interface ToolDefinition {
   /** Optional human-readable name and search terms for the chat mention picker. */

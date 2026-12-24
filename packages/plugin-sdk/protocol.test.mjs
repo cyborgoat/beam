@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validMessage, viewError } from "./src/protocol.ts";
+import { validMessage, validToolReview, viewError } from "./src/protocol.ts";
+import { reviewField, toolReview } from "./src/review.ts";
+
+test("review metadata and its plain-text fallback show only changed fields", () => {
+  const { review, detail } = toolReview({
+    action: "Update", title: "Sample", summary: ["Workspace"], warnings: ["Also archives the original."],
+    sections: [
+      { kind: "fields", fields: [reviewField("Status", "Ready", "Draft", "green"), reviewField("Count", "2", "2")] },
+      { kind: "tags", values: [], previous: ["pending"] },
+      { kind: "text", previous: "Original", value: "" },
+      { kind: "text", previous: "Unchanged", value: "Unchanged" },
+      { kind: "list", items: [{ label: "Verified", checked: true }] },
+    ],
+  });
+  assert.ok(validToolReview(review));
+  assert.equal(review.sections.length, 4);
+  assert.equal(review.sections[0].fields.length, 1);
+  assert.match(detail, /Workspace\nAlso archives the original\.\nStatus · Draft → Ready\npending → None/);
+  assert.match(detail, /Before\nOriginal\nAfter\nEmpty\n☑ Verified/);
+  assert.doesNotMatch(detail, /Unchanged|Count/);
+  for (const section of [
+    { kind: "html", value: "invalid" },
+    { kind: "fields", fields: [reviewField("Status", "Ready", undefined, "arbitrary")] },
+    { kind: "list", items: [{ label: "Item", checked: 1 }] },
+    { kind: "tags", values: ["ok"], previous: [null] },
+  ]) assert.equal(validToolReview({ ...review, sections: [section] }), false);
+});
 
 const render = view => validMessage({ type: "render", view });
 test("agenda, sampler, generator and recovery are opt-in and type checked", () => {

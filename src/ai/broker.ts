@@ -1,4 +1,5 @@
 import { agentRequest, type Provider, type Status } from "./access";
+import { toolReview, validToolReview, type ToolReview } from "@beam/plugin-sdk";
 import { storageCommit } from "./dataChanges";
 import { ask as review } from "./Review";
 import { connection, toolCallKey, type Overlay, type Spec } from "./mcp";
@@ -10,11 +11,17 @@ type Staged = {
   i: number;
   label: string;
   detail: string;
+  review?: ToolReview;
   effect: Record<string, unknown>;
   provider: Provider;
   danger: boolean;
   argument?: string;
 };
+// Only presentation data reaches the dialog. Tickets and effects stay in the broker.
+function reviewEntry({ label, detail, review, provider }: Staged) {
+  return { label, detail, review, providerName: provider.name };
+}
+
 // Only group deletions of individual records through the same tool. Folder
 // operations and removals with broader effects keep their own prompts.
 function deletionId(effect: Staged["effect"]) {
@@ -338,6 +345,7 @@ export class Broker {
           const danger = access === "destructive" || effect.kind === "trash" || effect.action === "trash";
           // Derive the affected paths independently of the worker's proposed copy.
           let { label, detail } = change;
+          let preview = validToolReview(change.review) ? change.review : undefined;
           if (effect.kind === "folder") {
             const snapshot = await agentRequest<{ revision: string; items: string[] }>(
               "folder",
@@ -346,14 +354,18 @@ export class Broker {
               status.profile,
             );
             if (snapshot.revision !== effect.revision) throw Error();
-            label = (effect.action === "trash" ? "Trash folder · " : "Move folder · ") + effect.folder;
+            const trash = effect.action === "trash";
+            const action = trash ? "Trash folder" : "Move folder";
+            label = action + " · " + effect.folder;
             const destination = [effect.parent, effect.name].filter(Boolean).join("/");
-            detail =
-              (effect.action === "trash" ? "Move to Trash" : "Destination · " + destination) +
-              "\n" +
-              snapshot.items.length +
-              " notes\n" +
-              snapshot.items.join("\n");
+            const verified = toolReview({
+              action, title: String(effect.folder),
+              summary: [trash ? "Move to Trash" : "To " + destination,
+                snapshot.items.length + (snapshot.items.length === 1 ? " note" : " notes")],
+              sections: [{ kind: "list", title: "Affected notes", items: snapshot.items.map(label => ({ label })) }],
+            });
+            preview = verified.review;
+            detail = verified.detail;
           }
           const title = effect.title ?? (reply.structuredContent?.data as { title?: unknown })?.title;
           pending.push({
@@ -363,6 +375,7 @@ export class Broker {
             danger,
             label: p.name + " · " + label,
             detail,
+            review: preview,
             argument: typeof title === "string" ? title : undefined,
           });
         } catch {
@@ -390,10 +403,10 @@ export class Broker {
           const selection = await ask(
             {
               title: "Review changes",
-              description:
-                "Choose what to apply. Changes that depend on skipped items will be checked again.",
+              description: ordinary.length === 1 ? "Check the proposed change before applying it." :
+                "Uncheck any changes you want to skip.",
               confirm: "Apply",
-              entries: ordinary,
+              entries: ordinary.map(reviewEntry),
             },
             signal,
           );
@@ -414,10 +427,10 @@ export class Broker {
             const answer = await ask(group.length > 1 ? {
               title: "Review deletions · " + p.name,
               description: "Choose which items to delete. This cannot be undone.",
-              entries: group, confirm: "Delete", danger: true,
+              entries: group.map(reviewEntry), confirm: "Delete", danger: true,
             } : {
-              title: item.label, description: "Review this action separately.",
-              text: item.detail, confirm: "Confirm", danger: true,
+              title: "Review destructive action", description: "This action cannot be undone in Beam.",
+              entries: [reviewEntry(item)], confirm: "Confirm", danger: true,
             }, signal);
             for (const entry of group) reviewed.add(entry.i);
             for (const index of answer) chosen.add(group[index].i);
@@ -437,23 +450,28 @@ export class Broker {
               const replacement = fresh._meta?.["beam.x21labs.com/change"];
               if (
                 !replacement ||
+                typeof replacement.label !== "string" || typeof replacement.detail !== "string" ||
                 replacement.effect.kind !== "storage" ||
                 replacement.effect.key !== effect.key
               )
                 throw Error();
               // Unchecking a sibling changes the snapshot. Reuse approval only
               // for the same reviewed deletion on the expected storage version.
+              const updated = {
+                label: p.name + " · " + replacement.label, detail: replacement.detail, providerName: p.name,
+                review: validToolReview(replacement.review) ? replacement.review : undefined,
+              };
               const sameDeletion = item.danger && deletionId(effect) && deletionId(effect) === deletionId(replacement.effect) &&
-                expected.get(k) === replacement.effect.before && item.label === p.name + " · " + replacement.label &&
-                item.detail === replacement.detail;
+                expected.get(k) === replacement.effect.before && item.label === updated.label &&
+                item.detail === updated.detail && JSON.stringify(item.review) === JSON.stringify(updated.review);
               if (
                 !sameDeletion && !(
                   await ask(
                     {
                       title: "Review updated change",
-                      description: p.name + " · " + replacement.label,
-                      text: replacement.detail,
-                      confirm: "Apply",
+                      description: "An earlier change was skipped. Check the revised proposal.",
+                      entries: [updated],
+                      confirm: item.danger ? "Confirm" : "Apply",
                       danger: item.danger,
                     },
                     signal,
@@ -461,6 +479,7 @@ export class Broker {
                 ).length
               )
                 continue;
+              item.label = updated.label;
               appliedEffect = replacement.effect;
               ticket = await stage(p, item.danger ? { ...replacement.effect, undoable: false } : replacement.effect);
             }

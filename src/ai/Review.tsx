@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { ConfirmDialog } from "../ui/controls";
+import { ReviewCard, type ReviewEntry } from "./ReviewCard";
 import "./review.css";
 
 type Review = {
@@ -8,38 +9,30 @@ type Review = {
   description: string;
   confirm: string;
   danger?: boolean;
-  entries?: { label: string; detail: string }[];
+  entries?: ReviewEntry[];
   text?: string;
 };
 
 function Prompt({ review, done }: { review: Review; done: (choice: number[]) => void }) {
   const [chosen, select] = useState(() => review.entries?.map(() => true) ?? [true]);
   const selected = chosen.flatMap((yes, i) => (yes ? [i] : []));
+  const single = chosen.length === 1;
   return (
     <ConfirmDialog
       title={review.title}
       description={review.description}
-      confirmLabel={review.confirm + (review.entries ? " (" + selected.length + ")" : "")}
+      confirmLabel={review.confirm + (single ? "" : " (" + selected.length + ")")}
       neutral={!review.danger}
       confirmDisabled={!selected.length}
       onConfirm={() => done(selected)}
       onCancel={() => done([])}
     >
       <div className="agent-review">
-        {review.text && <pre>{review.text}</pre>}
-        {review.entries?.map(({ label, detail }, index) => (
-          <div className="agent-choice" key={index}>
-            <input
-              type="checkbox"
-              aria-label={label}
-              checked={chosen[index]}
-              onChange={() => select((items) => items.map((v, i) => (i === index ? !v : v)))}
-            />
-            <details>
-              <summary>{label}</summary>
-              <pre>{detail}</pre>
-            </details>
-          </div>
+        {review.text && <div className="review-text">{review.text}</div>}
+        {review.entries?.map((entry, index) => (
+          <ReviewCard key={index} entry={entry} single={single} chosen={chosen[index]}
+            toggle={single ? undefined :
+              () => select(items => items.map((v, i) => i === index ? !v : v))} />
         ))}
       </div>
     </ConfirmDialog>
