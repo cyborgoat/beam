@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fetchArchive } from "../../../scripts/default-plugins.mjs";
 import defaults from "../../../default-plugins.lock.json" with { type: "json" };
@@ -19,33 +19,13 @@ nextEnv.loadEnvConfig(root, dev);
 // Retain each previously pinned release asset even after the catalog advances.
 const retained = new Map();
 if (production) {
-  const response = await fetch("https://beam.x21labs.com/plugins/catalog-v2.json?check=" + Date.now(), {
+  const response = await fetch("https://beam.x21labs.com/plugins/catalog.json?check=" + Date.now(), {
     signal: AbortSignal.timeout(30000), redirect: "error",
   });
   if (!response.ok) throw new Error("Cannot check published versions: HTTP " + response.status);
   const published = await response.json();
   for (const entry of published.plugins) previous.set(entry.id, entry);
   for (const pin of published.releaseArchives ?? []) retained.set(pin.downloadUrl, pin);
-}
-
-async function inputs() {
-  if (!dev || process.env.BEAM_PLUGINS_DIR) {
-    if (dev) console.log("[plugins] Using local bundles from BEAM_PLUGINS_DIR.");
-    return { plugins: discoverPlugins(path.resolve(root, "../..")), revision: process.env.BEAM_PLUGINS_SHA };
-  }
-  try {
-    console.log("[plugins] Using published plugins. Set BEAM_PLUGINS_DIR to preview local builds.");
-    return await publishedPlugins(pluginsDir);
-  } catch (error) {
-    console.warn("[plugins] Could not load published plugins:", error.message);
-    const cached = await readFile(path.join(pluginsDir, "catalog-v2.json"), "utf8").then(JSON.parse).catch(() => null);
-    if (Array.isArray(cached?.plugins) && cached.plugins.length) {
-      console.warn("[plugins] Keeping the previously staged catalog.");
-      return null;
-    }
-    console.warn("[plugins] Starting without plugins. Restart when online to refresh the catalog.");
-    return { plugins: [] };
-  }
 }
 
 async function stage(staging, { plugins: source, revision }) {
@@ -85,21 +65,22 @@ async function stage(staging, { plugins: source, revision }) {
     }
   }
   const catalog = { updatedAt: new Date().toISOString(), revision, plugins, releaseArchives: [...retained.values()] };
-  await writeFile(path.join(pluginsOut, "catalog-v2.json"), JSON.stringify(catalog, null, 2));
+  await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify(catalog, null, 2));
 }
 
-const input = await inputs();
-if (input) {
-  // Leave the last usable catalog intact until all new archives have passed validation.
-  const staging = await mkdtemp(path.join(root, ".plugin-stage-"));
-  try {
-    await stage(staging, input);
-    for (const name of ["plugin-previews", "plugins"]) {
-      const target = path.join(out, name);
-      await rm(target, { recursive: true, force: true });
-      await rename(path.join(staging, name), target);
-    }
-  } finally {
-    await rm(staging, { recursive: true, force: true });
+const input = dev && !process.env.BEAM_PLUGINS_DIR
+  ? await publishedPlugins(pluginsDir)
+  : { plugins: discoverPlugins(path.resolve(root, "../..")), revision: process.env.BEAM_PLUGINS_SHA };
+
+// Replace the public directories only after every archive passes validation.
+const staging = await mkdtemp(path.join(root, ".plugin-stage-"));
+try {
+  await stage(staging, input);
+  for (const name of ["plugin-previews", "plugins"]) {
+    const target = path.join(out, name);
+    await rm(target, { recursive: true, force: true });
+    await rename(path.join(staging, name), target);
   }
+} finally {
+  await rm(staging, { recursive: true, force: true });
 }

@@ -170,7 +170,7 @@ function DownloadRow({ transfer }: { transfer: Transfer }) {
     </div>
   </div>;
 }
-const defaultRegistry = "https://beam.x21labs.com/plugins/catalog-v2.json";
+const defaultRegistry = "https://beam.x21labs.com/plugins/catalog.json";
 
 const managementActions = [
   { id: "reset", label: "Reset to Defaults", Icon: RotateCcw },

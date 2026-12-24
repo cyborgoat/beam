@@ -39,7 +39,7 @@ fn catalog_only_updates_to_strictly_newer_versions() {
     );
 }
 
-pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog-v2.json";
+pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog.json";
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub struct CatalogCommand {
     #[serde(default)]
@@ -120,7 +120,7 @@ pub struct PluginCatalog {
 }
 
 #[cfg(debug_assertions)]
-pub(super) const DEV_CATALOG: &str = "http://localhost:3000/plugins/catalog-v2.json";
+pub(super) const DEV_CATALOG: &str = "http://localhost:3000/plugins/catalog.json";
 
 pub(super) fn registry_url(value: &str) -> Result<tauri::Url, String> {
     let value = match value.trim() {

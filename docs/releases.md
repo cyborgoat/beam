@@ -38,7 +38,7 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 ### Unreleased
 
 - Fixed copying plugin results on macOS when WebKit loses track of the original key press.
-- The public registry now requires Beam v0.1.19 or newer.
+- The plugin registry is published at [catalog.json](https://beam.x21labs.com/plugins/catalog.json).
 - If you still use v0.1.18 or earlier, open [Beam v0.1.19](https://github.com/x21labs/beam/releases/tag/v0.1.19) once before moving to a later build. It transfers saved website shortcuts into plugin storage. Later builds leave the old records untouched and skip this transfer.
 
 ### Beam 0.1.19

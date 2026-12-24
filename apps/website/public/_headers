@@ -10,7 +10,7 @@
   Content-Disposition: attachment
   X-Content-Type-Options: nosniff
 
-/plugins/catalog-v2.json
+/plugins/catalog.json
   Cache-Control: public, max-age=300
   X-Content-Type-Options: nosniff
 

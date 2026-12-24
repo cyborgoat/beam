@@ -78,11 +78,12 @@ test("dev mirrors published archives and reuses matching files", async t => {
   const { entry } = await inspectArchive(bytes, "fixture");
   let downloads = 0;
   const request = async url => {
-    if (url.endsWith("/catalog-v2.json")) return Response.json({ plugins: [entry], revision: "fixture" });
+    if (url === "https://beam.x21labs.com/plugins/catalog.json") return Response.json({ plugins: [entry], revision: "fixture" });
     assert.equal(url, entry.downloadUrl);
     downloads++;
     return new Response(bytes);
   };
+  await assert.rejects(publishedPlugins(dir, async () => new Response(null, { status: 404 })), /HTTP 404/);
   const result = await publishedPlugins(dir, request);
   assert.equal(result.plugins[0].entry.sha256, entry.sha256);
   assert.equal(result.revision, "fixture");

@@ -14,7 +14,7 @@ export async function publishedPlugins(cache, request = fetch) {
     if (!response.ok) throw new Error("HTTP " + response.status + " fetching " + url);
     return response;
   }
-  const catalog = await (await get(origin + "/plugins/catalog-v2.json")).json();
+  const catalog = await (await get(origin + "/plugins/catalog.json")).json();
   const ids = new Set();
   const plugins = await Promise.all(catalog.plugins.map(async ({ id, version, sha256, downloadUrl, iconWebp }) => {
     if (!/^[a-z][a-z0-9_-]{0,39}$/.test(id) || ids.has(id) ||

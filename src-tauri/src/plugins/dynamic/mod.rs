@@ -183,9 +183,9 @@ mod tests {
     #[test]
     fn registry_defaults_and_asset_boundaries() {
         for value in ["", " "] {
-            assert_eq!(registry_url(value).unwrap().as_str(), "https://beam.x21labs.com/plugins/catalog-v2.json");
+            assert_eq!(registry_url(value).unwrap().as_str(), "https://beam.x21labs.com/plugins/catalog.json");
         }
-        let registry = registry_url("https://example.org/plugins/catalog-v2.json").unwrap();
+        let registry = registry_url("https://example.org/plugins/catalog.json").unwrap();
         assert_eq!(
             registry_asset(&registry, "fixture.beam-plugin").unwrap(),
             "https://example.org/plugins/fixture.beam-plugin"
