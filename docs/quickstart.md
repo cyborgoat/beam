@@ -8,7 +8,7 @@ Beam is a keyboard launcher for macOS and Windows. Start with one search, then t
 2. Press **Option+Space** on Mac or **Alt+Space** on Windows to show or hide the search bar.
 3. Type the name of an app, such as `Calculator`. Use the arrow keys to select the app and press **Enter**.
 
-If the shortcut opens another app, choose **Open Beam** from the menu bar or system tray. You can [change the shortcut](configuration.md#change-a-shortcut) there.
+If the shortcut opens another app, choose **Open Beam** from the menu bar or system tray. Open **Settings → General → Hotkeys** to [change the shortcut](configuration.md#change-a-shortcut).
 
 ## Copy a calculation
 

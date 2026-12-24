@@ -2,14 +2,6 @@
 
 A Beam plugin is a TypeScript worker. It receives a command, returns a description of the view, and handles the user’s actions. Beam renders the interface. Start with the [plugin tutorial](build-a-plugin.md) if you don’t have a project yet.
 
-## Optional Quick AI metadata
-
-Plugins with tools can return `aiCurrent: { id, title }` on a list item or view. Use a saved, tool-addressable record. Omit the field for new or conflicting drafts. The sidebar exposes this reference as `@current` when the integration is enabled. Set `aiPlaceholder` on the view for a short contextual prompt.
-
-A tool definition can include a short `progress` label, such as “Searching records”. Use `{count}` for repeated calls. A storage effect can include `affectedIds` and `changeType` (create, update or delete). The host forwards these through `agent_data_change` after commit. Set `undoable: true` only when restoring the previous storage value or document fully reverses an ordinary write.
-
-For plugins with storage permission, `readListPreference(ctx.storage)` and `saveListPreference(ctx.storage, { filter })` keep explicit list choices in the plugin’s storage. Check saved filters against current data before applying them.
-
 ## Connect a command
 
 The command ID in `manifest.json` must match a key in `definePlugin({ commands })`. An alias is what a user types. People can change aliases, so use the stable ID when routing events.
@@ -68,6 +60,16 @@ Use a list for search results, a form for editable fields and a detail view for 
 The counter needs no permissions. To persist data across sessions, declare `storage` in the manifest before calling the storage API. For web requests, review the [network and domain requirements](plugin-developer-guide.md#http-and-connections). Rebuild and reinstall to review permission changes in Beam.
 
 See the [permission table](plugin-developer-guide.md#permissions) and [SDK types](../packages/plugin-sdk/src/schema.ts) for the available operations.
+
+For plugins with storage permission, `readListPreference(ctx.storage)` and `saveListPreference(ctx.storage, { filter })` keep explicit list choices in the plugin’s storage. Check saved filters against current data before applying them.
+
+## Optional Quick AI metadata
+
+Plugins with tools can return `aiCurrent: { id, title }` on a list item or view. Use a saved record the tool can read. Omit the field for new or conflicting drafts. The sidebar exposes this reference as `@current` when the integration is enabled. Set `aiPlaceholder` on the view for a short contextual prompt.
+
+A tool definition can include a short `progress` label, such as “Searching records”. Use `{count}` for repeated calls. A storage effect can include `affectedIds` and `changeType` (create, update or delete). The host forwards these through `agent_data_change` after commit. Set `undoable: true` only when restoring the previous storage value or document fully reverses an ordinary write.
+
+Use `toolReview` and `reviewField` to [present a proposed change](plugin-developer-guide.md#presenting-a-proposed-change). Beam renders the comparison and handles approval. See [SDK dependencies](plugin-developer-guide.md#sdk-dependencies) to update your project.
 
 ## Package and share
 

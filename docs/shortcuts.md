@@ -10,6 +10,10 @@ Select **Open Beam** under Hotkeys and record the new combination. If your usual
 
 Select a file and press **Shift+Space**. Press **Space** or **Esc** to return to the results. Press **Enter** to open the file in its default app.
 
+## Open Quick AI
+
+Press **Tab** in the launcher to turn your search into an editable draft. In a plugin with AI tools, press **Command+J** on Mac or **Ctrl+J** on Windows to open the [Quick AI panel](ai-chat.md#quick-ai-inside-a-plugin). Press **Esc** to collapse the panel.
+
 ## Pop out a plugin editor
 
 In a supported editor, press **Command+Shift+Enter** on Mac or **Ctrl+Shift+Enter** on Windows. Use **+** to open a new tab or the magnifying glass to choose another document. See [plugin windows](plugins.md#edit-in-a-separate-window).

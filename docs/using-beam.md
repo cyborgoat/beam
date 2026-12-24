@@ -35,7 +35,7 @@ The available actions depend on the item. For a file, **Open in Terminal** start
 
 ## Pin a favorite
 
-Open Actions and choose **Pin to Favorites**. Clear the query to see pinned apps, folders, files and commands. To remove a favorite, open its Actions menu and unpin it. Unpinning leaves the original item in place.
+Open Actions and choose **Pin to Favorites**. Clear the query to see pinned apps, folders, files and commands, newest first. Pinned commands omit arguments. To remove a favorite, open its Actions menu and unpin it. Unpinning leaves the original item in place.
 
 ## Calculate and search the web
 

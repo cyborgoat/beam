@@ -1,20 +1,17 @@
-# Memo: Third-party plugins
+# Plugin distribution and trust
 
-Status: Local package install, CDN catalog install, and `beam://` deep-link install are shipped for TypeScript plugins. Signed packages remain future work.
+For installation steps, see [Plugins and commands](plugins.md). For the worker runtime and permission checks, see [Hot-swappable plugins](architecture.md#hot-swappable-plugins).
 
-## Current support
+## Where packages come from
 
-- **Built-in Rust modules:** Calculator and Quicklinks remain in-process registry modules with dedicated Settings pages.
-- **Hot-swappable plugins:** TypeScript plugins using `@x21labs/beam-plugin-sdk` load from optional bundled resources or `<app_data_dir>/plugins`, run in a Blob Worker, and render through Beam’s native `PluginView`. Users can install from the registry or a local package, customize [command aliases and subcommands](../README.md#downloadable-plugins), and disable, uninstall, or restore plugins from Settings. Browse packages at [beam.x21labs.com/plugins](https://beam.x21labs.com/plugins). See the [Plugin developer guide](plugin-developer-guide.md) and [architecture](architecture.md#hot-swappable-plugins).
+The default registry is `https://beam.x21labs.com/plugins/catalog.json`. Its package URLs follow `https://beam.x21labs.com/plugins/<id>/<version>/<id>.beam-plugin`.
 
-## Catalog & install
+A link such as `beam://plugin/install?id=<id>` resolves the plugin ID through the registry selected in **Settings → Plugins → Registry → Registry settings**. Changing that selection also changes the source for browsing and updates. Clear the URL to restore the default.
 
-- Catalog: `https://beam.x21labs.com/plugins/catalog.json`
-- Packages: `https://beam.x21labs.com/plugins/<id>/<version>/<id>.beam-plugin`
-- Deep link: `beam://plugin/install?id=<id>` (uses the configured HTTPS registry, defaulting to `beam.x21labs.com`). Beam installs validated packages directly. Registry and deep-link updates require a newer semantic version. Manual file installs allow same-version builds. A replacement with the same ID can reuse saved data across sources.
+## What Beam checks
 
-## Future direction
+Release builds require HTTPS and same-origin registry assets. Beam checks the package ID, version and permissions against the catalog. The default registry requires a SHA-256 digest. For custom registries, Beam verifies the digest when supplied. A digest checks the download against the catalog. Beam does not verify a publisher signature, so use a registry you trust.
 
-- Publish a signed package format for stronger distribution guarantees.
-- Extend the existing per-domain connection controls with token renewal when supported.
-- Keep account credentials and connected-service requests initiated by Beam after the user opens a command, not during root search.
+Registry updates require a newer semantic version. **Install from File…** also accepts same-version builds. A replacement with the same plugin ID can reuse saved data across sources. To start fresh, uninstall the old copy and choose to delete its data first. Local reinstalls and source changes require a new Markdown folder grant.
+
+For catalog format, preview assets and local testing, see [Publishing previews and configuring a registry](plugin-developer-guide.md#publishing-previews-and-configuring-a-registry).

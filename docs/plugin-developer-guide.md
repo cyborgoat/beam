@@ -1,29 +1,21 @@
 # Beam plugin developer guide
 
-A Beam plugin is a TypeScript program running in a Web Worker. Your code describes the screen and handles actions. Beam draws the interface and manages access to storage, files, and the clipboard.
+Plugins are TypeScript Web Workers. They describe views and handle events. Beam renders the UI and controls access to storage, files and the clipboard.
+
+| I need to… | Go to |
+| --- | --- |
+| Register commands | [Manifest](#manifestjson) · [Grouped aliases](#grouped-aliases) · [Permissions](#permissions) |
+| Design a view | [Layouts](#compact-layouts) · [Keyboard](#platform-shortcuts) · [Editors](#detachable-editors) · [Workspace controls](#workspace-views-and-controls) |
+| Connect data | [HTTP](#http-and-connections) · [Libraries](#searchable-libraries-and-note-editing) · [AI tools](#declaring-agent-tools) · [Reviews](#presenting-a-proposed-change) |
+| Ship a plugin | [Troubleshooting](#troubleshooting) · [SDK dependencies](#sdk-dependencies) · [Registry](#publishing-previews-and-configuring-a-registry) |
 
 ## Write your first command
 
-Install [Beam](https://beam.x21labs.com), Node.js 24 or later, and pnpm 12.28.0. Run the following commands from the directory where you keep your projects. The generator installs no global tools and requires no Beam source checkout.
-
-```sh
-pnpm create @x21labs/beam-plugin my-plugin
-cd my-plugin
-pnpm install --frozen-lockfile
-pnpm build
-```
-
-The first command runs [@x21labs/create-beam-plugin](https://www.npmjs.com/package/@x21labs/create-beam-plugin) and creates a new folder. The short command `pnpm create beam-plugin my-plugin` runs the same generator through a compatibility wrapper.
-
-The build checks your TypeScript, validates the manifest, bundles the [SDK](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) with the worker, and writes **`my-plugin.beam-plugin`** in that folder.
-
-1. Open the installed Beam app. Choose **Settings → Plugins → Install from File…** and select `my-plugin.beam-plugin`. The starter requests no permissions.
-2. Open the launcher, type `my-plugin Ada`, and choose **My Plugin Greeting**. You should see **Hello, Ada!** next to **Message**.
-3. Press Enter to switch to **HELLO, ADA!** and again to restore the original. Press Esc to return. Try `my-plugin` alone to see **Hello, world!**.
+Follow [Build your first plugin](build-a-plugin.md) to generate, install and edit the greeting. The [generator](https://www.npmjs.com/package/@x21labs/create-beam-plugin) also accepts `pnpm create beam-plugin my-plugin`. No global tools or Beam checkout are required.
 
 ### Make your first edit
 
-In `src/index.ts`, change the greeting in `init` from `Hello` to `Welcome`. Run `pnpm build` again, reinstall the generated file, and try `my-plugin Ada`. You can reinstall the same version during development.
+Edit the source, run `pnpm build` and reinstall the archive. The [SDK guide](sdk.md) turns the greeting into a counter.
 
 | File | What to change |
 | --- | --- |
@@ -35,15 +27,11 @@ In `src/index.ts`, change the greeting in `init` from `Hello` to `Welcome`. Run 
 
 ### How the command runs
 
-Beam searches the manifest before starting any worker. Opening a result starts the command whose key in `definePlugin({ commands })` matches the manifest command ID. In the starter that key is `show`. The query alias, `my-plugin`, is a separate value that the user can customize.
+Beam searches the manifest before starting a worker. Use stable command IDs (`show` in the starter) as handler keys. Users can change aliases such as `my-plugin`.
 
-| Step | What the starter does |
-| --- | --- |
-| `init(ctx)` | Reads `ctx.argument` and returns the initial state with the greeting and `upper: false`. This is also where you can await stored data. |
-| `render(state, ctx)` | Returns a detail view with a message and a primary action. Keep rendering synchronous and free of writes. |
-| `onEvent(event, state, ctx)` | Checks the action ID and returns a new state with `upper` flipped. Beam renders the result. A `pop` event returns to the launcher through `ctx.popToRoot()`. |
+Follow the [command lifecycle](sdk.md#follow-the-lifecycle). The starter reads `ctx.argument`, initializes `upper: false` and renders a detail view. Its primary action flips `upper`. Handle `pop` with `ctx.popToRoot()`.
 
-For your next command, add an entry to `manifest.json` and a matching `defineCommand` under `commands` in `src/index.ts`. Start with a distinct ID and an empty permission list. See the [installable walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) for lists, forms and details.
+For another command, add a distinct ID to `manifest.json` and a matching `defineCommand` to `src/index.ts`. Start with no permissions. Register one `defineCommand` per manifest command in `definePlugin({ commands })`.
 
 ### Troubleshooting
 
@@ -113,7 +101,7 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 
 ### Open without launcher text
 
-Set `"acceptsArgument": false` on a command to open it in its own initial state. Beam still finds it by name, alias or grouped shortcut. When it opens, `ctx.argument` is empty even if the query contains more words. Omit `searchExample.argument` for that command. For compatibility with older hosts, initialize the view from its defaults without reading `ctx.argument`.
+Set `"acceptsArgument": false` on a command to open it in its own initial state. Beam still finds it by name, alias or grouped shortcut. When it opens, `ctx.argument` is empty even if the query contains more words. Omit `searchExample.argument` for that command.
 
 Omitting the flag keeps the default behavior. Commands that accept arguments receive the text after their shortcut.
 
@@ -147,18 +135,6 @@ Declare at least one subcommand and a nonempty array of synonyms for each partic
 
 Beam routes the command before starting the worker. Keep handling ordinary command launches with no argument so users can open commands by name. The worker API stays at v1.
 
-### Migrate an existing plugin
-
-Keep an individual alias when the usual input is a single action with an argument. A group works well when users choose between actions. Moving to a group changes what people type, even if the prefix stays the same.
-
-1. Keep the plugin ID, command IDs and handler keys stable. Give each command an action name that makes sense in search results.
-2. Remove each command’s `alias`. Use a single `aliasGroup.alias` and map each command ID to its subcommands. Put the preferred spelling first. Beam uses it for the Overview example.
-3. Keep reading `ctx.argument` in the handler. Beam resolves the user’s current shortcuts, so the handler never needs to parse the prefix. For example, `rec Example entry` becomes `rec new Example entry` and `ctx.argument` remains `Example entry`.
-4. Keep `searchExample.commandId` and put only the sample argument in `searchExample.argument`. Write the full query in each `showcase.json` example. Update the plugin README with the new syntax and searchable command names.
-5. [Rebuild and reinstall](#local-development). Try the prefix alone, a partial subcommand, each synonym and an unknown word. Rename the prefix in **Commands**, then check the launcher and Overview. Existing per-command alias overrides are inactive while a group is declared.
-
-To publish a changed archive, increase the plugin version in its manifest and package together. Grouped aliases use worker API v1.
-
 ## Permissions
 
 Declare only what you need. The host rejects undeclared calls.
@@ -184,13 +160,24 @@ Downloadable plugins depend on the public SDK and their own dependencies. Keep i
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Only enabled plugins and enabled links in Quicklinks reserve aliases. Disabling an item keeps its saved alias available for editing. Beam blocks installs, updates, resets and reactivation that would produce an active conflict. For a plugin copied directly into the plugins folder, Beam disables the conflicting plugin so its alias can be edited.
 
-On Beam 0.1.15 and later, use `ctx.storage.setJson(key, withReminders(data, reminders))` with a plain object and the complete list of alerts owned by that record. The SDK reserves `$beamReminders` in the saved object. Supply a unique item `id`, an inline `commandId` accepting arguments, local `at` in YYYY-MM-DDTHH:mm format, a short `title` and an optional `subtitle`. The command receives `beam:reminder:<id>` on Open. Avoid sensitive content. Saving an empty list or removing the record cancels its alerts. Use the same helper for reviewed storage effects. Changing the time schedules a new alert. Changing just the title preserves dismissal and snooze.
+Use `ctx.storage.setJson(key, withReminders(data, reminders))` with a plain object and the complete list of alerts owned by that record. The SDK reserves `$beamReminders` in the saved object. Supply a unique item `id`, an inline `commandId` accepting arguments, local `at` in YYYY-MM-DDTHH:mm format, a short `title` and an optional `subtitle`. The command receives `beam:reminder:<id>` on Open. Avoid sensitive content. Saving an empty list or removing the record cancels its alerts. Use the same helper for reviewed storage effects. Changing the time schedules a new alert. Changing just the title preserves dismissal and snooze.
 
 With the `checklist` capability, a form field of kind `checklist` takes a JSON string value containing up to 100 rows with unique string `id`, `title` (up to 200 characters) and boolean `completed`. Decode changes with `parseChecklist(event.value)`. Use `placeholder` for the add button.
 
-The SDK announces protocol v1 and event acknowledgements on startup. The host validates messages, views and RPC arguments. SDK requests time out after 30 seconds by default, 100 seconds for HTTP and five minutes for file and folder pickers. The host allows 10 seconds to become ready and 35 seconds for the first render, with one extension to 305 seconds from the first authorized picker request. Prefer showing a view before asking the user to choose a file. Beam also watches outstanding acknowledged events. Return promptly from handlers, start longer work separately, and use `ctx.rerender()` when it completes. An unresponsive worker stops after 35 seconds, with longer allowances for HTTP and native pickers.
+### Worker timeouts
 
-Call `definePlugin` in the worker entry point and register one `defineCommand` per manifest command ID. Use `init` to load persistent state, a synchronous `render` to describe the current view, and `onEvent` to handle interaction. Return the next state after saving it. Throwing from an event leaves the prior view usable and shows an error.
+The SDK announces protocol v1 and event acknowledgements at startup. Beam validates messages, views and RPC arguments.
+
+| Operation | Deadline |
+| --- | --- |
+| Ready | 10 s |
+| First render | 35 s, extended once to 305 s from the first authorized picker request |
+| SDK request | 30 s by default, 100 s for HTTP, 5 min for file or folder pickers |
+| Acknowledged event | Beam stops unresponsive workers after 35 s, with longer allowances for HTTP and native pickers |
+
+Render before requesting a file when possible. Return promptly from handlers. Start long work separately and call `ctx.rerender()` on completion. Return state after saving. Throwing shows an error and keeps the previous view usable.
+
+### Views and actions
 
 | View | What Beam renders |
 | --- | --- |
@@ -207,11 +194,11 @@ A tap on a list row selects it. Double-click runs its optional `openAction` and 
 
 ### Open a command from Settings
 
-To provide a plugin action above Management and in the installed plugin menu, add a top-level `settingsAction` to the manifest. Give it a unique `commandId`, a `label` of up to 48 characters and a one-line `description` of up to 160 characters. Register that ID with `definePlugin` and omit it from the manifest’s searchable `commands`. Beam launches the worker with no argument. Opening the action should display a view. Require explicit confirmation in that view before destructive work. Keep the same feature accessible from a regular command on older hosts.
+To provide a plugin action above Management and in the installed plugin menu, add a top-level `settingsAction` to the manifest. Give it a unique `commandId`, a `label` of up to 48 characters and a one-line `description` of up to 160 characters. Register that ID with `definePlugin` and omit it from the manifest’s searchable `commands`. Beam launches the worker with no argument. Opening the action should display a view. Require explicit confirmation in that view before destructive work.
 
 ### Compact layouts
 
-Check `ctx.capabilities.includes("compactViews")` before using these optional v1 layouts. Keep ordinary fields, actions and submit IDs available for older hosts.
+Check `ctx.capabilities.includes("compactViews")` before using these optional v1 layouts.
 
 - Detail metadata uses aligned label and value rows by default. Use `metadataStyle: "inline"` for short, read-only summaries. Set `composition: { kind: "inspector", icon: "server" }` to show a title, optional header `actions` and `footnote`. Each metadata entry accepts `monospace` and `actions`. In a split list, action events include the previewed item ID.
 - Lists accept `headerActions` next to the filter. A grid with `compact: true` is a single-click icon picker. Keep labels short and supply a primary action on each item.
@@ -259,11 +246,11 @@ For faster local iteration with a plugin you already installed, follow these ste
 
 For the default Beam app identifier, the user plugins folder is `~/Library/Application Support/com.x21labs.beam/plugins` on macOS and `%APPDATA%\com.x21labs.beam\plugins` on Windows. Use the corresponding app identifier if you run a separate development build.
 
-Choose **Plugins → Install from File…** to install a `.beam-plugin` file or a legacy ZIP. A Beam package is a ZIP archive containing `manifest.json` and the compiled `dist/` directory at its root. **Plugin Load Issues** lists rejected folders and their errors even when no Settings page could be loaded. A running plugin's error appears in the launcher, where you can reload or return to Beam search.
+Choose **Plugins → Install from File…** to install a `.beam-plugin` file. A Beam package is a ZIP archive containing `manifest.json` and the compiled `dist/` directory at its root. **Plugin Load Issues** lists rejected folders and their errors even when no Settings page could be loaded. A running plugin's error appears in the launcher, where you can reload or return to Beam search.
 
-## Compatibility and upgrades
+## SDK dependencies
 
-The plugin’s manifest version controls catalog updates. The SDK version identifies the Beam release that published the library. The manifest’s `apiVersion` selects the worker protocol. Keep it at `1` when updating the SDK.
+The manifest version controls catalog updates. The SDK version identifies the Beam release that published the library. The manifest’s `apiVersion` selects the worker protocol.
 
 1. Choose a published SDK version and run `pnpm add -D --save-exact @x21labs/beam-plugin-sdk@<version>` in your standalone project. Commit the lockfile. The SDK is bundled into your worker, so existing installations keep their original SDK until you ship a new archive.
 2. Check `ctx.capabilities` before using optional features. For example, use `bodyFormat: ctx.capabilities.includes("markdown") ? "markdown" : "text"` and provide readable plain text. Test with the optional capability absent.
@@ -286,9 +273,17 @@ The plugin’s manifest version controls catalog updates. The SDK version identi
 
 ## Publishing previews and configuring a registry
 
-To include artwork in file installs, declare `"iconFile": "icon.webp"` and place a static 128×128 WebP up to 24 KiB beside the manifest. Beam uses this artwork before the cached catalog image and falls back to the `icon` glyph when artwork is unavailable. Publishing a change to a packaged icon requires a new plugin version.
+The builder discovers `plugins/<folder>/manifest.json`. The site reads the packaged manifest for commands and aliases. Declare optional assets alongside the manifest.
 
-The catalog builder discovers `plugins/<folder>/manifest.json`. The website uses the manifest and declared files inside the resulting archive. Add an optional `showcase.json` with an `about` paragraph, `examples` containing input and description, and `previews` containing label, file, and alt text. Set `"showcase": "showcase.json"` in the manifest to include the showcase and its listed images in the archive. The host supports up to eight examples and eight static WebP previews, up to 1 MiB and 3072 × 3072 pixels each. Keep the JSON file within 64 KiB. Use filenames containing only letters, numbers, hyphens and underscores before the `.webp` extension. Place the named WebP files under `previews/` alongside the manifest. Capture the real interface with example data, use consistent dimensions within a gallery and keep labels short. The website and desktop both use these images. Publication rejects invalid previews. The desktop skips unreadable images in existing installations. Commands and default aliases come from the manifest.
+| Asset | Requirements |
+| --- | --- |
+| `"iconFile": "icon.webp"` | Static 128 × 128 WebP, up to 24 KiB. Takes precedence over cached art. Falls back to the `icon` glyph. Bump the version when replacing it. |
+| `"showcase": "showcase.json"` | Up to 64 KiB. Include an `about` paragraph, up to eight `examples` with input and description, and up to eight `previews` with label, file and alt text. |
+| `previews/*.webp` | Static WebP, up to 1 MiB and 3072 × 3072 px each. Use letters, numbers, underscores or hyphens before the extension. |
+
+Capture the actual interface with sample data, consistent dimensions and short labels. Both desktop and website use the gallery. Publication rejects invalid previews. The desktop skips unreadable installed images.
+
+### Registry checks
 
 Include a lowercase hexadecimal SHA-256 digest of the archive in each catalog entry’s `sha256` field. Beam checks this value before extraction. The official registry requires it. Beam installs validated packages directly. The plugin overview identifies newly requested permissions. Each static domain still needs a separate grant in the plugin’s Settings.
 
@@ -312,11 +307,24 @@ Add a top-level `searchExample` to a v1 manifest to show a compact command hint 
 }
 ```
 
-Use a declared command ID and a short, plain-text instruction (1–240 characters). Beam supplies the current alias, so leave it out of the description. The optional argument is a single line of up to 223 UTF-16 code units, leaving room for the alias and space. The example above displays `rec Example entry`. Grouped plugins use the prefix and first subcommand for the selected command. If the full query exceeds 256 UTF-16 code units, Beam falls back to the command name. Without an alias, Beam shows the command name and replaces argument-specific instructions with directions for opening the command. [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/manifest.json) demonstrates a command without an argument. An optional `preview` shows a sample result inline when its text is not already in the command. Choose `value`, `task` or `excerpt` and provide 1–160 characters of plain text. Samples are static and never read plugin data. Beam hides an argument-specific preview when its alias is removed. The manifest example takes precedence over catalog examples, which appear in compact rows when distinct. Without either, Beam uses the first command and its current alias or name.
+| Field | Rule |
+| --- | --- |
+| `commandId` | A declared command. Beam supplies the current alias or the group prefix and first subcommand. |
+| `description` | 1–240 plain-text characters. Omit the alias. |
+| `argument` | Optional single line, at most 223 UTF-16 code units. [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/manifest.json) omits it. |
+| `preview` | Optional static `value`, `task` or `excerpt` with 1–160 plain-text characters. Never reads plugin data. Hide text already in the command. |
+
+The example shows `rec Example entry`. If the query exceeds 256 UTF-16 code units, show the command name. Without an alias, use the name and opening instructions and hide argument-specific previews.
+
+Prefer the manifest example, then distinct catalog examples in compact rows. Otherwise use the first command’s alias or name.
 
 ## Resizable plugin views
 
-Set `preferredHeight: 600` in `definePlugin` to request a resizable panel for all commands, or set it on any individual view. A view can override the plugin default. Beam sizes the panel to its content, normally starting at 420 px and growing up to 820 px when the screen allows. The hint sets the automatic height limit in logical pixels, including the header and footer. A smaller limit also lowers the starting height, down to 300 px. Longer content scrolls inside the panel. Beam respects the available workspace and remembers manual height adjustments per plugin. Double-clicking the grip restores automatic sizing. Without a hint, the panel keeps its compact automatic layout. In a resizable form with `editor: true`, the text area grows to fill the available space.
+Set `preferredHeight: 600` in `definePlugin` or override it per view. Without a hint the layout stays compact.
+
+- The hint limits automatic height in logical pixels, including header and footer. Start at 420 px and grow with content up to 820 px within the workspace. Smaller hints lower the starting height to a minimum of 300 px.
+- Scroll overflow internally. In resizable forms, `editor: true` expands the text area to fill available space.
+- Remember manual height per plugin. Double-click the grip to restore automatic sizing.
 
 Check `ctx.capabilities` for `preferredHeight`, `document`, `composer` and `suggestions`. Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
 
@@ -326,7 +334,7 @@ Plugins with the `notes:folder` permission show a **Notes folder** section in Se
 
 ## Detachable editors
 
-Beam 0.1.4 adds the optional `standaloneWindow` capability to worker API v1. Declare a top-level presentation in your manifest. Both command IDs must refer to declared commands in the same plugin.
+To use `standaloneWindow`, declare a top-level presentation in your manifest. Both command IDs must refer to declared commands in the same plugin.
 
 ```json
 {
@@ -343,7 +351,6 @@ Beam 0.1.4 adds the optional `standaloneWindow` capability to worker API v1. Dec
 - Implement `exportState(state)` with a JSON-serializable draft and revision. Implement `restoreState(snapshot, ctx)` to recreate the state and check current permissions. Keep serialized transfers under 4 MiB including the enclosing JSON. Skip transient indexes, credentials and handles. Beam waits for queued edits and restores the cursor separately.
 - In `ctx.presentation === "tab"`, keep tab metadata on every view, including nested ones. The new command starts a blank document. The open command receives `ctx.documentId` for an existing document. The same open command runs in `"picker"` mode to search and display results. Use `ctx.openDocuments` to mark open IDs and `await ctx.tabs.open(id)` to activate a document. Active tabs may also request `ctx.tabs.create()` or `ctx.tabs.close()`.
 - Handle `tab_save` during close. Save the active document, refresh its ID and revision, and render with `dirty: false` only after success. On failure, keep the draft dirty and show an error. Keep normal saves in the editor. Closing a tab goes through Beam’s unsaved-change prompt.
-- Older Beam releases stay inline. Keep existing command initialization, submit and navigation paths available when the capability is missing.
 
 ## Rich views and icons
 
@@ -390,7 +397,7 @@ For a user-configured service, declare `network` and set `networkEndpointPrefere
 
 With `networkEndpointPreference`, the optional `networkProfiles` object customizes Settings. Its `label` and `apiKeyLabel` are display labels of 1–48 characters. Set `summaryPreference` to the key of a separate text preference to display its saved value under each profile name. Choose a non-sensitive field. Set `endpointSuffix` to a fixed path such as `/query` to accept a base URL in Settings. The suffix must end any nonempty default URL and contain at most 128 characters, with slash-prefixed segments of letters, digits, underscores or hyphens. Beam adds the suffix once and passes the full URL to the worker.
 
-On hosts advertising `networkEndpoint`, Beam allows POST only to the active profile’s exact URL without a separate grant. This replaces any static domains declared for older hosts. Beam attaches a saved token automatically. Use `authenticated: true` only to require a token. OAuth is unavailable in endpoint mode. Each profile has its own plugin preferences, 1–90 second timeout, proxy policy and optional token. Loopback requests always bypass proxies. Workers receive declared preferences and an opaque `ctx.preferences["network.profileId"]` for separating local state. Handle `preferences_change` by cancelling pending requests and clearing provider-specific state. Chat views include a profile selector when more than one profile exists.
+On hosts advertising `networkEndpoint`, Beam allows POST only to the active profile’s exact URL without a separate grant. Beam attaches a saved token automatically. Use `authenticated: true` only to require a token. OAuth is unavailable in endpoint mode. Each profile has its own plugin preferences, 1–90 second timeout, proxy policy and optional token. Loopback requests always bypass proxies. Workers receive declared preferences and an opaque `ctx.preferences["network.profileId"]` for separating local state. Handle `preferences_change` by cancelling pending requests and clearing provider-specific state. Chat views include a profile selector when more than one profile exists.
 
 After the first render, check for `http` and call `ctx.http(url, options)`. It returns the numeric `status` and UTF-8 `body`. GET is the default. POST accepts a JSON string up to 1 MiB. Responses are limited to 4 MiB and 90 seconds. Handle non-success HTTP statuses explicitly.
 
@@ -457,7 +464,7 @@ Read only the data needed for each call through `ctx.get` or scoped `ctx.notes`.
 
 ### Presenting a proposed change
 
-Use `toolReview` to add a local, read-only preview to a write or destructive tool result. It returns both `review` and a plain-text `detail` for hosts that only support text. Keep `label` short for the activity history. Supply human-readable names and dates, leaving internal IDs, storage snapshots and revisions in the effect.
+Use `toolReview` to add a local, read-only preview to a write or destructive tool result. It returns both `review` and a plain-text `detail`. Keep `label` short for the activity history. Supply human-readable names and dates, leaving internal IDs, storage snapshots and revisions in the effect.
 
 ```ts
 import { reviewField, toolReview } from "@x21labs/beam-plugin-sdk";
@@ -481,7 +488,7 @@ return { data: {}, change: { label: "Update record · Project plan", ...preview,
 
 ### Sensitive inline commands
 
-Check for `maskedFields`, `sensitiveSession` and `temporaryClipboard` in `ctx.capabilities` before collecting secrets. Older hosts can ignore optional properties. Show an upgrade message if a required capability is missing.
+Check for `maskedFields`, `sensitiveSession` and `temporaryClipboard` in `ctx.capabilities` before collecting secrets. If a required capability is missing, stop before collecting secrets.
 
 Set `sensitiveSession: true` on every view. Users can keep the plugin on screen while switching apps. Hiding the launcher or leaving it idle for five minutes discards the worker and unsaved inputs. The command restarts without its initial argument. Clipboard writes through `ctx.copyText` still require the clipboard permission. Beam attempts to clear them after 30 seconds if the clipboard is unchanged. Clipboard managers may keep copies.
 

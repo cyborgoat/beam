@@ -15,13 +15,15 @@ To review a question first, type it in Beam’s search bar and press **Tab**. Be
 
 Use the profile selector to switch models. Each profile has its own connection settings. Beam keeps API keys in your system credential store. Choose **Replace** to change a saved key.
 
-If you used the downloadable version, your conversations and profiles carry over. Re-enter saved keys once for the built-in version.
-
 ## Follow a reply
 
 Beam shows what it’s doing from the moment you send a message. If the model shares thinking or calls tools, **Activity** opens automatically. The current step shimmers as Beam works. Expand individual steps to inspect details, or collapse **Activity** to see just the current step.
 
 When Beam needs your approval, the animation and tool timer pause while you review the proposed changes. The answer appears below **Activity** as the model writes it. When the reply finishes, **Activity** collapses. Reopen the summary above the answer to inspect the steps, or choose **Copy Response** at the bottom left of the answer.
+
+## Can Beam AI search my computer?
+
+Beam AI has no direct access to the launcher’s file index. Use [file search](file-search.md) to find a document, then [attach a supported text file](#attach-text-files) to share its contents. Enabled plugin tools can search the data they have permission to read. Beam AI does not connect to external MCP servers or run arbitrary shell commands.
 
 ## Work with plugins
 
@@ -30,13 +32,25 @@ Start with a model that supports tool calls. [Install a plugin](plugins.md) and 
 - **Integrations** can look up information and propose edits. Try asking what’s due tomorrow with a task plugin that supports AI tools.
 - **Open in Beam** offers a button to open a command, sometimes with fields filled in. You complete the action yourself.
 
-A single change opens with its details visible. Depending on the integration, you can compare previous and proposed values, inspect affected items and choose **Show full content** to read longer text. For a batch of edits, expand a change to inspect it. Warnings stay visible even when details are collapsed. Clear the checkboxes for edits you want to skip and apply the rest. Deletions have a separate review. When the same tool proposes several individual deletions together, uncheck any items to keep and confirm the remaining count. Other destructive actions need individual approval. Cancel to leave the pending proposal unapplied.
+### Review changes
+
+| Proposal | What to do |
+| --- | --- |
+| One change | Details open automatically. Compare values and affected items. Choose **Show full content** for long text when available. |
+| Several changes | Expand any row. Warnings stay visible. Uncheck edits to skip them and apply the rest. |
+| Deletions | Review separately. When one tool proposes several individual deletions, uncheck items to keep and confirm the remaining count. Other destructive actions require individual approval. |
+
+Cancel to leave the pending proposal unapplied.
 
 ## Mention an integration
 
 Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Use the arrow keys and Enter or Tab to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
 
-A plugin mention lets the model choose an action. An action mention gives it a more specific preference for this message. It can still look up a record or use another enabled integration to finish the request. Mentions never grant access or approve a change. Edit a mention to turn it back into ordinary text. With the caret directly after a mention, Backspace selects it and a second Backspace removes it. Beam ranks matches by relevance, active integration and local usage. It keeps counts by plugin and action on this device.
+- **Plugin mention** lets the model choose an action. **Action mention** suggests a specific step. The model can still look up a record or use other enabled tools. Mentions never grant access or approve changes.
+- Edit a mention to turn it into text. Immediately after it, press Backspace once to select and again to remove.
+- Suggestions use relevance, the active integration and local usage counts per plugin and action.
+
+### Edit or retry a prompt
 
 Hover over a prompt or use Tab to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** requests a text response after a failed or stopped reply. It disables tools for that request so a previous edit cannot run twice.
 
@@ -50,9 +64,13 @@ Attach up to five UTF-8 text files totaling 256 KiB per message. Beam accepts pl
 
 In a plugin with AI tools, select **Quick AI** in the toolbar or Actions menu, or press **⌘J** on macOS or **Ctrl+J** on Windows. The side panel uses your active model profile. Opening the panel sends nothing.
 
-With the current integration enabled, the model gets the plugin name, ID and view type to help interpret your request. Beam leaves your search query, selection and unsaved drafts out of this automatic context. Choose `@current` to share the saved title and ID of the selected item when you send. If the selection changes, remove the mention or select the original item again. Tools can read saved data. You can ask about another enabled integration in the same conversation. Use **Tools** in the side panel to limit integrations for just this conversation.
+| Context | What the model receives |
+| --- | --- |
+| Enabled integration | Plugin name, ID and view type. Automatic context excludes the search query, selection and unsaved drafts. |
+| `@current` | The selected item’s saved title and ID when you send. If selection changes, remove the mention or reselect the original. |
+| Tools | Enabled integrations can read saved data. Use **Tools** to limit this conversation to a subset. |
 
-Use **… → New Chat** to start over, or **… → Chat History** to switch between recent and archived conversations for your current profile. Open **…** beside a saved conversation to rename, archive, restore or delete it. Deletion requires confirmation and removes the local conversation from this profile. Unsent drafts stay with each conversation during the session. Choose **… → Open in Separate Window** to move the selected conversation and draft to the full window. Finish or stop the current reply first.
+In **…**, choose **New Chat**, **Chat History** or **Open in Separate Window**. Finish or stop the reply before transferring the conversation and draft. History shows recent and archived chats for the current profile. A chat’s menu lets you rename, archive, restore or confirm local deletion. Each chat retains its unsent draft during the session.
 
 Drag the divider or focus it and use the left and right arrow keys. Double-click the divider to reset to 360 px. Beam remembers the width and fits it to the available space.
 
@@ -60,9 +78,9 @@ Press **Esc** to collapse the panel. Reopen it to continue, including any unsent
 
 ## Undo a change
 
-Use **Undo** beneath the conversation to review and reverse supported changes from the latest applied batch. This includes task and list edits, pins and creating, editing or moving notes. Undoing creation removes the new item. Created notes go to Trash. Deletes and folder operations have no undo.
+Use **Undo** beneath the conversation to review and reverse supported changes from the latest applied batch. Supported operations include reversible plugin storage edits, pins and creating, editing or moving Markdown documents. Undoing document creation moves the file to Trash. Deletes and folder operations have no undo.
 
-Undo is available only in this chat session. Closing or transferring the chat, changing access or applying another batch can clear it. Beam checks for newer data and reports skipped changes. Tasks and lists share one saved snapshot, so changing another task can also prevent undo.
+Undo is available only in this chat session. Closing or transferring the chat, changing access or applying another batch can clear it. Beam checks for newer data and reports skipped changes. If a plugin stores several records together, editing any one of them can prevent undo for the whole group.
 
 ## What your provider receives
 

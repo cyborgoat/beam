@@ -36,6 +36,8 @@ In **General → Search Ranking**, **Learn from opened items** influences the or
 
 Search Settings for `Default terminal` and choose an available terminal. Select a project folder in Beam and run **Open in Terminal** from Actions to check the result.
 
+**Automatic** uses Apple Terminal on macOS. On Windows, Beam tries Windows Terminal first and falls back to Command Prompt. To use PowerShell or WSL, select the appropriate default profile in Windows Terminal. You can also choose Alacritty or Warp on either platform if installed.
+
 ## Set up a Quicklink
 
 1. Open **Settings → Quicklinks** and choose **Add Quicklink**.

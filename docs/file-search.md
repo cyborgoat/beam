@@ -14,11 +14,13 @@ Combine keywords and filters in any order. Beam searches file names and paths wi
 | `in:documents/reports modified:yesterday` | Items changed yesterday under Documents/Reports |
 | `budget ext:xlsx ext:csv` | Spreadsheets matching “budget” with either extension |
 
+For `type:` use `app`, `folder`, `file`, `document`, `text`, `image`, `audio`, `video` or `archive`.
+
 Use `modified:today`, `modified:yesterday` or a local date such as `modified:2026-01-15`. The date refers to the last change to the file. Folder filters match a parent folder name or a slash-separated path.
 
 ## Preview a file
 
-Press **Shift+Space** on a selected file. After moving the selection with the arrow keys, **Space** also works. Use **Esc** to return or **Enter** to open the file in its usual app.
+Press **Shift+Space** on a selected file or choose **Actions → Preview**. After moving the selection with the arrow keys, **Space** also works. Use **Space** or **Esc** to return or **Enter** to open the file in its usual app.
 
 Beam shows the first 128 KiB of UTF-8 text or code, including Markdown source. It can preview PDFs and common images up to 16 MiB. In a PDF, use the page arrows to move through the document.
 

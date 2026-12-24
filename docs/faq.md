@@ -20,6 +20,10 @@ Yes. Leave Beam running in the tray. If you quit, pending reminders appear the n
 
 Press **Option+Space** on macOS or **Alt+Space** on Windows. To change the shortcut, open **Settings → General → Hotkeys** from the menu bar or system tray.
 
+## Which monitor does Beam open on in Windows?
+
+Beam opens on the monitor with the focused app. If you click the desktop wallpaper first, Beam uses the monitor under the pointer.
+
 ## Does Beam follow me between macOS Spaces?
 
 A plugin with **Keep on screen** enabled stays in the Space where you opened it. Press **Option+Space** in another Space or full-screen app to bring the same session there.
@@ -34,7 +38,7 @@ Click the padlock beside **Actions** to keep the window on screen. Click it agai
 
 ## Can I keep an editor open while searching?
 
-Choose **Pop Out** in a supported plugin. Beam opens a separate window that stays visible while you search or switch applications. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting because open tabs and drafts are held in memory.
+Choose **Pop Out** in a supported plugin. Beam opens a separate window that stays visible while you search or switch applications. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
 
 ## Does Beam work offline?
 
@@ -58,7 +62,7 @@ Search for part of the file name without filters. Check that its folder and file
 
 ## Can I use Beam without AI?
 
-Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat. If you used the legacy AI Chat plugin, your profiles and conversations carry over. Re-enter saved API keys once because the built-in worker has a new credential identity.
+Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat.
 
 ## Can plugins recover unfinished edits?
 
@@ -74,6 +78,8 @@ Open **… → Chat History → Archived** under the same Beam AI profile and ch
 
 ## What can an AI model see?
 
-With tools off, chats send conversation text and any files you attach to the configured provider. The filename and text remain in the local conversation and are sent again when you follow up. Preview files before sending. Deleting a chat removes its local snapshots. Turning on tools also sends available tool definitions and command names. Enabled integrations can send results, including private text, to the active model across all chats and profiles without another prompt. You still review edits and confirm destructive actions separately. Providers may retain content, and model responses can quote it in later turns.
+Your provider receives conversation text and attached filenames and contents, including on follow-ups. Enabled tools also share definitions, command names and potentially private results without another prompt. Edits still require review. [Check what your provider receives](ai-chat.md#what-your-provider-receives) before sharing sensitive data.
 
-Use **Tools** in the launcher or the Beam AI window to toggle AI integrations across all chats and profiles. In a plugin’s **Quick AI** panel, the switches only narrow access for that conversation. The active integration shares its name, ID and view type with the model. The side panel never automatically attaches your selection, query or unsaved work. Choosing `@current` explicitly includes the saved item’s title and ID in that request. **Settings → Beam AI → Tools** also controls open-only shortcuts and the global opt-in. To clear local chats across profiles, disable Beam AI and choose **Clear chat history**. This keeps your connections and cannot erase data already sent to a provider.
+**Tools** in the launcher or Beam AI window applies across chats and profiles. The [plugin side panel](ai-chat.md#quick-ai-inside-a-plugin) can narrow access per chat. It excludes unsaved work and sends a saved item’s title and ID only with `@current`.
+
+[Clearing local history](ai-chat.md#turn-off-access-or-clear-history) keeps your connections. It cannot erase provider copies.

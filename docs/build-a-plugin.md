@@ -4,7 +4,7 @@ Create a TypeScript command that greets you by name. Beam draws the interface an
 
 ## Create a standalone project
 
-Install [Beam](install.md), Node.js 24 or later and pnpm 12.28.0. Open a terminal in the directory where you keep your projects. The generator installs the [Beam SDK](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) as a project dependency. You can build a plugin without cloning Beam.
+Install [Beam](install.md), Node.js 24 or later and pnpm 12.28.0. Open a terminal in the directory where you keep your projects. The generator pins the [Beam SDK](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) in `package.json`. The install step below downloads it. You can build a plugin without cloning Beam.
 
 ```sh
 pnpm create @x21labs/beam-plugin my-plugin
@@ -46,7 +46,7 @@ The [views example](https://github.com/x21labs/beam-plugins/tree/main/examples/v
 | [Form](https://github.com/x21labs/beam-plugins/blob/main/examples/views/src/form.ts) | Collect several values, validate on submit and show what to fix. |
 | [Detail](https://github.com/x21labs/beam-plugins/blob/main/examples/views/src/detail.ts) | Present a result with metadata and a primary action. |
 
-For related commands, use [grouped aliases](plugin-developer-guide.md#grouped-aliases). A prefix such as `rec` can list commands, `rec list` can show records, and `rec new First draft` can pass a title to a form. Follow the [migration checklist](plugin-developer-guide.md#migrate-an-existing-plugin) for an existing plugin.
+For related commands, use [grouped aliases](plugin-developer-guide.md#grouped-aliases). A prefix such as `rec` can list commands, `rec list` can show records, and `rec new First draft` can pass a title to a form.
 
 ## Share the bundle
 

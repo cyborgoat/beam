@@ -11,13 +11,13 @@ Beam includes Calculator, Quicklinks and [Beam AI](ai-chat.md). Install addition
 
 For a local build, choose **Install from File…** and select the generated `.beam-plugin` archive. To build one yourself, follow [Build your first plugin](build-a-plugin.md).
 
-The catalog restarted at version 0.0.1 with Beam 0.1.10. If you have a higher development version, download the package from its directory page and use **Install from File…** over the existing copy. Reconnect any notes folder when prompted. Automatic updates resume when the registry version exceeds the installed version.
-
 ## Customize command aliases
 
 Open the installed plugin’s **Commands** tab and give a command an alias. A plugin with grouped commands has one main alias. Type it in Beam to see the available subcommands.
 
 Enabled commands and Quicklinks share aliases. If Beam reports a conflict, choose **Fix alias** in Installed or rename the existing alias. Disabling a plugin frees its alias while keeping the saved value.
+
+**Reset to Defaults** re-enables a plugin and restores its default settings and command aliases. For Quicklinks, this keeps saved links, icons and prompts, enables the links, restores `wiki` for Wikipedia and clears other link aliases.
 
 ## Edit in a separate window
 
@@ -27,7 +27,7 @@ In a supported editor, choose **Pop Out** or press **Command+Shift+Enter** on Ma
 - Click a tab to switch documents. Opening the same document twice selects the existing tab.
 - Move or resize the window as needed. Beam remembers its position and size.
 
-Save drafts before quitting. Open tabs and unsaved edits are held in memory.
+Save before quitting. Editors that support [draft recovery](faq.md#can-plugins-recover-unfinished-edits) keep a separate local copy of unfinished edits. Recovering a draft still requires saving it to update the original file.
 
 ## Review connections
 
@@ -35,7 +35,9 @@ For plugins that use online services, select the installed plugin in Settings. A
 
 ## Update a plugin
 
-Open **Settings → Plugins** and choose **Check for Updates**. Update one plugin or select **Update All**. You can start additional downloads while others run. Beam downloads up to three packages at once and queues the rest. Review new permissions in the plugin overview before updating. Beam reports any failures and continues with the remaining updates.
+Open **Settings → Plugins** and choose **Check for Updates**. Review new permissions in the plugin overview. Choose **Update** for one plugin or **Update All** for all available updates.
+
+If **Update** is missing, compare the installed version with the registry version. Beam offers updates only for newer versions. To reinstall the same version, use **Install from File…** with a trusted package. A replacement with the same ID can reuse saved data. Reconnect any Markdown folder after a local reinstall.
 
 ## Resolve a problem
 

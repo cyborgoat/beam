@@ -81,4 +81,4 @@ Plugin detail pages share their screenshot gallery with desktop Settings. The we
 
 The homepage distinguishes built-in features from optional downloads. The interactive Beam AI example runs entirely in the browser using sample tasks. The catalog derives AI tool support from the validated manifest’s `tools` flag. The Plugins directory lists every package in the generated registry and links to the developer guide.
 
-The site derives every page from the same generated catalog. Production checks versions against the live catalog before deploying. A network failure or invalid archive stops publication. Compare the catalog’s `revision` to the plugin commit and each `sha256` with the downloaded file. The versioned archive and legacy `plugin.zip` are byte-identical.
+The site derives every page from the same generated catalog. Production checks versions against the live catalog before deploying. A network failure or invalid archive stops publication. Compare the catalog’s `revision` to the plugin commit and each `sha256` with the downloaded file.

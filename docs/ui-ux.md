@@ -1,24 +1,23 @@
-# UI and UX
+# Beam design spec
 
-Beam’s identity centers on a dotless five-ray scattered light beam: full-color on a dark squircle for the [app icon](../src-tauri/icons/icon.png), a pure-alpha template glyph for the macOS menu bar ([trayTemplate@2x.png](../src-tauri/icons/trayTemplate@2x.png)), and a quiet, background-free muted mask inside the launcher search bar.
+Beam is a keyboard launcher for macOS and Windows. A user should be able to summon it, act on the right item and return to work without losing a draft or moving focus unexpectedly.
 
-Beam defaults to System and follows the OS appearance. Dark uses charcoal surfaces, fog-gray text and silver controls. Light keeps the blue accent. Primary actions and checked switches use the accent fill. Active search scope pills use a soft tint. Errors and destructive actions use a muted rose tint. Index status pairs a label with a checkmark, spinner or alert icon.
+This spec describes `main`. See [release notes](releases.md#release-notes) for shipped behavior and [architecture](architecture.md) for implementation details.
 
-## Selecting multiple rows
-
-In supported lists and agendas, ⌘-click or Ctrl-click toggles rows. Shift-click or Shift with ↑ or ↓ selects a range. ⌘A or Ctrl+A selects the visible results unless you’re editing text. The footer shows the count, **Actions** lists available operations, and Esc clears selection. Row checkboxes keep their original behavior.
-
-## Agenda and field controls
-
-Use a segmented control to switch views. Calendars with counts show one blue dot per occupied date. Its intensity increases at 3 and 6 items. Hover over a date or move to it with the arrow keys to see the exact count. The agenda groups rows from the selected date onward. Arrow-key navigation in the list follows the visible order.
-
-A dice button beside a masked field opens a generator. Applying a password fills only that field. Copy uses the temporary clipboard. The eyedropper hides the launcher for selection and restores its focus and pin preference after selection or cancellation. On Windows, a circular magnifier replaces the pointer until sampling ends. The black and white outline in the center marks the pixel that a click will select. The 11 × 11 grid scales with the display and stays fully visible near screen edges. Each cell represents one physical pixel.
-
-## Reminders and checklists
-
-Show up to three compact 340 px reminders in the top-right work area. On Windows, use the foreground window’s monitor when an alert arrives. Showing, updating, snoozing or dismissing reminders keeps keyboard focus with the current app, including an active launcher search. Only Open brings Beam forward. The native reminder picker stays visible. Clicking the empty field or starting a keyboard edit fills in a local time one hour ahead. Tabbing through leaves it unset. Checklist composers place tags below the title, compact options above the checklist and notes at the bottom. A checklist sits inside a form, with a count and inline steps. Enter adds a row, Backspace removes an empty row and Alt+Up or Alt+Down moves a row.
+| When designing… | Check… |
+| --- | --- |
+| [Visual style](#design-tokens) | Are colors, typography, contrast and sizing consistent with the active theme? |
+| [Search and results](#views-and-states) | Does Enter act once on the intended result, even while the list updates? |
+| [Keyboard and focus](#keyboard-and-focus) | Can someone complete the action without a mouse and return to the original control? |
+| [Plugin views](#plugins) | What survives blur, Escape, closing a tab or a failed save? |
+| [Editors](#tabbed-plugin-windows) | Can users save, discard or cancel before the window closes? |
+| [Beam AI](#beam-ai) | Can a user see what will change, skip an edit and cancel safely? |
 
 ## Design tokens
+
+Use the five-ray mark without a dot. The [app icon](../src-tauri/icons/icon.png) uses a dark squircle, the [macOS tray glyph](../src-tauri/icons/trayTemplate@2x.png) uses an alpha mask and the search bar uses a muted mask without a background.
+
+Default to System. Fill primary actions and checked switches with the theme accent. Give active scope pills a soft tint. Use muted rose for destructive actions and errors. Pair index status text with a checkmark, spinner or alert.
 
 The [stylesheet](../src/styles.css) defines the palette. The [native launcher window](../src-tauri/tauri.conf.json) is transparent. The launcher, Actions menu and filter popover blur and softly desaturate the background. The opacity slider defaults to 95%. App and plugin artwork, file previews, syntax highlighting and plugin-provided colors retain their original colors.
 
@@ -35,25 +34,55 @@ The [stylesheet](../src/styles.css) defines the palette. The [native launcher wi
 | Accent | `#D4D4D8` | `#3160BA` |
 | Error text | `#F07178` | `#B83B45` |
 
-Use Geist Sans (self-hosted via the `geist` package) with a light weight scale and Lucide icons. Use 6 px radii for keycaps, 9 px for controls and icon tiles, 10 px for rows, and 14 px for panels and the search field. The 696 px-wide window fits the visible content up to 472 px tall. Let long result and folder lists scroll within their panels. Truncate long paths visually and keep the full path available in the tooltip.
+Use self-hosted Geist Sans (`geist`) with light weights and Lucide icons. Round keycaps at 6 px, controls and icon tiles at 9 px, rows at 10 px, panels and the search field at 14 px. The launcher is 696 px wide. Ordinary results grow to 472 px high, then scroll internally.
 
 ## Views and states
 
-- **Search** opens automatically when Beam launches (unless started with `--background` / `--hidden`) and summons centered on the display containing the focused window (including across macOS Spaces and over full-screen apps). On Windows, when the desktop has focus, Beam opens on the monitor under the pointer. Clicking away hides the launcher and clears the search, selection, prompts and scope. The empty state is a standalone translucent bar; the muted, background-free scattered-beam glyph anchors the left edge beside the “Search Beam…” placeholder, and **Quick AI** or **Tab** opens the current search as an unsent draft. Search Scope remains in Settings and Actions. Typing expands the single unified frosted-glass shell downward (`launcher-shell`) with a GPU-composited entrance, keeping prior results visible between keystrokes so the dropdown height stays stable, with `All`, `Apps`, and `Files` scope pills, a priority-ranked list with a left-aligned label and subtle divider above each result group, plus an icon, name, and short category label on indexed rows, and an instant neutral selection highlight. A pinned **Web** row stays visible under the scrolling local results and offers **Search Web** (Google in the default browser) for the query, or **Open** when the query looks like a URL (`https://…` or `example.com`), with a `⌘↵` / `Ctrl+↵` hint.
-- **File and folder results** show the parent path under the name. Long paths truncate from the left to keep the nearest folders visible. Hover over the row for the full path.
-- **Result icons** use the native app or folder artwork, or the default opener’s icon for a file. Show a question mark when artwork is unavailable. Icons are decorative, and their asynchronous loading leaves row dimensions and keyboard focus stable.
-- **Settings commands** work in All and Apps. Use `beam settings` or `hotkeys` for General, `theme` for Appearance, `indexing` for Search Scope, `plugins` for the catalog and `version` for About. Type a plugin name with `settings` or `configure` to open its Settings tab. Disabled plugins remain configurable. Each result uses its matching Settings section icon or plugin icon.
-- **Settings** opens from the menu bar or tray in a resizable `840×640` window (`740×540` minimum) with compact, borderless groups on a plain canvas. The sidebar matches settings by section, row label and keyword. While Settings is open, Beam shows in the macOS Dock and the Windows taskbar so the window is easy to find among other apps; closing Settings returns to tray-only. Groups use Title Case labels, title-only rows (no subtitle annotations), denser ~36px rows, and inset dividers that stop short of the group edges. **General** stacks **Hotkeys** (Open Beam plus launcher shortcuts; click a shortcut field to record, with **Reset Hotkeys** in the page header), **Search Ranking** (learning and local history), **Startup** (Open at login and Default terminal), and **Help** (Tutorial). Check for desktop updates from **About** or the tray menu. In development, **Open at login** shows the current registration with a disabled switch and a hint to use the installed app. **Appearance** presents a three-column Theme picker (Dark, Light, System) with mini search-bar previews and an Opacity slider for the launcher. **Search Scope** shows live index counts, then **Search Folders** and **Result Types**. A single scrollable list shows each directory once. Compact rows keep the folder name visible and truncate long paths from the left. Hover to see the full path. File search folders have edit and remove controls. **Applications** in **Result Types** controls the **Apps · Automatic** rows. Add and edit share a path field with a native picker, inline validation and explicit Save or Cancel. Removing a row takes effect immediately. **Reset to Defaults** asks for confirmation before replacing the list.
-- First launch and **Reset to Defaults** include Desktop, Documents, Downloads, Pictures, Music and Videos (Movies on macOS) where available. On Windows, **Browse Roaming** in the folder editor opens a picker for an app subfolder. Nested folder rows identify overlapping parents. A media hint links to **Result Types** when the matching filter is off. Presets, custom extensions and **Search all file types** stay independent of the folder list.
-- **Best Match** highlights the first strong result below explicit aliases and instant answers. Beam groups strong matches by applications, commands, folders and files, then shows weaker matches in the same sequence. Titles use the available row width first. A distinct command source appears beside the title in muted text, and descriptions use the remaining space. Hover over a truncated title to see it in full. Enter opens the highlighted result. **All** shows up to 20 apps, 20 ordinary commands, 10 folders and 10 files. **Files** expands the indexed list to 50.
-- **General → Search Ranking** lets users pause learning from opened items and remembering search preferences independently. Both start enabled. A confirmation dialog protects **Clear search history**. Learning can decide which equally strong indexed result in a group becomes Best Match.
-- **Tutorial** appears in a panel docked under the search field on first install (and when replayed from **Settings… → General → Help → Tutorial**). The panel reserves at least 276px of height for a 22px heading, 16px instructions, shortcut keys, and navigation. The search bar and results stay interactive so users can practice typing, navigating, and opening Actions while the tip advances (auto-advance on a typed query or when Actions opens). The final step points to **Settings…** in the menu bar or tray and introduces the Quick AI shortcut. **Skip** or **Done** marks the tour complete; `Esc` keeps normal launcher behavior. Hiding Beam mid-tour shows the tip again on the next summon.
-- **Actions** is a searchable non-modal panel anchored above the footer (shared by root search and plugin views). It shows the selected item’s name, grouped actions with icons and shortcut keycaps (`Open`, `Reveal in Finder`/`File Explorer`, `Open in Terminal` for files and folders, `Copy Path`, `Copy Name`, and `Search Scope…`), and a live `Search for actions…` filter input. For plugin commands in search, show the command’s actions, Pin or Unpin and Configure Plugin. Web search remains available from its row and shortcut. Arrow keys keep the highlighted action in view and Enter runs it. Shift+Space opens Preview for a file while plain Space types in the filter. Copy and favorite confirmations appear in the subbar during a search and in the search field when the query is empty, even after the last favorite is removed. A reindex that removes the item from the results dismisses the panel.
-- **Plugin views** replace the root search field when a plugin command returns `OpenView`. Drag the title or unused header and footer space to move the launcher. Inputs, actions and the resize grip keep their normal behavior. A padlock at the bottom right toggles **Keep on screen** for each plugin, including Quick AI. By default, switching apps hides the launcher and preserves the plugin session. On macOS, a pinned view stays in the Space where it opened. Summoning Beam in another Space brings that session forward there, including over full-screen apps. In the same Space, the global shortcut refocuses a visible session or hides it if focused. Opening a link, file or Settings follows the same focus rule. A successful Pop Out transfers the draft and releases the original editor. The top bar keeps a back control (`Esc` pops), an in-view filter input, and an optional right-side filter popover anchored inside the 696px shell. List rows can show priority rings, date meta, and accessory chips; forms and detail screens reuse Beam tokens. The footer shows the command name on the left and the primary action and Actions trigger on the right. When a list declares the standard creation shortcut as its primary action, that shortcut stays visible beside the selected row’s Enter action.
-- **Document editors** keep the title and body on one writing surface. Preview actions appear in the header. An optional tag field accepts Enter or comma to complete chips and suggests existing values. The destination and word count sit above the footer. Compact forms pair 32 px controls and give dates and tags a full row. Empty dates show **Choose date** until the native editor receives focus. Detail views can show compact metadata above the body. Enter moves from the title to the body, and ⌘S or Ctrl+S saves.
-- **Plugin details** use aligned rows separated by hairlines. Keep labels muted, let long values wrap and put actions beside the value they affect. Use an inspector for interactive previews, a centered prompt for a single decision and grouped inputs for editing. Compact icon pickers highlight only the focused or hovered choice.
-- **Resizable plugin views** grow with the content until they reach their height limit. Longer content scrolls above the fixed footer. Drag the center grip vertically or focus it and use the arrow keys. Double-click or press Enter to restore automatic sizing. Beam remembers the height separately for each plugin.
-- **Feedback** distinguishes indexing, searching, empty results, and errors. Show errors above the footer in panels or as a compact alert in the collapsed bar. Give disabled controls a distinct style and respect reduced motion for progress indicators.
+### Launcher
+
+| State | Expected behavior |
+| --- | --- |
+| Summon | Show on launch unless started with `--background` or `--hidden`. Center on the focused window’s display, including full-screen apps. On the Windows desktop, follow the pointer. |
+| Empty | Show a translucent bar with the mark and “Search Beam…” on the left. Show [Favorites](#favorites-and-file-previews) when available. |
+| Typing | Expand `launcher-shell` downward with a composited transition. Keep the last results visible until replacements arrive. Offer All, Apps and Files. Keep Search Scope in Settings and Actions. |
+| Quick AI | Tab or **Quick AI** turns the query into an unsent draft. |
+| Blur | Clear ordinary search, selection, prompts and scope. [Plugin sessions](#plugins) have separate retention rules. |
+| Feedback | Distinguish indexing, searching, no matches and errors. Place alerts above the footer or inside the collapsed bar. Differentiate disabled controls. Respect reduced motion. |
+
+### Results
+
+- Rank explicit aliases and instant answers first. **Best Match** highlights the first strong match. Group strong matches by app, command, folder and file, then repeat for weaker matches. Learning breaks ties within a group.
+- **All** allows 20 apps, 20 ordinary commands, 10 folders and 10 files. **Files** expands indexed results to 50. Pin **Web** below the scrolling results. Show **Open** for URLs such as `example.com` and **Search Web** otherwise, with the platform shortcut.
+- Use a left-aligned group heading and subtle divider. Highlight selection immediately in a neutral tone. Show name and category. Give titles priority over muted command sources and descriptions. Expose truncated titles on hover.
+- Under file and folder names, left-truncate the parent path so nearby folders stay visible. Hover reveals the full path. Load decorative native icons asynchronously without shifting rows or focus. Use the file opener’s icon for files and a question mark if unavailable.
+
+### Actions
+
+Anchor this non-modal menu above the footer in search and plugins. Show the item name, grouped icons and keycaps, and a live **Search for actions…** filter. Keep the highlighted action visible. Enter runs it. Reindexing away the target closes the menu.
+
+- Files and folders offer Open, Reveal, Open in Terminal, Copy Path, Copy Name and Search Scope. Shift+Space previews a file. Plain Space types in the filter.
+- Commands offer their own actions, Pin or Unpin and Configure Plugin. Web search stays on its own row and shortcut.
+- Show copy and favorite confirmations in the subbar during search or the empty field after clearing, including after removing the last pin.
+
+### Settings
+
+Open from the tray or menu bar. Show the Dock or taskbar entry while open, then return to tray-only. Use a resizable 840 × 640 window, minimum 740 × 540. Use borderless groups, title-only rows around 36 px, Title Case labels and inset dividers. Filter the sidebar by section, label and keyword.
+
+| Destination | Search in All or Apps | Layout and behavior |
+| --- | --- | --- |
+| General | `beam settings`, `hotkeys` | Stack Hotkeys, Search Ranking, Startup and Help. Click to record. Put Reset Hotkeys in the header. Learning and search preferences default on independently. Confirm history clearing. Show login registration read-only in development. Include Default terminal and Tutorial. |
+| Appearance | `theme` | Preview Dark, Light and System in three columns above launcher opacity. |
+| Search Scope | `indexing` | Live counts, Search Folders and Result Types. |
+| Plugins | `plugins` | Show the catalog. A plugin name with `settings` or `configure` opens its settings even when disabled. |
+| About | `version` | Show version and update check. Also offer update checks from the tray. |
+
+Use each destination’s icon. In [Search Scope](configuration.md#choose-folders-and-file-types), show each folder once in a scrollable list. Keep names visible and use the result path treatment. Mark nested folders, link disabled media types to Result Types and control **Apps · Automatic** through **Applications**.
+
+Add and edit share a native picker, path validation, Save and Cancel. Remove immediately. Confirm reset to the [initial folders](file-search.md#add-a-search-folder), retaining presets, custom extensions and Search all file types. Windows **Browse Roaming** selects an app subfolder.
+
+### Tutorial
+
+Dock the first-run panel below search. Reserve at least 276 px for a 22 px heading, 16 px instructions, keycaps and navigation. Let people practice in the live launcher. Advance on typing or opening Actions. End with tray Settings and Quick AI. Skip or Done finishes. Esc works normally. Resume after hiding and allow replay from General → Help.
 
 ## Keyboard and focus
 
@@ -88,43 +117,83 @@ Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics
 
 ## Plugins
 
-The launcher discards sensitive inputs and restarts private commands on return after hiding or after five idle minutes. Keeping the window on screen allows app switching without extending the idle deadline. Tab and Shift+Tab move between form fields, skipping the visibility icon and grouped form header toggle. Masked fields send their values when the form is submitted. For copies made through these commands, Beam attempts to clear the clipboard after 30 seconds if it is unchanged. Other clipboard managers may retain copies.
+### Window and focus
 
-The plugin shell owns Back, Actions, confirmation and focus restoration. In launcher forms, Esc still checks for unsaved changes after a click moves focus off a field. Confirmation dialogs dim only the rounded launcher surface, leaving the surrounding desktop visible. Shared Base UI controls use Beam theme tokens. A single selector in Chat or Transform sits in the header.
+`OpenView` replaces root search. Drag the title or unused header or footer space to move the window. Keep inputs, controls and the center resize grip independent. **Pop Out** releases the original editor only after a [successful transfer](architecture.md#standalone-plugin-windows). Grow to the height limit, then scroll above the fixed footer. Drag the grip or use arrows when focused. Double-click or Enter restores automatic height. Remember height and padlock state per plugin.
 
-Chat plugins can offer separate commands for the launcher and a standalone panel. In the launcher, the search field moves down to become the composer beneath the conversation. Back or Esc returns it to the top. Reduced motion skips the transition. A dedicated panel command opens or focuses the window directly. After the reply finishes or stops, choose **… → Open in Separate Window** to continue there. Chats that require setup offer **Open Settings** before showing the composer.
+| Event | What happens |
+| --- | --- |
+| Blur or open a link, file or Settings | Hide but retain the session unless **Keep on screen** is locked. This includes Quick AI. |
+| Summon a pinned view | Refocus if inactive, hide if focused. On macOS keep it in its Space until explicitly summoned elsewhere, including over full-screen apps. |
+| Hide a private command or idle five minutes | Discard inputs and restart on return. Pinning allows app switching without extending the deadline. |
+| Esc in a form | Check dirty state even after focus leaves an input. Dim only the rounded launcher during confirmation. |
+| Crash, timeout or render failure | Offer Back to Search, Restart Plugin (original command) and Plugin Settings. Keep the view open for recoverable errors. |
 
-Open **Chat actions** with the top-right ellipsis or the Actions shortcut. Type to filter the menu. In the launcher the window lock stays beside the composer. Empty conversations show a welcome message and keyboard hints. Enter sends and Shift+Enter adds a line. Each new question anchors the conversation while the reply streams beneath it. Scroll up to pause automatic scrolling and choose **Latest message** to resume. Chat views can show open conversations in a horizontal tab strip. Switching tabs keeps each unsent draft in memory. Closing a tab clears its draft. Use **… → Chat History** to open recent or archived chats, rename a chat, archive it, restore it or delete it. Expand thinking or tool rows to inspect details supplied by the plugin. Opening a row never executes a tool.
+The host handles Back, Actions, confirmations and focus restoration. Use themed Base UI controls. Keep Back and search in the header, with filters anchored inside the right edge. Show the command name at bottom left and primary action plus Actions at right. Keep a primary creation shortcut visible alongside the selected row’s Enter action.
 
-In a transform view, drag the divider or focus it and use the arrow keys. Command/Ctrl+Enter runs the transformation. Split transforms with paired selectors place them above their respective panes, with a central button only when supplied by the plugin. The input has a subtle tint, and both panes support right-to-left text. Grid search supports arrow navigation. Calendar dates use arrow keys and Enter. Table column headings toggle sort order and pagination limits the number of rows displayed.
+### Selecting multiple rows
 
-**Settings → Plugins** opens **Installed**. Built-ins appear first with a badge. Search each tab, click a row for its overview, switch a plugin on or off, or use **⋯** for Settings, Reset to Defaults and eligible uninstall or restore actions. Plugins can also provide an action in the ⋯ menu and above Management on the Settings tab. It opens a plugin view in the launcher. Reset to Defaults keeps saved plugin data. Installed plugins remain available offline. On a registry refresh, Beam caches optional catalog icons for the launcher and Settings. Only matching plugin IDs and glyphs use the artwork. Custom badges and plugins without artwork retain their manifest or view icons. Changing registries clears the cache. The sidebar also lists all installed plugins with icons. Selecting one opens its Settings tab directly. Settings search filters this list. **Configure Plugin** opens plugin settings directly. **Plugin Load Issues** appears under Installed when needed.
+Lists and agendas support ⌘/Ctrl-click to toggle, Shift-click or Shift+↑/↓ for ranges and ⌘/Ctrl+A for visible results outside text fields. Show the count in the footer and operations in Actions. Esc clears selection. Preserve row checkbox behavior, priority rings, date metadata and chips.
 
-Use **Check for Updates** in the Plugins header to refresh the registry. **Update All (N)** includes eligible plugins hidden by search and skips downloads already in progress. You can start other installs or updates while downloads run. Up to three active transfers show individual progress bars, with queued items summarized above them. The summary identifies any failures and offers **Retry Failed** for updates still available. For a single failed download, Beam identifies the plugin and version and offers **Retry** and **Dismiss**.
+### Agenda and field controls
 
-The overview lists permissions and highlights additions in an update. Installation proceeds automatically after validation. Beam reports failures and continues with the next item in a batch. For static domains, the **Network access** section shows each domain and connection state. Choose **Allow** for public access, **Use token** to reveal a password field, or **Sign in** when offered. **Disconnect** revokes the connection.
+| Control | Design |
+| --- | --- |
+| Calendar | Switch views with a segmented control. One blue dot per occupied date, with shades for 1–2, 3–5 and 6+ items. Hover or arrow to reveal the count. Enter selects. Group the agenda from that date forward and navigate in visible order. |
+| Document | Title and body share a surface. Enter moves to body. ⌘/Ctrl+S saves. Place Preview in the header, destination and word count above the footer. |
+| Form | Pair 32 px controls. Give dates and tags full rows. Show Choose date until focus. Suggest existing tags and complete chips on Enter or comma. Tab and Shift+Tab skip visibility icons and grouped header toggles. |
+| Detail | Muted labels, hairline dividers, wrapping values and adjacent actions. Allow compact metadata above the body. Use inspectors for interactive previews, centered prompts for one decision and grouped forms for editing. Highlight only focused or hovered icon choices. |
+| Masked input | Submit values with the form. Dice opens a generator. Apply fills only that field. Attempt to clear temporary copies after 30 seconds if unchanged. Other clipboard managers may retain copies. |
+| Eyedropper | Hide the launcher, then restore focus and pin state after pick or cancel. On Windows replace the pointer with an 11 × 11 magnifier scaled to the display. Keep it onscreen at edges. Each cell is one physical pixel. Outline the sampled center in black and white. |
+| Transform | Drag the divider or focus and arrow. ⌘/Ctrl+Enter runs. Tint input lightly and support right-to-left in both panes. Put a single selector in the header or pairs above panes, with a center button only if supplied. |
+| Grid and table | Navigate grid search with arrows. Table headings toggle sorting. Paginate rows. |
 
-Plugins without a default endpoint start with a blank first-profile form. After setup, plugins with a configurable endpoint list profiles alphabetically in Settings. Select a row to activate it and edit its settings. **Add Profile** opens a blank draft. **Save Profile** validates and activates it. **Cancel** keeps the previous profile unchanged. Use a row’s **…** menu to rename or delete it without switching first. The last profile cannot be deleted. Successful profile and API key changes show a brief confirmation. The chat header keeps a compact selector when multiple profiles exist. Each profile stores its own URL, plugin preferences, timeout and proxy mode. **Automatic** uses system settings, **Direct** bypasses proxies and **Custom** accepts an HTTP or HTTPS proxy URL. Local loopback connections always go directly to the server.
+### Reminders and checklists
 
-When a plugin specifies a fixed endpoint path, enter the base URL or paste the complete URL. The base URL and API key fields use short inline placeholders. Leave the optional **API Key** field blank if the service needs no key. The eye button reveals only newly entered text. Choose **Save**, **Replace** or **Remove** to manage the key in the system credential store. Changing the destination or reinstalling or updating the plugin clears saved access.
+Stack up to three 340 px alerts at top right in the work area. Windows uses the foreground app’s monitor at arrival. Preserve keyboard focus through display, updates, snooze and dismissal. Only Open brings Beam forward.
 
-On a crash, render failure or timeout, Beam offers **Back to Search**, **Restart Plugin** and **Plugin Settings**. Restart reopens the original command. Recoverable action errors leave its view open.
+Keep the native picker visible. Clicking or editing an empty reminder starts one hour ahead in local time. Tabbing through leaves it empty. In forms, order tags under the title, compact options, counted inline checklist and notes. Enter adds a step, Backspace removes an empty one and Alt+↑/↓ reorders.
 
-Use **Registry** to discover plugins. During installs and updates, a spinner and progress bar below the list show the download, verification and installation stages. Beam shows bytes received and adds a percentage when the server reports the package size. Open **Registry settings** to set an HTTPS catalog URL or clear it to restore the default. **Install from File…** accepts a local `.beam-plugin` or legacy ZIP package.
+### Chat
 
-Plugin overviews start with a gallery when screenshots are available. Choose a label or focus it and use the left and right arrows, Home or End. Calculator and Quicklinks include their images offline. Installed plugins can supply screenshots and command examples in their packages for offline use. The registry provides previews before installation and for older packages. **Customization** summarizes saved preferences and links to **Edit Settings**.
+Move the search input below the conversation as the composer. Back or Esc reverses this. Skip animation for reduced motion. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.
 
-Under **Try it in Beam**, each row pairs a selectable command with a short instruction. Registry entries use **After installation** until installed. Calculator shows the formatted result inline. Calculator keeps the editable formatting preview in Settings. Quicklinks adapts to saved links. It uses the current Wikipedia shortcut, then falls back to another enabled template, a custom search or a website. When no link is usable, the Overview explains how to set one up. The example respects inline arguments, prompting, name matching and aliases. Installed plugins use their manifest’s `searchExample`, catalog examples or the first available command, in that order. **Create Quicklink** opens a blank draft. The Settings link below starter templates opens the full manager. Inside a draft, use **Add search parameter** and edit the example term to preview the encoded URL. The icon grid supports search, arrow keys, Enter and Escape. GitHub, Google, YouTube and Wikipedia templates open editable drafts. Saving a draft adds the link.
+- Keep the launcher lock beside the composer. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.
+- Enter sends, Shift+Enter adds a line. Anchor each question above the streaming reply. Scroll up to pause following and use **Latest message** to resume. Expanding details never executes tools.
+- Horizontal tabs preserve drafts in memory until closed. Chat History manages recent and archived conversations. See [Beam AI](#beam-ai) for shared controls.
 
-Registry and website installs only update a plugin when the available semantic version is newer. Same-version local builds can be installed manually. Reinstalling refreshes the packaged artwork. A failed validation leaves the installed plugin unchanged.
+### Plugin management
 
-The **Management** section at the bottom of each plugin’s Settings tab groups **Reset to Defaults** with any available restore and uninstall actions. Confirm to enable the plugin and restore settings and aliases. Saved data and files are kept. **Uninstall** keeps data by default and offers permanent deletion. The overview stays open with confirmation and an Install button when the plugin is in the catalog. **Restore Bundled** removes an override and keeps the bundled copy and saved data. Built-ins cannot be removed. Disabling Quicklinks retains saved links. Calculator uses Enter to copy and leaves the launcher open by default. An explicit invalid expression shows a message with its primary action disabled. The web shortcut remains available. Plugin view commands open an in-launcher plugin view instead of leaving Beam.
+| Surface | Design |
+| --- | --- |
+| Installed | Default tab. List built-ins first with a badge. Select a row for its overview. Support per-tab search, offline access, row toggles and Plugin Load Issues. Sidebar search filters installed icons. Sidebar and Configure Plugin go straight to settings. |
+| Overview | Start with an optional gallery. Support label clicks, arrows, Home and End. Show packaged examples and images offline, including bundled Calculator and Quicklinks artwork. Registry supplies pre-install previews. Link shortcuts to Commands and Customization to Edit Settings. Highlight new permissions. |
+| Commands | Between Overview and Settings when available. Clearing an alias preserves search by name. Disabled items release aliases but keep values. Identify conflicts by owner. **Fix alias** lets users replace or clear before enabling. |
+| Settings | Put preferences above Management. Mirror settings, reset, eligible restore and uninstall options in **⋯**. Custom actions above Management and in **⋯** open launcher views. |
+| Registry | Allow HTTPS catalog selection, clearing to default and local `.beam-plugin` installation. Cache icons on refresh only for matching IDs and glyphs. Preserve custom badges and manifest or view icons. Clear cache on registry change. |
 
-Installed plugins with commands have a **Commands** tab between **Overview** and **Settings**. The overview lists shortcuts and links to the editor. Settings contains plugin preferences and management actions. Commands in enabled plugins stay searchable by name after their aliases are cleared. Disabled plugins and Quicklinks keep their saved aliases and release them for reuse. When enabling an item would cause a conflict, **Fix alias** opens the relevant shortcut editor. The error identifies the owner. Save a replacement or clear the alias, then enable the item.
+Separate **Main alias** from **Subcommands** with live previews and comma-separated synonyms. Reject duplicates and invalid tokens inline without changing saved values. List in manifest order, filter partial input and group synonyms per command. Selecting a suggestion opens its command. Only complete subcommands take arguments.
 
-For plugins that declare an alias group, **Main alias** and **Subcommands** appear in separate sections. The subcommand rows show shortcut previews and accept comma-separated synonyms. Typing the main alias lists the plugin’s subcommands in manifest order. A partial subcommand filters the list. Each matching command gets one row showing all its synonyms. Selecting a suggestion opens that command. Only a complete subcommand accepts an inline argument. Invalid tokens and duplicates show an inline error and leave the saved setting intact.
+**Try it in Beam** pairs selectable commands with short instructions. Use **After installation** until installed. Prefer `searchExample`, then catalog examples, then the first command.
 
-Parameterized Quicklinks accept an inline argument after the alias, or switch the search field into argument entry when prompting is enabled. Enter opens the encoded URL and Escape restores the previous query and selection. A changed or unavailable link requires reopening the command.
+- **Calculator** shows formatted results inline and editable formatting in Settings. Enter copies and leaves Beam open by default. Explicit errors disable the primary action but keep web search available.
+- **Quicklinks** tries Wikipedia, another enabled template, custom search, then a website. Respect name matching, aliases and prompting. Offer setup if none work. Type an argument or prompt for one. Enter opens the encoded URL, Esc restores query and selection. Reopen changed or unavailable links.
+- **Create Quicklink** starts blank. GitHub, Google, YouTube and Wikipedia templates open editable drafts. Link to the full manager below templates. **Add search parameter** and an editable term preview encoding. The icon grid supports search, arrows, Enter and Esc. Save adds the link. Disabling preserves links.
+
+### Installs and updates
+
+Check for Updates refreshes the registry. Update All includes filtered-out eligible items and skips active downloads. Show up to three concurrent progress bars below the list, queued count above, bytes and percentage when size is known. Allow more requests during transfer. Show download, verification and installation.
+
+Registry and website updates require a newer version. Same-version local reinstalls refresh artwork. Install automatically after validation. Failure preserves the installed copy and other transfers. Offer **Retry Failed** for available updates, or identify a single plugin and version with Retry and Dismiss.
+
+Confirm reset before enabling and restoring settings and aliases. Keep data and files. Uninstall preserves data by default with optional deletion. Confirm completion in the open overview and offer Install for catalog items. Restore Bundled removes the override but keeps data. Built-ins stay installed.
+
+### Connections
+
+- Show static domains and status under Network access. Offer Allow, Use token (masked), Sign in when supported and Disconnect to revoke.
+- With no endpoint default, start blank. Sort profiles alphabetically. Selecting activates and edits. Add Profile starts a draft, Save Profile validates and activates, Cancel preserves the prior profile. Rename or delete via **…** without activating. Keep at least one saved profile. Show the header selector for multiple profiles.
+- Store URL, preferences, timeout and proxy per profile. Automatic uses system settings, Direct bypasses proxies, Custom accepts HTTP or HTTPS. Loopback always goes direct.
+- For fixed paths accept base or complete URLs. Use short placeholders. Allow keyless setup. Reveal only new input and mask saved keys at fixed length. Save, Replace and Remove use the system credential store. Cancel preserves the key. Confirm profile and key changes briefly. Destination changes, updates and reinstalls clear access.
 
 ### Tabbed plugin windows
 
@@ -142,18 +211,26 @@ Shift+Space previews the highlighted file. After keyboard selection, Space also 
 
 Use **Beam AI** for the chat title and settings. **Quick AI** is the shortcut for inline access from the launcher and plugins. All three views share the same chat actions menu. The five strands on the graphite tile adapt the [x21labs](https://www.x21labs.com/) Convergence artwork for small sizes. Edit the [SVG master](../packages/ai-chat/icon.svg) and export a 128×128 lossless WebP beside it. The website and desktop share this file.
 
-In **Chat History**, pinned conversations appear first. **Select** reveals checkboxes and a count. **Select All** skips pins, drafts and running replies. Press Escape once to leave selection mode. Switching between Recent and Archived clears the selection. Deleting selected chats requires one confirmation, including a warning for selected pins.
+### Composer and history
 
-The shared composer keeps selected `@` mentions inline. Each suggestion pairs the action name with its plugin on one line. Choose the row labeled **All actions** to mention the entire plugin. Up and Down navigate suggestions, Enter or Tab chooses one, and Esc dismisses the menu first. The paperclip and file drops add removable preview chips above the input. Switching chats or opening the full window keeps the draft’s text, mentions and attachments together.
+- Keep mentions inline, pairing action and plugin on one line. **All actions** selects the whole plugin. Navigate with arrows, choose with Enter or Tab, dismiss suggestions first with Esc.
+- Paperclip and drop create removable preview chips. Preserve text, mentions and attachments when switching chats or transferring a draft.
+- List pins first. Select reveals checkboxes and a count. Select All skips pins, drafts and running replies. Esc exits selection. Switching Recent and Archived clears it. Confirm deletion once and warn for selected pins.
 
-Settings → Beam AI opens connection settings. Beam AI starts enabled. The launcher and tabbed chat share the **Allow agent tool calls** switch, which starts off. Turning it on reveals the plugin switches and restores previous selections. Use **Tools** in Quick AI or Beam AI to toggle individual AI integrations without leaving the conversation. Its count includes only selected integrations. Manage open-only shortcuts and the global switch in **Settings → Beam AI → Tools**. Each plugin has one switch shared across model profiles. Turning it off cancels pending edits for that plugin. Turning it back on restores access.
+### Quick AI and access
 
-A saved API key appears as a fixed mask. Choose **Replace** to type a new key. Cancelling leaves the original in the credential store.
+Open with ⌘J / Ctrl+J in tool-enabled views, including detached editors. Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 360 px). Support drag and arrows. Preserve original plugin height. Esc restores focus while requests continue.
 
-Beam AI shows progress in the conversation. **Activity** opens when the model shares thinking or requests tools. Only the current step shimmers, with a static label for reduced motion. Thinking and tool details stay closed until opened. Repeated calls show a count and keep distinct results and failures available for inspection. Manually collapsing the group keeps the current step visible in its heading. Answers stream below the activity, which collapses when the turn ends. **Copy Response** sits at the bottom left of each completed answer. Text-only replies show a single progress line.
+Offer New Chat, Chat History, Open in Separate Window and Beam AI Settings under **…**. [Beam AI](ai-chat.md) defaults on with tools off. Settings manages global access and open-only shortcuts. Enabling restores previous plugin selections. Count selected integrations only.
 
-Successful edits can show a labeled Open card, grouped by destination. A normal lookup returns the answer directly. For a manual step, the card opens the suggested command when clicked.
+Launcher and full-window switches apply across profiles. Disabling cancels that plugin’s pending edits. The side panel can narrow access per conversation. [Enabled tools may share private results](ai-chat.md#what-your-provider-receives) without another prompt.
 
-**Quick AI** (⌘J / Ctrl+J) opens a compact side panel in plugin views that declare tools, including detached editors. The launcher makes room on the right and grows to at least 700 px tall when the screen allows it. The transition respects reduced motion. The draggable divider supports arrow keys and remembers the preferred width from 300 to 520 px, starting at 360 px. Resizing with the sidebar open leaves the original plugin height unchanged. The **…** menu contains **New Chat**, **Chat History**, **Open in Separate Window** and **Beam AI Settings**. On narrow screens the panel overlays the plugin. **Esc** collapses it and restores focus. Running requests continue while collapsed. The side panel’s **Tools** menu can narrow the enabled integrations for that conversation.
+### Activity and approval
 
-Enabled integrations can share results, including private text, with the active model across chats and profiles without a separate prompt. The current tool batch shows elapsed time beside its action. During approval the timer pauses and **Waiting for your approval** replaces the animated label. Single changes open expanded. A batch starts collapsed with a checkbox and a separate disclosure button per change. Keep the provider, action, title, summary and warnings visible. Details can include before and after values, tags, lists and expandable text. The confirmation count updates with the selection and buttons stay visible while details scroll. Beam checks dependencies again when a change is skipped. Related single-item deletions from one tool share a separate confirmation checklist. Other destructive operations are reviewed individually. An **Open** action hands control back to the user. If it would replace an edited form, a draft or an active Quick AI reply, Beam asks before leaving. Cancel keeps the current view and its contents.
+| Stage | Required feedback |
+| --- | --- |
+| Reply | Use one progress line for text alone. Open Activity for thinking or tools, with details collapsed. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
+| Review | Pause elapsed time and replace animation with **Waiting for your approval**. Expand a single edit. Collapse batch details with separate checkboxes and disclosure buttons. Keep provider, action, title, summary and warnings visible. |
+| Choose | Show before and after values, tags, lists and expandable text. Update the selected count and keep buttons visible while scrolling. Recheck dependencies after skips. Confirm related single-item deletions from one tool in a separate checklist. Review other destructive operations individually. |
+| Finish | Stream the answer below Activity, collapse on completion and place Copy Response at bottom left. Answer lookups directly. Group successful edits’ Open cards by destination. |
+| Hand off | Open requires a click for manual steps. Confirm before replacing an edited form, draft or active Quick AI reply. Cancel preserves the current view and contents. |
