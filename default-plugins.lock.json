@@ -1,14 +1,14 @@
 [
   {
     "id": "calculator",
-    "version": "1.0.0",
-    "downloadUrl": "https://beam.x21labs.com/plugins/calculator/v1.0.0/calculator.beam-plugin?rev=1356edb9f050514a684b13d972af406bcccb82e900f63c193d9406c6f6017663",
-    "sha256": "1356edb9f050514a684b13d972af406bcccb82e900f63c193d9406c6f6017663"
+    "version": "1.0.1",
+    "downloadUrl": "https://beam.x21labs.com/plugins/calculator/v1.0.1/calculator.beam-plugin?rev=90c980e169616f914d9106930b3e161cb9f0ee58538746f2512bb9100ae74dd5",
+    "sha256": "90c980e169616f914d9106930b3e161cb9f0ee58538746f2512bb9100ae74dd5"
   },
   {
     "id": "quicklinks",
-    "version": "1.0.0",
-    "downloadUrl": "https://beam.x21labs.com/plugins/quicklinks/v1.0.0/quicklinks.beam-plugin?rev=8e85907e119475ec9e30312dbbeff7f56d184e716037b9fc74ab4c538313e18a",
-    "sha256": "8e85907e119475ec9e30312dbbeff7f56d184e716037b9fc74ab4c538313e18a"
+    "version": "1.0.1",
+    "downloadUrl": "https://beam.x21labs.com/plugins/quicklinks/v1.0.1/quicklinks.beam-plugin?rev=fe2420c3eb3693d21e95ff3dd6809cfa04ea76139af61f74fd2de8c9b9a68bbe",
+    "sha256": "fe2420c3eb3693d21e95ff3dd6809cfa04ea76139af61f74fd2de8c9b9a68bbe"
   }
 ]
