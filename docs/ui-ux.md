@@ -12,7 +12,7 @@ In supported lists and agendas, ⌘-click or Ctrl-click toggles rows. Shift-clic
 
 Use a segmented control to switch views. Calendars with counts show one blue dot per occupied date. Its intensity increases at 3 and 6 items. Hover over a date or move to it with the arrow keys to see the exact count. The agenda groups rows from the selected date onward. Arrow-key navigation in the list follows the visible order.
 
-A dice button beside a masked field opens a generator. Applying a password fills only that field. Copy uses the temporary clipboard. The eyedropper hides the launcher for selection and restores its focus and pin preference after selection or cancellation. On Windows, a circular magnifier beside the pointer shows an 11 × 11 pixel grid. Its size follows the pointer’s display scale while each cell still represents one physical pixel. A black and white outline marks the exact pixel to be sampled.
+A dice button beside a masked field opens a generator. Applying a password fills only that field. Copy uses the temporary clipboard. The eyedropper hides the launcher for selection and restores its focus and pin preference after selection or cancellation. On Windows, a circular magnifier replaces the pointer until sampling ends. The black and white outline in the center marks the pixel that a click will select. The 11 × 11 grid scales with the display and stays fully visible near screen edges. Each cell represents one physical pixel.
 
 ## Reminders and checklists
 

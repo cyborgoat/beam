@@ -5,7 +5,6 @@ pub(super) struct LensMetrics {
     pub cell: i32,
     pub size: i32,
     pub line: i32,
-    gap: i32,
 }
 
 impl LensMetrics {
@@ -16,17 +15,12 @@ impl LensMetrics {
             cell,
             size: (2 * RADIUS + 1) * cell,
             line: pixels(1).max(1),
-            gap: pixels(20),
         }
     }
 
     pub fn origin(&self, cursor: i32, start: i32, end: i32) -> i32 {
-        let after = cursor + self.gap;
-        if after + self.size <= end {
-            after
-        } else {
-            (cursor - self.gap - self.size).max(start)
-        }
+        // Clamp only the overlay. The sample always follows the physical pointer.
+        (cursor - self.size / 2).clamp(start, (end - self.size).max(start))
     }
 
     // Source start, length and destination offset along one axis.
@@ -42,7 +36,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preview_follows_the_pointer_monitor_and_flips_at_edges() {
+    fn preview_centers_on_the_pointer_and_stays_on_its_monitor_at_edges() {
         for (dpi, start, end, size, line) in [
             (96, -1920, 0, 143, 1),
             (120, -1600, 0, 176, 1),
@@ -51,11 +45,14 @@ mod tests {
         ] {
             let lens = LensMetrics::new(dpi);
             assert_eq!((lens.size, lens.line), (size, line));
-            for cursor in [start, (start + end) / 2, end - 1] {
-                let origin = lens.origin(cursor, start, end);
-                assert!(origin >= start && origin + size <= end);
-                assert!(cursor < origin || cursor >= origin + size);
+            for cursor in [start, start + 1, start + size / 2] {
+                assert_eq!(lens.origin(cursor, start, end), start);
             }
+            for cursor in [start + size, (start + end) / 2, end - size] {
+                assert_eq!(lens.origin(cursor, start, end) + size / 2, cursor);
+            }
+            assert_eq!(lens.origin(end - 1, start, end), end - size);
+            assert_eq!(lens.origin(start, start, start + 1), start);
         }
     }
 

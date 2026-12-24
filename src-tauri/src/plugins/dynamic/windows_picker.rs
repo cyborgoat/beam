@@ -54,6 +54,20 @@ struct Surface {
     window: HWND,
     display: HDC,
     output: HDC,
+    cursor_hides: u32,
+}
+
+impl Surface {
+    unsafe fn hide_cursor(&mut self) {
+        // ShowCursor uses a counter. Balance only our calls, including when
+        // the pointer was already hidden before the picker opened.
+        loop {
+            self.cursor_hides += 1;
+            if ShowCursor(false) < 0 {
+                break;
+            }
+        }
+    }
 }
 
 impl Drop for Surface {
@@ -64,6 +78,9 @@ impl Drop for Surface {
             }
             if !self.window.is_invalid() {
                 let _ = DestroyWindow(self.window);
+            }
+            for _ in 0..self.cursor_hides {
+                ShowCursor(true);
             }
             if !self.display.is_invalid() {
                 ReleaseDC(None, self.display);
@@ -203,7 +220,6 @@ unsafe fn run() -> windows::core::Result<Option<String>> {
         y,
         SRCCOPY | CAPTUREBLT,
     )?;
-    let cross = LoadCursorW(None, IDC_CROSS)?;
     s.window = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
         w!("STATIC"),
@@ -218,12 +234,12 @@ unsafe fn run() -> windows::core::Result<Option<String>> {
         None,
         None,
     )?;
+    s.hide_cursor();
     let _ = ShowWindow(s.window, SW_SHOW);
     let _ = SetForegroundWindow(s.window);
     s.output = GetDC(Some(s.window));
     let _ = ValidateRect(Some(s.window), None);
     BitBlt(s.output, 0, 0, width, height, Some(image), 0, 0, SRCCOPY)?;
-    SetCursor(Some(cross));
     let mut pressed = false;
     let mut previous: Option<RECT> = None;
     let mut msg = MSG::default();
@@ -307,9 +323,6 @@ unsafe fn run() -> windows::core::Result<Option<String>> {
                     let _ = ValidateRect(Some(s.window), None);
                     BitBlt(s.output, 0, 0, width, height, Some(image), 0, 0, SRCCOPY)?;
                     break;
-                }
-                WM_SETCURSOR => {
-                    SetCursor(Some(cross));
                 }
                 _ => {
                     DispatchMessageW(&msg);
