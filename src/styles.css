@@ -397,7 +397,6 @@ kbd {
   user-select: none;
 }
 
-.result.single-click { cursor: pointer; }
 .result:hover { background: rgb(var(--ink-rgb) / 6%); }
 
 .result[aria-selected="true"] {

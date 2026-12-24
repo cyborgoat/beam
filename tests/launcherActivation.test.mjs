@@ -2,6 +2,41 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PendingOpen } from "../src/launcherActivation.ts";
 
+test("a highlighted result still needs two clicks, and each pair opens only once", () => {
+  const pending = new PendingOpen();
+  const search = { term: "report", scope: "all" };
+  assert.equal(pending.take(search, "/report.pdf"), false);
+  assert.equal(pending.click(search, "/report.pdf"), false);
+  // A refresh can move the selected item without changing its identity.
+  assert.equal(pending.take(search, "/report.pdf"), false);
+  assert.equal(pending.click(search, "/report.pdf"), true);
+  assert.equal(pending.click(search, "/report.pdf"), false);
+});
+
+test("switching rows, searches or focus starts a fresh pair of clicks", () => {
+  const pending = new PendingOpen();
+  const search = { term: "work", scope: "all" };
+  assert.equal(pending.click(search, "/Work"), false);
+  assert.equal(pending.click(search, "web"), false);
+  assert.equal(pending.click(search, "/Work"), false);
+  const next = { ...search, scope: "files" };
+  assert.equal(pending.click(next, "/Work"), false);
+  pending.cancel();
+  assert.equal(pending.click(next, "/Work"), false);
+  pending.take(next, undefined);
+  assert.equal(pending.click(next, "/Work"), false);
+});
+
+test("clicks and queued Enter requests cannot trigger each other", () => {
+  const pending = new PendingOpen();
+  pending.queue(1, null);
+  assert.equal(pending.click(1, "command"), false);
+  assert.equal(pending.take(1, "command"), false);
+  pending.queue(1, "command");
+  assert.equal(pending.take(1, "command"), true);
+  assert.equal(pending.click(1, "command"), false);
+});
+
 test("fast Enter uses the latest highlight once, including before the first results", () => {
   const pending = new PendingOpen();
   const search = { term: "edit", scope: "all" };

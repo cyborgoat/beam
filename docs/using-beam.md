@@ -4,6 +4,8 @@ Type an app name, file name, command or calculation in the same search bar. The 
 
 ## Choose a result
 
+Click once to select a result, even if it’s already highlighted. Click the same result again to open it. You can pause between clicks or press **Enter** to open the highlighted result immediately.
+
 - Type `vsc` to find Visual Studio Code if it’s installed. Initials and partial names work.
 - Switch from **All** to **Apps** or **Files** to narrow the list. For a recent screenshot, try `type:image modified:today`.
 - Type `appearance`, `search scope` or `plugins` to jump directly to a settings page.

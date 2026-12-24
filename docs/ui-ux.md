@@ -97,9 +97,8 @@ Dock the first-run panel below search. Reserve at least 276 px for a 22 px headi
 | ⇧⌘C / Ctrl+Shift+C | Copy the highlighted result's full path |
 | Escape | Close Actions, clear the query, hide Beam, or cancel shortcut recording |
 | Backspace | Go back one level from a plugin list, detail view, Quicklink prompt, Actions or filter menu when its search field is empty. After deleting text, release the key and press again. Plugin forms and the main search keep normal editing behavior. |
-| Click a file or folder | Open it immediately |
+| Click any launcher result | Select it, including the automatically highlighted first row. Click the same row again to open it, with no time limit. |
 | Right-click a local result | Show Actions for that result |
-| Click / double-click an app, command or web result | Highlight / open the result |
 
 Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Enter confirms the selected action and Esc cancels. In Quicklinks settings, focus a saved link's controls to edit, duplicate or delete that link.
 

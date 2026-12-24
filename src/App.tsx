@@ -445,10 +445,13 @@ export function App({
     input.current?.focus();
   }
 
-  function selectItem(id: string) {
-    pendingOpen.cancel();
+  function clickResult(item: Row) {
+    if (awaitingResults || actionPending.current) return;
+    const id = rowId(item);
+    const open = pendingOpen.click(search, id);
     setSelection(id);
     closeMenu();
+    if (open) void execute("open", item);
   }
 
   async function runCommand(row: CommandRow | { id: string; version: number }, action: string, value?: string) {
@@ -754,7 +757,8 @@ export function App({
     if (nav && orderedItems.length) {
       event.preventDefault();
       const next = (selectedPosition + nav + orderedItems.length) % orderedItems.length;
-      selectItem(rowId(orderedItems[next]));
+      pendingOpen.cancel();
+      setSelection(rowId(orderedItems[next]));
     } else if (matchesShortcut(event, "Enter")) {
       event.preventDefault();
       if (!event.repeat) openSelection();
@@ -870,8 +874,7 @@ export function App({
                 >
                   {rows.map(({ item, heading }) => {
                     const position = optionCursor++;
-                    const singleClick = "path" in item && item.category !== "app";
-                    const path = singleClick ? displayPath(item.path) : undefined;
+                    const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
                     const source = "kind" in item && item.kind === "command" && item.group !== item.name
                       ? item.group : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
@@ -882,13 +885,9 @@ export function App({
                           <li role="presentation" aria-hidden="true" className="result-group-label">{heading}</li>
                         )}
                         <li id={"beam-option-" + position} role="option"
-                          aria-selected={selectedPosition === position} className={singleClick ? "result single-click" : "result"} title={path}
+                          aria-selected={selectedPosition === position} className="result" title={path}
                           onMouseDown={(event) => event.preventDefault()}
-                          onClick={(event) => {
-                            selectItem(rowId(item));
-                            if (singleClick && event.detail <= 1) void execute("open", item);
-                          }}
-                          onDoubleClick={singleClick ? undefined : () => void execute("open", item)}
+                          onClick={() => clickResult(item)}
                           onContextMenu={(event) => {
                             event.preventDefault();
                             if (awaitingResults) return;
@@ -942,8 +941,7 @@ export function App({
                         aria-selected={selectedPosition === position}
                         className={"result result-web-sticky" + (webStuck ? " is-stuck" : "")}
                         onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => selectItem(webItem.id)}
-                        onDoubleClick={() => void execute("open", webItem)}
+                        onClick={() => clickResult(webItem)}
                       >
                         <ResultIcon item={webItem} revision={iconRevision} />
                         <span className="item-text">

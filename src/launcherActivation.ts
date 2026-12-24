@@ -14,6 +14,7 @@ export type LaunchArgument = string | null | ReturnType<typeof oneShotArgument>;
 // list position, or command version. Consume the request at most once.
 export class PendingOpen<Search> {
   private intent?: { search: Search; selection: string | null };
+  private clicked?: { search: Search; id: string };
 
   private generation = 0;
 
@@ -25,15 +26,28 @@ export class PendingOpen<Search> {
   }
 
   queue(search: Search, selection: string | null) {
+    this.clicked = undefined;
     this.intent = { search, selection };
+  }
+
+  // The initial highlight and keyboard navigation don't count as a first click.
+  click(search: Search, id: string) {
+    const open = this.clicked?.search === search && this.clicked?.id === id;
+    this.cancel();
+    if (!open) this.clicked = { search, id };
+    return open;
   }
 
   cancel() {
     this.generation++;
     this.intent = undefined;
+    this.clicked = undefined;
   }
 
   take(search: Search, highlightedId?: string) {
+    if (this.clicked && (this.clicked.search !== search || this.clicked.id !== highlightedId)) {
+      this.clicked = undefined;
+    }
     const intent = this.intent;
     this.intent = undefined;
     return !!intent && intent.search === search && highlightedId !== undefined &&
