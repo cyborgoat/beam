@@ -62,13 +62,24 @@ pub struct PluginSettingsAction {
     pub description: String,
 }
 
+// These fields can be omitted, but an explicit null is invalid.
+fn optional_field<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
     pub settings_action: Option<PluginSettingsAction>,
     pub presentation: Option<PluginPresentation>,
-    #[serde(default, deserialize_with = "aliases::deserialize_group")]
+    #[serde(default, deserialize_with = "optional_field")]
     pub alias_group: Option<AliasGroup>,
+    #[serde(default, deserialize_with = "optional_field")]
+    primary_command: Option<String>,
+    #[serde(default)]
+    alternate_names: Vec<String>,
     pub showcase: Option<String>,
     pub search_example: Option<SearchExampleSpec>,
     pub api_version: u32,
@@ -186,6 +197,7 @@ fn resolve_bundled_dir(app: &AppHandle) -> PathBuf {
 #[derive(Clone, Debug)]
 pub struct DynamicPlugin {
     pub manifest: PluginManifest,
+    entry_names: Vec<String>,
     pub root_dir: PathBuf,
     pub entry_path: PathBuf,
     pub icon_webp: Option<std::sync::Arc<str>>,
@@ -223,12 +235,15 @@ impl DynamicPlugin {
         Ok(code)
     }
 
-    // A panel title can start with a sibling command's alias.
-    fn named_panel(&self, query: &str, config: &Config) -> Option<&str> {
-        // The former panel name must not send "chat" through the ai shortcut.
-        let legacy_chat = self.id() == AI_ID && query.eq_ignore_ascii_case("AI Chat");
+    fn primary_for_name(&self, normalized: &str) -> Option<&str> {
+        self.manifest.primary_command.as_deref()
+            .filter(|_| self.entry_names.iter().any(|name| name == normalized))
+    }
+
+    // A panel title or alternate plugin name can start with a sibling command's alias.
+    fn named_panel(&self, normalized: &str, primary: Option<&str>, config: &Config) -> Option<&str> {
         self.manifest.commands.iter().find(|cmd| {
-            cmd.panel_id.is_some() && (query.eq_ignore_ascii_case(&cmd.name) || legacy_chat)
+            cmd.panel_id.is_some() && primary.map_or(normalized == cmd.title.lower, |id| id == cmd.id)
                 && config.options.commands.get(&self.command_full_id(&cmd.id)).is_some_and(|o| o.enabled)
         }).map(|cmd| cmd.id.as_str())
     }
@@ -337,9 +352,10 @@ impl Plugin for DynamicPlugin {
         if scope != SearchScope::All {
             return;
         }
-        let normalized = query.to_lowercase();
+        let normalized = query.trim().to_lowercase();
         let group = self.group_match(config, query);
-        let panel = self.named_panel(query, config);
+        let primary = self.primary_for_name(&normalized);
+        let panel = self.named_panel(&normalized, primary, config);
         for cmd in &self.manifest.commands {
             let full_id = self.command_full_id(&cmd.id);
             let options = config
@@ -351,13 +367,15 @@ impl Plugin for DynamicPlugin {
             if !options.enabled {
                 continue;
             }
-            let exact = group.as_ref().map_or_else(
-                || match panel {
-                    Some(id) => id == cmd.id,
-                    None => options.named_argument(query, &cmd.name).is_some(),
-                },
-                |matched| matched.target == Some(cmd.id.as_str()),
-            );
+            let id = Some(cmd.id.as_str());
+            let entry = group.is_none() && primary == id;
+            // A complete plugin name must not become a shortcut argument.
+            let shortcut = group.is_none() && options.named_argument(query, &cmd.name)
+                .is_some_and(|arg| arg.is_empty() || (!entry && panel.is_none()));
+            let exact = match &group {
+                Some(matched) => matched.target == id,
+                None => shortcut || (!entry && panel == id),
+            };
             let hint = group.as_ref().and_then(|matched| matched.hint(&cmd.id));
             // Within a group, only suggest matching subcommands. Favorites reopen by title.
             if group.is_some() && hint.is_none() && !query.eq_ignore_ascii_case(&cmd.name) {
@@ -365,7 +383,7 @@ impl Plugin for DynamicPlugin {
             }
             // The prefix names the plugin, so keep its declared command order.
             let tier = if hint.is_some() { None } else { cmd.title.classify(&normalized) };
-            if !exact && hint.is_none() && tier.is_none()
+            if primary.is_none() && !exact && hint.is_none() && tier.is_none()
                 && !super::super::matches_lowercase_terms(&normalized, &cmd.search_text)
             {
                 continue;
@@ -377,8 +395,13 @@ impl Plugin for DynamicPlugin {
             };
             let mut row = self.row(&cmd.id, &cmd.name, &cmd.subtitle, label);
             row.source = self.source;
+            row.plugin_match = Some(if entry && !exact {
+                PluginMatch::Entry
+            } else {
+                PluginMatch::Command
+            });
             row.exact = exact;
-            row.alias_hint = hint;
+            row.alias_hint = hint.or_else(|| shortcut.then_some(options.alias));
             row.version = self.fingerprint;
             row.match_tier = tier.unwrap_or(crate::core::search::MatchTier::Path);
             rows.push(row);
@@ -407,9 +430,11 @@ impl Plugin for DynamicPlugin {
                 title: cmd.name.clone(),
             });
         }
+        let normalized = request.query.trim().to_lowercase();
+        let primary = self.primary_for_name(&normalized);
         let inline = match self.group_match(config, &request.query) {
-            None if self.named_panel(&request.query, config).is_some() => None,
             Some(matched) => (matched.target == Some(cmd.id.as_str())).then_some(matched.argument),
+            None if primary == Some(&cmd.id) || self.named_panel(&normalized, primary, config).is_some() => None,
             None => config.options.commands.get(&self.command_full_id(&cmd.id))
                 .and_then(|opts| opts.named_argument(&request.query, &cmd.name)),
         }
@@ -609,6 +634,23 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         }
     }
 
+    if manifest.primary_command.is_none() && manifest.commands.len() == 1 {
+        manifest.primary_command = Some(manifest.commands[0].id.clone());
+    }
+    if manifest.primary_command.as_ref().is_some_and(|id| !seen_cmds.contains(id)) {
+        return Err("primaryCommand must reference a declared launcher command.".into());
+    }
+    if !manifest.alternate_names.is_empty() && manifest.primary_command.is_none() {
+        return Err("Multiple commands require a primaryCommand to use alternateNames.".into());
+    }
+    let mut entry_names = vec![manifest.name.to_lowercase()];
+    for name in &manifest.alternate_names {
+        if name.trim().is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+            return Err("Each alternate name must be 1–64 characters on a single line.".into());
+        }
+        entry_names.push(name.trim().to_lowercase());
+    }
+
     if let Some(action) = &manifest.settings_action {
         let valid = |s: &str, max| {
             !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
@@ -716,6 +758,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     let fingerprint = (hasher.finish() as u32).max(1);
 
     Ok(DynamicPlugin {
+        entry_names,
         tool_digest,
         icon_webp,
         root_dir,

@@ -1,18 +1,10 @@
 use super::*;
-use serde::Deserializer;
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AliasGroup {
     pub alias: String,
     pub subcommands: HashMap<String, Vec<String>>,
-}
-
-// Omission is supported, but an explicit null is not a group.
-pub(super) fn deserialize_group<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<AliasGroup>, D::Error> {
-    AliasGroup::deserialize(deserializer).map(Some)
 }
 
 impl AliasGroup {
@@ -193,6 +185,7 @@ mod tests {
             path.join("manifest.json"),
             r#"{
           "apiVersion":1,"id":"fixture","name":"Records","version":"1","entry":"dist/index.js",
+          "primaryCommand":"list","alternateNames":["Record","Ledger"],
           "commands":[{"id":"list","name":"Browse records"},{"id":"add","name":"Rec Entry"}],
           "searchExample":{"commandId":"add","argument":"Sample","description":"Example"},
           "aliasGroup":{"alias":"rec","subcommands":{"add":["new"],"list":["list","show"]}}
@@ -240,6 +233,24 @@ mod tests {
                 "{input}"
             );
         };
+        for query in ["records", "RECORD", "Ledger"] {
+            let rows = matches(&registry, query);
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].name, "Browse records");
+            assert_eq!(rows[0].group, "Records");
+            assert!(rows[0].plugin_match == Some(PluginMatch::Entry));
+            assert!(rows[1].plugin_match == Some(PluginMatch::Command));
+            open(&registry, query, 0, "list", None);
+            open(&registry, query, 1, "add", None);
+        }
+        for query in ["reco", "Browse records", "rec", "rec list"] {
+            let rows = matches(&registry, query);
+            assert!(!rows.is_empty());
+            assert!(rows.iter().all(|r| r.plugin_match == Some(PluginMatch::Command)));
+        }
+        open(&registry, "Browse records", 0, "list", None);
+        let pins = registry.favorites(vec![("beam.fixture/list".into(), "Browse records".into())], vec![]);
+        assert_eq!(pins.commands[0].name, "Browse records");
         let rows = matches(&registry, "rec");
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|row| !row.exact));

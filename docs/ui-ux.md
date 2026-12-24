@@ -51,7 +51,8 @@ Use self-hosted Geist Sans (`geist`) with light weights and Lucide icons. Round 
 
 ### Results
 
-- Rank explicit aliases and instant answers first. **Best Match** highlights the first strong match. Group strong matches by app, command, folder and file, then repeat for weaker matches. Learning breaks ties within a group.
+- Rank explicit aliases and instant answers first. **Best Match** highlights the first strong match. Exact plugin names and declared alternate names lead apps, commands, folders and files. Keep prefixes and weaker matches in their usual groups. Learning breaks ties within a group.
+- Display the main command once under the plugin name with **Plugin** on the right. Keep its icon and subtitle. Searching by command title shows the command name. Put the owner on the right of command rows, or beside the title when a shortcut hint takes that space.
 - **All** allows 20 apps, 20 ordinary commands, 10 folders and 10 files. **Files** expands indexed results to 50. Pin **Web** below the scrolling results. Show **Open** for URLs such as `example.com` and **Search Web** otherwise, with the platform shortcut.
 - Use a left-aligned group heading and subtle divider. Highlight selection immediately in a neutral tone. Show name and category. Give titles priority over muted command sources and descriptions. Expose truncated titles on hover.
 - Under file and folder names, left-truncate the parent path so nearby folders stay visible. Hover reveals the full path. Load decorative native icons asynchronously without shifting rows or focus. Use the file opener’s icon for files and a question mark if unavailable.

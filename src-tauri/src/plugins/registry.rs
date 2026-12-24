@@ -263,7 +263,13 @@ impl Registry {
                 }
             }
         }
-        commands.sort_by_key(|row| (!row.exact, row.alias_hint.is_none(), std::cmp::Reverse(row.match_tier)));
+        // Keep plugin entries ahead of ordinary commands before applying the result cap.
+        commands.sort_by_key(|row| (
+            !row.exact,
+            row.alias_hint.is_none(),
+            row.plugin_match != Some(PluginMatch::Entry),
+            std::cmp::Reverse(row.match_tier),
+        ));
         SearchCandidates { indexed, commands }
     }
     pub(super) fn resolve(&self, request: &Invocation) -> Result<Effect, String> {

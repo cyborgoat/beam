@@ -41,6 +41,7 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start 
 | Start a terminal in a project | Select a folder, press Command+K on Mac or Ctrl+K on Windows and choose **Open in Terminal**. |
 | Calculate and copy a result | Type `2 * (3 + 4)` and press Enter to copy `14`. |
 | Search a website | On a fresh install, type `wiki lunar eclipse` to search Wikipedia with Quicklinks. |
+| Open a plugin | Type its full name and press Enter on the **Plugin** result. Search by command title for a specific action. |
 | Keep a command close at hand | Choose **Pin to Favorites** in Actions. Clear the search field to see it. |
 
 Local file search works offline and matches names and paths. You choose which folders and file types Beam indexes. See the [file search guide](https://beam.x21labs.com/docs/file-search), [keyboard shortcuts](#usage) and [plugin directory](https://beam.x21labs.com/plugins).

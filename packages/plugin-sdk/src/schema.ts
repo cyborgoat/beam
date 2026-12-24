@@ -79,6 +79,10 @@ export interface PluginManifest {
   /** Expose the internal MCP tool listener in a separate worker. */
   tools?: boolean;
   presentation?: PluginPresentation;
+  /** Command ID opened by an exact plugin name. Defaults to the only command, if there is one. */
+  primaryCommand?: string;
+  /** Other complete names for the plugin. These do not reserve shortcuts or take arguments. */
+  alternateNames?: string[];
   aliasGroup?: AliasGroup;
   showcase?: "showcase.json";
   searchExample?: SearchExampleSpec;

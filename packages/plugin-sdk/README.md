@@ -25,6 +25,8 @@ Beam supports Chat, Transform, Grid, Calendar and Table views, shared controls, 
 
 Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) to explore List, Form and Detail in one installable plugin. The [examples index](https://github.com/x21labs/beam-plugins/tree/main/examples) covers persistence, confirmations, rich text and error handling. See [beam-plugins](https://github.com/x21labs/beam-plugins) for screenshots and catalog submission instructions.
 
+Set [`primaryCommand`](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#choose-the-main-command) to the command ID that opens on an exact plugin name. Single-command plugins get this behavior automatically. Add optional `alternateNames` for other exact names. All commands remain searchable by title.
+
 Use [grouped aliases](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#grouped-aliases) to give a plugin a search prefix. Set `aliasGroup.alias`, map each command ID to an array of names in `aliasGroup.subcommands` and omit individual command aliases. The prefix lists commands. A complete subcommand passes the remaining text to its handler as `ctx.argument`.
 
 Active aliases share a case-insensitive namespace with Quicklinks. A disabled plugin keeps its saved alias and releases the name for reuse. If the name is taken, edit either alias before enabling it again.

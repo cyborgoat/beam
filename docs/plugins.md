@@ -11,6 +11,12 @@ Beam includes Calculator, Quicklinks and [Beam AI](ai-chat.md). Install addition
 
 For a local build, choose **Install from File…** and select the generated `.beam-plugin` archive. To build one yourself, follow [Build your first plugin](build-a-plugin.md).
 
+## Find a command
+
+In **All**, type a plugin’s full name or an alternate name to see its main command as **Best Match**. The row shows the plugin name and **Plugin** on the right. Press Enter to open it. You can also search for the main command by its own title.
+
+Other commands show their plugin’s name on the right. When a shortcut hint occupies that space, the plugin name appears beside the title. Plugins with several commands can leave the main command unset.
+
 ## Customize command aliases
 
 Open the installed plugin’s **Commands** tab and give a command an alias. A plugin with grouped commands has one main alias. Type it in Beam to see the available subcommands.

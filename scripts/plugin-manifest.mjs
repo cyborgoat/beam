@@ -87,9 +87,13 @@ export function validateManifest(manifest, folder) {
     );
     aliases.add(alias.toLowerCase());
   }
+  const { primaryCommand, alternateNames = [] } = manifest;
+  check(primaryCommand === undefined || ids.has(primaryCommand), "primaryCommand");
+  const line = (s, max) => label(s, max) && !/[\x00-\x1f\x7f-\x9f]/.test(s);
+  check(Array.isArray(alternateNames) && alternateNames.every(name => line(name, 64)) &&
+    (!alternateNames.length || primaryCommand !== undefined || commands.length === 1), "alternateNames");
   const action = manifest.settingsAction;
   if (action !== undefined) {
-    const line = (s, max) => label(s, max) && !/[\x00-\x1f\x7f-\x9f]/.test(s);
     check(slug(action?.commandId) && !ids.has(action.commandId) && line(action.label, 48) &&
       line(action.description, 160) && Object.keys(action).every(key =>
         ["commandId", "label", "description"].includes(key)), "settingsAction");

@@ -57,6 +57,13 @@ enum RowKind {
     Web,
 }
 
+#[derive(Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum PluginMatch {
+    Entry,
+    Command,
+}
+
 #[derive(Serialize, Type)]
 struct CommandRow {
     id: String,
@@ -67,6 +74,7 @@ struct CommandRow {
     #[serde(skip)]
     exact: bool,
     alias_hint: Option<String>,
+    plugin_match: Option<PluginMatch>,
     #[serde(skip)]
     match_tier: MatchTier,
     kind: RowKind,
@@ -167,6 +175,7 @@ trait Plugin: Send + Sync {
             icon: self.icon().into(),
             exact: false,
             alias_hint: None,
+            plugin_match: None,
             match_tier: MatchTier::Path,
             kind: RowKind::Command,
             name: name.into(),

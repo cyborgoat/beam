@@ -8,6 +8,15 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": { "primaryCommand": "demo", "alternateNames": ["Sample", "My Fixture"] } },
+    { "valid": true, "patch": { "alternateNames": ["Sample"] } },
+    { "valid": true, "patch": { "commands": [{"id":"one","name":"First"},{"id":"two","name":"Second"}] } },
+    { "valid": false, "patch": { "primaryCommand": "missing" } },
+    { "valid": false, "patch": { "primaryCommand": null } },
+    { "valid": false, "patch": { "alternateNames": "Sample" } },
+    { "valid": false, "patch": { "alternateNames": ["  "] } },
+    { "valid": false, "patch": { "alternateNames": ["Bad\nName"] } },
+    { "valid": false, "patch": { "alternateNames": ["Sample"], "commands": [{"id":"one","name":"First"},{"id":"two","name":"Second"}] } },
     { "valid": true, "patch": { "settingsAction": { "commandId": "manage", "label": "Manage", "description": "Open the editor." } } },
     { "valid": false, "patch": { "settingsAction": { "commandId": "demo", "label": "Manage", "description": "Open the editor." } } },
     { "valid": true, "patch": { "commands": [{ "id": "demo", "name": "Open", "acceptsArgument": false }] } },

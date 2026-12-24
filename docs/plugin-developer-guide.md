@@ -76,6 +76,8 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
   "apiVersion": 1,
   "id": "example",
   "name": "Example",
+  "primaryCommand": "list",
+  "alternateNames": ["Example Records"],
   "version": "1.0.0",
   "description": "Browse saved records.",
   "icon": "check-square",
@@ -98,6 +100,14 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 - Plugin and command IDs must match `^[a-z][a-z0-9_-]{0,39}$`. The plugin IDs `core`, `calculator` and `quicklinks` are reserved.
 - Set `entry` to `dist/index.js` when using the starter or catalog build.
 - Preferences use the same control kinds as built-in plugins (`text`, `toggle`, `select`, …)
+
+### Choose the main command
+
+Set `primaryCommand` to a local ID from `commands`. Beam uses the only command automatically. With several commands, omitting the field keeps ordinary command results. A disabled main command has no fallback.
+
+In **All**, typing `Example` or `Example Records` shows **Example** as the plugin result and runs `list` on Enter. Typing `My records` finds the same command by title. The plugin name supplies no command argument.
+
+Use `alternateNames` for complete, case-insensitive names (1–64 characters each, single line). They require a main command and do not reserve aliases. Prefixes rank normally. Explicit shortcuts take priority. Use [grouped aliases](#grouped-aliases) for subcommands and arguments.
 
 ### Open without launcher text
 

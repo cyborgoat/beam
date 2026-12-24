@@ -179,6 +179,7 @@ export type CommandRow_Deserialize = {
 	group: string,
 	icon: string,
 	alias_hint?: string | null,
+	plugin_match?: PluginMatch | null,
 	kind: RowKind,
 	name: string,
 	subtitle: string,
@@ -193,6 +194,7 @@ export type CommandRow_Serialize = {
 	group: string,
 	icon: string,
 	alias_hint: string | null,
+	plugin_match: PluginMatch | null,
 	kind: RowKind,
 	name: string,
 	subtitle: string,
@@ -508,6 +510,8 @@ export type PluginLoadError = {
 	folder: string,
 	message: string,
 };
+
+export type PluginMatch = "entry" | "command";
 
 export type PluginNotification = {
 	id: string,

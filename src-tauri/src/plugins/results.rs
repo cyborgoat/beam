@@ -1,4 +1,4 @@
-use super::{CommandRow, RowKind, SearchCandidates};
+use super::{CommandRow, PluginMatch, RowKind, SearchCandidates};
 use crate::core::search::{FileCategory, MatchTier, SearchItem};
 use serde::Serialize;
 use specta::Type;
@@ -36,6 +36,7 @@ impl LauncherResponse {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Group {
+    Plugins,
     Applications,
     Commands,
     Folders,
@@ -45,6 +46,7 @@ enum Group {
 impl Group {
     fn label(self) -> &'static str {
         match self {
+            Self::Plugins => "Plugins",
             Self::Applications => "Applications",
             Self::Commands => "Commands",
             Self::Folders => "Folders",
@@ -63,6 +65,9 @@ impl LauncherItem {
 
     fn rank(&self) -> (bool, Group) {
         let (tier, group) = match self {
+            Self::Command(row) if row.plugin_match == Some(PluginMatch::Entry) => {
+                (MatchTier::Exact, Group::Plugins)
+            }
             Self::Command(row) => (row.match_tier, Group::Commands),
             Self::Indexed(item) => (
                 item.match_tier,
@@ -210,6 +215,24 @@ mod tests {
                 ("beam.core/loose", Some("Commands")),
             ]
         );
+    }
+
+    #[test]
+    fn plugin_entry_beats_a_same_named_app_but_explicit_shortcuts_still_lead() {
+        let mut entry = Core.row("list", "Browse records", "", "");
+        entry.plugin_match = Some(PluginMatch::Entry);
+        let mut alias = Core.row("shortcut", "", "", "");
+        alias.exact = true;
+        let result = candidates(
+            vec![alias, entry, Core.row("add", "New record", "", "")],
+            vec![indexed("Records", FileCategory::App, MatchTier::Exact)],
+        ).ranked();
+        assert_eq!(rows(&result), [
+            ("beam.core/shortcut", Some("Top Results")),
+            ("beam.core/list", Some("Best Match")),
+            ("Records", Some("Applications")),
+            ("beam.core/add", Some("Commands")),
+        ]);
     }
 
     #[test]

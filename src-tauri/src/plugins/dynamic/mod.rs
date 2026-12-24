@@ -20,7 +20,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use super::{
     CommandOptions, CommandRow, CommandSetting, Config, Control, Effect, Field,
-    Invocation, Plugin, PluginSettings, Registry,
+    Invocation, Plugin, PluginMatch, PluginSettings, Registry,
 };
 use crate::{core::search::SearchScope, db::PluginFileRecord, index::Index};
 
@@ -226,18 +226,53 @@ mod tests {
     }
 
     #[test]
-    fn legacy_chat_title_opens_the_panel_instead_of_sending_an_ai_prompt() {
+    fn only_single_command_plugins_have_an_implicit_entry() {
         let dir = tempdir().unwrap();
-        write_sample_plugin(dir.path(), AI_ID, "Beam AI", "dist/index.js");
+        write_sample_plugin(dir.path(), "fixture", "Records", "dist/index.js");
+        let file = dir.path().join("manifest.json");
+        let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let search = |config: &Config| {
+            let plugin = load_plugin_dir(dir.path(), PluginSource::User).unwrap();
+            let mut rows = Vec::new();
+            plugin.search("Records", SearchScope::All, config, &mut rows);
+            rows
+        };
+        let mut config = Config::default();
+        let rows = search(&config);
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].plugin_match == Some(PluginMatch::Entry));
+        manifest["commands"].as_array_mut().unwrap().push(serde_json::json!({
+            "id": "add", "name": "Add Record"
+        }));
+        fs::write(&file, manifest.to_string()).unwrap();
+        let rows = search(&config);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|r| r.plugin_match == Some(PluginMatch::Command)));
+
+        manifest["primaryCommand"] = "add".into();
+        fs::write(&file, manifest.to_string()).unwrap();
+        assert!(search(&config)[1].plugin_match == Some(PluginMatch::Entry));
+        config.options.commands.entry("beam.fixture/add".into()).or_default().enabled = false;
+        let rows = search(&config);
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].plugin_match == Some(PluginMatch::Command));
+    }
+
+    #[test]
+    fn alternate_panel_name_does_not_send_an_argument_to_a_sibling_shortcut() {
+        let dir = tempdir().unwrap();
+        write_sample_plugin(dir.path(), "fixture", "Records", "dist/index.js");
         let file = dir.path().join("manifest.json");
         let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         manifest["presentation"] = serde_json::json!({
             "mode": "detachable", "window": {"layout": "tabs", "width": 900, "height": 720, "minWidth": 560, "minHeight": 420},
             "newTabCommand": "panel", "openTabCommand": "panel"
         });
+        manifest["primaryCommand"] = "panel".into();
+        manifest["alternateNames"] = serde_json::json!(["Rec Desk"]);
         manifest["commands"] = serde_json::json!([
-            {"id": "panel", "name": "Beam AI", "panelId": "chat-panel", "keywords": ["AI Chat"]},
-            {"id": "chat", "name": "Quick AI", "alias": "ai"}
+            {"id": "panel", "name": "Records", "panelId": "desk"},
+            {"id": "add", "name": "Create Record", "alias": "rec"}
         ]);
         fs::write(file, manifest.to_string()).unwrap();
         let plugin = load_plugin_dir(dir.path(), PluginSource::Builtin).unwrap();
@@ -245,12 +280,15 @@ mod tests {
         for cmd in plugin.commands() {
             config.options.commands.insert(cmd.id, cmd.options);
         }
-        for (query, command) in [("AI Chat", "panel"), ("beam ai", "panel"), ("ai chat about music", "chat")] {
+        for (query, command) in [("Rec Desk", "panel"), ("records", "panel"), ("rec desk lamp", "add")] {
             let mut rows = Vec::new();
             plugin.search(query, SearchScope::All, &config, &mut rows);
-            let exact: Vec<_> = rows.iter().filter(|row| row.exact).collect();
+            let exact: Vec<_> = rows.iter()
+                .filter(|row| row.exact || row.plugin_match == Some(PluginMatch::Entry)).collect();
             assert_eq!(exact.len(), 1, "{query}");
             assert_eq!(exact[0].id, plugin.command_full_id(command));
+            assert_eq!(exact[0].exact, command == "add");
+            assert_eq!(exact[0].alias_hint.as_deref(), (command == "add").then_some("rec"));
         }
     }
 

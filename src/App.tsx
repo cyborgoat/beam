@@ -38,6 +38,11 @@ import type { ActivePluginTarget } from "./plugins/usePluginSession";
 import { initialIndexStatus } from "./search-client";
 import { Tutorial } from "./Tutorial";
 
+// Keep the command's own title for favorites and invocation.
+function resultName(item: Row) {
+  return "kind" in item && item.plugin_match === "entry" ? item.group : item.name;
+}
+
 function ResultTitle({ name, term }: { name: string; term: string }) {
   let offset = 0;
   const spans = titleMatches(name, term).map(({ start, end }) => {
@@ -875,10 +880,13 @@ export function App({
                   {rows.map(({ item, heading }) => {
                     const position = optionCursor++;
                     const path = "path" in item && item.category !== "app" ? displayPath(item.path) : undefined;
-                    const source = "kind" in item && item.kind === "command" && item.group !== item.name
-                      ? item.group : undefined;
+                    const name = resultName(item);
+                    const source = "kind" in item && item.kind === "command" && item.group !== name
+                      && (!item.plugin_match || item.alias_hint) ? item.group : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
-                      : item.kind === "instant" ? item.group : item.alias_hint || "Command";
+                      : item.kind === "instant" ? item.group
+                      : item.plugin_match === "entry" ? "Plugin"
+                      : item.alias_hint || (item.plugin_match === "command" ? item.group : "Command");
                     return (
                       <Fragment key={rowId(item)}>
                         {heading && (
@@ -896,7 +904,7 @@ export function App({
                           }}>
                           <ResultIcon item={item} revision={iconRevision} />
                           <span className={path ? "item-text item-with-path" : "item-text"}>
-                            <strong title={path ?? item.name}><ResultTitle name={item.name}
+                            <strong title={path ?? name}><ResultTitle name={name}
                               term={hasQuery && !awaitingResults && !("kind" in item && item.kind === "instant") ? searchTerm : ""}/></strong>
                             {source && <span className="item-source" title={source}>{source}</span>}
                             {path && <span><bdi dir="ltr">{displayParent(path)}</bdi></span>}
@@ -984,7 +992,7 @@ export function App({
 
                 {actionItem && (
                   <ActionPanel
-                    title={actionItem.name}
+                    title={resultName(actionItem)}
                     actions={allActions}
                     actionsShortcut={launcherShortcuts.actions}
                     triggerRef={actionsTriggerRef}

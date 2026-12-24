@@ -37,6 +37,7 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ### Unreleased
 
+- Type a plugin’s exact name to open its main command ahead of a same-named app. Command rows identify the plugin they belong to. Authors can set `primaryCommand` and `alternateNames` in the manifest.
 - Click a launcher result once to select it and again to open it. Enter still opens the highlighted result immediately.
 - Beam can download up to three plugin installs or updates at once. Additional downloads wait in a queue. Track each download and retry failed updates separately.
 - On Windows, the screen color picker hides the pointer and centers the magnifier over the sampled pixel where screen space allows.
