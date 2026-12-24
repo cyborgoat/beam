@@ -150,7 +150,7 @@ Lists and agendas support ⌘/Ctrl-click to toggle, Shift-click or Shift+↑/↓
 
 ### Reminders and checklists
 
-Stack up to three 340 px alerts at top right in the work area. Windows uses the foreground app’s monitor at arrival. Preserve keyboard focus through display, updates, snooze and dismissal. Only Open brings Beam forward.
+Stack up to three 340 px alerts at top right in the work area. Windows uses the foreground app’s monitor at arrival. The footer’s **Dismiss** button and the header’s **×** both clear only that alert. Give footer buttons a visible outline and all controls distinct hover and pressed states. Preserve keyboard focus through display, updates, snooze and dismissal. Only **Open task** brings Beam forward.
 
 Keep the native picker visible. Clicking or editing an empty reminder starts one hour ahead in local time. Tabbing through leaves it empty. In forms, order tags under the title, compact options, counted inline checklist and notes. Enter adds a step, Backspace removes an empty one and Alt+↑/↓ reorders.
 

@@ -14,7 +14,7 @@ Beam is under development. Apple hasn’t notarized the Mac app, and the Windows
 
 ## Do reminders work with Beam hidden?
 
-Yes. Leave Beam running in the tray. If you quit, pending reminders appear the next time you start Beam. Up to three stay visible at once. Snooze waits ten minutes. Dismiss clears only the alert. Titles and subtitles can be seen by anyone viewing your screen.
+Yes. Leave Beam running in the tray. If you quit, pending reminders appear the next time you start Beam. Up to three stay visible at once. Snooze waits ten minutes. Choose **Dismiss** or **×** to clear just that alert. Titles and subtitles can be seen by anyone viewing your screen.
 
 ## How do I open Beam?
 

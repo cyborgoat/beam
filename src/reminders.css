@@ -20,5 +20,17 @@
 .reminder footer { margin-top: auto; color: var(--text); }
 .reminder button { height: 26px; padding: 0 9px; font-weight: 500; border-radius: var(--radius-small); }
 .reminder header button { padding: 0 6px; }
-.reminder footer button:first-child { background: var(--raised); border: 1px solid var(--border-subtle); }
-.reminder button:hover, .reminder footer button:first-child:hover { background: var(--selected); color: var(--text); }
+.reminder footer button {
+  background-color: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.reminder footer button:last-child { margin-left: auto; }
+.reminder button:hover {
+  background-color: rgb(var(--ink-rgb) / 16%);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 26%);
+  color: var(--text);
+}
+.reminder button:active { background-color: rgb(var(--ink-rgb) / 24%); }
+@media (prefers-reduced-motion: no-preference) {
+  .reminder button { transition: background-color 100ms ease, box-shadow 100ms ease, color 100ms ease; }
+}
