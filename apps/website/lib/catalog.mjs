@@ -10,7 +10,6 @@ import { pluginSources } from "../../../scripts/plugin-sources.mjs";
 const MiB = 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-// Keep immutable downloads separate from the original development catalog.
 export function versionDirectory(version) {
   return "v" + version;
 }
@@ -33,6 +32,7 @@ export async function inspectArchive(bytes, folder) {
   const json = name => JSON.parse(decoder.decode(files[name]));
   const spec = validateManifest(json("manifest.json"), folder);
   const { id, name, description = "", version, icon = "puzzle", permissions = [], commands } = spec;
+  if (id === "ai-chat") throw new Error("Beam AI is reserved for the desktop.");
   if (!semver.valid(version) || version.startsWith("v")) throw new Error("Expected a semantic version for " + id);
   const showcase = spec.showcase ? json(spec.showcase) : {};
   const expected = packageFiles(spec, showcase);

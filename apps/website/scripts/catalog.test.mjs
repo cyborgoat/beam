@@ -47,6 +47,7 @@ test("published versions are semantic and immutable", async () => {
 });
 
 test("reject broken metadata and unlisted files before publication", async () => {
+  await assert.rejects(inspectArchive(archive({ id: "ai-chat" }), "ai-chat"), /reserved/);
   const show = (data, extra = {}) => inspectArchive(archive({ showcase: "showcase.json" }, {
     "showcase.json": strToU8(JSON.stringify(data)), ...extra,
   }), "fixture");
@@ -90,6 +91,10 @@ test("dev mirrors published archives and reuses matching files", async t => {
   await writeFile(path.join(cached, entry.id + ".beam-plugin"), bytes);
   await publishedPlugins(dir, request);
   assert.equal(downloads, 1);
+  const url = entry.downloadUrl;
+  entry.downloadUrl = url.replace("/v" + entry.version + "/", "/" + entry.version + "/");
+  await assert.rejects(publishedPlugins(dir, request), /Unexpected download URL/);
+  entry.downloadUrl = url;
   entry.sha256 = "0".repeat(64);
   await assert.rejects(publishedPlugins(dir, request), /does not match/);
 });

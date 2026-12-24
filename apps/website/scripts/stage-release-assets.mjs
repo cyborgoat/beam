@@ -76,7 +76,7 @@ async function main() {
   await mkdir(tagDir, { recursive: true });
 
   const stagedAssets = [];
-  const redirectLines = ["/plugins/ai-chat /docs/ai-chat 301"];
+  const redirectLines = [];
 
   for (const suffix of SUFFIXES) {
     const expectedName = `Beam-${version}-${suffix}`;

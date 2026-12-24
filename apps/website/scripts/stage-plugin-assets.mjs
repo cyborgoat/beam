@@ -12,7 +12,6 @@ const dev = !production && process.argv.includes("--dev");
 const out = path.join(root, "public");
 const pluginsDir = path.join(out, "plugins");
 const previous = new Map();
-const builtins = new Set((process.env.BEAM_BUILTIN_PLUGINS ?? "").split(","));
 
 // Staging runs before the Next.js CLI loads the website's environment files.
 nextEnv.loadEnvConfig(root, dev);
@@ -20,11 +19,9 @@ nextEnv.loadEnvConfig(root, dev);
 // Retain each previously pinned release asset even after the catalog advances.
 const retained = new Map();
 if (production) {
-  const get = file => fetch("https://beam.x21labs.com/plugins/" + file + "?check=" + Date.now(), {
-    signal: AbortSignal.timeout(30000),
+  const response = await fetch("https://beam.x21labs.com/plugins/catalog-v2.json?check=" + Date.now(), {
+    signal: AbortSignal.timeout(30000), redirect: "error",
   });
-  let response = await get("catalog-v2.json");
-  if (response.status === 404) response = await get("catalog.json");
   if (!response.ok) throw new Error("Cannot check published versions: HTTP " + response.status);
   const published = await response.json();
   for (const entry of published.plugins) previous.set(entry.id, entry);
@@ -58,7 +55,6 @@ async function stage(staging, { plugins: source, revision }) {
   await mkdir(previewsOut);
   const plugins = [];
   for await (const { entry, bytes, files } of source) {
-    if (builtins.has(entry.id)) continue;
     checkUpgrade(previous.get(entry.id), entry);
     const download = new URL(entry.downloadUrl);
     if (dev) entry.downloadUrl = download.pathname + download.search;
@@ -66,7 +62,6 @@ async function stage(staging, { plugins: source, revision }) {
     const versionDir = path.join(destination, versionDirectory(entry.version));
     await mkdir(versionDir, { recursive: true });
     await writeFile(path.join(versionDir, entry.id + ".beam-plugin"), bytes);
-    await writeFile(path.join(versionDir, "plugin.zip"), bytes);
     if (entry.iconWebp) await writeFile(path.join(destination, "icon.webp"), Buffer.from(entry.iconWebp, "base64"));
     await writeFile(path.join(destination, "latest.json"), JSON.stringify(entry, null, 2));
     for (const preview of entry.previews) {
@@ -89,13 +84,8 @@ async function stage(staging, { plugins: source, revision }) {
       await writeFile(path.join(folder, pin.id + ".beam-plugin"), bytes);
     }
   }
-  const catalog = { updatedAt: new Date().toISOString(), revision, plugins };
-  await writeFile(path.join(pluginsOut, "catalog-v2.json"), JSON.stringify({
-    ...catalog, releaseArchives: [...retained.values()],
-  }, null, 2));
-  // Older clients reject the entire registry if it lists a formerly reserved ID.
-  const legacy = plugins.filter(p => !["calculator", "quicklinks"].includes(p.id) && !p.permissions.includes("search:live"));
-  await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify({ ...catalog, plugins: legacy }, null, 2));
+  const catalog = { updatedAt: new Date().toISOString(), revision, plugins, releaseArchives: [...retained.values()] };
+  await writeFile(path.join(pluginsOut, "catalog-v2.json"), JSON.stringify(catalog, null, 2));
 }
 
 const input = await inputs();

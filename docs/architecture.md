@@ -112,7 +112,7 @@ Serialize updates under the database lock. Confirmed batch deletion removes both
 
 ## Hot-swappable plugins
 
-[beam-plugins](https://github.com/x21labs/beam-plugins) owns downloadable packages and examples. Each worker bundles its own or the workspace’s pinned SDK. Beam owns the SDK, native plugins, runtime and catalog tooling. Website staging consumes archives. Desktop builds require no catalog checkout or archives.
+[beam-plugins](https://github.com/x21labs/beam-plugins) owns downloadable packages and examples. Catalog workers bundle the workspace’s pinned SDK. Beam owns the SDK, native plugins, runtime and catalog tooling. Website staging consumes archives. Desktop builds require no catalog checkout or archives.
 
 ### Worker lifecycle
 

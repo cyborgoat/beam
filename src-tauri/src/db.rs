@@ -1,5 +1,4 @@
 mod ranking;
-mod plugin_migration;
 
 use std::{
     path::Path,
@@ -132,7 +131,6 @@ impl Database {
         ))?;
         drop_obsolete_preferences(&connection)?;
         ranking::initialize(&connection)?;
-        plugin_migration::migrate(&connection)?;
         Ok(Self(connection))
     }
 

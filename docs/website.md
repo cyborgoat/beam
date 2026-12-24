@@ -73,8 +73,7 @@ The website workflow builds and deploys the tagged commit. Desktop installer rel
 
 ## Plugin pages
 
-The site and current desktop use `catalog-v2.json`. The legacy catalog omits packages that would break older clients. Production staging retains previously pinned release archives when a newer plugin version is published.
-
+The site publishes one registry at `/plugins/catalog-v2.json` and one versioned `.beam-plugin` file per package release. Production staging retains previously pinned release archives when a newer plugin version is published.
 
 Pushes to `main` that change `plugins/**`, the build scripts, dependencies, lockfile or workspace configuration in [x21labs/beam-plugins](https://github.com/x21labs/beam-plugins) trigger [Publish Beam plugins](https://github.com/x21labs/beam-plugins/actions/workflows/publish-plugins.yml). After the plugin checks pass, this requests a run of [Deploy Beam website](https://github.com/x21labs/beam/actions/workflows/website.yml) on Beam’s `main` branch. A separate job checks out the latest upstream plugin `main`, runs a frozen install, tests and builds the packages without deployment credentials. The deployment job receives the checkout SHA, plugin archives and any sibling `icon.webp` files. The site validates each static 128×128 WebP (up to 24 KiB), publishes it at `/plugins/<id>/icon.webp` and includes its base64 bytes as `iconWebp` in the catalog. The site prefers artwork declared by `iconFile` inside the archive. Changing embedded artwork requires a version bump after publication. Catalog-only images can change independently of the package checksum. The existing production concurrency group serializes deployments.
 

@@ -35,6 +35,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- The public registry now requires Beam v0.1.19 or newer.
+- If you still use v0.1.18 or earlier, open [Beam v0.1.19](https://github.com/x21labs/beam/releases/tag/v0.1.19) once before moving to a later build. It transfers saved website shortcuts into plugin storage. Later builds leave the old records untouched and skip this transfer.
+
 ### Beam 0.1.19
 
 - Preinstalled plugins can be updated, removed and reinstalled from the registry. Upgrading Beam respects your removals. Beam AI stays built in.

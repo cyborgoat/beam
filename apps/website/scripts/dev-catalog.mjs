@@ -24,8 +24,7 @@ export async function publishedPlugins(cache, request = fetch) {
     ids.add(id);
     const url = new URL(downloadUrl, origin);
     const directory = versionDirectory(version);
-    const validPath = [directory, version].some(dir => url.pathname === "/plugins/" + id + "/" + dir + "/" + id + ".beam-plugin");
-    if (url.origin !== origin || !validPath) {
+    if (url.origin !== origin || url.pathname !== `/plugins/${id}/${directory}/${id}.beam-plugin`) {
       throw new Error("Unexpected download URL for " + id);
     }
     const file = path.join(cache, id, directory, id + ".beam-plugin");

@@ -124,9 +124,7 @@ pub(super) const DEV_CATALOG: &str = "http://localhost:3000/plugins/catalog-v2.j
 
 pub(super) fn registry_url(value: &str) -> Result<tauri::Url, String> {
     let value = match value.trim() {
-        "" | "https://beam.x21labs.com/plugins/catalog.json" => PLUGIN_CATALOG_URL,
-        #[cfg(debug_assertions)]
-        "http://localhost:3000/plugins/catalog.json" => DEV_CATALOG,
+        "" => PLUGIN_CATALOG_URL,
         value => value,
     };
     let url = tauri::Url::parse(value)

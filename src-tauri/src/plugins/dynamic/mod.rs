@@ -187,19 +187,19 @@ mod tests {
         }
         let registry = registry_url("https://example.org/plugins/catalog-v2.json").unwrap();
         assert_eq!(
-            registry_asset(&registry, "fixture.zip").unwrap(),
-            "https://example.org/plugins/fixture.zip"
+            registry_asset(&registry, "fixture.beam-plugin").unwrap(),
+            "https://example.org/plugins/fixture.beam-plugin"
         );
-        assert!(registry_asset(&registry, "https://other.example/test.zip").is_err());
+        assert!(registry_asset(&registry, "https://other.example/test.beam-plugin").is_err());
         assert!(registry_url("http://example.org").is_err());
         #[cfg(debug_assertions)]
         {
             let local = registry_url(DEV_CATALOG).unwrap();
             assert_eq!(
-                registry_asset(&local, "/plugins/fixture/1/plugin.zip").unwrap(),
-                "http://localhost:3000/plugins/fixture/1/plugin.zip"
+                registry_asset(&local, "/plugins/fixture/v1.0.0/fixture.beam-plugin").unwrap(),
+                "http://localhost:3000/plugins/fixture/v1.0.0/fixture.beam-plugin"
             );
-            assert!(registry_asset(&local, "http://localhost:4000/test.zip").is_err());
+            assert!(registry_asset(&local, "http://localhost:4000/test.beam-plugin").is_err());
         }
     }
 

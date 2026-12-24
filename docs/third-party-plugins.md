@@ -4,7 +4,7 @@ For installation steps, see [Plugins and commands](plugins.md). For the worker r
 
 ## Where packages come from
 
-The default registry is `https://beam.x21labs.com/plugins/catalog-v2.json`. Its package URLs follow `https://beam.x21labs.com/plugins/<id>/<version>/<id>.beam-plugin`.
+The default registry is `https://beam.x21labs.com/plugins/catalog-v2.json`. Its package URLs follow `https://beam.x21labs.com/plugins/<id>/v<version>/<id>.beam-plugin`.
 
 A link such as `beam://plugin/install?id=<id>` resolves the plugin ID through the registry selected in **Settings → Plugins → Registry → Registry settings**. Changing that selection also changes the source for browsing and updates. Clear the URL to restore the default.
 
