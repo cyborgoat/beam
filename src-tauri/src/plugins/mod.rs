@@ -3,12 +3,8 @@ mod settings;
 use settings::*;
 mod registry;
 use registry::*;
-#[path = "native/calculator.rs"]
-pub mod calculator;
 mod image_resource;
 pub mod dynamic;
-#[path = "native/quicklinks.rs"]
-pub mod quicklinks;
 use crate::{
     core::search::{MatchTier, SearchResponse, SearchScope},
     db::Database,
@@ -16,7 +12,6 @@ use crate::{
     preferences::PreferencesSection,
 };
 use dynamic::{DynamicPlugin, PluginLoadError, PluginPaths, PluginSource};
-use quicklinks::{Quicklink, Quicklinks};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::sync::RwLock;
@@ -126,11 +121,6 @@ enum Effect {
     },
     Settings(PreferencesSection),
     Url(String),
-    Copy {
-        text: String,
-        hide: bool,
-    },
-    Prompt(String),
     OpenView {
         plugin_id: String,
         command_id: String,
@@ -268,8 +258,6 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
             crate::open_browser(app.clone(), url).await?;
             crate::hide_launcher(&app);
         }
-        Effect::Copy { text, hide } => return Ok(Outcome::Copy { text, hide }),
-        Effect::Prompt(label) => return Ok(Outcome::Prompt(label)),
         Effect::OpenView {
             plugin_id,
             command_id,
@@ -291,6 +279,9 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
 
 #[derive(Serialize, Type)]
 struct ModuleInfo {
+    settings_view: Option<String>,
+    live_access: bool,
+    dynamic_commands: Vec<CommandSetting>,
     settings_action: Option<dynamic::PluginSettingsAction>,
     search_example: Option<dynamic::UsageExample>,
     alias_group: Option<dynamic::AliasGroup>,
@@ -312,7 +303,6 @@ struct ModuleInfo {
 #[derive(Serialize, Type)]
 pub struct PluginSettings {
     modules: Vec<ModuleInfo>,
-    links: Vec<Quicklink>,
     plugin_errors: Vec<PluginLoadError>,
     plugins_dir: String,
 }
@@ -358,13 +348,10 @@ pub enum PluginChange {
         id: String,
         enabled: bool,
     },
-    Save {
-        link: Quicklink,
-    },
-    Delete {
-        id: u32,
-        version: u32,
-    },
+    LiveAccess { id: String, revision: u32, enabled: bool },
+    #[serde(skip)]
+    #[specta(skip)]
+    Items { id: String, change: dynamic::ItemChange },
 }
 
 #[tauri::command]
@@ -401,7 +388,13 @@ pub async fn update_plugins(
         | PluginChange::GroupAlias { id, .. }
         | PluginChange::Subcommands { id, .. }
         | PluginChange::Reset { id } => id.clone(),
-        _ => "quicklinks".to_owned(),
+        PluginChange::LiveAccess { id, .. } => {
+            if window.label() != "preferences" {
+                return Err("Change live search access in Settings.".into());
+            }
+            id.clone()
+        }
+        PluginChange::Items { .. } => return Err("Use the search items command.".into()),
     };
     let settings = apply_change(&registry, &mut index.db.lock().unwrap(), change)?;
     registry.notify(&app, &id, "preferences");
@@ -533,10 +526,15 @@ fn apply_change(
                 .chain(plugins_snapshot.iter().filter(|p| p.manifest.alias_group.is_none()).map(|p| p as &dyn Plugin))
                 .flat_map(|m| m.commands())
                 .any(|cmd| cmd.id == id);
-            if !exists {
-                return Err("Unknown command".into());
+            if exists {
+                options.save(&transaction, &id)?;
+            } else {
+                let (plugin, _) = id.strip_prefix("beam.").and_then(|s|s.split_once('/')).ok_or("Unknown command")?;
+                let config = registry.config.read().unwrap();
+                let item = config.items.get(plugin).into_iter().flatten()
+                    .find(|item|item.command(plugin).id == id).ok_or("Unknown command")?;
+                dynamic::update_items(&transaction,&config,plugin,item.rename_alias(&options.alias))?;
             }
-            options.save(&transaction, &id)?;
         }
         PluginChange::GroupAlias { id, alias } => {
             if !plugins_snapshot.iter().any(|p| p.id() == id && p.manifest.alias_group.is_some()) {
@@ -579,17 +577,6 @@ fn apply_change(
                     [format!("beam.{id}/")],
                 )
                 .map_err(crate::error_message)?;
-            if id == "quicklinks" {
-                let starter = Quicklink::wikipedia();
-                let config = registry.config.read().unwrap();
-                if let Some(saved) = config.links.iter().find(|link| link.url == starter.url) {
-                    starter
-                        .options
-                        .save(&transaction, &format!("beam.quicklinks/{}", saved.id))?;
-                } else {
-                    starter.save(&transaction)?;
-                }
-            }
             transaction
                 .execute("DELETE FROM disabled_plugins WHERE id=?1", [id])
                 .map_err(crate::error_message)?;
@@ -607,35 +594,16 @@ fn apply_change(
                 .execute(sql, [id])
                 .map_err(crate::error_message)?;
         }
-        PluginChange::Save { link } => link.save(&transaction)?,
-        PluginChange::Delete { id, version } => {
-            if transaction
-                .execute(
-                    "DELETE FROM quicklinks WHERE id=?1 AND version=?2",
-                    [id, version],
-                )
-                .map_err(crate::error_message)?
-                == 0
-            {
-                return Err("Quicklink has changed".into());
-            }
-            transaction
-                .execute(
-                    "DELETE FROM command_preferences WHERE id=?1",
-                    [format!("beam.quicklinks/{id}")],
-                )
-                .map_err(crate::error_message)?;
-            transaction
-                .execute("DELETE FROM quicklink_details WHERE id=?1", [id])
-                .map_err(crate::error_message)?;
+        PluginChange::LiveAccess { id, revision, enabled } => {
+            let plugin = plugins_snapshot.iter().find(|p| p.id() == id && p.fingerprint == revision)
+                .ok_or("Plugin changed. Reopen settings.")?;
+            dynamic::set_live_access(&transaction, plugin, enabled)?;
+        }
+        PluginChange::Items { id, change } => {
+            let config = registry.config.read().unwrap();
+            dynamic::update_items(&transaction, &config, &id, change)?;
         }
     }
-    transaction
-        .execute(
-            "DELETE FROM quicklink_icons WHERE key NOT IN (SELECT icon FROM quicklink_details)",
-            [],
-        )
-        .map_err(crate::error_message)?;
     let errors = registry.config.read().unwrap().plugin_errors.clone();
     let mut next = Config::from_snapshot(&transaction, &registry.modules, plugins_snapshot, errors)
         .map_err(crate::error_message)?;
@@ -702,161 +670,6 @@ fn launcher_limits_preserve_priority_rows_and_renamed_favorites() {
     assert_eq!(result.commands.len(), 22);
     assert!(result.commands.iter().any(|r| r.exact));
     assert!(result.commands.iter().any(|r| r.kind == RowKind::Web));
-}
-
-#[test]
-fn saved_commands_respect_scope_changes_and_versions() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("beam.sqlite");
-    let db = Database::open(&path).unwrap();
-    let mut link = Quicklink {
-        options: CommandOptions::default(),
-        icon: "link".into(),
-        prompt: String::new(),
-        id: 0,
-        name: "Docs".into(),
-        url: "https://example.com".into(),
-        version: 0,
-    };
-    link.save(&db.0).unwrap();
-    drop(db);
-    let db = Database::open(&path).unwrap();
-    let registry = Registry::new(&db).unwrap();
-    let mut request = Invocation {
-        id: "beam.quicklinks/1".into(),
-        query: "docs".into(),
-        scope: SearchScope::All,
-        action: "run".into(),
-        version: 1,
-        argument: None,
-    };
-    assert!(matches!(registry.resolve(&request), Ok(Effect::Url(_))));
-    request.scope = SearchScope::Files;
-    assert!(registry.resolve(&request).is_err());
-    request.scope = SearchScope::All;
-    link.id = 1;
-    link.version = 1;
-    link.url = "https://example.org".into();
-    link.save(&db.0).unwrap();
-    assert!(Registry::new(&db).unwrap().resolve(&request).is_err());
-    db.0.execute("INSERT INTO disabled_plugins VALUES ('quicklinks')", [])
-        .unwrap();
-    request.version = 2;
-    assert!(Registry::new(&db).unwrap().resolve(&request).is_err());
-}
-
-#[test]
-fn disabled_aliases_are_reusable_and_reactivation_is_atomic() {
-    let mut db = Database::open(std::path::Path::new(":memory:")).unwrap();
-    let registry = Registry::new(&db).unwrap();
-    let mut change = |change| apply_change(&registry, &mut db, change);
-    let toggle = |id: &str, enabled| PluginChange::Toggle { id: id.into(), enabled };
-    let calculator = |alias: &str| PluginChange::Command {
-        id: "beam.calculator/evaluate".into(),
-        options: CommandOptions { alias: alias.into(), enabled: true },
-    };
-    change(toggle("calculator", false)).unwrap();
-    let mut link = Quicklink::wikipedia();
-    link.options.alias = "CALC".into();
-    let mut saved = change(PluginChange::Save { link }).unwrap().links.remove(0);
-    for action in [toggle("calculator", true), PluginChange::Reset { id: "calculator".into() }] {
-        let issue = change(action).err().unwrap();
-        assert!(issue.contains("Search Wikipedia") && issue.contains("Calculate expression"));
-        assert!(!registry.config.read().unwrap().enabled(&calculator::Calculator));
-    }
-    change(calculator("sum")).unwrap();
-    change(toggle("calculator", true)).unwrap();
-    saved.options.enabled = false;
-    let mut link = change(PluginChange::Save { link: saved }).unwrap().links.remove(0);
-    assert_eq!(link.options.alias, "calc");
-    change(calculator("calc")).unwrap();
-    link.options.enabled = true;
-    assert!(change(PluginChange::Save { link: link.clone() }).is_err());
-    change(toggle("quicklinks", false)).unwrap();
-    change(PluginChange::Save { link }).unwrap();
-    assert!(change(toggle("quicklinks", true)).is_err());
-    change(calculator("sum")).unwrap();
-    change(toggle("quicklinks", true)).unwrap();
-    let reopened = Registry::new(&db).unwrap();
-    let cfg = reopened.config.read().unwrap();
-    assert!(cfg.enabled(&Quicklinks) && cfg.enabled(&calculator::Calculator));
-    assert_eq!(cfg.links[0].options.alias, "calc");
-}
-
-#[test]
-fn plugin_settings_round_trip_and_alias_conflicts_roll_back() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("beam.sqlite");
-    let mut db = Database::open(&path).unwrap();
-    db.0.execute(
-        "INSERT INTO quicklinks(name,url) VALUES('Legacy','https://example.com/?q={query}')",
-        [],
-    )
-    .unwrap();
-    let registry = Registry::new(&db).unwrap();
-    let mut link = registry.config.read().unwrap().links[0].clone();
-    assert!(link.options.enabled);
-    link.options.alias = "CALC".into();
-    let error = apply_change(
-        &registry,
-        &mut db,
-        PluginChange::Save { link: link.clone() },
-    )
-    .err()
-    .unwrap();
-    assert!(error.contains("Legacy") && error.contains("Calculate expression"));
-    link.options.alias = "gh".into();
-    apply_change(&registry, &mut db, PluginChange::Save { link }).unwrap();
-    for (key, value) in [
-        ("precision", "Fixed"),
-        ("digits", "2"),
-        ("group", "true"),
-        ("separator", "Comma"),
-        ("formatted", "true"),
-    ] {
-        apply_change(
-            &registry,
-            &mut db,
-            PluginChange::Set {
-                profile_id: None,
-                id: "calculator".into(),
-                key: key.into(),
-                value: value.into(),
-            },
-        )
-        .unwrap();
-    }
-    drop(db);
-    let mut db = Database::open(&path).unwrap();
-    let registry = Registry::new(&db).unwrap();
-    let request = Invocation {
-        id: "beam.quicklinks/1".into(),
-        query: "GH a & b".into(),
-        scope: SearchScope::All,
-        action: "run".into(),
-        version: 2,
-        argument: None,
-    };
-    assert!(
-        matches!(registry.resolve(&request),Ok(Effect::Url(url)) if url=="https://example.com/?q=a%20%26%20b")
-    );
-    let calc = Invocation {
-        id: "beam.calculator/evaluate".into(),
-        query: "calc 10000/3".into(),
-        version: 0,
-        ..request
-    };
-    assert!(matches!(registry.resolve(&calc),Ok(Effect::Copy{text,..}) if text=="3.333,33"));
-    let settings = apply_change(
-        &registry,
-        &mut db,
-        PluginChange::Reset {
-            id: "quicklinks".into(),
-        },
-    )
-    .unwrap();
-    assert_eq!(settings.links[0].name, "Legacy");
-    assert!(settings.links[0].options.alias.is_empty());
 }
 
 #[test]
@@ -1057,55 +870,4 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert_eq!(favorites.commands.len(), 1);
     assert_eq!(favorites.commands[0].name, "My Tasks");
     assert_eq!(favorites.commands[0].source, PluginSource::User);
-}
-
-#[test]
-fn custom_icons_survive_duplicate_and_are_collected_after_last_use() {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    let dir = tempfile::tempdir().unwrap();
-    let mut db = Database::open(&dir.path().join("icons.sqlite")).unwrap();
-    let registry = Registry::new(&db).unwrap();
-    let mut png = std::io::Cursor::new(Vec::new());
-    image::RgbImage::new(16, 16)
-        .write_to(&mut png, image::ImageFormat::Png)
-        .unwrap();
-    let link = Quicklink {
-        id: 0,
-        version: 0,
-        name: "Docs".into(),
-        url: "https://example.com".into(),
-        icon: format!("upload:{}", STANDARD.encode(png.get_ref())),
-        prompt: String::new(),
-        options: CommandOptions::default(),
-    };
-    apply_change(&registry, &mut db, PluginChange::Save { link }).unwrap();
-    let first = registry.config.read().unwrap().links[0].clone();
-    assert!(first.icon.starts_with("custom:"));
-    let copy = Quicklink {
-        id: 0,
-        name: "Other".into(),
-        ..first.clone()
-    };
-    apply_change(&registry, &mut db, PluginChange::Save { link: copy }).unwrap();
-    apply_change(
-        &registry,
-        &mut db,
-        PluginChange::Delete {
-            id: first.id,
-            version: first.version,
-        },
-    )
-    .unwrap();
-    let count = |db: &Database| {
-        db.0.query_row("SELECT COUNT(*) FROM quicklink_icons", [], |r| {
-            r.get::<_, i32>(0)
-        })
-        .unwrap()
-    };
-    assert_eq!(count(&db), 1);
-    let mut remaining = Registry::new(&db).unwrap().config.read().unwrap().links[0].clone();
-    assert_eq!(remaining.icon, first.icon);
-    remaining.icon = "link".into();
-    apply_change(&registry, &mut db, PluginChange::Save { link: remaining }).unwrap();
-    assert_eq!(count(&db), 0);
 }

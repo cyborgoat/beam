@@ -12,7 +12,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  defaults:
+    if: github.repository == 'x21labs/beam'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/default-plugins.mjs default-plugins
+      - uses: actions/upload-artifact@v7
+        with:
+          name: default-plugins
+          path: default-plugins/
+          if-no-files-found: error
+          retention-days: 2
   build:
+    needs: defaults
     if: github.repository == 'x21labs/beam'
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
@@ -74,9 +95,14 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: default-plugins
+          path: default-plugins
       - name: Build installer
         shell: bash
         env:
+          BEAM_DEFAULT_PLUGINS_DIR: default-plugins
           APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
           # Apply Finder window size, icon positions, and background on CI.
           # Without this, tauri-bundler skips the AppleScript layout pass when CI=true.

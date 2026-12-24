@@ -11,6 +11,10 @@ if (process.argv.includes("--prepare-desktop")) {
   for (const name of fs.readdirSync(resources)) {
     if (name !== ".gitkeep") fs.rmSync(path.join(resources, name), { recursive: true, force: true });
   }
+  if (process.env.BEAM_DEFAULT_PLUGINS_DIR) {
+    const { stageDefaults } = await import("./default-plugins.mjs");
+    await stageDefaults(resources, process.env.BEAM_DEFAULT_PLUGINS_DIR);
+  }
   const { build } = await import("vite");
   const source = path.join(root, "packages/ai-chat");
   const outDir = path.join(resources, "ai-chat");

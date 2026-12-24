@@ -1,3 +1,4 @@
+import { registerSearch, type SearchHandler, type SearchItem } from "./search.js";
 import { registerTools, type ToolDefinition } from "./tools.js";
 import { notesApi } from "./library.js";
 import { rpcTimeoutMs, type RpcParams, type RpcResult } from "./protocol.js";
@@ -52,7 +53,7 @@ export function createNavigation<T>(root: T) {
 }
 
 interface PresentationContext {
-  presentation: "inline" | "tab" | "picker";
+  presentation: "inline" | "tab" | "picker" | "settings";
   documentId?: string;
   openDocuments: readonly string[];
 }
@@ -70,6 +71,11 @@ export interface CommandContext extends PresentationContext {
   preferences: Record<string, string>;
   capabilities: readonly string[];
   notes: ReturnType<typeof notesApi>;
+  searchItems: {
+    list(): Promise<SearchItem[]>;
+    save(item: SearchItem): Promise<SearchItem[]>;
+    remove(item: SearchItem): Promise<SearchItem[]>;
+  };
   storage: StorageApi;
   files: FilesApi;
   copyText(text: string, options?: { hide?: boolean }): Promise<void>;
@@ -100,6 +106,7 @@ export interface CommandHandler<State> {
 }
 
 export interface PluginDefinition extends Pick<ViewLayout, "preferredHeight"> {
+  onSearch?: SearchHandler;
   tools?: Record<string, ToolDefinition>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   commands: Record<string, CommandHandler<any>>;
@@ -115,6 +122,7 @@ interface WorkerScope {
 }
 
 export function definePlugin(definition: PluginDefinition): void {
+  if (definition.onSearch) registerSearch(definition.onSearch);
   if (definition.tools) registerTools(definition.tools);
   const scope = globalThis as unknown as WorkerScope;
   let nextRpcId = 1;
@@ -206,6 +214,11 @@ export function definePlugin(definition: PluginDefinition): void {
         }
       },
       notes: notesApi(() => rpc("notes.choose"), request => rpc("notes.request", { request })),
+      searchItems: {
+        list: () => rpc("search.items", { change: "" }),
+        save: item => rpc("search.items", { change: JSON.stringify({ save: item }) }),
+        remove: item => rpc("search.items", { change: JSON.stringify({ remove: item }) }),
+      },
       storage: {
         get: (key) => rpc("storage.get", { key }),
         async getJson<T>(key: string) {

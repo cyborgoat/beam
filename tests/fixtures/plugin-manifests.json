@@ -8,6 +8,15 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": {
+      "permissions": ["search:live", "storage"], "settingsView": "edit",
+      "initialItems": [{ "id": "1", "name": "Docs", "alias": "docs", "enabled": true, "version": 0, "icon": "book", "data": "payload" }]
+    } },
+    { "valid": false, "patch": { "settingsView": "demo" } },
+    { "valid": false, "patch": {
+      "permissions": ["search:live"],
+      "initialItems": [{ "id": "1", "name": "Docs", "alias": "docs", "enabled": true, "version": 0, "icon": "book", "data": "payload" }]
+    } },
     { "valid": true, "patch": { "primaryCommand": "demo", "alternateNames": ["Sample", "My Fixture"] } },
     { "valid": true, "patch": { "alternateNames": ["Sample"] } },
     { "valid": true, "patch": { "commands": [{"id":"one","name":"First"},{"id":"two","name":"Second"}] } },

@@ -3,7 +3,7 @@ import type { AliasGroup, CatalogCommand_Serialize, ModuleInfo, PluginSettings, 
 
 const formatIssue = "Start with a letter. Use up to 32 letters (A–Z), digits, _ or -.";
 
-export function aliasIssue(settings: PluginSettings | undefined, value: string, current?: string | number) {
+export function aliasIssue(settings: PluginSettings | undefined, value: string, current?: string) {
   const token = value.trim();
   if (!token) return "";
   if (!aliasToken(token)) return formatIssue;
@@ -11,10 +11,8 @@ export function aliasIssue(settings: PluginSettings | undefined, value: string, 
   const conflict = (name: string) => `“${token}” is already assigned to ${name}. Choose another alias or leave it blank.`;
   for (const module of settings?.modules ?? []) {
     if (!module.enabled) continue;
-    if (module.id === "quicklinks") {
-      const link = settings?.links.find(link => link.options.enabled && link.id !== current && link.options.alias.toLowerCase() === key);
-      if (link) return conflict(`Quicklinks / ${link.name}`);
-    }
+    const item = module.dynamic_commands?.find(c => c.options.enabled && c.id !== current && c.options.alias.toLowerCase() === key);
+    if (item) return conflict(`${module.name} / ${item.name}`);
     if (module.alias_group) {
       if (module.id !== current && module.alias_group.alias.toLowerCase() === key) return conflict(module.name);
     } else {
@@ -28,15 +26,10 @@ export function aliasIssue(settings: PluginSettings | undefined, value: string, 
 // Use the editor's rules to take a blocked switch directly to the saved shortcut.
 export function activationConflict(settings: PluginSettings | undefined, module: ModuleInfo) {
   if (!settings || module.enabled) return;
-  if (module.id === "quicklinks") {
-    const active = { ...settings, modules: settings.modules.map(item =>
-      item.id === module.id ? { ...item, enabled: true } : item) };
-    for (const link of settings.links) {
-      if (!link.options.enabled) continue;
-      const issue = aliasIssue(active, link.options.alias, link.id);
-      if (issue) return { issue, link };
-    }
-    return;
+  for (const cmd of module.dynamic_commands ?? []) {
+    if (!cmd.options.enabled) continue;
+    const issue = aliasIssue(settings, cmd.options.alias, cmd.id);
+    if (issue) return { issue, item: cmd };
   }
   if (module.alias_group) {
     const issue = aliasIssue(settings, module.alias_group.alias, module.id);

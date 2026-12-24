@@ -1,6 +1,8 @@
 use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 pub enum PluginPermission {
+    #[serde(rename = "search:live")]
+    LiveSearch,
     #[serde(rename = "storage")]
     Storage,
     #[serde(rename = "files:pick")]
@@ -24,6 +26,7 @@ pub enum PluginPermission {
 impl PluginPermission {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::LiveSearch => "search:live",
             Self::Reminders => "reminders",
             Self::Storage => "storage",
             Self::NotesFolder => "notes:folder",

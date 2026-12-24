@@ -1083,8 +1083,9 @@ pub fn run() {
             plugins::run_command,
             plugins::plugin_settings,
             plugins::dynamic::installed_plugin_artwork,
-            plugins::calculator::preview_calculation,
-            plugins::quicklinks::preview_quicklink,
+            plugins::dynamic::live_search_bundles,
+            plugins::dynamic::live_search_action,
+            plugins::dynamic::plugin_search_items,
             plugins::update_plugins,
             plugins::dynamic::plugin_load_bundle,
             plugins::dynamic::open_plugin_settings_action,
@@ -1194,7 +1195,7 @@ pub fn run() {
             let plugin_paths = plugins::dynamic::PluginPaths::from_app(app.handle())?;
             let watch_plugins_dir = plugin_paths.user_dir.clone();
             let registry = plugins::Registry::with_paths(&db, plugin_paths)?;
-            registry.seed_quicklink(&mut db)?;
+            plugins::dynamic::install_defaults(&registry, &mut db)?;
             app.manage(registry);
             app.manage(plugins::dynamic::Notebooks::default());
             app.manage(Index::new(db)?);

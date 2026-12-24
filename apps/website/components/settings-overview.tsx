@@ -60,7 +60,7 @@ export function SettingsOverview() {
       <div className="settings-header">
         <h2 id="settings-title" className="section-title">Settings you can search</h2>
         <p className="mt-2 max-w-[52ch] text-muted-foreground">
-          Type <code>beam settings</code> to search the sidebar. Already know what you need? Type <code>search scope</code> or <code>calculator settings</code> in the launcher to go straight there.
+          Type <code>beam settings</code> to search the sidebar. Already know what you need? Type <code>search scope</code> or <code>plugin updates</code> in the launcher to go straight there.
         </p>
       </div>
       <div className="settings-grid">

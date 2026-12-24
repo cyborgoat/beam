@@ -38,15 +38,6 @@ Search Settings for `Default terminal` and choose an available terminal. Select 
 
 **Automatic** uses Apple Terminal on macOS. On Windows, Beam tries Windows Terminal first and falls back to Command Prompt. To use PowerShell or WSL, select the appropriate default profile in Windows Terminal. You can also choose Alacritty or Warp on either platform if installed.
 
-## Set up a Quicklink
+## Configure a plugin
 
-1. Open **Settings → Quicklinks** and choose **Add Quicklink**.
-2. Enter a name, such as **GitHub search**, and the URL `https://github.com/search?q={query}`.
-3. Give it an unused alias such as `gh` and save it.
-4. Open Beam and type `gh beam`. Press **Enter** to search GitHub in your browser.
-
-The `{query}` placeholder takes the text after the alias. For a bookmark, enter the site URL without a placeholder.
-
-## Customize Calculator
-
-Open **Settings → Calculator** to choose the prefix, automatic detection and decimal formatting. Pick what Enter copies, such as the raw result or the full expression, and whether Beam hides after copying. Test with `calc 10 / 3`.
+Open **Settings → Plugins → Installed** and choose a plugin. Use **Commands** to change aliases and **Settings** to adjust its preferences, manage live search access and use any embedded editor. See [Plugins and commands](plugins.md).

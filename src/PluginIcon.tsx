@@ -1,4 +1,3 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCatalogIcon } from "./plugins/catalogIcons";
 import { useState } from "react";
 import { resolveIconGlyph } from "./pluginGlyphs";
@@ -11,11 +10,9 @@ export function PluginIcon({ icon, custom, pluginId }: { icon: string; custom?: 
     return <img className="plugin-icon custom-icon" alt="" src={"data:image/webp;base64," + artwork}
       onError={() => setFailed(artwork)} />;
   }
-  if (custom && /^(custom|upload):/.test(icon)) {
+  if (custom && icon.startsWith("upload:")) {
     if (failed === icon) return <PluginIcon icon="link" />;
-    const src = icon.startsWith("custom:")
-      ? convertFileSrc("quicklink-" + icon.slice(7), "beam-icon")
-      : "data:image/png;base64," + icon.slice(7);
+    const src = "data:image/png;base64," + icon.slice(7);
     return <img className="plugin-icon custom-icon" alt="" src={src} onError={() => setFailed(icon)} />;
   }
   const Glyph = resolveIconGlyph(icon);

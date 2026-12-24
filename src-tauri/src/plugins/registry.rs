@@ -5,8 +5,8 @@ pub(super) struct Config {
     pub(super) alias_groups: std::collections::HashMap<String, dynamic::AliasGroup>,
     pub(super) revision: u32,
     pub(super) disabled: Vec<String>,
-    pub(super) links: Vec<Quicklink>,
-    pub(super) link_search: Vec<quicklinks::LinkSearch>,
+    pub(super) items: dynamic::ItemSets,
+    pub(super) live: std::collections::HashSet<String>,
     pub(super) plugins: Vec<DynamicPlugin>,
     pub(super) plugin_errors: Vec<PluginLoadError>,
 }
@@ -51,33 +51,14 @@ impl Config {
             }
         }
         let mut disabled = db.prepare("SELECT id FROM disabled_plugins")?;
-        let mut links = db.prepare(
-            "SELECT q.id,name,url,version,COALESCE(d.icon,'link'),COALESCE(d.prompt,'') FROM quicklinks q LEFT JOIN quicklink_details d USING(id) ORDER BY name COLLATE NOCASE,id",
-        )?;
         let disabled = disabled
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let links: Vec<Quicklink> = links
-            .query_map([], |row| {
-                Ok(Quicklink {
-                    id: row.get(0)?,
-                    options: options
-                        .commands
-                        .get(&format!("beam.quicklinks/{}", row.get::<_, u32>(0)?))
-                        .cloned()
-                        .unwrap_or_default(),
-                    icon: row.get(4)?,
-                    prompt: row.get(5)?,
-                    name: row.get(1)?,
-                    url: row.get(2)?,
-                    version: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
+        let (items, live) = dynamic::load_search_state(db, &plugins)?;
         Ok(Self {
             disabled,
-            link_search: links.iter().map(quicklinks::LinkSearch::new).collect(),
-            links,
+            items,
+            live,
             options,
             alias_groups,
             revision: 0,
@@ -108,9 +89,9 @@ impl Registry {
         Self::with_paths(
             db,
             PluginPaths {
-                bundled_dir: std::path::PathBuf::new(),
-                user_dir: std::path::PathBuf::new(),
-                data_dir: std::path::PathBuf::new(),
+                bundled_dir: Default::default(),
+                user_dir: Default::default(),
+                data_dir: Default::default(),
             },
         )
     }
@@ -118,11 +99,7 @@ impl Registry {
     pub fn with_paths(db: &Database, paths: PluginPaths) -> rusqlite::Result<Self> {
         dynamic::recover_operations(db, &paths)
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
-        let modules: Vec<Box<dyn Plugin>> = vec![
-            Box::new(calculator::Calculator),
-            Box::new(Core),
-            Box::new(Quicklinks),
-        ];
+        let modules: Vec<Box<dyn Plugin>> = vec![Box::new(Core)];
         let registry = Self {
             config: RwLock::new(Config::load(&db.0, &modules, &paths)?),
             paths,
@@ -130,32 +107,6 @@ impl Registry {
         };
         registry.check_discovery(&db.0, &mut registry.config.write().unwrap(), &[])?;
         Ok(registry)
-    }
-
-    pub(crate) fn seed_quicklink(&self, db: &mut Database) -> Result<(), String> {
-        // AUTOINCREMENT keeps the sequence even when the user deletes the last link.
-        let used: bool =
-            db.0.query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_sequence WHERE name='quicklinks' AND seq > 0)",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(crate::error_message)?;
-        if used {
-            return Ok(());
-        }
-        {
-            let config = self.config.read().unwrap();
-            if !config.enabled(&Quicklinks)
-                || !config.links.is_empty()
-                || self.settings(&config).alias_owners()?.contains_key("wiki")
-            {
-                return Ok(());
-            }
-        }
-        let link = Quicklink::wikipedia();
-        apply_change(self, db, PluginChange::Save { link })?;
-        Ok(())
     }
 
     pub(super) fn notify(&self, app: &AppHandle, id: &str, kind: &str) {
@@ -309,6 +260,10 @@ impl Registry {
             network_domains: plugin
                 .map(|p| p.network_targets(config))
                 .unwrap_or_default(),
+            settings_view: plugin.and_then(|p| p.manifest.settings_view.clone()),
+            live_access: config.live.contains(module.id()),
+            dynamic_commands: config.items.get(module.id()).into_iter().flatten()
+                .map(|item| item.command(module.id())).collect(),
             settings_action: plugin.and_then(|p| p.manifest.settings_action.clone()),
             oauth: plugin.and_then(|p| p.manifest.oauth.clone()),
             plugin_revision: plugin.map_or(0, |p| p.fingerprint),
@@ -383,77 +338,8 @@ impl Registry {
         }
         PluginSettings {
             modules,
-            links: config.links.clone(),
             plugin_errors: config.plugin_errors.clone(),
             plugins_dir: self.paths.user_dir.to_string_lossy().into_owned(),
         }
     }
-}
-
-#[test]
-fn wikipedia_starter_runs_once_and_respects_aliases_and_deletion() {
-    let mut db = Database::open(std::path::Path::new(":memory:")).unwrap();
-    let registry = Registry::new(&db).unwrap();
-    registry.seed_quicklink(&mut db).unwrap();
-    registry.seed_quicklink(&mut db).unwrap();
-    assert_eq!(registry.config.read().unwrap().links.len(), 1);
-    let result = registry
-        .resolve(&Invocation {
-            id: "beam.quicklinks/1".into(),
-            query: "wiki lunar eclipse".into(),
-            scope: SearchScope::All,
-            action: "run".into(),
-            version: 1,
-            argument: None,
-        })
-        .unwrap();
-    assert!(
-        matches!(result, Effect::Url(url) if url == "https://en.wikipedia.org/w/index.php?search=lunar%20eclipse")
-    );
-    apply_change(
-        &registry,
-        &mut db,
-        PluginChange::Delete { id: 1, version: 1 },
-    )
-    .unwrap();
-    let reopened = Registry::new(&db).unwrap();
-    reopened.seed_quicklink(&mut db).unwrap();
-    assert!(reopened.config.read().unwrap().links.is_empty());
-    for _ in 0..2 {
-        let settings = apply_change(
-            &reopened,
-            &mut db,
-            PluginChange::Reset {
-                id: "quicklinks".into(),
-            },
-        )
-        .unwrap();
-        assert_eq!(settings.links.len(), 1);
-        assert_eq!(settings.links[0].options.alias, "wiki");
-        assert!(settings.links[0].options.enabled);
-    }
-
-    let mut db = Database::open(std::path::Path::new(":memory:")).unwrap();
-    let registry = Registry::new(&db).unwrap();
-    let command = registry
-        .settings(&registry.config.read().unwrap())
-        .modules
-        .into_iter()
-        .flat_map(|m| m.commands)
-        .next()
-        .unwrap();
-    apply_change(
-        &registry,
-        &mut db,
-        PluginChange::Command {
-            id: command.id,
-            options: CommandOptions {
-                alias: "wiki".into(),
-                enabled: true,
-            },
-        },
-    )
-    .unwrap();
-    registry.seed_quicklink(&mut db).unwrap();
-    assert!(registry.config.read().unwrap().links.is_empty());
 }

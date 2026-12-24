@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.18` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.19` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.18` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.18`, the tag is `v0.1.18`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.19`, the tag is `v0.1.19`.
 
 ```sh
-git tag -a v0.1.18 -m "Beam v0.1.18"
-git push upstream v0.1.18
+git tag -a v0.1.19 -m "Beam v0.1.19"
+git push upstream v0.1.19
 ```
 
 The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
@@ -35,8 +35,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-### Unreleased
+### Beam 0.1.19
 
+- Preinstalled plugins can be updated, removed and reinstalled from the registry. Upgrading Beam respects your removals. Beam AI stays built in.
+- Review which plugins can read what you type in main search. Turn live search on or off in each plugin’s settings. Only the verified copies included with Beam start with access.
+- Plugin authors can return live search results and embed forms and lists directly in Settings.
 - Beam returns to main search after 10 seconds hidden. Save edits before switching away or use **Keep on screen** to keep working.
 - Type a plugin’s exact name to open its main command ahead of a same-named app. Command rows identify the plugin they belong to. Authors can set `primaryCommand` and `alternateNames` in the manifest.
 - Click a launcher result once to select it and again to open it. Enter still opens the highlighted result immediately.
@@ -56,7 +59,11 @@ See [GitHub Releases](https://github.com/x21labs/beam/releases) for the full rel
 
 ## Plugin distribution
 
-Calculator, Quicklinks and Beam AI ship with the desktop app. For changes to downloadable archives, bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins). Verify the exported catalog and versioned `.beam-plugin` archive before merging. Documentation-only edits outside the archive need no version bump. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
+Beam AI remains a reserved app resource. The release workflow downloads the archives in `default-plugins.lock.json` once, verifies their IDs, versions and SHA-256 digests, and passes the same files to every installer job. Publish the plugin archives before tagging the desktop. Copy each selected catalog entry’s `id`, `version`, `downloadUrl` and `sha256` into the lockfile. Removing an entry affects future installations only.
+
+Local builds skip these packages by default. Set `BEAM_DEFAULT_PLUGINS_DIR` to the directory containing `<id>/<id>.beam-plugin` for each pinned package to exercise the offline installation path. Use an absolute path with Tauri.
+
+For changes to downloadable archives, bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins). Verify the exported catalog and versioned `.beam-plugin` archive before merging. Documentation-only edits outside the archive need no version bump. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
 
 When a plugin adopts [grouped aliases](plugin-developer-guide.md#grouped-aliases), verify its full shortcuts and command names. Check that disabling the plugin releases its prefix and that a conflict blocks reactivation. A plugin catalog deployment does not update the desktop host or publish the SDK.
 

@@ -1,5 +1,7 @@
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fetchArchive } from "../../../scripts/default-plugins.mjs";
+import defaults from "../../../default-plugins.lock.json" with { type: "json" };
 import nextEnv from "@next/env";
 import { publishedPlugins } from "./dev-catalog.mjs";
 import { checkUpgrade, discoverPlugins, versionDirectory } from "../lib/catalog.mjs";
@@ -15,12 +17,18 @@ const builtins = new Set((process.env.BEAM_BUILTIN_PLUGINS ?? "").split(","));
 // Staging runs before the Next.js CLI loads the website's environment files.
 nextEnv.loadEnvConfig(root, dev);
 
+// Retain each previously pinned release asset even after the catalog advances.
+const retained = new Map();
 if (production) {
-  const response = await fetch("https://beam.x21labs.com/plugins/catalog.json?check=" + Date.now(), {
+  const get = file => fetch("https://beam.x21labs.com/plugins/" + file + "?check=" + Date.now(), {
     signal: AbortSignal.timeout(30000),
   });
+  let response = await get("catalog-v2.json");
+  if (response.status === 404) response = await get("catalog.json");
   if (!response.ok) throw new Error("Cannot check published versions: HTTP " + response.status);
-  for (const entry of (await response.json()).plugins) previous.set(entry.id, entry);
+  const published = await response.json();
+  for (const entry of published.plugins) previous.set(entry.id, entry);
+  for (const pin of published.releaseArchives ?? []) retained.set(pin.downloadUrl, pin);
 }
 
 async function inputs() {
@@ -33,7 +41,7 @@ async function inputs() {
     return await publishedPlugins(pluginsDir);
   } catch (error) {
     console.warn("[plugins] Could not load published plugins:", error.message);
-    const cached = await readFile(path.join(pluginsDir, "catalog.json"), "utf8").then(JSON.parse).catch(() => null);
+    const cached = await readFile(path.join(pluginsDir, "catalog-v2.json"), "utf8").then(JSON.parse).catch(() => null);
     if (Array.isArray(cached?.plugins) && cached.plugins.length) {
       console.warn("[plugins] Keeping the previously staged catalog.");
       return null;
@@ -68,8 +76,26 @@ async function stage(staging, { plugins: source, revision }) {
     plugins.push(entry);
     console.log(entry.id, entry.version, entry.sha256);
   }
+  if (production) {
+    for (const pin of defaults) {
+      if (plugins.some(entry => entry.sha256 === pin.sha256) || previous.get(pin.id)?.sha256 === pin.sha256)
+        retained.set(pin.downloadUrl, pin);
+    }
+    for (const pin of retained.values()) {
+      if (plugins.some(entry => entry.sha256 === pin.sha256)) continue;
+      const bytes = await fetchArchive(pin);
+      const folder = path.join(pluginsOut, pin.id, versionDirectory(pin.version));
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, pin.id + ".beam-plugin"), bytes);
+    }
+  }
   const catalog = { updatedAt: new Date().toISOString(), revision, plugins };
-  await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify(catalog, null, 2));
+  await writeFile(path.join(pluginsOut, "catalog-v2.json"), JSON.stringify({
+    ...catalog, releaseArchives: [...retained.values()],
+  }, null, 2));
+  // Older clients reject the entire registry if it lists a formerly reserved ID.
+  const legacy = plugins.filter(p => !["calculator", "quicklinks"].includes(p.id) && !p.permissions.includes("search:live"));
+  await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify({ ...catalog, plugins: legacy }, null, 2));
 }
 
 const input = await inputs();

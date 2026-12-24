@@ -39,7 +39,7 @@ fn catalog_only_updates_to_strictly_newer_versions() {
     );
 }
 
-pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog.json";
+pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog-v2.json";
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub struct CatalogCommand {
     #[serde(default)]
@@ -120,16 +120,17 @@ pub struct PluginCatalog {
 }
 
 #[cfg(debug_assertions)]
-pub(super) const DEV_CATALOG: &str = "http://localhost:3000/plugins/catalog.json";
+pub(super) const DEV_CATALOG: &str = "http://localhost:3000/plugins/catalog-v2.json";
 
 pub(super) fn registry_url(value: &str) -> Result<tauri::Url, String> {
-    let value = value.trim();
-    let url = tauri::Url::parse(if value.is_empty() {
-        PLUGIN_CATALOG_URL
-    } else {
-        value
-    })
-    .map_err(|_| "Enter the HTTPS URL of a plugin catalog.")?;
+    let value = match value.trim() {
+        "" | "https://beam.x21labs.com/plugins/catalog.json" => PLUGIN_CATALOG_URL,
+        #[cfg(debug_assertions)]
+        "http://localhost:3000/plugins/catalog.json" => DEV_CATALOG,
+        value => value,
+    };
+    let url = tauri::Url::parse(value)
+        .map_err(|_| "Enter the HTTPS URL of a plugin catalog.")?;
     #[cfg(debug_assertions)]
     if url.as_str() == DEV_CATALOG {
         return Ok(url);

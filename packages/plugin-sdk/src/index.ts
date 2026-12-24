@@ -1,4 +1,5 @@
 export * from "./schema.js";
+export type { SearchItem, SearchContext, SearchResult, SearchHandler, SearchAction } from "./search.js";
 import type { Reminder } from "./schema.js";
 
 /** Save the result with storage.setJson or an approved storage change.

@@ -16,6 +16,7 @@ export const rpcContract = {
   "calendar.read": method<string>()({ fileId: "string" }, "calendar:read"),
   "notes.request": method<string>()({ request: "string" }, "notes:folder"),
   "notes.choose": method<boolean>()({}, "notes:folder"),
+  "search.items": method<import("./search.js").SearchItem[]>()({ change: "string" }, "search:live", "storage"),
   "storage.get": method<string | null>()({ key: "string" }, "storage"),
   "storage.set": action({ key: "string", value: "string" }, "storage"),
   "storage.remove": action({ key: "string" }, "storage"),
@@ -165,6 +166,7 @@ function field(v: unknown): boolean {
       return (
         text(v.value) &&
         optional(v.autoFocus, b => typeof b === "boolean") &&
+        optional(v.allowUpload, b => typeof b === "boolean" && v.style === "icons") &&
         optional(v.style, (s) => s === "icons" || s === "dropdown" || s === "segmented" || s === "combobox" || s === "radio") &&
         array(v.options, (item) => object(item) && option(item) && strings(item, "icon", "color"))
       );

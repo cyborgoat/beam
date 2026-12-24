@@ -68,7 +68,7 @@ const shortcuts: ShortcutRow[] = [
   },
   {
     action: "Go back",
-    detail: "Leave a plugin search, Quicklink prompt or Actions when the field is empty",
+    detail: "Leave a plugin search, command prompt or Actions when the field is empty",
     mac: ["⌫"],
     win: ["Backspace"],
   },

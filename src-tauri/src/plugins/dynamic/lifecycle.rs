@@ -242,6 +242,10 @@ fn transition(
             tx.execute("DELETE FROM plugin_installs WHERE id=?1", [id])
                 .map_err(crate::error_message)?;
         }
+        if install.is_none_or(|(_, source, _)| source == "file") {
+            tx.execute("DELETE FROM plugin_search_access WHERE plugin=?1", [id])
+                .map_err(crate::error_message)?;
+        }
         if purge {
             crate::db::Database::purge_plugin_rows(&tx, id).map_err(crate::error_message)?;
         }
@@ -269,6 +273,12 @@ fn transition(
         } else {
             tx.execute("DELETE FROM note_grants WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
+        }
+        if install.is_some_and(|(_, source, _)| source == "release") {
+            if let Some(plugin) = active.filter(|p| p.search_digest.is_some()) {
+                set_live_access(&tx, plugin, true)?;
+                next.live.insert(id.to_owned());
+            }
         }
         let settings = registry.settings(&next);
         settings.alias_owners()?;
@@ -683,6 +693,65 @@ mod tests {
     }
 
     #[test]
+    fn release_packages_install_once_and_grants_follow_worker_code() {
+        use crate::plugins::{apply_change, PluginChange};
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            bundled_dir: dir.path().join("bundled"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
+        fs::create_dir_all(&paths.bundled_dir).unwrap();
+        fs::create_dir_all(&paths.user_dir).unwrap();
+        let registry = Registry::with_paths(&db, paths.clone()).unwrap();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let manifest = serde_json::json!({
+            "apiVersion":1,"id":"fixture","name":"Fixture","version":"1.0.0","entry":"dist/index.js",
+            "commands":[{"id":"open","name":"Open"}],"permissions":["search:live","storage"],
+            "settingsView":"edit","initialItems":[{"id":"1","name":"Docs","alias":"docs","enabled":true,
+                "data":"payload","icon":"link","version":0}]
+        });
+        for (file, bytes) in [
+            ("manifest.json", manifest.to_string()),
+            ("dist/index.js", "// fixture".into()),
+        ] {
+            zip.start_file(file, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(bytes.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        fs::write(paths.bundled_dir.join("fixture.beam-plugin"), &bytes).unwrap();
+        let mut pin = DefaultPackage {
+            id: "fixture".into(),
+            version: "1.0.0".into(),
+            sha256: "wrong".into(),
+        };
+        assert!(install_default(&registry, &mut db, &pin).is_err());
+        pin.sha256 = search_identity(&bytes);
+        install_default(&registry, &mut db, &pin).unwrap();
+        let settings = registry.settings(&registry.config.read().unwrap());
+        let info = &settings.modules[0];
+        assert!(info.live_access && info.source == PluginSource::User && !info.overriding_bundled);
+        assert_eq!(info.dynamic_commands[0].options.alias, "docs");
+        let grant = |enabled| PluginChange::LiveAccess {
+            id: "fixture".into(),
+            revision: info.plugin_revision,
+            enabled,
+        };
+        apply_change(&registry, &mut db, grant(false)).unwrap();
+        install_default(&registry, &mut db, &pin).unwrap();
+        assert!(registry.config.read().unwrap().live.is_empty());
+        apply_change(&registry, &mut db, grant(true)).unwrap();
+        fs::write(paths.user_dir.join("fixture/dist/index.js"), "// changed").unwrap();
+        assert!(!registry.reload_plugins(&db).unwrap().modules[0].live_access);
+        remove_plugin(&registry, &mut db, "fixture", false, true).unwrap();
+        install_default(&registry, &mut db, &pin).unwrap();
+        assert!(!registry.is_plugin_installed("fixture"));
+    }
+
+    #[test]
     fn failed_update_and_interrupted_swap_restore_previous_install() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
@@ -694,13 +763,20 @@ mod tests {
         let staged = dir.path().join("staged");
         let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
         write_sample_plugin(&original, "fixture", "Original", "dist/index.js");
+        let other = paths.user_dir.join("other");
+        write_sample_plugin(&other, "other", "Other", "dist/index.js");
+        db.0.execute(
+            "INSERT INTO command_preferences VALUES ('beam.other/list','reserved',1)",
+            [],
+        )
+        .unwrap();
         db.plugin_kv_set("fixture", "items", "kept").unwrap();
         let registry = Registry::with_paths(&db, paths.clone()).unwrap();
         write_sample_plugin(&staged, "fixture", "Replacement", "dist/index.js");
         let file = staged.join("manifest.json");
         let mut manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-        manifest["commands"][0]["alias"] = "calc".into();
+        manifest["commands"][0]["alias"] = "reserved".into();
         fs::write(file, manifest.to_string()).unwrap();
         let error = transition(
             &registry,
@@ -727,7 +803,16 @@ mod tests {
         write_sample_plugin(&original, "fixture", "Interrupted", "dist/index.js");
         let reopened = Registry::with_paths(&db, paths).unwrap();
         assert_eq!(
-            reopened.config.read().unwrap().plugins[0].manifest.name,
+            reopened
+                .config
+                .read()
+                .unwrap()
+                .plugins
+                .iter()
+                .find(|p| p.id() == "fixture")
+                .unwrap()
+                .manifest
+                .name,
             "Original"
         );
         assert_eq!(
@@ -735,4 +820,62 @@ mod tests {
             Some("kept")
         );
     }
+}
+
+#[derive(Deserialize)]
+struct DefaultPackage {
+    id: String,
+    version: String,
+    sha256: String,
+}
+
+pub(crate) fn install_defaults(
+    registry: &Registry,
+    db: &mut crate::db::Database,
+) -> Result<(), String> {
+    let packages: Vec<DefaultPackage> =
+        serde_json::from_str(include_str!("../../../../default-plugins.lock.json"))
+            .map_err(crate::error_message)?;
+    for package in packages {
+        // A damaged optional resource should not prevent the launcher opening.
+        if let Err(error) = install_default(registry, db, &package) {
+            eprintln!("Unable to install {}: {error}", package.id);
+        }
+    }
+    Ok(())
+}
+
+fn install_default(
+    registry: &Registry,
+    db: &mut crate::db::Database,
+    package: &DefaultPackage,
+) -> Result<(), String> {
+    let id = &package.id;
+    let paths = registry.paths();
+    let archive = paths.bundled_dir.join(format!("{id}.beam-plugin"));
+    if !archive.is_file() || paths.user_dir.join(id).exists() ||
+        db.0.query_row("SELECT EXISTS(SELECT 1 FROM uninstalled_plugins WHERE id=?1 UNION ALL SELECT 1 FROM plugin_installs WHERE id=?1)",
+            [id],|r|r.get::<_,bool>(0)).map_err(crate::error_message)? {
+        return Ok(());
+    }
+    let bytes = fs::read(archive).map_err(crate::error_message)?;
+    verify_download(&bytes, Some(&package.sha256), true)?;
+    let staged = tempfile::Builder::new()
+        .prefix(".extract-")
+        .tempdir_in(&paths.user_dir)
+        .map_err(crate::error_message)?;
+    extract_plugin_zip(&bytes, staged.path())?;
+    let plugin = load_plugin_dir(staged.path(), PluginSource::User)?;
+    if plugin.id() != id || plugin.manifest.version != package.version {
+        return Err("Default package does not match the release lockfile.".into());
+    }
+    transition(
+        registry,
+        db,
+        id,
+        Some((staged.path(), "release", &package.version)),
+        false,
+        false,
+    )?;
+    Ok(())
 }

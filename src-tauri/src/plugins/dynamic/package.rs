@@ -1,5 +1,5 @@
 use super::*;
-fn extract_plugin_zip(bytes: &[u8], dest: &Path) -> Result<(), String> {
+pub(super) fn extract_plugin_zip(bytes: &[u8], dest: &Path) -> Result<(), String> {
     if bytes.len() as u64 > MAX_PACKAGE_BYTES {
         return Err("Choose a plugin package smaller than 32 MiB.".into());
     }

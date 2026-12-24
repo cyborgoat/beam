@@ -39,8 +39,6 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start 
 | Find a downloaded PDF | Type `invoice ext:pdf in:downloads`. Replace `invoice` with part of the file name. |
 | Check a file before opening it | Press Shift+Space to preview a PDF, image, text file or source code. |
 | Start a terminal in a project | Select a folder, press Command+K on Mac or Ctrl+K on Windows and choose **Open in Terminal**. |
-| Calculate and copy a result | Type `2 * (3 + 4)` and press Enter to copy `14`. |
-| Search a website | On a fresh install, type `wiki lunar eclipse` to search Wikipedia with Quicklinks. |
 | Open a plugin | Type its full name and press Enter on the **Plugin** result. Search by command title for a specific action. |
 | Keep a command close at hand | Choose **Pin to Favorites** in Actions. Clear the search field to see it. |
 
@@ -100,7 +98,7 @@ Clicking away hides Beam. Reopen it within 10 seconds to return to a plugin. Aft
 | Reveal in Finder / File Explorer | Shift+Command+R | Ctrl+Shift+R |
 | Copy path | Shift+Command+C | Ctrl+Shift+C |
 | Open in Terminal | Shift+Command+T | Ctrl+Shift+T |
-| Go back from a plugin search, Quicklink prompt or Actions with an empty field | ⌫ | Backspace |
+| Go back from a plugin search, command prompt or Actions with an empty field | ⌫ | Backspace |
 | Dismiss Actions, clear search, or hide Beam | Esc | Esc |
 
 If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from the menu bar or system tray. Type `beam settings` to [configure shortcuts, startup, appearance and search scope](docs/configuration.md).
@@ -111,13 +109,9 @@ If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from
 - [Combine filters](docs/file-search.md#filter-your-results) to narrow a search. Try `type:image modified:today`.
 - [Preview a file](docs/file-search.md#preview-a-file) with **Shift+Space**. Press **Esc** to return or **Enter** to open it.
 
-## Built-in plugins
+## Included plugins
 
-- **Calculator** evaluates expressions as you type. Use `=` or `calc` to request a calculation. Set the display precision and what to copy in Calculator settings.
-- Use **Quicklinks** to open a website by alias. Add `https://github.com/search?q={query}` with the alias `gh`, then type `gh beam` to search GitHub.
-- **[Beam AI](#beam-ai)** opens a chat using the connection you configure under **Settings → Beam AI**.
-
-Manage Calculator and Quicklinks under **Settings → Plugins → Installed**.
+[Beam AI](#beam-ai) is built in. Release installers also include a set of standard plugins that work offline on first launch. Under **Settings → Plugins → Installed**, you can manage live search access, install updates or uninstall these plugins. App upgrades respect your choices.
 
 ## Downloadable plugins
 

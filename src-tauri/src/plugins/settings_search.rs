@@ -110,14 +110,8 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
     }
     // Explicit configuration queries work even for disabled plugins. Bare command names
     // stay available to apps and plugin commands in normal searches.
-    if !configure && !matches!(query.as_str(), "quicklinks" | "quicklink" | "quick links") {
-        return;
-    }
-    let builtins: [&dyn Plugin; 2] = [&calculator::Calculator, &Quicklinks];
-    for plugin in builtins
-        .into_iter()
-        .chain(config.plugins.iter().map(|p| p as &dyn Plugin))
-    {
+    if !configure { return; }
+    for plugin in &config.plugins {
         if terms
             .iter()
             .all(|term| matches_terms(term, plugin.name()) || matches_terms(term, plugin.id()))
@@ -169,8 +163,6 @@ mod tests {
             ("cyborgoat", "about"),
             ("about Beam", "about"),
             ("version", "about"),
-            ("configure calculator", "configure/calculator"),
-            ("quicklinks settings", "configure/quicklinks"),
         ] {
             assert_eq!(
                 results(query, SearchScope::All),
@@ -183,18 +175,10 @@ mod tests {
             Some(PreferencesSection::BrowsePlugins)
         ));
         assert!(
-            matches!(section("beam.core/configure/quicklinks"),Some(PreferencesSection::Plugin(id)) if id=="quicklinks")
+            matches!(section("beam.core/configure/fixture"),Some(PreferencesSection::Plugin(id)) if id=="fixture")
         );
         assert_eq!(results("plugins", SearchScope::Apps), ["beam.core/plugins"]);
         assert!(results("plugins", SearchScope::Files).is_empty());
         assert!(results("ray", SearchScope::All).is_empty());
-        assert!(results("calculator", SearchScope::All).is_empty());
-
-        let mut rows = Vec::new();
-        Core.search("configure calculator", SearchScope::All, &Config::default(), &mut rows);
-        assert_eq!(rows[0].icon, "calculator");
-        rows.clear();
-        Core.search("quicklinks settings", SearchScope::All, &Config::default(), &mut rows);
-        assert_eq!(rows[0].icon, "link");
     }
 }

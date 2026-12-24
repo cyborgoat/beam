@@ -1,4 +1,5 @@
 mod ranking;
+mod plugin_migration;
 
 use std::{
     path::Path,
@@ -85,19 +86,17 @@ impl Database {
              CREATE TABLE IF NOT EXISTS command_preferences (
                 id TEXT PRIMARY KEY, alias TEXT NOT NULL, enabled INTEGER NOT NULL
              );
-             CREATE TABLE IF NOT EXISTS quicklink_icons (key TEXT PRIMARY KEY, png BLOB NOT NULL);
-             CREATE TABLE IF NOT EXISTS quicklink_details (
-                id INTEGER PRIMARY KEY, icon TEXT NOT NULL, prompt TEXT NOT NULL
+             CREATE TABLE IF NOT EXISTS plugin_item_sets (plugin TEXT PRIMARY KEY);
+             CREATE TABLE IF NOT EXISTS plugin_items (
+                 plugin TEXT NOT NULL REFERENCES plugin_item_sets(plugin) ON DELETE CASCADE,
+                 id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(plugin,id)
              );
+             CREATE TABLE IF NOT EXISTS plugin_search_access (plugin TEXT PRIMARY KEY, digest TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS disabled_plugins (id TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_installs (id TEXT PRIMARY KEY, source TEXT NOT NULL, version TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_operations (id TEXT PRIMARY KEY, had_user INTEGER NOT NULL, committed INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS plugin_registry (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS uninstalled_plugins (id TEXT PRIMARY KEY NOT NULL);
-             CREATE TABLE IF NOT EXISTS quicklinks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL, url TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1
-             );
              CREATE TABLE IF NOT EXISTS favorites (id TEXT PRIMARY KEY, command_name TEXT);
              CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS entries (
@@ -133,6 +132,7 @@ impl Database {
         ))?;
         drop_obsolete_preferences(&connection)?;
         ranking::initialize(&connection)?;
+        plugin_migration::migrate(&connection)?;
         Ok(Self(connection))
     }
 
@@ -483,6 +483,8 @@ impl Database {
     }
 
     pub fn purge_plugin_rows(transaction: &Transaction<'_>, plugin_id: &str) -> Result<()> {
+        transaction.execute("DELETE FROM plugin_item_sets WHERE plugin=?1", [plugin_id])?;
+        transaction.execute("DELETE FROM favorites WHERE instr(id, ?1)=1", [format!("beam.{plugin_id}/")])?;
         transaction.execute("DELETE FROM plugin_kv WHERE plugin_id = ?1", [plugin_id])?;
         transaction.execute("DELETE FROM plugin_files WHERE plugin_id = ?1", [plugin_id])?;
         transaction.execute(

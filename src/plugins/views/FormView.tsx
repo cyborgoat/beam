@@ -254,6 +254,7 @@ export function FormBody({
               <IconPicker
                 label={field.label}
                 options={field.options}
+                custom={field.allowUpload}
                 value={value}
                 onChange={(v) => onFieldChange(field.id, v)}
               />

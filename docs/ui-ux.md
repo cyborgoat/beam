@@ -97,11 +97,11 @@ Dock the first-run panel below search. Reserve at least 276 px for a 22 px headi
 | ⇧⌘R / Ctrl+Shift+R | Reveal the highlighted result in Finder / File Explorer |
 | ⇧⌘C / Ctrl+Shift+C | Copy the highlighted result's full path |
 | Escape | Close Actions, clear the query, hide Beam, or cancel shortcut recording |
-| Backspace | Go back one level from a plugin list, detail view, Quicklink prompt, Actions or filter menu when its search field is empty. After deleting text, release the key and press again. Plugin forms and the main search keep normal editing behavior. |
+| Backspace | Go back one level from a plugin list, detail view, command prompt, Actions or filter menu when its search field is empty. After deleting text, release the key and press again. Plugin forms and the main search keep normal editing behavior. |
 | Click any launcher result | Select it, including the automatically highlighted first row. Click the same row again to open it, with no time limit. |
 | Right-click a local result | Show Actions for that result |
 
-Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Enter confirms the selected action and Esc cancels. In Quicklinks settings, focus a saved link's controls to edit, duplicate or delete that link.
+Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Enter confirms the selected action and Esc cancels.
 
 Launcher rows emphasize matching title characters while preserving the original ranking. Only the selected row displays shortcut hints. Updated items in plugin lists receive a brief highlight while the list keeps its scroll position.
 
@@ -168,7 +168,7 @@ Move the search input below the conversation as the composer. Back or Esc revers
 | Surface | Design |
 | --- | --- |
 | Installed | Default tab. List built-ins first with a badge. Select a row for its overview. Support per-tab search, offline access, row toggles and Plugin Load Issues. Sidebar search filters installed icons. Sidebar and Configure Plugin go straight to settings. |
-| Overview | Start with an optional gallery. Support label clicks, arrows, Home and End. Show packaged examples and images offline, including bundled Calculator and Quicklinks artwork. Registry supplies pre-install previews. Link shortcuts to Commands and Customization to Edit Settings. Highlight new permissions. |
+| Overview | Start with an optional gallery. Support label clicks, arrows, Home and End. Show packaged examples and images offline. Registry supplies pre-install previews. Link shortcuts to Commands and Customization to Edit Settings. Highlight new permissions. |
 | Commands | Between Overview and Settings when available. Clearing an alias preserves search by name. Disabled items release aliases but keep values. Identify conflicts by owner. **Fix alias** lets users replace or clear before enabling. |
 | Settings | Put preferences above Management. Mirror settings, reset, eligible restore and uninstall options in **⋯**. Custom actions above Management and in **⋯** open launcher views. |
 | Registry | Allow HTTPS catalog selection, clearing to default and local `.beam-plugin` installation. Cache icons on refresh only for matching IDs and glyphs. Preserve custom badges and manifest or view icons. Clear cache on registry change. |
@@ -177,9 +177,7 @@ Separate **Main alias** from **Subcommands** with live previews and comma-separa
 
 **Try it in Beam** pairs selectable commands with short instructions. Use **After installation** until installed. Prefer `searchExample`, then catalog examples, then the first command.
 
-- **Calculator** shows formatted results inline and editable formatting in Settings. Enter copies and leaves Beam open by default. Explicit errors disable the primary action but keep web search available.
-- **Quicklinks** tries Wikipedia, another enabled template, custom search, then a website. Respect name matching, aliases and prompting. Offer setup if none work. Type an argument or prompt for one. Enter opens the encoded URL, Esc restores query and selection. Reopen changed or unavailable links.
-- **Create Quicklink** starts blank. GitHub, Google, YouTube and Wikipedia templates open editable drafts. Link to the full manager below templates. **Add search parameter** and an editable term preview encoding. The icon grid supports search, arrows, Enter and Esc. Save adds the link. Disabling preserves links.
+Show **Allow live search** for plugins declaring query access. Explain that private text may be included. Mount declarative plugin lists and forms inside the Settings tab. Keep the user on that tab while editing and show destructive confirmations before dispatch.
 
 ### Installs and updates
 

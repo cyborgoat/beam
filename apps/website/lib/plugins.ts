@@ -19,7 +19,7 @@ export interface SitePlugin {
 }
 
 export function listSitePlugins(): SitePlugin[] {
-  const catalog: { plugins: (Omit<SitePlugin, "installUrl" | "iconSrc"> & { iconWebp?: string })[] } = JSON.parse(readFileSync("public/plugins/catalog.json", "utf8"));
+  const catalog: { plugins: (Omit<SitePlugin, "installUrl" | "iconSrc"> & { iconWebp?: string })[] } = JSON.parse(readFileSync("public/plugins/catalog-v2.json", "utf8"));
   return catalog.plugins.map(({ iconWebp, ...entry }) => ({
     ...entry,
     iconSrc: iconWebp ? entry.detailPath + "/icon.webp" : undefined,

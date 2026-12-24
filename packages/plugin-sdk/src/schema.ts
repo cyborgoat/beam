@@ -12,6 +12,7 @@ export type PluginPermission =
   | "network"
   | "calendar:read"
   | "reminders"
+  | "search:live"
   | "storage"
   | "files:pick"
   | "files:open"
@@ -74,6 +75,9 @@ export interface TabMetadata {
 }
 
 export interface PluginManifest {
+  /** A command rendered inside the Settings tab, separate from launcher commands. */
+  settingsView?: string;
+  initialItems?: import("./search.js").SearchItem[];
   /** A separate worker command launched from plugin settings, outside launcher search. */
   settingsAction?: { commandId: string; label: string; description: string };
   /** Expose the internal MCP tool listener in a separate worker. */
@@ -334,6 +338,7 @@ export type FormField =
       value: string;
       options: FormSelectOption[];
       autoFocus?: boolean;
+      allowUpload?: boolean;
       style?: "dropdown" | "segmented" | "icons" | "combobox" | "radio";
     }
   | DateField<"date">
@@ -603,7 +608,7 @@ export type PluginEvent =
 export type HostToWorkerMessage =
   | {
       type: "mount";
-      presentation?: "inline" | "tab" | "picker";
+      presentation?: "inline" | "tab" | "picker" | "settings";
       documentId?: string;
       openDocuments?: string[];
       snapshot?: string;

@@ -1,6 +1,6 @@
 # Quickstart
 
-Beam is a keyboard launcher for macOS and Windows. Start with one search, then try a calculation and a file preview.
+Beam is a keyboard launcher for macOS and Windows. Start with one search, then try a plugin command and a file preview.
 
 ## Open the launcher
 
@@ -10,9 +10,9 @@ Beam is a keyboard launcher for macOS and Windows. Start with one search, then t
 
 If the shortcut opens another app, choose **Open Beam** from the menu bar or system tray. Open **Settings → General → Hotkeys** to [change the shortcut](configuration.md#change-a-shortcut).
 
-## Copy a calculation
+## Try a plugin
 
-Open Beam again and type `2 * (3 + 4)`. The result should be **14**. Press **Enter**, then paste the result into a text editor. Calculator comes with Beam and works offline.
+Open **Settings → Plugins → Installed** and select a plugin. Try an example from its Overview in the launcher.
 
 ## Find a file
 

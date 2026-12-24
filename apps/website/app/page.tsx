@@ -45,8 +45,8 @@ const highlights = [
   },
   {
     icon: Link2,
-    title: "Search websites with Quicklinks",
-    description: <>Try <code>wiki lunar eclipse</code> to search Wikipedia in your browser. Add your own shortcuts for sites you use often.</>,
+    title: "Search the web",
+    description: "Type a search or a web address. Press Command+Enter on Mac or Ctrl+Enter on Windows to open it in your browser.",
   },
 ];
 

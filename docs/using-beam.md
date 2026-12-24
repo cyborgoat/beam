@@ -41,12 +41,10 @@ The available actions depend on the item. For a file, **Open in Terminal** start
 
 Open Actions and choose **Pin to Favorites**. Clear the query to see pinned apps, folders, files and commands, newest first. Pinned commands omit arguments. To remove a favorite, open its Actions menu and unpin it. Unpinning leaves the original item in place.
 
-## Calculate and search the web
+## Search the web
 
-Type `2400 * 3.85` to see **9,240**. Press **Enter** to copy the result. Type `calc` or `=` before an expression to explicitly request Calculator.
-
-With the default Quicklinks, `wiki lunar eclipse` opens a Wikipedia search. To send a general search to your browser, press **Command+Enter** on Mac or **Ctrl+Enter** on Windows. The same shortcut opens a typed address such as `example.com`.
+To send a general search to your browser, press **Command+Enter** on Mac or **Ctrl+Enter** on Windows. The same shortcut opens a typed address such as `example.com`.
 
 ## Return to your work
 
-Press **Esc** to close Actions, clear a query or hide Beam. In an empty plugin search or Quicklink prompt, **Backspace** goes back. Hiding the launcher leaves Beam running in the menu bar or system tray.
+Press **Esc** to close Actions, clear a query or hide Beam. In an empty plugin search or command prompt, **Backspace** goes back. Hiding the launcher leaves Beam running in the menu bar or system tray.

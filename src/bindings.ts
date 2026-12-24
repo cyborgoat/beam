@@ -38,8 +38,9 @@ export const commands = {
 	runCommand: (request: Invocation_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("run_command", { request }, options),
 	pluginSettings: (options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("plugin_settings", undefined, options),
 	installedPluginArtwork: (options?: InvokeOptions) => __TAURI_INVOKE<PluginArtwork[]>("installed_plugin_artwork", undefined, options),
-	previewCalculation: (expression: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_calculation", { expression }, options),
-	previewQuicklink: (url: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_quicklink", { url, query }, options),
+	liveSearchBundles: (options?: InvokeOptions) => __TAURI_INVOKE<LiveBundle[]>("live_search_bundles", undefined, options),
+	liveSearchAction: (pluginId: string, id: string, revision: number, generation: number, action: LiveAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("live_search_action", { pluginId, id, revision, generation, action }, options),
+	pluginSearchItems: (pluginId: string, session: number, change: string, options?: InvokeOptions) => __TAURI_INVOKE<DynamicItem[]>("plugin_search_items", { pluginId, session, change }, options),
 	updatePlugins: (change: PluginChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	openPluginSettingsAction: (pluginId: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plugin_settings_action", { pluginId, revision }, options),
@@ -49,7 +50,7 @@ export const commands = {
 	pluginResource: (pluginId: string, session: number, fileId: string, kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_resource", { pluginId, session, fileId, kind }, options),
 	agentRequest: (request: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("agent_request", { request }, options),
 	pluginDraft: (pluginId: string, session: number, key: string, value: string | null, release: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_draft", { pluginId, session, key, value, release }, options),
-	pluginPickColor: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_pick_color", {}, options),
+	pluginPickColor: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_pick_color", undefined, options),
 	pluginStorageGet: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("plugin_storage_get", { pluginId, session, key }, options),
 	pluginCopyTemporary: (pluginId: string, session: number, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_copy_temporary", { pluginId, session, text }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
@@ -210,6 +211,16 @@ export type CommandSetting = {
 
 export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" } | { kind: "endpoint" } | { kind: "proxy" } | { kind: "profiles"; options: ProfileSummary[]; id: string; api_key_label: string; summary_preference: string; endpoint_suffix: string };
 
+export type DynamicItem = {
+	id: string,
+	name: string,
+	alias: string,
+	enabled: boolean,
+	icon: string,
+	data: string,
+	version: number,
+};
+
 export type ExamplePreview = { kind: "value"; text: string } | { kind: "task"; text: string } | { kind: "excerpt"; text: string };
 
 export type Favorites = Favorites_Serialize | Favorites_Deserialize;
@@ -358,6 +369,25 @@ export type LauncherShortcuts_Serialize = {
 	open_in_terminal: string | null,
 };
 
+export type LiveAction = LiveAction_Serialize | LiveAction_Deserialize;
+
+export type LiveAction_Deserialize = { kind: "copy"; text: string; hide?: boolean } | { kind: "url"; url: string } | { kind: "prompt"; label: string };
+
+export type LiveAction_Serialize = { kind: "copy"; text: string; hide: boolean } | { kind: "url"; url: string } | { kind: "prompt"; label: string };
+
+export type LiveBundle = {
+	id: string,
+	name: string,
+	icon: string,
+	source: PluginSource,
+	revision: number,
+	generation: number,
+	aliases: { [key in string]: string },
+	preferences: { [key in string]: string },
+	items: DynamicItem[],
+	code: string,
+};
+
 export type MediaFolders = MediaFolders_Serialize | MediaFolders_Deserialize;
 
 export type MediaFolders_Deserialize = {
@@ -375,6 +405,9 @@ export type MediaFolders_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
+	settings_view?: string | null,
+	live_access: boolean,
+	dynamic_commands: CommandSetting[],
 	settings_action?: PluginSettingsAction | null,
 	search_example?: UsageExample_Deserialize | null,
 	alias_group?: AliasGroup | null,
@@ -395,6 +428,9 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
+	settings_view: string | null,
+	live_access: boolean,
+	dynamic_commands: CommandSetting[],
 	settings_action: PluginSettingsAction | null,
 	search_example: UsageExample_Serialize | null,
 	alias_group: AliasGroup | null,
@@ -502,9 +538,9 @@ export type PluginCatalog_Serialize = {
 
 export type PluginChange = PluginChange_Serialize | PluginChange_Deserialize;
 
-export type PluginChange_Deserialize = { kind: "create_profile"; id: string; revision: number; name: string; values: { [key in string]: string }; api_key: string } | { kind: "profile"; id: string; profile_id?: string | null; operation: string; name: string } | { kind: "set"; id: string; profile_id?: string | null; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
+export type PluginChange_Deserialize = { kind: "create_profile"; id: string; revision: number; name: string; values: { [key in string]: string }; api_key: string } | { kind: "profile"; id: string; profile_id?: string | null; operation: string; name: string } | { kind: "set"; id: string; profile_id?: string | null; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "live_access"; id: string; revision: number; enabled: boolean };
 
-export type PluginChange_Serialize = { kind: "create_profile"; id: string; revision: number; name: string; values: { [key in string]: string }; api_key: string } | { kind: "profile"; id: string; profile_id: string | null; operation: string; name: string } | { kind: "set"; id: string; profile_id: string | null; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "save"; link: Quicklink } | { kind: "delete"; id: number; version: number };
+export type PluginChange_Serialize = { kind: "create_profile"; id: string; revision: number; name: string; values: { [key in string]: string }; api_key: string } | { kind: "profile"; id: string; profile_id: string | null; operation: string; name: string } | { kind: "set"; id: string; profile_id: string | null; key: string; value: string } | { kind: "command"; id: string; options: CommandOptions } | { kind: "group_alias"; id: string; alias: string } | { kind: "subcommands"; id: string; command: string; aliases: string[] } | { kind: "reset"; id: string } | { kind: "toggle"; id: string; enabled: boolean } | { kind: "live_access"; id: string; revision: number; enabled: boolean };
 
 export type PluginLoadError = {
 	folder: string,
@@ -519,7 +555,7 @@ export type PluginNotification = {
 	revision: number,
 };
 
-export type PluginPermission = "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read" | "reminders";
+export type PluginPermission = "search:live" | "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read" | "reminders";
 
 export type PluginPresentation = {
 	mode: string,
@@ -544,14 +580,12 @@ export type PluginSettingsAction = {
 
 export type PluginSettings_Deserialize = {
 	modules: ModuleInfo_Deserialize[],
-	links: Quicklink[],
 	plugin_errors: PluginLoadError[],
 	plugins_dir: string,
 };
 
 export type PluginSettings_Serialize = {
 	modules: ModuleInfo_Serialize[],
-	links: Quicklink[],
 	plugin_errors: PluginLoadError[],
 	plugins_dir: string,
 };
@@ -655,16 +689,6 @@ export type ProfileSummary = {
 	id: string,
 	name: string,
 	summary: string,
-};
-
-export type Quicklink = {
-	id: number,
-	name: string,
-	url: string,
-	version: number,
-	options: CommandOptions,
-	icon: string,
-	prompt: string,
 };
 
 export type RankingSettings = {

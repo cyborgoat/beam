@@ -18,7 +18,7 @@ const faqs = [
   },
   {
     question: "Does Beam work offline?",
-    answer: "Yes. You can launch apps, search local files, preview documents and use Calculator offline. Web searches, hosted models, plugin downloads and update checks need an internet connection.",
+    answer: "Yes. You can launch apps, search local files, preview documents and run local plugin commands offline. Web searches, hosted models, plugin downloads and update checks need an internet connection.",
   },
   {
     question: "Do I need an AI account to use Beam?",

@@ -34,7 +34,9 @@ pub(crate) const AI_ID: &str = "ai-chat";
 pub(crate) mod history;
 mod agent;
 pub use agent::*;
-const RESERVED_IDS: &[&str] = &["core", "calculator", "quicklinks"];
+const RESERVED_IDS: &[&str] = &["core"];
+mod live;
+pub use live::*;
 
 static FILE_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -141,7 +143,7 @@ pub fn plugin_load_bundle(
     let full_cmd_id = format!("beam.{plugin_id}/{command_id}");
     let settings_action = plugin.manifest.settings_action.as_ref()
         .is_some_and(|action| action.command_id == command_id);
-    if !settings_action && !plugin.manifest.commands.iter().any(|c| c.id == command_id) {
+    if plugin.manifest.settings_view.as_deref() != Some(&command_id) && !settings_action && !plugin.manifest.commands.iter().any(|c| c.id == command_id) {
         return Err("Plugin command unavailable.".into());
     }
     if let Some(opts) = config.options.commands.get(&full_cmd_id) {
@@ -181,9 +183,9 @@ mod tests {
     #[test]
     fn registry_defaults_and_asset_boundaries() {
         for value in ["", " "] {
-            assert_eq!(registry_url(value).unwrap().as_str(), "https://beam.x21labs.com/plugins/catalog.json");
+            assert_eq!(registry_url(value).unwrap().as_str(), "https://beam.x21labs.com/plugins/catalog-v2.json");
         }
-        let registry = registry_url("https://example.org/plugins/catalog.json").unwrap();
+        let registry = registry_url("https://example.org/plugins/catalog-v2.json").unwrap();
         assert_eq!(
             registry_asset(&registry, "fixture.zip").unwrap(),
             "https://example.org/plugins/fixture.zip"
@@ -352,8 +354,8 @@ mod tests {
     #[test]
     fn rejects_reserved_ids_and_entry_traversal() {
         let dir = tempdir().unwrap();
-        let bad_id = dir.path().join("calc");
-        write_sample_plugin(&bad_id, "calculator", "Fake Calc", "dist/index.js");
+        let bad_id = dir.path().join("reserved");
+        write_sample_plugin(&bad_id, "core", "Fixture", "dist/index.js");
         assert!(load_plugin_dir(&bad_id, PluginSource::User).is_err());
 
         let traversal = dir.path().join("trav");

@@ -77,7 +77,7 @@ test("dev mirrors published archives and reuses matching files", async t => {
   const { entry } = await inspectArchive(bytes, "fixture");
   let downloads = 0;
   const request = async url => {
-    if (url.endsWith("/catalog.json")) return Response.json({ plugins: [entry], revision: "fixture" });
+    if (url.endsWith("/catalog-v2.json")) return Response.json({ plugins: [entry], revision: "fixture" });
     assert.equal(url, entry.downloadUrl);
     downloads++;
     return new Response(bytes);

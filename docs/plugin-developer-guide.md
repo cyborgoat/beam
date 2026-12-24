@@ -97,9 +97,19 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 ```
 
 - `apiVersion` must be `1`
-- Plugin and command IDs must match `^[a-z][a-z0-9_-]{0,39}$`. The plugin IDs `core`, `calculator` and `quicklinks` are reserved.
+- Plugin and command IDs must match `^[a-z][a-z0-9_-]{0,39}$`. The plugin IDs `core` and `ai-chat` are reserved.
 - Set `entry` to `dist/index.js` when using the starter or catalog build.
 - Preferences use the same control kinds as built-in plugins (`text`, `toggle`, `select`, …)
+
+### Live search and embedded settings
+
+Declare `search:live` and pass `onSearch` to `definePlugin`. Wait for the user to enable live search. Beam creates a separate worker without a command RPC channel. It receives the current launcher query in **All**, preferences, aliases, enabled items and an abort signal. Keep matching local, avoid logging queries and return up to 20 results promptly. A stalled search instance is terminated after one second.
+
+Each `SearchResult` needs a declared command or saved item ID and title. Set `instant` for an immediate answer. An optional action can request `copy` with clipboard permission, `url` with open_url permission or `prompt` with a label. Effects require user activation. A prompt resubmits the query with `itemId` and `argument`. Pinned items receive their ID with an empty query.
+
+For persistent commands, also declare `storage`. Use `ctx.searchItems.list()`, `.save(item)` and `.remove(item)` in command handlers. Each item has a stable lowercase ID, name, alias, enabled flag, icon, string data and version. Start at version 0 and keep the versions returned by writes. Use `initialItems` for starter records. Deleting the last saved item keeps the collection empty.
+
+Set `settingsView` to a distinct handler ID outside the launcher commands. Register it under `commands` in `definePlugin`. The host mounts it with `presentation: "settings"` and renders list and form views directly inside the settings page. Add `allowUpload: true` to an icon picker to support custom images.
 
 ### Choose the main command
 
@@ -168,7 +178,7 @@ Start with the [three-view walkthrough](https://github.com/x21labs/beam-plugins/
 
 Downloadable plugins depend on the public SDK and their own dependencies. Keep imports within the package, the SDK, and independent dependencies. The catalog builder rejects imports from sibling plugins. CI builds without a Beam checkout. The launcher build rejects imports from plugin source. The manifest and compiled worker bundle are the integration points for bundled and user-installed plugins.
 
-The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core`, `calculator` and `quicklinks` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Only enabled plugins and enabled links in Quicklinks reserve aliases. Disabling an item keeps its saved alias available for editing. Beam blocks installs, updates, resets and reactivation that would produce an active conflict. For a plugin copied directly into the plugins folder, Beam disables the conflicting plugin so its alias can be edited.
+The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core` and `ai-chat` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Only enabled plugins and enabled links in Quicklinks reserve aliases. Disabling an item keeps its saved alias available for editing. Beam blocks installs, updates, resets and reactivation that would produce an active conflict. For a plugin copied directly into the plugins folder, Beam disables the conflicting plugin so its alias can be edited.
 
 Use `ctx.storage.setJson(key, withReminders(data, reminders))` with a plain object and the complete list of alerts owned by that record. The SDK reserves `$beamReminders` in the saved object. Supply a unique item `id`, an inline `commandId` accepting arguments, local `at` in YYYY-MM-DDTHH:mm format, a short `title` and an optional `subtitle`. The command receives `beam:reminder:<id>` on Open. Avoid sensitive content. Saving an empty list or removing the record cancels its alerts. Use the same helper for reviewed storage effects. Changing the time schedules a new alert. Changing just the title preserves dismissal and snooze.
 
@@ -297,9 +307,9 @@ Capture the actual interface with sample data, consistent dimensions and short l
 
 Include a lowercase hexadecimal SHA-256 digest of the archive in each catalog entry’s `sha256` field. Beam checks this value before extraction. The official registry requires it. Beam installs validated packages directly. The plugin overview identifies newly requested permissions. Each static domain still needs a separate grant in the plugin’s Settings.
 
-In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
+In **Settings → Plugins → Registry → Registry settings**, enter the full HTTPS catalog URL. Clear it and save to restore [Beam’s default catalog](https://beam.x21labs.com/plugins/catalog-v2.json). Browsing, updates, and install links use this selection. The host expects the same JSON format as the generated catalog. Serve the catalog and packages directly without redirects. Use same-origin absolute or relative URLs for packages and previews. The package manifest ID, version and permissions must match its catalog entry. Only a strictly newer semantic version enables Update. Use Install from File for same-version development builds.
 
-For a local install from the [development website](website.md#local-development), run both development servers. To browse local packages in a debug build, enter `http://localhost:3000/plugins/catalog.json` in Registry settings. All builds default to the public x21labs registry when the field is empty. Release builds require HTTPS.
+For a local install from the [development website](website.md#local-development), run both development servers. To browse local packages in a debug build, enter `http://localhost:3000/plugins/catalog-v2.json` in Registry settings. All builds default to the public x21labs registry when the field is empty. Release builds require HTTPS.
 
 ## Show a search example in Overview
 

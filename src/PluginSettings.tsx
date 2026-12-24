@@ -5,7 +5,7 @@ import type { State, Transfer } from "./plugins/usePlugins";
 import { availableUpdates, isPluginUpdate } from "./plugins/updates";
 import { activationConflict, localCommands, localExample } from "./plugins/aliases";
 import { CommandAliases } from "./plugins/CommandAliases";
-import { presentations } from "./plugins/native";
+import { SettingsView } from "./plugins/SettingsView";
 import { formatBytes } from "./formatBytes";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewProfile } from "./plugins/NewProfile";
@@ -19,7 +19,6 @@ import {
   type PluginShowcase_Serialize,
   type Field,
   type ModuleInfo,
-  type Quicklink,
 } from "./bindings";
 import { errorMessage } from "./preferences-client";
 import { cacheCatalogIcons } from "./plugins/catalogIcons";
@@ -171,7 +170,7 @@ function DownloadRow({ transfer }: { transfer: Transfer }) {
     </div>
   </div>;
 }
-const defaultRegistry = "https://beam.x21labs.com/plugins/catalog.json";
+const defaultRegistry = "https://beam.x21labs.com/plugins/catalog-v2.json";
 
 const managementActions = [
   { id: "reset", label: "Reset to Defaults", Icon: RotateCcw },
@@ -223,9 +222,7 @@ function ManagementDialog({ state, target, action, close, trigger, done }: {
   }
   return <ConfirmDialog
     title={reset ? `Reset ${name} to defaults?` : restore ? `Restore bundled ${name}?` : `Uninstall ${name}?`}
-    description={reset ? id === "quicklinks"
-      ? "This enables Quicklinks, restores Wikipedia (wiki) and resets search settings. All saved links will be enabled and their other aliases cleared. Links, icons and prompts are kept. Unsaved edits will be discarded."
-      : "This enables the plugin and restores its original settings and command aliases. Saved data and files are kept."
+    description={reset ? "This enables the plugin and restores its original settings and command aliases. Saved data and files are kept."
       : restore ? "Remove the override and keep your saved data."
       : "Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently."}
     confirmLabel={reset ? "Reset to Defaults" : restore ? "Restore Bundled" : "Uninstall"}
@@ -522,7 +519,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const conflict = module && activationConflict(state.settings, module);
   const [tab, setTab] = useState<"overview" | "commands" | "settings" | "tools">(
     openTools && id === AI_CHAT_ID ? "tools" :
-    (!configure && id !== AI_CHAT_ID) || !module ? "overview" : conflict && !conflict.link ? "commands" : "settings");
+    (!configure && id !== AI_CHAT_ID) || !module ? "overview" : conflict ? "commands" : "settings");
   const [notice, setNotice] = useState("");
   const [action, setAction] = useState<ManagementAction>();
   const [resetVersion, setResetVersion] = useState(0);
@@ -530,8 +527,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const showOverview = !module || tab === "overview" || (tab === "commands" && !module.commands.length);
   const canInstall = entry && (!module || isPluginUpdate(module, entry));
   const fields = module?.fields ?? [];
-  const native = module?.source === "builtin" ? presentations[id] : undefined;
-  const [template, setTemplate] = useState<Quicklink | undefined>(configure ? conflict?.link : undefined);
   const profileField = fields.find(field => field.control.kind === "profiles");
   const profile = profileField?.control.kind === "profiles" ? profileField.control : undefined;
   const profileId = profile?.id;
@@ -553,7 +548,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     }
   }
   const customProxy = fields.some(field => field.key === "network.proxy" && field.value === "Custom");
-  const visible = fields.filter(field => !native?.hidden?.(field, fields) && (field.control.kind !== "proxy" || customProxy));
+  const visible = fields.filter(field => (field.control.kind !== "proxy" || customProxy));
   const settings = visible.filter(field => field !== profileField);
   const groups = Array.from(new Set(settings.map(field => field.group)));
   const keyGroup = settings.find(field => field.key === profile?.summary_preference)?.group
@@ -605,7 +600,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     {notice && <p role="status">{notice}</p>}
     {!action && !creating && !firstProfile && <PluginIssue state={state} id={id}/>}
     {conflict && tab !== "commands" && <Alert>{conflict.issue}
-      {!conflict.link && <Button variant="ghost" onClick={() => setTab("commands")}>Edit alias</Button>}
+      <Button variant="ghost" onClick={() => setTab("commands")}>Edit alias</Button>
     </Alert>}
     {module && <div className="showcase-tabs">
       <button aria-pressed={showOverview} onClick={() => setTab("overview")}>Overview</button>
@@ -614,17 +609,13 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {id === AI_CHAT_ID && <button aria-pressed={tab === "tools"} onClick={() => setTab("tools")}>Tools</button>}
     </div>}
     {showOverview ? <>
-      <PluginGallery previews={native?.previews ?? (showcase?.previews.length ? showcase.previews : entry?.previews ?? [])} classes={{
+      <PluginGallery previews={(showcase?.previews.length ? showcase.previews : entry?.previews ?? [])} classes={{
         gallery: "showcase-gallery", frame: "showcase-frame", options: "showcase-options",
       }}/>
-      {native && module && <native.Overview state={state} module={module} add={link => {
-        setTemplate(link);
-        setTab("settings");
-      }} />}
-      {!native && (module && !module.enabled
+      {(module && !module.enabled
         ? <p className="plugin-about">Enable {name} in Settings to try it in Beam.</p>
         : <CommandHints examples={examples} installed={!!module} />)}
-      {!native && module && !firstProfile && visible.length > 0 && <section className="plugin-section">
+      {module && !firstProfile && visible.length > 0 && <section className="plugin-section">
         <div className="scope-section-header">
           <h2 className="preferences-section-label">Customization</h2>
           <button className="text-button" onClick={event => {
@@ -661,7 +652,15 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || creating || !!conflict}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
-      {native && <native.Settings key={resetVersion} module={module} state={state} initial={template} clear={() => setTemplate(undefined)} />}
+      {module.permissions.includes("search:live") && <section className="plugin-section">
+        <div className="preference-card"><div className="plugin-row">
+          <span>Allow live search</span>
+          <Switch aria-label={"Allow live search for " + name} checked={module.live_access} disabled={busy}
+            onCheckedChange={enabled => void update({ kind: "live_access", id, revision: module.plugin_revision, enabled })}/>
+        </div></div>
+        <p className="plugin-section-hint">Allow {name} to read everything you type in the launcher’s main search box, including private text. You can turn this off at any time.</p>
+      </section>}
+      {module.enabled && module.settings_view && <SettingsView key={resetVersion} module={module} notify={notify}/>}
       {profileField && profile && !firstProfile && <ConnectionProfiles id={id} state={state} label={profileField.group} profile={profile} notify={notify}
         creating={creating} onAdd={() => { state.setError(""); setCreating(true); }}/>}
       {(creating || firstProfile) && profile ? <NewProfile module={module} profile={profile} state={state} onClose={saved => {
@@ -721,7 +720,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     {action && module && <ManagementDialog state={state} target={module} action={action} trigger={trigger}
       close={() => setAction(undefined)} done={message => {
         if (action === "reset") {
-          setTemplate(undefined);
           setResetVersion(version => version + 1);
         } else setTab("overview");
         setNotice(message);

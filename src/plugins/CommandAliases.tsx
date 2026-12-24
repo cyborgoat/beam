@@ -56,7 +56,7 @@ export function CommandAliases({ module, state }: { module: ModuleInfo; state: S
   const group = module.alias_group;
   if (!group) return <section className="plugin-section">
     <h2 className="preferences-section-label">Command aliases</h2>
-    <div className="preference-card">{module.commands.map(cmd =>
+    <div className="preference-card">{[...module.commands, ...module.dynamic_commands].map(cmd =>
       <AliasRow key={cmd.id} label={cmd.name} disabled={state.busy} value={cmd.options.alias}
         validate={value => aliasIssue(state.settings, value, cmd.id)}
         save={value => state.setCommandAlias(cmd.id, value)} />

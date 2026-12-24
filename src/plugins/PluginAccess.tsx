@@ -22,6 +22,8 @@ function permissionLabel(permission: string): string {
       return "Pick files";
     case "files:open":
       return "Open files and show thumbnails";
+    case "search:live":
+      return "Read text typed in launcher search when allowed";
     case "clipboard":
       return "Copy text to the clipboard";
     case "open_url":

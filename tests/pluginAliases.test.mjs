@@ -19,9 +19,9 @@ const group = { alias: "rec", subcommands: { add: ["new"], find: ["all", "list"]
 const plugin = { id: "fixture", name: "Records", enabled: true, commands, alias_group: group };
 const plain = { id: "plain", name: "Library", enabled: true,
   commands: [{ id: "beam.plain/open", name: "Open", options: { enabled: true, alias: "browse" } }] };
-const quicklinks = { id: "quicklinks", enabled: true, commands: [] };
-const docs = { id: 12, name: "Docs", options: { enabled: true, alias: "docs" } };
-const settings = { modules: [plugin, plain, quicklinks], links: [docs] };
+const docs = { id: "beam.saved/12", name: "Docs", options: { enabled: true, alias: "docs" } };
+const saved = { id: "saved", name: "Saved", enabled: true, commands: [], dynamic_commands: [docs] };
+const settings = { modules: [plugin, plain, saved] };
 
 test("only active owners reserve aliases", () => {
   const disabled = settings.modules.map(module => ({ ...module, enabled: false }));
@@ -29,8 +29,8 @@ test("only active owners reserve aliases", () => {
     assert.equal(aliasIssue({ ...settings, modules: disabled }, alias), "");
   }
   const links = [{ ...docs, options: { ...docs.options, enabled: false } }];
-  assert.equal(aliasIssue({ ...settings, links }, "docs"), "");
-  assert.match(aliasIssue(settings, "docs"), /Quicklinks \/ Docs/);
+  assert.equal(aliasIssue({ modules: [plugin, plain, { ...saved, dynamic_commands: links }] }, "docs"), "");
+  assert.match(aliasIssue(settings, "docs"), /Saved \/ Docs/);
   assert.match(aliasIssue(settings, "BROWSE"), /Library \/ Open/);
   assert.match(aliasIssue(settings, "rec"), /Records/);
 });
@@ -38,14 +38,14 @@ test("only active owners reserve aliases", () => {
 test("activation points to the conflicting command, prefix or link", () => {
   assert.equal(activationConflict(settings, plugin), undefined);
   const disabled = { ...plugin, enabled: false, alias_group: { ...group, alias: "docs" } };
-  assert.match(activationConflict(settings, disabled).issue, /Quicklinks .*Docs/);
+  assert.match(activationConflict(settings, disabled).issue, /Saved .*Docs/);
   const link = { ...docs, options: { enabled: true, alias: "BROWSE" } };
-  const off = { ...quicklinks, enabled: false };
-  const result = activationConflict({ modules: [plain, off], links: [link] }, off);
-  assert.equal(result.link, link);
+  const off = { ...saved, enabled: false, dynamic_commands: [link] };
+  const result = activationConflict({ modules: [plain, off] }, off);
+  assert.equal(result.item, link);
   assert.match(result.issue, /Library .*Open/);
   link.options.enabled = false;
-  assert.equal(activationConflict({ modules: [plain, off], links: [link] }, off), undefined);
+  assert.equal(activationConflict({ modules: [plain, off] }, off), undefined);
 });
 
 test("alias editing checks format and global collisions, excluding the current shortcut", () => {
@@ -53,8 +53,8 @@ test("alias editing checks format and global collisions, excluding the current s
   assert.equal(aliasIssue(settings, " REC ", plugin.id), "");
   assert.match(aliasIssue(settings, "DOCS"), /assigned/);
   assert.match(aliasIssue(settings, "browse", plugin.id), /assigned/);
-  assert.match(aliasIssue(settings, "rec", 12), /assigned/);
-  assert.equal(aliasIssue(settings, "docs", 12), "");
+  assert.match(aliasIssue(settings, "rec", docs.id), /assigned/);
+  assert.equal(aliasIssue(settings, "docs", docs.id), "");
 });
 
 test("synonyms are single tokens scoped to the group and can be cleared", () => {

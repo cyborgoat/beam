@@ -300,7 +300,7 @@ mod tests {
             id: "fixture".into(),
             alias: alias.into(),
         };
-        for bad in ["calc", "two words", "a!"] {
+        for bad in ["9bad", "two words", "a!"] {
             assert!(apply_change(&registry, &mut db, prefix(bad)).is_err());
         }
         apply_change(&registry, &mut db, change("find")).unwrap();

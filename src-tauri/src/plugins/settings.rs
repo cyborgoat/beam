@@ -165,22 +165,9 @@ impl Options {
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
             let alias = row.get(1)?;
-            // Declared commands inherit availability from their plugin.
-            // Saved Quicklinks keep their own enabled preference.
             if let Some(command) = options.commands.get_mut(&id) {
                 command.alias = alias;
-                continue;
             }
-            if !id.starts_with("beam.quicklinks/") {
-                continue;
-            }
-            options.commands.insert(
-                id,
-                CommandOptions {
-                    alias,
-                    enabled: row.get(2)?,
-                },
-            );
         }
         Ok(options)
     }
@@ -199,7 +186,6 @@ impl ModuleInfo {
     // Reserve a module's aliases together so a rejected plugin never claims a partial set.
     fn claim_aliases(
         &self,
-        links: &[Quicklink],
         used: &mut HashMap<String, String>,
     ) -> Result<(), String> {
         if !self.enabled {
@@ -225,10 +211,8 @@ impl ModuleInfo {
                 claim(&cmd.options.alias, format!("{} / {}", self.name, cmd.name))?;
             }
         }
-        if self.id == "quicklinks" {
-            for link in links.iter().filter(|l| l.options.enabled) {
-                claim(&link.options.alias, format!("Quicklinks / {}", link.name))?;
-            }
+        for cmd in self.dynamic_commands.iter().filter(|c| c.options.enabled) {
+            claim(&cmd.options.alias, format!("{} / {}", self.name, cmd.name))?;
         }
         used.extend(claims);
         Ok(())
@@ -239,7 +223,7 @@ impl PluginSettings {
     pub(super) fn alias_owners(&self) -> Result<HashMap<String, String>, String> {
         let mut owners = HashMap::new();
         for module in &self.modules {
-            module.claim_aliases(&self.links, &mut owners)?;
+            module.claim_aliases(&mut owners)?;
         }
         Ok(owners)
     }
@@ -263,7 +247,7 @@ impl Registry {
         });
         let mut owners = HashMap::new();
         for module in settings.modules {
-            if let Err(message) = module.claim_aliases(&settings.links, &mut owners) {
+            if let Err(message) = module.claim_aliases(&mut owners) {
                 eprintln!("Disabling {}: {message}", module.id);
                 db.execute(
                     "INSERT OR IGNORE INTO disabled_plugins VALUES (?1)",

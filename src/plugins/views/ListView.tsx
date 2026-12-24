@@ -2,7 +2,7 @@ import type { RowModifiers } from "../batchSelection";
 import { Fragment } from "react";
 import type { ActionItem, ListItem, ListView } from "@beam/plugin-sdk";
 import { Check, Plus } from "lucide-react";
-import { resolveIconGlyph } from "../../PluginIcon";
+import { PluginIcon, resolveIconGlyph } from "../../PluginIcon";
 import { InlineAction } from "../components/InlineAction";
 
 function ListIndicator({
@@ -24,7 +24,7 @@ function ListIndicator({
       aria-hidden="true"
     >
       {leading.kind === "check" && leading.checked !== false && <Check size={12} strokeWidth={2.5} />}
-      {Icon && <Icon size={14} />}
+      {Icon && (leading.icon?.startsWith("upload:") ? <PluginIcon icon={leading.icon} custom /> : <Icon size={14} />)}
     </span>
   );
 

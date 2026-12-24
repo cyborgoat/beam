@@ -1,3 +1,4 @@
+import { isLiveRow, useLiveSearch } from "./plugins/liveSearch";
 import { flushSync } from "react-dom";
 import { titleMatches } from "./titleMatches";
 import { useLauncherLock } from "./useLauncherLock";
@@ -112,7 +113,7 @@ function coreResultGlyph(item: CommandRow) {
 function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("actions" in item) {
-    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={item.plugin} custom={item.plugin === "quicklinks"} /> : <span aria-hidden="true" />;
+    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={isLiveRow(item) ? undefined : item.plugin} custom={isLiveRow(item)} /> : <span aria-hidden="true" />;
     const configurePluginId = item.id.startsWith("beam.core/configure/")
       ? item.id.slice("beam.core/configure/".length)
       : undefined;
@@ -211,7 +212,7 @@ export function App({
   }, [revision]);
   const favoriteIds = useMemo(() => new Set(favorites?.ids), [favorites]);
   const results = hasQuery ? response?.result : favorites?.results;
-  const rows = results?.rows ?? [];
+  const { rows, pending: livePending } = useLiveSearch(native && !hidden && !activePlugin && !showTutorial, pluginRevisions, search, favorites?.ids, results?.rows ?? []);
   const showResults = hasQuery || rows.length > 0;
   const webItem = results?.web;
   const orderedItems = rows.map(row => row.item);
@@ -479,7 +480,7 @@ export function App({
     closeMenu();
     setError("");
     try {
-      const outcome = await commands.runCommand({
+      const outcome = isLiveRow(row) ? await row.provider.run(row, searchTerm, value) : await commands.runCommand({
         id: row.id, version: row.version, action,
         query: searchTerm || ("name" in row ? row.name : ""), scope: hasQuery ? activeScope : "all", argument: value,
       });
@@ -552,7 +553,7 @@ export function App({
 
   function openSelection() {
     if (actionPending.current || surface !== "search") return;
-    if (awaitingResults) {
+    if (awaitingResults || (livePending && !selection)) {
       pendingOpen.queue(search, selection);
       return;
     }
@@ -561,9 +562,9 @@ export function App({
   }
 
   useLayoutEffect(() => {
-    if (surface !== "search" || awaitingResults) return;
+    if (surface !== "search" || awaitingResults || (livePending && !selection)) return;
     if (pendingOpen.take(search, selectedId)) void execute("open");
-  }, [surface, awaitingResults, search, selectedId, pendingOpen]);
+  }, [surface, awaitingResults, livePending, selection, search, selectedId, pendingOpen]);
 
   function backToSearch() {
     setPreview(undefined);

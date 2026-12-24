@@ -72,6 +72,9 @@ fn optional_field<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    pub settings_view: Option<String>,
+    #[serde(default)]
+    pub initial_items: Vec<DynamicItem>,
     pub settings_action: Option<PluginSettingsAction>,
     pub presentation: Option<PluginPresentation>,
     #[serde(default, deserialize_with = "optional_field")]
@@ -205,6 +208,7 @@ pub struct DynamicPlugin {
     pub overriding_bundled: bool,
     pub fingerprint: u32,
     tool_digest: Option<[u8; 32]>,
+    pub search_digest: Option<String>,
 }
 
 fn tool_digest(code: &[u8]) -> [u8; 32] {
@@ -229,6 +233,9 @@ impl DynamicPlugin {
         }
         let code = fs::read_to_string(&self.entry_path)
             .map_err(|err| format!("Could not read plugin bundle: {err}"))?;
+        if self.search_digest.as_ref().is_some_and(|d| *d != search_identity(code.as_bytes())) {
+            return Err("Search worker changed. Reload the plugin.".into());
+        }
         if self.tool_digest.is_some_and(|digest| digest != tool_digest(code.as_bytes())) {
             return Err("The plugin changed on disk. Reload it before using tools.".into());
         }
@@ -714,6 +721,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         }
     }
 
+    validate_search_manifest(&manifest)?;
     let entry_rel = Path::new(manifest.entry.trim());
     if entry_rel.as_os_str().is_empty() || entry_rel.is_absolute() {
         return Err("Plugin entry must be a relative path inside the plugin directory.".into());
@@ -755,10 +763,16 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     } else {
         None
     };
+    let search_digest = if manifest.permissions.contains(&PluginPermission::LiveSearch) {
+        let digest = search_identity(&fs::read(&entry_path).map_err(|e| e.to_string())?);
+        digest.hash(&mut hasher);
+        Some(digest)
+    } else { None };
     let fingerprint = (hasher.finish() as u32).max(1);
 
     Ok(DynamicPlugin {
         entry_names,
+        search_digest,
         tool_digest,
         icon_webp,
         root_dir,

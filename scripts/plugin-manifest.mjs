@@ -2,7 +2,7 @@ import { aliasToken } from "./alias-token.mjs";
 
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
-const permissions = new Set(["network", "calendar:read", "reminders", "storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
+const permissions = new Set(["search:live", "network", "calendar:read", "reminders", "storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
 
 // Both publishing paths consume the same package layout.
 export function validateManifest(manifest, folder) {
@@ -11,7 +11,7 @@ export function validateManifest(manifest, folder) {
   };
   check(manifest?.apiVersion === 1, "apiVersion");
   check(manifest.tools === undefined || typeof manifest.tools === "boolean", "tools");
-  check(slug(manifest.id) && !["core", "calculator", "quicklinks"].includes(manifest.id), "id");
+  check(slug(manifest.id) && !["core"].includes(manifest.id), "id");
   check(label(manifest.name, 64), "name");
   for (const key of ["icon", "description"]) {
     check(manifest[key] === undefined || typeof manifest[key] === "string", key);
@@ -92,6 +92,22 @@ export function validateManifest(manifest, folder) {
   const line = (s, max) => label(s, max) && !/[\x00-\x1f\x7f-\x9f]/.test(s);
   check(Array.isArray(alternateNames) && alternateNames.every(name => line(name, 64)) &&
     (!alternateNames.length || primaryCommand !== undefined || commands.length === 1), "alternateNames");
+  if (manifest.settingsView !== undefined) {
+    check(slug(manifest.settingsView) && !ids.has(manifest.settingsView) &&
+      manifest.settingsView !== manifest.settingsAction?.commandId, "settingsView");
+  }
+  if (manifest.initialItems !== undefined) {
+    check(requested.includes("search:live") && requested.includes("storage") &&
+      Array.isArray(manifest.initialItems) && manifest.initialItems.length <= 32, "initialItems");
+    for (const item of manifest.initialItems) {
+      check(item && /^[a-z0-9_-]{1,40}$/.test(item.id) && !ids.has(item.id) &&
+        label(item.name, 100) && typeof item.enabled === "boolean" && item.version === 0 &&
+        typeof item.data === "string" && label(item.icon, 64) &&
+        (item.alias === "" || aliasToken(item.alias) && !aliases.has(item.alias.toLowerCase())), "initialItems");
+      ids.add(item.id);
+      if (item.alias) aliases.add(item.alias.toLowerCase());
+    }
+  }
   const action = manifest.settingsAction;
   if (action !== undefined) {
     check(slug(action?.commandId) && !ids.has(action.commandId) && line(action.label, 48) &&

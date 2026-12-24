@@ -46,7 +46,7 @@ Choose **Pop Out** in a supported plugin. Beam opens a separate window that stay
 
 ## Does Beam work offline?
 
-Yes. You can launch apps, search local files, preview documents and use Calculator offline. Web searches, hosted models, plugin downloads and update checks need an internet connection.
+Yes. You can launch apps, search local files, preview documents and run local plugin commands offline. Web searches, hosted models, plugin downloads and update checks need an internet connection.
 
 ## What does Beam search on my computer?
 
@@ -67,6 +67,10 @@ Search for part of the file name without filters. Check that its folder and file
 ## Can I use Beam without AI?
 
 Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat.
+
+## Can plugins read my searches?
+
+Only plugins with **Allow live search** enabled receive what you type in the main launcher in **All**. Check each plugin’s Settings tab to turn access off. See [Live search](plugins.md#live-search).
 
 ## Can plugins recover unfinished edits?
 

@@ -17,6 +17,7 @@ export function IconPicker({
   onChange(value: string): void;
   custom?: boolean;
 }) {
+  const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
@@ -80,6 +81,19 @@ export function IconPicker({
         {selected?.label ?? "Custom"}
         <ChevronDown size={14} />
       </Button>
+      {custom && <label className="text-button">Upload icon
+        <input type="file" hidden accept="image/png,image/webp,image/jpeg" onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          if (file.size > 512 * 1024) return setError("Choose an image up to 512 KB.");
+          const reader = new FileReader();
+          reader.onload = () => { setError(""); onChange("upload:" + String(reader.result).split(",")[1]); };
+          reader.onerror = () => setError("Could not read image.");
+          reader.readAsDataURL(file);
+        }}/>
+      </label>}
+      {error && <span role="alert">{error}</span>}
       {open && (
         <div className="icon-panel">
           <Input

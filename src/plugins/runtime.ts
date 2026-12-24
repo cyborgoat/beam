@@ -12,33 +12,7 @@ import type {
 import { commands, type PluginBundle, type PluginPermission } from "../bindings";
 import { errorMessage } from "../preferences-client";
 
-const SANDBOX_BOOTSTRAP = `"use strict";
-(() => {
-  const blocked = [
-    "fetch",
-    "XMLHttpRequest",
-    "WebSocket",
-    "EventSource",
-    "importScripts",
-    "indexedDB",
-    "caches",
-    "openDatabase",
-  ];
-  for (const key of blocked) {
-    try {
-      Object.defineProperty(globalThis, key, {
-        value: undefined,
-        configurable: false,
-        writable: false,
-      });
-    } catch {
-      try {
-        globalThis[key] = undefined;
-      } catch {}
-    }
-  }
-})();
-`;
+import { SANDBOX_BOOTSTRAP } from "./sandbox";
 
 export interface TabMount {
   presentation: "tab" | "picker";
@@ -107,6 +81,7 @@ export class PluginSession {
     private readonly callbacks: PluginSessionCallbacks,
     private readonly tab?: TabMount,
     private readonly sideContext?: (chatId: string) => SideContext,
+    private readonly settings = false,
   ) {}
 
   async refresh(force = false): Promise<void> {
@@ -349,7 +324,7 @@ export class PluginSession {
       this.awaitStartup(rpcTimeoutMs() + 5_000, "Plugin did not finish initializing.");
       this.post({
         type: "mount",
-        presentation: this.tab?.presentation ?? "inline",
+        presentation: this.settings ? "settings" : this.tab?.presentation ?? "inline",
         documentId: this.tab?.documentId,
         openDocuments: this.tab?.openDocuments,
         snapshot: this.tab?.snapshot,
@@ -488,6 +463,9 @@ export class PluginSession {
           result = await (["search", "read", "read_document", "open"].includes(request.kind) ? response : this.trackWrite(response));
           break;
         }
+        case "search.items":
+          result = await this.trackWrite(commands.pluginSearchItems(this.pluginId, revision, String(args.change)));
+          break;
         case "storage.get":
           result = await commands.pluginStorageGet(this.pluginId, revision, String(args.key ?? ""));
           if (this.bundle.tools && this.worker === worker && !String(args.key).startsWith("draft:")) this.snapshots.set(String(args.key), result as string | null);
@@ -535,7 +513,7 @@ export class PluginSession {
           } else {
             await navigator.clipboard.writeText(String(args.text ?? ""));
           }
-          if (!this.tab && args.hide && this.worker === worker) {
+          if (!this.settings && !this.tab && args.hide && this.worker === worker) {
             await commands.hideWindow();
           }
           break;
@@ -555,7 +533,7 @@ export class PluginSession {
           if (this.worker === worker) this.callbacks.onPop();
           break;
         case "nav.close":
-          if (!this.tab) await commands.hideWindow();
+          if (!this.settings && !this.tab) await commands.hideWindow();
           if (this.worker === worker) this.callbacks.onPop();
           break;
         default:

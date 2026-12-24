@@ -1,6 +1,6 @@
 # Plugins and commands
 
-Beam includes Calculator, Quicklinks and [Beam AI](ai-chat.md). Install additional commands from the [plugin directory](https://beam.x21labs.com/plugins) or from a package you trust.
+Beam includes [Beam AI](ai-chat.md) and preinstalls a set of standard plugins. You can update, uninstall and reinstall the standard plugins. Upgrading Beam keeps your installed versions and respects removals. Install additional commands from the [plugin directory](https://beam.x21labs.com/plugins) or from a package you trust.
 
 ## Install a plugin
 
@@ -21,9 +21,15 @@ Other commands show their plugin’s name on the right. When a shortcut hint occ
 
 Open the installed plugin’s **Commands** tab and give a command an alias. A plugin with grouped commands has one main alias. Type it in Beam to see the available subcommands.
 
-Enabled commands and Quicklinks share aliases. If Beam reports a conflict, choose **Fix alias** in Installed or rename the existing alias. Disabling a plugin frees its alias while keeping the saved value.
+Enabled commands and saved plugin items share aliases. If Beam reports a conflict, choose **Fix alias** in Installed or rename the existing alias. Disabling a plugin frees its alias while keeping the saved value.
 
-**Reset to Defaults** re-enables a plugin and restores its default settings and command aliases. For Quicklinks, this keeps saved links, icons and prompts, enables the links, restores `wiki` for Wikipedia and clears other link aliases.
+**Reset to Defaults** re-enables a plugin and restores its default settings and command aliases. Saved items and files are kept.
+
+## Live search
+
+**Allow live search** lets a plugin read everything you type in the main launcher search box in **All**. That can include private text. Verified plugins included with Beam may start with this permission enabled. Other installations require your consent.
+
+Open the plugin’s **Settings** tab to grant or revoke access. Recheck this permission after an update changes the worker code or after a local reinstall. When access is off, you can still open ordinary commands explicitly.
 
 ## Edit in a separate window
 
