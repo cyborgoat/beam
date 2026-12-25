@@ -257,8 +257,8 @@ impl DynamicPlugin {
         }).map(|cmd| cmd.id.as_str())
     }
 
-    pub(super) fn command_full_id(&self, command_id: &str) -> String {
-        format!("beam.{}/{}", self.manifest.id, command_id)
+    pub(super) fn command_full_id(&self, key: &str) -> String {
+        crate::plugins::command_id(self.id(), key)
     }
 }
 
@@ -427,9 +427,8 @@ impl Plugin for DynamicPlugin {
         else {
             return Err("Unknown plugin command".into());
         };
-        if cmd_key.starts_with("widget/") {
-            return self.widget_command(cmd_key).map(|(_, effect)| effect)
-                .ok_or_else(|| "Widget unavailable.".into());
+        if let Some((_, effect)) = self.widget_command(cmd_key) {
+            return Ok(effect);
         }
         let cmd = self
             .manifest
@@ -827,7 +826,7 @@ pub(super) fn discover_changed(
                 .and_then(|n| n.to_str())
                 .unwrap_or("unknown")
                 .to_owned();
-            // Keep old installations on disk for downgrades. Never execute the override.
+            // Only the app bundle may supply the privileged Beam AI worker.
             if folder_name == AI_ID && source == PluginSource::User { continue; }
             let source = if folder_name == AI_ID { PluginSource::Builtin } else { source };
             if folder_name.starts_with('.') {

@@ -135,6 +135,10 @@ enum Effect {
     },
 }
 
+fn command_id(plugin: &str, key: &str) -> String {
+    format!("beam.{plugin}/{key}")
+}
+
 trait Plugin: Send + Sync {
     fn id(&self) -> &str;
     fn name(&self) -> &str;
@@ -163,7 +167,7 @@ trait Plugin: Send + Sync {
     fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String>;
     fn row(&self, key: &str, name: &str, subtitle: &str, label: &str) -> CommandRow {
         CommandRow {
-            id: format!("beam.{}/{key}", self.id()),
+            id: command_id(self.id(), key),
             plugin: self.id().into(),
             source: PluginSource::Builtin,
             group: self.name().into(),

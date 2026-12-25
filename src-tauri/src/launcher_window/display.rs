@@ -80,10 +80,10 @@ pub(super) fn configure_macos_launcher_window(window: &WebviewWindow) {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) type LauncherScreen = objc2::rc::Retained<objc2_app_kit::NSScreen>;
+pub(crate) type LauncherScreen = objc2::rc::Retained<objc2_app_kit::NSScreen>;
 
 #[cfg(target_os = "macos")]
-pub(super) fn launcher_screen(_window: &WebviewWindow) -> Option<LauncherScreen> {
+pub(crate) fn launcher_screen(_window: &WebviewWindow) -> Option<LauncherScreen> {
     use objc2_app_kit::{NSEvent, NSScreen};
 
     let main_thread = objc2::MainThreadMarker::new()?;
@@ -155,7 +155,7 @@ pub(super) fn position_launcher(window: &WebviewWindow, screen: &LauncherScreen)
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) type LauncherScreen = tauri::Monitor;
+pub(crate) type LauncherScreen = tauri::Monitor;
 
 #[cfg(any(target_os = "windows", test))]
 pub(super) fn is_desktop_class(class: &[u16]) -> bool {
@@ -209,7 +209,7 @@ fn foreground_monitor(window: &WebviewWindow) -> Option<LauncherScreen> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn launcher_screen(window: &WebviewWindow) -> Option<LauncherScreen> {
+pub(crate) fn launcher_screen(window: &WebviewWindow) -> Option<LauncherScreen> {
     #[cfg(target_os = "windows")]
     if let Some(monitor) = foreground_monitor(window) {
         return Some(monitor);

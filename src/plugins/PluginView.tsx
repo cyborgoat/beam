@@ -1,26 +1,29 @@
 import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
-import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
+import { AI_CHAT_ID } from "../ai/access";
 import { watchChanges, type DataChange } from "../ai/dataChanges";
 import { SideChat } from "../ai/SideChat";
 import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
-import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
+import { shortcuts, type ListItem } from "@beam/plugin-sdk";
 import { ExternalLink, Check, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, Settings, X } from "lucide-react";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LauncherLock } from "../useLauncherLock";
 import { PendingOpen } from "../launcherActivation";
 import { useWidgetActions } from "../widgets/useWidgetActions";
-import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
+import { usePluginActions } from "./usePluginActions";
+import { usePluginFilter } from "./usePluginFilter";
+import { usePluginFocus } from "./usePluginFocus";
+import { usePluginKeyboard } from "./usePluginKeyboard";
 import type { Drafts } from "../ai/chatDraft";
-import { backStep, moveSelection, ownsEscape } from "./navigation";
+import { backStep } from "./navigation";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
 import { errorMessage } from "../preferences-client";
-import { actionKeys, canRunActionShortcut, formatShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
+import { actionKeys, formatShortcut } from "../shortcuts";
 import { Button, ConfirmDialog, Select } from "../ui/controls";
-import { boundAction, hasSelectableRows, primaryAction, resolveActions, toPanelEntry, type ViewAction } from "./actions";
+import { hasSelectableRows, primaryAction, toPanelEntry, type ViewAction } from "./actions";
 import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
 import { beamChatActions, History, type ChatMenu } from "./views/ChatSessions";
@@ -33,7 +36,7 @@ import { useTablePage } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
 import "./views.css";
 import "./compact.css";
-import { capturePosition, restorePosition, useDetach, type EditorTab } from "./editorTransfer";
+import { capturePosition, useDetach, type EditorTab } from "./editorTransfer";
 import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
 
@@ -90,20 +93,12 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const [multi, setMulti] = useState<RowSelection>();
   const [actionMenu, setActionMenu] = useState<ChatMenu>(null);
   const actionsOpen = actionMenu === "actions";
-  const [filterId, setFilterId] = useState<string>();
-  const [filterQuery, setFilterQuery] = useState("");
-  const [filterActiveIndex, setFilterActiveIndex] = useState(0);
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
   const [confirmation, setConfirmation] = useState<(ViewAction & { generation: number; leaving?: boolean }) | null>(null);
   const [pendingOpen] = useState(() => new PendingOpen<number>());
   const [searchEdit, setSearchEdit] = useState<{ eventId: number; value: string; choice?: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const firstFormInputRef = useRef<HTMLInputElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
-  const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const filterPopoverRef = useRef<HTMLDivElement>(null);
-  const filterInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | undefined>(undefined);
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -177,14 +172,24 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   }, [sideOpen, onSideChat]);
   const hasEditor = view?.kind === "form" || chat || transform;
   const list = view?.kind === "list" ? view : undefined;
-  const mainFilter = view?.kind === "calendar" ? view.filter : list?.filter;
-  const filters = list?.controls?.flatMap(c => c.kind === "filter" ? [c.filter] : []);
-  const activeFilter = mainFilter?.id === filterId ? mainFilter : filters?.find(f => f.id === filterId);
-  const filterOpen = !!activeFilter;
-  const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
+  const closeActions = useCallback(() => setActionMenu(null), []);
+  const clearSelection = useCallback(() => setMulti(undefined), []);
   const pendingSearch = searchEdit && searchEdit.eventId > acknowledgedEvent ? searchEdit.value : undefined;
   const searchValue = searchable ? pendingSearch ?? searchable.searchValue ?? "" : "";
+  // A selector or an inline action can change the results just like a query edit.
+  const trackListChange = useCallback((eventId: number | undefined, value = searchValue) => {
+    pendingOpen.cancel();
+    if (eventId !== undefined) setSearchEdit({ eventId, value });
+  }, [pendingOpen, searchValue]);
 
+  const filter = usePluginFilter(view, dispatch, closeActions, clearSelection, trackListChange);
+  const { mainFilter, activeFilter, filterOpen, setFilterId, toggleFilter } = filter;
+  const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
+
+  const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
+  const { searchInputRef, firstFormInputRef, focusTarget, restoreWidgetFocus } = usePluginFocus({
+    view, tab, active, moving, summonTick, hasPairedControls: !!paired, overlay, filter, lastField, contentRef,
+  });
   useEffect(() => {
     setActionMenu(null);
     setFilterId(undefined);
@@ -207,16 +212,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     trackListChange(sessionRef.current?.dispatch({ type: "search_change", value }), value);
   }
 
-  // A selector or an inline action can change the results just like a query edit.
-  function trackListChange(eventId: number | undefined, value = searchValue) {
-    pendingOpen.cancel();
-    if (eventId !== undefined) setSearchEdit({ eventId, value });
-  }
-
-  const focusTarget = useCallback(() =>
-    searchInputRef.current ?? contentRef.current?.querySelector<HTMLElement>("[data-field-focus] button, input[data-field-focus]") ??
-      firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, []);
-
   const toggleSide = useCallback(() => {
     if (sideOpen) {
       setSide("collapsed");
@@ -232,48 +227,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     }
   }, [sideOpen, focusTarget]);
 
-  const formLayout = view?.kind === "form" ? view.layout : undefined;
-  const hasPairedControls = !!paired;
-  const previousSummon = useRef(summonTick);
-  // The active layer owns focus. Do not refocus the editor on every worker render.
-  const restoreWidgetFocus = useRef(false);
-  const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
-  useLayoutEffect(() => {
-    const resuming = previousSummon.current !== summonTick;
-    previousSummon.current = summonTick;
-    if (!active || moving) return;
-    if (!overlay && document.activeElement?.closest(".ext-side-chat")) return;
-    // A shortcut can bring the same WebView back with its selection intact.
-    // Only recover a field if the platform dropped DOM focus during the switch.
-    if (resuming && !tab) {
-      if (document.activeElement !== document.body) return;
-      if (!overlay && lastField.current instanceof HTMLElement && lastField.current.isConnected) {
-        lastField.current.focus({ preventScroll: true });
-        return;
-      }
-    }
-    if (tab?.position && view?.kind === "form" && view.editor && contentRef.current && !overlay) {
-      restorePosition(contentRef.current, tab.position);
-      tab.position = undefined;
-      return;
-    }
-    if (!overlay && restoreWidgetFocus.current) {
-      restoreWidgetFocus.current = false;
-      if (lastField.current instanceof HTMLElement && lastField.current.isConnected) {
-        lastField.current.focus({ preventScroll: true });
-        return;
-      }
-    }
-    if (overlay === "filter") filterInputRef.current?.focus();
-    else if (!overlay) focusTarget()?.focus({ preventScroll: true });
-  }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, lastField, focusTarget, overlay, filterId]);
-  useFocusRecovery(
-    active && !moving && (overlay === "filter" || !overlay),
-    () => overlay === "filter" ? filterInputRef.current : focusTarget(),
-    overlay === "filter" ? handleFilterKeyDown : handleKeyDown,
-    view?.kind === "form" ? "escape" : "all",
-  );
-
   useLayoutEffect(() => {
     if (!active) {
       setActionMenu(null);
@@ -282,26 +235,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       pendingOpen.cancel();
     }
   }, [active, pendingOpen]);
-
-  // Close filter popover on outside click.
-  useEffect(() => {
-    if (!filterOpen) return;
-    function onPointerDown(event: MouseEvent) {
-      const targetNode = event.target as Node | null;
-      if (
-        filterPopoverRef.current &&
-        targetNode &&
-        !filterPopoverRef.current.contains(targetNode) &&
-        !filterTriggerRef.current?.contains(targetNode)
-      ) {
-        setFilterId(undefined);
-      }
-    }
-    window.addEventListener("mousedown", onPointerDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-    };
-  }, [filterOpen]);
 
   const flatListItems: ListItem[] = useMemo(() => {
     if (view?.kind === "table") return table.rows;
@@ -456,104 +389,16 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     (searchInputRef.current ?? contentRef.current)?.focus({ preventScroll: true });
   }
 
-  const sampler = view?.kind === "form" && !tab
-    ? view.fields.flatMap(field => field.kind === "text" && field.pickColor ? [field.pickColor] : [])[0] : undefined;
-  const sampling = useRef(false);
-  const sampledOnLaunch = useRef(false);
-  const sample = useCallback(async (actionId: string) => {
-    const session = sessionRef.current;
-    if (sampling.current || !session) return;
-    sampling.current = true;
-    try {
-      const color = await commands.pluginPickColor();
-      if (session === sessionRef.current && color) session.dispatch({ type: "action", actionId, payload: color });
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      sampling.current = false;
-    }
-  }, [sessionRef, setError]);
-  useEffect(() => {
-    if (!view || sampledOnLaunch.current) return;
-    sampledOnLaunch.current = true;
-    if (sampler?.launchCommand === target.commandId) void sample(sampler.id);
-  }, [view, sampler, sample, target.commandId]);
-
-  const runAction = useCallback(({ action, itemId, itemIds }: ViewAction, confirmed?: true) => {
-    if (action.id === sampler?.id) return void sample(action.id);
-    if (target.pluginId === AI_CHAT_ID && action.id.startsWith("agent.open.") && action.payload) {
-      void openAgentDestination(action.payload)
-        .catch(reason => setError(errorMessage(reason)));
-      return;
-    }
-    if (view?.kind === "form" && (action.id === view.submitActionId || action.id === view.footerActionIds?.[0])) {
-      // Footer actions and keyboard shortcuts bypass the browser's submit validation.
-      const incomplete = contentRef.current?.querySelector<HTMLInputElement>('.ext-form input[type="datetime-local"]:invalid');
-      if (incomplete) {
-        incomplete.reportValidity();
-        return;
-      }
-    }
-    if (view?.kind === "form" && action.id === view.submitActionId) {
-      const inputs = contentRef.current?.querySelectorAll<HTMLInputElement>(".ext-form input[data-masked-field]");
-      const maskedValues = inputs?.length
-        ? Object.fromEntries(Array.from(inputs, input => [input.dataset.maskedField!, input.value]))
-        : undefined;
-      sessionRef.current?.dispatch({ type: "form_submit", actionId: action.id, confirmed, maskedValues });
-      return;
-    }
-    if (itemIds) setMulti(undefined);
-    const eventId = sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId, itemIds, payload: action.payload, confirmed });
-    if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
-      trackListChange(eventId);
-    }
-  }, [sampler, sample, sessionRef, view, searchValue, searchable, target.pluginId, setError]);
-
-  const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
-    if (!view) return;
+  const beforeAction = useCallback(() => {
     pendingOpen.cancel();
-    setActionMenu(null);
-    const entry = batch?.find(candidate => candidate.action === action) ?? { action, itemId };
-    if (action.confirmation) {
-      setConfirmation({ ...entry, generation });
-      return;
-    }
-    runAction(entry);
-    searchInputRef.current?.focus({ preventScroll: true });
-  }, [batch, generation, pendingOpen, runAction, view]);
-
-  const filterGroupsFiltered = useMemo(() => {
-    if (!activeFilter) return [];
-    const q = filterQuery.trim().toLowerCase();
-    return activeFilter.groups
-      .map((group) => ({
-        ...group,
-        options: q
-          ? group.options.filter((opt) => opt.label.toLowerCase().includes(q))
-          : group.options,
-      }))
-      .filter((group) => group.options.length > 0);
-  }, [activeFilter, filterQuery]);
-
-  const flatFilterOptions: FilterOption[] = useMemo(
-    () => filterGroupsFiltered.flatMap((group) => group.options),
-    [filterGroupsFiltered],
-  );
-
-  const safeFilterIndex = flatFilterOptions.length
-    ? Math.min(filterActiveIndex, flatFilterOptions.length - 1)
-    : 0;
-
-  useLayoutEffect(() => {
-    filterPopoverRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
-  }, [safeFilterIndex, filterId, filterQuery]);
-
-  const activePrimaryAction = batch ? batch.find(entry => entry.action.style !== "destructive") :
-    view ? primaryAction(view, selectedItem) : undefined;
-  const availableActions = useMemo(() => batch ?? (view ? resolveActions(view, selectedItem) : []), [batch, view, selectedItem]);
-
-  const [footerAction, iconAction] = view?.kind === "form"
-    ? view.footerActionIds?.map(id => view.actions?.find(action => action.id === id)) ?? [] : [];
+    closeActions();
+  }, [pendingOpen, closeActions]);
+  const confirmAction = useCallback((entry: ViewAction) => setConfirmation({ ...entry, generation }), [generation]);
+  const actions = usePluginActions({
+    view, target, detached: !!tab, sessionRef, contentRef, searchInputRef, batch, selectedItem, setError,
+    clearSelection, trackListChange, beforeAction, confirm: confirmAction,
+  });
+  const { activePrimaryAction, availableActions, footerAction, iconAction, dispatchAction, runAction } = actions;
   const footerKeys = footerAction && actionKeys(footerAction);
   const FooterIcon = footerAction?.icon && resolveIconGlyph(footerAction.icon);
 
@@ -579,8 +424,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       activatePrimary();
     }
   }, [overlay, view, error, searchEdit, pendingSearch, pendingOpen]);
-
-  const closeActions = useCallback(() => setActionMenu(null), []);
 
   const configurePlugin = useCallback(() => {
     setActionMenu(null);
@@ -622,61 +465,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     return entries;
   }, [availableActions, widgetActions, chat, setupRequired, chatSessions, drafts, dispatch, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
 
-  function toggleFilter(id: string, button: HTMLButtonElement) {
-    filterTriggerRef.current = button;
-    setActionMenu(null);
-    setFilterId(filterId === id ? undefined : id);
-    setFilterQuery("");
-    setFilterActiveIndex(0);
-  }
-
-  function selectFilterOption(option: FilterOption) {
-    if (!activeFilter) return;
-    setMulti(undefined);
-    const eventId = sessionRef.current?.dispatch({
-      type: "filter_change",
-      filterId: activeFilter.id,
-      value: option.value,
-    });
-    if (activeFilter !== mainFilter) trackListChange(eventId);
-    if (!option.value.startsWith("toggle:")) {
-      setFilterId(undefined);
-      setFilterQuery("");
-    }
-  }
-
-  function handleFilterKeyDown(event: LauncherKey) {
-    if (ignoreKey(event)) return;
-    if (event.key === "Escape" || isEmptyBackspace(event, filterQuery)) {
-      event.preventDefault();
-      event.stopPropagation();
-      setFilterId(undefined);
-      return;
-    }
-    if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (flatFilterOptions.length) {
-        setFilterActiveIndex((i) => (i + 1) % flatFilterOptions.length);
-      }
-      return;
-    }
-    if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (flatFilterOptions.length) {
-        setFilterActiveIndex((i) => (i - 1 + flatFilterOptions.length) % flatFilterOptions.length);
-      }
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      const chosen = flatFilterOptions[safeFilterIndex];
-      if (chosen && !event.repeat) selectFilterOption(chosen);
-    }
-  }
-
   function navigateBack(discard = false) {
     if (!active || moving || (pendingConfirmation && !discard) || pendingHandoff) return;
     pendingOpen.cancel();
@@ -709,109 +497,18 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     }
   }
 
-  function handleKeyDown(event: LauncherKey) {
-    if (!active || moving || ignoreKey(event) || pendingConfirmation || pendingHandoff) return;
-    if (detachable && matchesShortcut(event, "mod+shift+Enter")) {
-      event.preventDefault();
-      if (!event.repeat) void detach(false);
-      return;
-    }
-
-    if (ownsEscape(event.target)) return;
-    if (canAsk && matchesShortcut(event, askShortcut)) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!event.repeat) toggleSide();
-      return;
-    }
-    if (view && matchesShortcut(event, launcherShortcuts.actions)) {
-      event.preventDefault();
-      if (event.repeat) return;
-      setFilterId(undefined);
-      setActionMenu(current => current === "actions" ? null : "actions");
-      return;
-    }
-
-    const backspace = !actionsOpen && !hasEditor &&
-      (event.target === searchInputRef.current || !(event.target instanceof Element &&
-        event.target.closest("input, textarea, select, [contenteditable]"))) &&
-      isEmptyBackspace(event, filterOpen ? filterQuery : searchValue);
-    if (event.key === "Escape" || backspace) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!event.repeat) navigateBack();
-      return;
-    }
-
-    if (!view || actionMenu || filterOpen) return;
-
-    if (view.kind === "form" && (matchesShortcut(event, shortcuts.submit) ||
-        matchesShortcut(event, activePrimaryAction?.action.keybinding))) {
-      event.preventDefault();
-      const action = footerAction?.keybinding === shortcuts.submit && matchesShortcut(event, shortcuts.submit)
-        ? footerAction : activePrimaryAction?.action;
-      if (!event.repeat && action) dispatchAction(action);
-      return;
-    }
-
-    const element = event.target instanceof HTMLElement ? event.target : null;
-    const editing = element !== searchInputRef.current && element?.closest("input, textarea, select, [contenteditable]");
-    if (batchActions?.length && flatListItems.length > 1 && !editing && pendingSearch === undefined &&
-        !(element === searchInputRef.current && searchValue) && matchesShortcut(event, "mod+KeyA")) {
-      event.preventDefault();
-      setMulti({ anchor: selectedItem.id, ids: new Set(flatListItems.map(item => item.id)) });
-      return;
-    }
-    const modified = event.metaKey || event.ctrlKey || event.altKey;
-    if (sampler?.keybinding && matchesShortcut(event, sampler.keybinding)) {
-      event.preventDefault();
-      if (!event.repeat) dispatchAction(sampler);
-      return;
-    }
-    if (editing && view.sensitiveSession && matchesShortcut(event, "mod+KeyL")) {
-      const lock = boundAction(event, availableActions);
-      if (lock) {
-        event.preventDefault();
-        if (!event.repeat) dispatchAction(lock.action, lock.itemId);
-        return;
-      }
-    }
-    if (!editing && canRunActionShortcut(event, element === searchInputRef.current ? searchInputRef.current : null)) {
-      const bound = boundAction(event, availableActions);
-      if (bound) {
-        event.preventDefault();
-        if (!event.repeat) dispatchAction(bound.action, bound.itemId);
-        return;
-      }
-    }
-
-    if (view.kind === "form" || editing || element?.closest("button, a")) return;
-
-    if (flatListItems.length) {
-      if (view.kind === "grid" && !modified && !event.shiftKey && !searchValue &&
-          (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-        event.preventDefault();
-        const step = event.key === "ArrowLeft" ? -1 : 1;
-        selectItem(flatListItems[(selectedIndex + step + flatListItems.length) % flatListItems.length].id);
-        return;
-      }
-      const nav = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n") ? 1
-        : event.key === "ArrowUp" || (event.ctrlKey && event.key === "p") ? -1 : 0;
-      if (nav) {
-        event.preventDefault();
-        const step = view.kind === "grid" ? view.columns : 1;
-        const index = moveSelection(selectedIndex, flatListItems.length, nav, step);
-        if (batchActions?.length && event.shiftKey && (selectedIndex + nav < 0 || selectedIndex + nav >= flatListItems.length)) return;
-        selectItem(flatListItems[index].id, event.shiftKey ? event : undefined);
-        return;
-      }
-    }
-
-    if (!batch && !modified && !event.shiftKey && event.key === "Enter" && (activePrimaryAction || pendingSearch !== undefined)) {
-      event.preventDefault();
-      if (!event.repeat) activatePrimary();
-    }
+  function toggleActions() {
+    setFilterId(undefined);
+    setActionMenu(current => current === "actions" ? null : "actions");
   }
+
+  const handleKeyDown = usePluginKeyboard({
+    enabled: active && !moving, view, overlay, hasEditor, filter, actions,
+    actionsShortcut: launcherShortcuts.actions, toggleActions,
+    detach: detachable ? () => void detach(false) : undefined, toggleSide: canAsk ? toggleSide : undefined,
+    navigateBack, searchInputRef, focusTarget, searchValue, pendingSearch, flatListItems, selectedIndex,
+    canBatch: !!batchActions?.length, batch: !!batch, setMulti, selectItem, activatePrimary,
+  });
 
   const documentForm = view?.kind === "form" && view.layout === "document";
   const statusBadge = view?.kind === "form" ? view.statusBadge : undefined;
@@ -863,10 +560,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       aria-haspopup="menu"
       aria-expanded={!!actionMenu}
       aria-keyshortcuts={launcherShortcuts.actions}
-      onClick={() => {
-        setFilterId(undefined);
-        setActionMenu(current => current === "actions" ? null : "actions");
-      }}
+      onClick={toggleActions}
     >
       {chat ? <Ellipsis size={18} aria-hidden="true" /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
     </button>
@@ -989,83 +683,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         {!headerTools && !paired && tools}
         {view && view.kind !== "detail" && view.kind !== "transform" && view.kind !== "chat" &&
           view.status && <Status status={view.status} />}
-        {activeFilter && (
-          <div
-            ref={filterPopoverRef}
-            className="ext-filter-popover"
-            role="dialog"
-            aria-label={activeFilter.label} data-control={activeFilter !== mainFilter || undefined}
-            data-first={activeFilter === filters?.[0] || undefined}
-            onKeyDown={handleFilterKeyDown}
-          >
-            {activeFilter.searchable !== false && (
-              <div className="ext-filter-search">
-                <input
-                  ref={filterInputRef}
-                  type="text"
-                  value={filterQuery}
-                  placeholder={activeFilter.placeholder ?? "Search…"}
-                  aria-label={"Search " + activeFilter.label}
-                  onChange={(event) => {
-                    setFilterQuery(event.target.value);
-                    setFilterActiveIndex(0);
-                  }}
-                />
-              </div>
-            )}
-            <div className="ext-filter-list" role="menu">
-              {(() => {
-                let cursor = 0;
-                return filterGroupsFiltered.length > 0 ? (
-                  filterGroupsFiltered.map((group, gIdx) => (
-                    <Fragment key={group.title ?? `g-${gIdx}`}>
-                      {gIdx > 0 && <div className="ext-filter-divider" role="separator" />}
-                      {group.title && <div className="ext-filter-group-label">{group.title}</div>}
-                      {group.options.map((option) => {
-                        const idx = cursor++;
-                        const active = idx === safeFilterIndex;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            role={option.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                            aria-checked={option.checked}
-                            className={"ext-filter-option" + (active ? " is-active" : "")}
-                            onMouseEnter={() => setFilterActiveIndex(idx)}
-                            onClick={() => selectFilterOption(option)}
-                          >
-                            {option.checked !== undefined && (
-                              <span className={"ext-filter-check" + (option.checked ? " is-checked" : "")}>
-                                {option.checked && <Check size={11} strokeWidth={2.5} />}
-                              </span>
-                            )}
-                            {option.color ? (
-                              <span
-                                className={`ext-dot ext-color-${option.color}`}
-                                aria-hidden="true"
-                              />
-                            ) : option.icon ? (
-                              (() => {
-                                const Icon = resolveIconGlyph(option.icon);
-                                return <Icon size={14} className="ext-filter-icon" aria-hidden="true" />;
-                              })()
-                            ) : null}
-                            <span className="ext-filter-option-label">{option.label}</span>
-                            {option.count !== undefined && (
-                              <span className="ext-filter-count">{option.count}</span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </Fragment>
-                  ))
-                ) : (
-                  <div className="action-panel-empty">No matching filters</div>
-                );
-              })()}
-            </div>
-          </div>
-        )}
+        {filter.popover}
 
         {!view && !error && (
           <div className="empty-state ext-loading">

@@ -245,7 +245,7 @@ fn transition(
         if install.is_none_or(|(_, source, _)| source == "file") {
             tx.execute("DELETE FROM plugin_search_access WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
-            tx.execute("DELETE FROM desktop_widgets WHERE plugin=?1", [id])
+            tx.execute("DELETE FROM widget_placements WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
         }
         if purge {

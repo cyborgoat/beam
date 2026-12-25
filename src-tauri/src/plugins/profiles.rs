@@ -1,15 +1,13 @@
 use super::*;
 use rusqlite::{params, Connection, OptionalExtension};
 
-const PROFILES: &str = "network.profiles";
+const PROFILES: &str = "network.connections";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Profile {
     pub id: String,
     pub name: String,
-    // None identifies profiles saved before key presence was tracked.
-    #[serde(default)]
-    pub key_saved: Option<bool>,
+    pub key_saved: bool,
     #[serde(skip)]
     summary: String,
 }
@@ -26,28 +24,19 @@ impl Default for Profile {
         Self {
             id: "default".into(),
             name: "Default".into(),
-            key_saved: None,
+            key_saved: false,
             summary: String::new(),
         }
     }
 }
 
 impl Profile {
-    // Preserve existing preferences for the original connection.
     pub(super) fn prefix(&self) -> String {
-        if self.id == "default" {
-            String::new()
-        } else {
-            format!("profile.{}.", self.id)
-        }
+        format!("profile.{}.", self.id)
     }
 
     pub fn slot(&self) -> String {
-        if self.id == "default" {
-            "endpoint".into()
-        } else {
-            format!("endpoint:{}", self.id)
-        }
+        format!("endpoint:{}", self.id)
     }
 }
 
@@ -117,16 +106,6 @@ impl Options {
     pub fn read_fields(&mut self, db: &Connection) -> rusqlite::Result<()> {
         // Resolve the active profile before loading values. Inactive rows never
         // become plugin preferences, even if a module drops endpoint support.
-        // An old installation may have a generated default row. Retain it
-        // when it has user settings, including pre-profile, unprefixed values.
-        for (id, profiles) in &mut self.profiles {
-            if profiles.is_empty() && db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM plugin_preferences WHERE module=?1 AND key<>?2 AND key NOT LIKE 'profile.%')",
-                params![id, PROFILES], |row| row.get::<_, bool>(0),
-            )? {
-                profiles.push(Profile::default());
-            }
-        }
         let mut stmt =
             db.prepare("SELECT module,key,value FROM plugin_preferences ORDER BY key=?1 DESC")?;
         let mut rows = stmt.query([PROFILES])?;
@@ -136,22 +115,19 @@ impl Options {
             let value: String = row.get(2)?;
             if key == PROFILES {
                 if let Some(profiles) = self.profiles.get_mut(&id) {
-                    if let Ok(mut saved) = serde_json::from_str::<Vec<Profile>>(&value) {
-                        if profiles.is_empty() {
-                            saved.retain(|p| {
-                                p.id != "default"
-                                    || p.name != "Default"
-                                    || p.key_saved == Some(true)
-                            });
-                        }
-                        if !saved.is_empty() {
-                            *profiles = saved;
-                        }
+                    if let Ok(saved) = serde_json::from_str::<Vec<Profile>>(&value) {
+                        *profiles = saved;
                     }
                 }
                 continue;
             }
-            let prefix = self.profile(&id).map(|p| p.prefix()).unwrap_or_default();
+            let prefix = match self.profiles.get(&id) {
+                Some(profiles) => match profiles.first() {
+                    Some(profile) => profile.prefix(),
+                    None => continue,
+                },
+                None => String::new(),
+            };
             if let Some(current) = key
                 .strip_prefix(&prefix)
                 .and_then(|key| self.values.get_mut(&id)?.get_mut(key))
@@ -204,18 +180,14 @@ impl Options {
                 if let Some(index) = target {
                     profiles[index].name = name.into();
                 } else {
-                    // Reuse the original namespace for the first profile, so
-                    // reconnecting the same service can resume existing history.
-                    let mut profile = Profile {
+                    let mut bytes = [0; 16];
+                    getrandom::fill(&mut bytes).map_err(|_| "Could not create profile.")?;
+                    let profile = Profile {
+                        id: format!("{:032x}", u128::from_le_bytes(bytes)),
                         name: name.into(),
-                        key_saved: Some(false),
-                        ..Profile::default()
+                        key_saved: false,
+                        summary: String::new(),
                     };
-                    if !profiles.is_empty() {
-                        let mut bytes = [0; 16];
-                        getrandom::fill(&mut bytes).map_err(|_| "Could not create profile.")?;
-                        profile.id = format!("{:032x}", u128::from_le_bytes(bytes));
-                    }
                     changed = Some(profile.clone());
                     profiles.insert(0, profile);
                 }
@@ -226,12 +198,10 @@ impl Options {
             }
             ("delete", Some(index)) if profiles.len() > 1 => {
                 let profile = profiles.remove(index);
-                let prefix = profile.prefix();
-                if prefix.is_empty() {
-                    db.execute("DELETE FROM plugin_preferences WHERE module=?1 AND key NOT LIKE 'profile.%'", [id])
-                } else {
-                    db.execute("DELETE FROM plugin_preferences WHERE module=?1 AND instr(key,?2)=1", params![id, prefix])
-                }.map_err(crate::error_message)?;
+                db.execute(
+                    "DELETE FROM plugin_preferences WHERE module=?1 AND instr(key,?2)=1",
+                    params![id, profile.prefix()],
+                ).map_err(crate::error_message)?;
                 changed = Some(profile);
             }
             _ => return Err("Cannot change this profile.".into()),
@@ -255,7 +225,7 @@ impl Options {
         }
         let mut updated = profiles.clone();
         for profile in &mut updated {
-            profile.key_saved = Some(saved);
+            profile.key_saved = saved;
             if active_only {
                 break;
             }
@@ -287,7 +257,7 @@ mod tests {
     fn switching_and_renaming_preserve_settings_and_isolate_credentials() {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE plugin_preferences(module TEXT, key TEXT, value TEXT, PRIMARY KEY(module,key));
-            INSERT INTO plugin_preferences VALUES('fixture','model','existing');").unwrap();
+            INSERT INTO plugin_preferences VALUES('fixture','profile.default.model','existing');").unwrap();
         let load = || {
             let mut options = Options::default();
             options

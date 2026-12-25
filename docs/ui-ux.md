@@ -19,7 +19,7 @@ Use the five-ray mark without a dot. The [app icon](../src-tauri/icons/icon.png)
 
 Default to System. Fill primary actions and checked switches with the theme accent. Give active scope pills a soft tint. Use muted rose for destructive actions and errors. Pair index status text with a checkmark, spinner or alert.
 
-The [stylesheet](../src/styles.css) defines the palette. The [native launcher window](../src-tauri/tauri.conf.json) is transparent. The launcher, Actions menu and filter popover blur and softly desaturate the background. The opacity slider defaults to 95%. App and plugin artwork, file previews, syntax highlighting and plugin-provided colors retain their original colors.
+The [base stylesheet](../src/styles/base.css) defines the palette. [styles.css](../src/styles.css) loads shared styles in order, grouped by feature. The [native launcher window](../src-tauri/tauri.conf.json) is transparent. The launcher, Actions menu and filter popover blur and softly desaturate the background. The opacity slider defaults to 95%. App and plugin artwork, file previews, syntax highlighting and plugin-provided colors retain their original colors.
 
 | Role | Dark | Light |
 | --- | --- | --- |

@@ -1,0 +1,80 @@
+:root {
+  color-scheme: dark;
+  accent-color: var(--accent);
+  font-family: "Geist", "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --window: #151515;
+  --panel-rgb: 32 32 33;
+  --nav-bg: #19191a;
+  --search-rgb: 26 26 27;
+  --ink-rgb: 242 242 243;
+  --muted: #a1a1a6;
+  --raised: #29292b;
+  --line-strong: #555558;
+  --selected: #363638;
+  --accent: #d4d4d8;
+  --on-accent: #18181b;
+  --primary-hover: #f2f2f3;
+  --search-outline: rgb(212 212 216 / 30%);
+  --error-text: #f07178;
+  --error-panel: rgb(240 113 120 / 12%);
+  --danger-bg: #e06a72;
+  --on-danger: #14090a;
+
+  --ui-opacity: 95%;
+  --panel-opacity: 100%;
+  --panel: rgb(var(--panel-rgb));
+  --border-subtle: rgb(var(--ink-rgb) / 10%);
+  --divider: rgb(var(--ink-rgb) / 8%);
+  --search-bg: rgb(var(--search-rgb) / var(--ui-opacity));
+  --search-border: rgb(var(--ink-rgb) / 13%);
+  --text: rgb(var(--ink-rgb));
+  --focus: color-mix(in srgb, var(--accent) 80%, transparent);
+  --radius-small: 6px;
+  --control-height: 30px;
+  --field-height: 34px;
+  --radius-control: 8px;
+  --radius-row: 10px;
+  --radius-panel: 14px;
+  --gutter: 16px;
+  --panel-height: 384px;
+
+  color: var(--text);
+  background: transparent;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --window: #f7f7f8;
+  --panel-rgb: 255 255 255;
+  --nav-bg: #f1f1f2;
+  --search-rgb: 255 255 255;
+  --ink-rgb: 31 31 34;
+  --muted: #616167;
+  --raised: #eeeeef;
+  --line-strong: #909095;
+  --selected: #e5e5e8;
+  --accent: #404046;
+  --on-accent: #fff;
+  --primary-hover: #252529;
+  --search-outline: rgb(64 64 70 / 30%);
+  --error-text: #b83b45;
+  --error-panel: rgb(184 59 69 / 9%);
+  --danger-bg: #c2414b;
+  --on-danger: #fff;
+}
+
+* { box-sizing: border-box; }
+::selection { color: var(--on-accent); background: var(--accent); }
+body { margin: 0; overflow: hidden; }
+button, input { font: inherit; }
+button { color: inherit; background: none; border: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button svg { flex: none; }

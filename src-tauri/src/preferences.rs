@@ -85,17 +85,17 @@ pub struct LauncherShortcuts {
     pub actions: String,
     pub reveal: String,
     pub copy_path: String,
-    pub open_in_terminal: Option<String>,
+    pub open_in_terminal: String,
 }
 
 impl LauncherShortcuts {
-    fn entries(&self) -> [(Option<&str>, &'static str); 5] {
+    fn entries(&self) -> [(&str, &'static str); 5] {
         [
-            (Some(self.search_web.as_str()), "Search the web"),
-            (Some(self.actions.as_str()), "Show Actions panel"),
-            (Some(self.reveal.as_str()), "Reveal item"),
-            (Some(self.copy_path.as_str()), "Copy path"),
-            (self.open_in_terminal.as_deref(), "Open in Terminal"),
+            (self.search_web.as_str(), "Search the web"),
+            (self.actions.as_str(), "Show Actions panel"),
+            (self.reveal.as_str(), "Reveal item"),
+            (self.copy_path.as_str(), "Copy path"),
+            (self.open_in_terminal.as_str(), "Open in Terminal"),
         ]
     }
 }
@@ -203,31 +203,23 @@ fn resolve_launcher_shortcuts(stored: &StoredLauncherShortcuts) -> LauncherShort
             .unwrap_or_else(|| default_launcher_shortcut(action))
             .to_string()
     };
-    let mut shortcuts = LauncherShortcuts {
+    LauncherShortcuts {
         search_web: resolve(LauncherHotkey::SearchWeb, &stored.search_web),
         actions: resolve(LauncherHotkey::Actions, &stored.actions),
         reveal: resolve(LauncherHotkey::Reveal, &stored.reveal),
         copy_path: resolve(LauncherHotkey::CopyPath, &stored.copy_path),
-        open_in_terminal: Some(resolve(
+        open_in_terminal: resolve(
             LauncherHotkey::OpenInTerminal,
             &stored.open_in_terminal,
-        )),
-    };
-    if stored.open_in_terminal.is_none() {
-        let [existing @ .., (terminal, _)] = shortcuts.entries();
-        if existing.iter().any(|(shortcut, _)| *shortcut == terminal) {
-            // Older installs may already use the new default for a different action.
-            shortcuts.open_in_terminal = None;
-        }
+        ),
     }
-    shortcuts
 }
 
 fn ensure_unique_launcher_shortcuts(shortcuts: &LauncherShortcuts) -> Result<(), String> {
     let entries = shortcuts.entries();
     for (i, (left, left_label)) in entries.iter().enumerate() {
         for (right, right_label) in entries.iter().skip(i + 1) {
-            if left.is_some() && left == right {
+            if left == right {
                 return Err(format!(
                     "That shortcut is already used by “{left_label}” / “{right_label}”."
                 ));
@@ -594,15 +586,7 @@ pub fn set_launcher_action_shortcut(
         LauncherHotkey::CopyPath => next_stored.copy_path = stored_value,
         LauncherHotkey::OpenInTerminal => next_stored.open_in_terminal = stored_value,
     }
-    let mut next_resolved = resolve_launcher_shortcuts(&next_stored);
-    if next_resolved.open_in_terminal.is_none()
-        && (action == LauncherHotkey::OpenInTerminal
-            || settings.data.launcher_shortcuts.open_in_terminal.is_some())
-    {
-        // Report the conflict when editing a shortcut instead of silently unbinding it.
-        next_resolved.open_in_terminal =
-            Some(default_launcher_shortcut(LauncherHotkey::OpenInTerminal).to_string());
-    }
+    let next_resolved = resolve_launcher_shortcuts(&next_stored);
     ensure_unique_launcher_shortcuts(&next_resolved)?;
 
     app.state::<Index>()
@@ -677,20 +661,10 @@ mod tests {
     }
 
     #[test]
-    fn terminal_shortcut_keeps_existing_custom_bindings() {
-        let default = default_launcher_shortcut(LauncherHotkey::OpenInTerminal).to_string();
+    fn terminal_shortcut_cannot_duplicate_another_binding() {
         let stored = StoredLauncherShortcuts {
-            reveal: Some(default.clone()),
+            reveal: Some(default_launcher_shortcut(LauncherHotkey::OpenInTerminal).to_string()),
             ..Default::default()
-        };
-        let shortcuts = resolve_launcher_shortcuts(&stored);
-        assert_eq!(shortcuts.reveal, default);
-        assert_eq!(shortcuts.open_in_terminal, None);
-        assert!(ensure_unique_launcher_shortcuts(&shortcuts).is_ok());
-
-        let stored = StoredLauncherShortcuts {
-            open_in_terminal: Some(default),
-            ..stored
         };
         assert!(ensure_unique_launcher_shortcuts(&resolve_launcher_shortcuts(&stored)).is_err());
     }

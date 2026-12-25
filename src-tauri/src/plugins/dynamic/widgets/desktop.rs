@@ -175,7 +175,7 @@ pub async fn widget_position(window: WebviewWindow, restore: bool) -> Result<(),
         .unwrap()
         .0
         .execute(
-            "UPDATE desktop_widgets SET x=?3,y=?4 WHERE plugin=?1 AND widget=?2 AND hidden=0",
+            "UPDATE widget_placements SET x=?3,y=?4 WHERE plugin=?1 AND widget=?2 AND hidden=0",
             params![plugin, widget, pos.x, pos.y],
         )
         .map_err(error_message)?;

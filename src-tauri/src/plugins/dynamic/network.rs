@@ -264,7 +264,7 @@ fn network_plugin(
     Ok((
         plugin.clone(),
         slot,
-        config.options.profile(id).and_then(|p| p.key_saved),
+        config.options.profile(id).map(|p| p.key_saved),
     ))
 }
 
@@ -367,7 +367,7 @@ fn grant(id: &str, domain: &str, operation: &str, value: &str) -> Result<Option<
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn grant(_: &str, slot: &str, operation: &str, _: &str) -> Result<Option<String>, String> {
-    if (slot == "endpoint" || slot.starts_with("endpoint:")) && operation != "save" {
+    if slot.starts_with("endpoint:") && operation != "save" {
         return Ok(None);
     }
     Err("No supported credential store on this platform.".into())
@@ -461,18 +461,12 @@ async fn authorize(app: &AppHandle, config: &OAuthConfig) -> Result<String, Stri
         .ok_or_else(|| "Missing access token.".into())
 }
 
-// A known keyless profile never touches the credential store. For older local
-// profiles only, allow optional unauthenticated use if the legacy lookup fails.
+// Static domains always need a grant. Only explicitly keyless profiles skip the store.
 fn read_connection(
     key_saved: Option<bool>,
-    optional_local: bool,
     read: impl FnOnce() -> Result<Option<String>, String>,
 ) -> Result<Option<String>, String> {
-    match key_saved {
-        Some(false) => Ok(None),
-        None if optional_local => Ok(read().unwrap_or(None)),
-        _ => read(),
-    }
+    if key_saved == Some(false) { Ok(None) } else { read() }
 }
 
 fn change_profile_key(
@@ -549,13 +543,10 @@ pub async fn plugin_network_grant(
     let prefix = format!("{}:", identity(&plugin, &domain)?);
     let token = match operation.as_str() {
         "status" => {
-            // A legacy chat profile can still point at a key scoped to the old build.
             if let Some(saved) = key_saved {
-                if !saved || plugin.source != PluginSource::Builtin {return Ok(saved);}
+                return Ok(saved);
             }
-            let local =
-                !profile_id.is_empty() && configured_url(&domain).is_ok_and(|url| loopback(&url));
-            let saved = read_connection(key_saved, local, || grant(&plugin_id, &slot, "read", ""))?;
+            let saved = grant(&plugin_id, &slot, "read", "")?;
             return Ok(saved
                 .as_deref()
                 .and_then(|s| s.strip_prefix(&prefix))
@@ -736,10 +727,7 @@ pub async fn plugin_http(
     let key = (plugin_id.clone(), session, request_id);
     let rx = register_request(&key, slot.clone())?;
     let run = async {
-        let optional_local = !profile_id.is_empty() && !request.authenticated && loopback(&url);
-        let saved = read_connection(key_saved, optional_local, || {
-            grant(&plugin_id, &slot, "read", "")
-        })?;
+        let saved = read_connection(key_saved, || grant(&plugin_id, &slot, "read", ""))?;
         let prefix = format!("{}:", identity(&plugin, domain)?);
         let token = request_token(
             saved.as_deref(),
@@ -803,12 +791,11 @@ mod tests {
     fn keyless_profiles_skip_locked_store_and_saved_keys_require_access() {
         let locked = || Err("locked".to_string());
         assert_eq!(
-            read_connection(Some(false), false, || panic!("unexpected lookup")).unwrap(),
+            read_connection(Some(false), || panic!("unexpected lookup")).unwrap(),
             None
         );
-        assert_eq!(read_connection(None, true, locked).unwrap(), None);
-        assert!(read_connection(None, false, locked).is_err());
-        assert!(read_connection(Some(true), true, locked).is_err());
+        assert!(read_connection(None, locked).is_err());
+        assert!(read_connection(Some(true), locked).is_err());
     }
 
     #[test]
@@ -905,7 +892,7 @@ mod tests {
         assert_eq!(config.options.get("fixture", "network.proxy"), "Automatic");
         let active = config.options.profile("fixture").unwrap();
         assert_eq!(active.name, "Work");
-        assert_eq!(active.key_saved, Some(false));
+        assert!(!active.key_saved);
         assert_eq!(config.options.profiles["fixture"].len(), 1);
     }
 

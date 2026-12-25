@@ -88,9 +88,10 @@ impl Database {
                  plugin TEXT NOT NULL REFERENCES plugin_item_sets(plugin) ON DELETE CASCADE,
                  id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(plugin,id)
              );
-             CREATE TABLE IF NOT EXISTS desktop_widgets (
+             CREATE TABLE IF NOT EXISTS widget_placements (
                  plugin TEXT NOT NULL, widget TEXT NOT NULL, small INTEGER NOT NULL,
-                 x INTEGER, y INTEGER, PRIMARY KEY(plugin, widget)
+                 x INTEGER, y INTEGER, hidden INTEGER NOT NULL DEFAULT 0,
+                 pinned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(plugin, widget)
              );
              CREATE TABLE IF NOT EXISTS plugin_search_access (plugin TEXT PRIMARY KEY, digest TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS disabled_plugins (id TEXT PRIMARY KEY NOT NULL);
@@ -131,19 +132,6 @@ impl Database {
              );
              INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'system', NULL);",
         ))?;
-        for column in ["hidden", "pinned"] {
-            let exists: bool = connection.query_row(
-                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('desktop_widgets') WHERE name=?1)",
-                [column], |row| row.get(0),
-            )?;
-            if !exists {
-                connection.execute(
-                    &format!("ALTER TABLE desktop_widgets ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"),
-                    [],
-                )?;
-            }
-        }
-        drop_obsolete_preferences(&connection)?;
         ranking::initialize(&connection)?;
         Ok(Self(connection))
     }
@@ -410,22 +398,6 @@ fn write_items(transaction: &Transaction<'_>, items: &[ItemRecord]) -> Result<()
     Ok(())
 }
 
-fn drop_obsolete_preferences(connection: &Connection) -> Result<()> {
-    let mut statement = connection.prepare("PRAGMA table_info(preferences)")?;
-    let existing: Vec<String> = statement
-        .query_map([], |row| row.get(1))?
-        .collect::<Result<Vec<_>>>()?;
-    drop(statement);
-
-    // Discard obsolete preferences without touching search history or other settings.
-    for name in ["search_group_order", "search_order_version", "include_media"] {
-        if existing.iter().any(|column| column == name) {
-            connection.execute(&format!("ALTER TABLE preferences DROP COLUMN {name}"), [])?;
-        }
-    }
-    Ok(())
-}
-
 fn read_item(row: &rusqlite::Row<'_>) -> Result<ItemRecord> {
     let kind = match row.get::<_, String>(2)?.as_str() {
         "app" => ItemKind::App,
@@ -444,25 +416,6 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
-
-    #[test]
-    fn obsolete_columns_are_removed_without_changing_preferences() {
-        let db = Database::open(Path::new(":memory:")).unwrap();
-        db.save_opacity(72).unwrap();
-        db.0.execute_batch(
-            "ALTER TABLE preferences ADD COLUMN search_group_order TEXT;
-             ALTER TABLE preferences ADD COLUMN search_order_version INTEGER;
-             ALTER TABLE preferences ADD COLUMN include_media INTEGER;"
-        ).unwrap();
-        drop_obsolete_preferences(&db.0).unwrap();
-        let remaining: i64 = db.0.query_row(
-            "SELECT count(*) FROM pragma_table_info('preferences')
-             WHERE name IN ('search_group_order', 'search_order_version', 'include_media')",
-            [], |row| row.get(0),
-        ).unwrap();
-        assert_eq!(remaining, 0);
-        assert_eq!(db.opacity().unwrap(), 72);
-    }
 
     #[test]
     fn persists_search_filters_and_shortcuts() {

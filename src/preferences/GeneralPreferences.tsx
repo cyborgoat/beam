@@ -1,0 +1,263 @@
+import { useEffect, useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { commands, type Preferences, type TerminalId, type TerminalOption } from "../bindings";
+import { defaultLauncherShortcuts, formatShortcut, formatShortcutParts } from "../preferences-client";
+import { ShortcutKeys } from "../ShortcutKeys";
+import { Button, ConfirmDialog, Switch } from "../ui/controls";
+import { rankingOptions, type searchSettings } from "../settingsSearch";
+import type { useShortcutRecording } from "./useShortcutRecording";
+
+export function GeneralPreferences({ settings, matches, shortcuts, busy, error, setError, run, showToast }: {
+  settings: Preferences;
+  matches: ReturnType<typeof searchSettings>;
+  shortcuts: ReturnType<typeof useShortcutRecording>;
+  busy: boolean;
+  error: string;
+  setError: (message: string) => void;
+  run: (action: () => Promise<Preferences>, onSuccess?: () => void) => Promise<void>;
+  showToast: (message: string) => void;
+}) {
+  const { recording, recordingTarget, startRecording } = shortcuts;
+  const { launcherHotkeyItems, showOpenBeam, visibleLauncherHotkeys, showHotkeys, showRanking,
+    showOpenAtLogin, showTerminal, showStartup, showTutorial } = matches;
+  const [confirmClear, setConfirmClear] = useState(false);
+  const clearButton = useRef<HTMLButtonElement>(null);
+  const [terminals, setTerminals] = useState<TerminalOption[] | null>(null);
+  const [terminalDiscoveryError, setTerminalDiscoveryError] = useState("");
+  const unavailableShortcut = settings.active_shortcut !== settings.configured_shortcut
+    ? settings.configured_shortcut
+    : null;
+  const hasCustomShortcuts = settings.configured_shortcut !== null
+    || launcherHotkeyItems.some(
+      ({ key }) => settings.launcher_shortcuts[key].toLowerCase() !== defaultLauncherShortcuts[key].toLowerCase(),
+    );
+
+  const selectedTerminal = terminals?.find((terminal) => terminal.id === settings.preferred_terminal);
+
+  useEffect(() => {
+    if (!showTerminal) return;
+    let request = 0;
+    function refreshTerminals() {
+      const current = ++request;
+      void commands.terminalOptions().then((options) => {
+        if (current !== request) return;
+        setTerminals(options);
+        setTerminalDiscoveryError("");
+      }).catch(() => {
+        if (current !== request) return;
+        setTerminalDiscoveryError("Couldn’t detect installed terminals. Reopen Settings to try again.");
+      });
+    }
+    refreshTerminals();
+    window.addEventListener("focus", refreshTerminals);
+    return () => {
+      ++request;
+      window.removeEventListener("focus", refreshTerminals);
+    };
+  }, [showTerminal, settings.preferred_terminal]);
+
+  return (
+    <>
+      <header className="preferences-header preferences-header-row">
+        <h1>General</h1>
+        <button
+          type="button"
+          className="toolbar-button"
+          disabled={busy || recording || !hasCustomShortcuts}
+          title="Reset all hotkeys to defaults"
+          onClick={() =>
+            void run(
+              () => commands.resetAllShortcuts(),
+              () => showToast("Reset all hotkeys to defaults"),
+            )
+          }
+        >
+          <RotateCcw size={13} aria-hidden="true" />
+          Reset Hotkeys
+        </button>
+      </header>
+
+      {showHotkeys && (
+        <>
+          <h2 className="preferences-section-label preferences-section-label-first">Hotkeys</h2>
+          <div className={"preference-card hotkey-card" + (recording ? " is-recording" : "")}>
+            {showOpenBeam && (
+              <div className="hotkey-row">
+                <span className="hotkey-row-title">Open Beam</span>
+                <div className="hotkey-controls">
+                  <button
+                    type="button"
+                    className={"hotkey-input" + (recordingTarget === "global" ? " is-recording" : "")}
+                    disabled={busy}
+                    title="Click to record a new shortcut"
+                    aria-label={
+                      settings.active_shortcut
+                        ? `Open Beam shortcut ${formatShortcut(settings.active_shortcut)}. Click to record a new shortcut.`
+                        : "No Open Beam shortcut set. Click to record a shortcut."
+                    }
+                    onClick={() => void startRecording("global")}
+                  >
+                    {recordingTarget === "global" ? (
+                      <span className="hotkey-input-recording">
+                        <span className="record-dot" aria-hidden="true" />
+                        Recording…
+                      </span>
+                    ) : settings.active_shortcut ? (
+                      <ShortcutKeys keys={formatShortcutParts(settings.active_shortcut)} />
+                    ) : (
+                      <span className="hotkey-input-placeholder">Record…</span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+            {visibleLauncherHotkeys.map(({ key, title }) => {
+              const activeValue = settings.launcher_shortcuts[key];
+              const isRowRecording = recordingTarget === key;
+              return (
+                <div key={key} className="hotkey-row">
+                  <span className="hotkey-row-title">{title}</span>
+                  <div className="hotkey-controls">
+                    <button
+                      type="button"
+                      className={"hotkey-input" + (isRowRecording ? " is-recording" : "")}
+                      disabled={busy}
+                      title="Click to record a new shortcut"
+                      aria-label={`${title} shortcut ${formatShortcut(activeValue)}. Click to record a new shortcut.`}
+                      onClick={() => void startRecording(key)}
+                    >
+                      {isRowRecording ? (
+                        <span className="hotkey-input-recording">
+                          <span className="record-dot" aria-hidden="true" />
+                          Recording…
+                        </span>
+                      ) : (
+                        <ShortcutKeys keys={formatShortcutParts(activeValue)} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {showOpenBeam && unavailableShortcut && (
+              <p className="preference-feedback" role="status">
+                {formatShortcut(unavailableShortcut)} is unavailable. {settings.active_shortcut ? `Using ${formatShortcut(settings.active_shortcut)} for now.` : "No launcher shortcut is active."}
+              </p>
+            )}
+            {showOpenBeam && !settings.active_shortcut && !unavailableShortcut && (
+              <p className="preference-feedback" role="status">No launcher shortcut is active.</p>
+            )}
+          </div>
+        </>
+      )}
+      {error && <p className="preferences-error" role="alert">{error}</p>}
+
+      {showRanking && (
+        <>
+          <h2 className={"preferences-section-label" + (showHotkeys ? "" : " preferences-section-label-first")}>Search Ranking</h2>
+          <div className="preference-card">
+            {rankingOptions.map(({ key, label, hint }, index) => (
+              <label key={key} className={index === 0 ? "toggle-row is-first" : "toggle-row"}>
+                <span><strong>{label}</strong><small>{hint}</small></span>
+                <Switch aria-label={label} checked={settings.ranking[key]} disabled={busy || recording}
+                  onCheckedChange={value => void run(() => commands.setSearchRanking({ ...settings.ranking, [key]: value }))} />
+              </label>
+            ))}
+            <div className="hotkey-row">
+              <span className="hotkey-row-title">History stays on this device.</span>
+              <Button ref={clearButton} disabled={busy || recording}
+                onClick={() => { setError(""); setConfirmClear(true); }}>Clear search history…</Button>
+            </div>
+          </div>
+          {confirmClear && (
+            <ConfirmDialog title="Clear search history?" confirmLabel="Clear history"
+              description="Beam will forget opened items and learned search preferences on this device. Your files and search scope will stay the same."
+              busy={busy} error={error} returnFocus={clearButton}
+              onCancel={() => { setConfirmClear(false); setError(""); }}
+              onConfirm={() => void run(() => commands.clearSearchHistory(), () => {
+                setConfirmClear(false);
+                showToast("Search history cleared");
+              })} />
+          )}
+        </>
+      )}
+
+      {showStartup && (
+        <>
+          <h2 className={"preferences-section-label" + (showHotkeys || showRanking ? "" : " preferences-section-label-first")}>Startup</h2>
+          <div className="preference-card">
+            {showOpenAtLogin && (
+              <div className="toggle-row is-first">
+                <span>
+                  <strong>Open at login</strong>
+                  {!settings.can_set_open_at_login && (
+                    <small id="login-hint">Change this setting in the installed Beam app.</small>
+                  )}
+                </span>
+                <Switch aria-label="Open at login" checked={settings.open_at_login}
+                  aria-describedby={settings.can_set_open_at_login ? undefined : "login-hint"}
+                  disabled={!settings.can_set_open_at_login || busy || recording} onCheckedChange={(enabled) => {
+                    void run(
+                      () => commands.setOpenAtLogin(enabled),
+                      () => showToast(enabled ? "Opens at login" : "Won’t open at login"),
+                    );
+                  }} />
+              </div>
+            )}
+            {showTerminal && (
+              <label className="hotkey-row">
+                <span className="hotkey-row-title">Default terminal</span>
+                <select
+                  className="terminal-select"
+                  value={settings.preferred_terminal}
+                  disabled={busy || recording || (!terminals && !terminalDiscoveryError)}
+                  onChange={(event) => {
+                    const terminal = event.target.value as TerminalId;
+                    void run(() => commands.setPreferredTerminal(terminal));
+                  }}
+                >
+                  {!terminals && <option value="automatic">Automatic</option>}
+                  {!selectedTerminal && settings.preferred_terminal !== "automatic" && (
+                    <option value={settings.preferred_terminal} disabled>
+                      {terminalDiscoveryError ? "Saved terminal" : "Detecting terminals…"}
+                    </option>
+                  )}
+                  {terminals?.map(({ id, label, available }) => (
+                    <option key={id} value={id} disabled={!available}>
+                      {available ? label : `${label} (Unavailable)`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {terminalDiscoveryError && <p className="preference-feedback" role="alert">{terminalDiscoveryError}</p>}
+          </div>
+        </>
+      )}
+
+      {showTutorial && (
+        <>
+          <h2 className={"preferences-section-label" + (showHotkeys || showRanking || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
+          <div className="preference-card">
+            <div className="hotkey-row">
+              <span className="hotkey-row-title">Tutorial</span>
+              <button
+                type="button"
+                className="toolbar-button"
+                disabled={busy || recording}
+                onClick={() =>
+                  void run(
+                    () => commands.restartTutorial(),
+                    () => showToast("Opened tutorial"),
+                  )
+                }
+              >
+                Show
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

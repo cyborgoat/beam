@@ -593,7 +593,7 @@ export function App({
         id: "open-in-terminal",
         label: "Open in Terminal",
         group: 0,
-        keybinding: launcherShortcuts.open_in_terminal ?? undefined,
+        keybinding: launcherShortcuts.open_in_terminal,
         icon: Terminal,
         run: () => void execute("open_in_terminal", actionItem),
       });

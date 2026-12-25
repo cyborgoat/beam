@@ -532,7 +532,7 @@ mod tests {
     }
 
     #[test]
-    fn discovery_keeps_grouped_commands_and_ignores_legacy_ai_override() {
+    fn discovery_keeps_grouped_commands_and_rejects_user_ai_override() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
             bundled_dir: dir.path().join("bundled"),

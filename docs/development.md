@@ -20,7 +20,7 @@ The first native build can take a while. When Beam opens, type an app name, chec
 | Area | Starting point |
 | --- | --- |
 | Launcher, results and keyboard behavior | [src/App.tsx](../src/App.tsx) |
-| Settings and search scope | [src/Preferences.tsx](../src/Preferences.tsx) |
+| Settings and search scope | [Settings shell](../src/Preferences.tsx) and [pages](../src/preferences) |
 | Native commands and windows | [src-tauri/src/lib.rs](../src-tauri/src/lib.rs) |
 | Search, filtering and ranking | [src-tauri/src/core](../src-tauri/src/core) |
 | Plugin runtime and views | [src/plugins](../src/plugins) |

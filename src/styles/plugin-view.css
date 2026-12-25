@@ -1,0 +1,256 @@
+/* ── PluginView (plugin host UI) ─────────────────────────────── */
+
+.ext-view {
+  outline: none;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.ext-topbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 12px 6px 8px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.ext-back-button { flex: none; }
+
+.ext-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 2px;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  caret-color: var(--focus);
+  font-size: 15px;
+}
+
+.ext-search-input::placeholder { color: var(--muted); }
+
+.ext-topbar-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ext-topbar-title strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-topbar-title:has(.ext-form-status) {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.ext-topbar-title > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-filter-trigger {
+  display: inline-flex;
+  flex: none;
+  max-width: 168px;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.ext-filter-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-filter-trigger:hover,
+.ext-filter-trigger.is-open {
+  background: var(--raised);
+}
+
+.ext-body {
+  position: relative;
+  display: flex;
+  min-height: 220px;
+  max-height: var(--panel-height);
+  flex: 1;
+  flex-direction: column;
+}
+
+.ext-view[data-resizable] { flex: none; }
+.ext-view[data-resizable] .ext-body { min-height: 0; max-height: none; flex: auto; }
+.ext-view[data-resizable] :is(.ext-split, .ext-scroll) { flex: auto; }
+.ext-view[data-resizable] .ext-list { margin-bottom: 8px; }
+
+.ext-view[data-resizable] .ext-footer-left,
+.ext-view[data-resizable] .footer-actions { flex: 1 1 0; }
+.ext-view[data-resizable] .footer-actions { justify-content: flex-end; }
+.ext-resize {
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border-radius: 7px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  color: var(--muted);
+}
+.ext-resize:hover, .ext-resize:active, .ext-resize:focus-visible {
+  color: var(--accent);
+  background: var(--raised);
+}
+.ext-view[data-resizable] .ext-form[data-editor] .ext-field:has(.ext-textarea) {
+  flex: auto;
+  min-height: 122px;
+}
+.ext-view[data-resizable] .ext-form[data-editor] .ext-textarea {
+  flex: auto;
+  field-sizing: content;
+  min-height: 112px;
+  resize: none;
+}
+
+.ext-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.ext-filter-popover {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 12;
+  display: flex;
+  width: min(280px, calc(100% - 20px));
+  max-height: calc(100% - 60px);
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 13px;
+  background: rgb(var(--panel-rgb) / var(--panel-opacity));
+  -webkit-backdrop-filter: blur(22px) saturate(0.55);
+  backdrop-filter: blur(22px) saturate(0.55);
+  box-shadow: 0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 28%);
+  animation: action-panel-in 130ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+:root[data-theme="light"] .ext-filter-popover {
+  box-shadow: 0 14px 34px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 9%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ext-filter-popover { animation: none; }
+}
+
+.ext-filter-search {
+  flex: none;
+  padding: 8px 10px 4px;
+}
+
+.ext-filter-search input {
+  width: 100%;
+  padding: 4px 2px;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  caret-color: var(--focus);
+  font-size: 12.5px;
+}
+
+.ext-filter-search input::placeholder { color: var(--muted); }
+
+.ext-filter-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px 8px;
+  overflow-y: auto;
+}
+
+.ext-filter-group-label {
+  padding: 8px 8px 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 520;
+}
+
+.ext-filter-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--divider);
+}
+
+.ext-filter-option {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.ext-filter-option.is-active { background: var(--selected); }
+.ext-filter-list:has([role="menuitemcheckbox"]) .ext-filter-option[role="menuitem"] { padding-inline-start: 30px; }
+
+.ext-filter-check {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: transparent;
+}
+
+.ext-filter-check.is-checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ext-filter-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-filter-count {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-filter-icon { color: var(--muted); }

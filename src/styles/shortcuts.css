@@ -1,0 +1,271 @@
+.tutorial-tip {
+  display: flex;
+  flex-direction: column;
+  min-height: 276px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 18px;
+  border-top: 1px solid var(--divider);
+  animation: dialog-in 160ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.tutorial-tip-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tutorial-progress {
+  display: flex;
+  gap: 6px;
+}
+
+.tutorial-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.tutorial-dot.is-active {
+  width: 24px;
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.tutorial-tip-copy {
+  min-width: 0;
+}
+
+.tutorial-step-label {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 470;
+}
+
+.tutorial-tip h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 550;
+  letter-spacing: -.015em;
+}
+
+.tutorial-tip #tutorial-desc {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.tutorial-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tutorial-keys .kbd {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.tutorial-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tutorial-footer button {
+  min-height: 38px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+
+.tutorial-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.record-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 68%);
+  animation: fade-in 120ms ease both;
+}
+
+:root[data-theme="light"] .record-dialog-backdrop {
+  background: rgb(0 0 0 / 34%);
+}
+
+.record-dialog {
+  width: min(100%, 380px);
+  padding: 20px 22px 18px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 22px 48px rgb(0 0 0 / 52%), 0 2px 10px rgb(0 0 0 / 28%), inset 0 0 0 1px var(--search-border);
+  animation: dialog-in 140ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+:root[data-theme="light"] .record-dialog {
+  box-shadow: 0 20px 44px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%), inset 0 0 0 1px var(--border-subtle);
+}
+
+.record-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.record-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--selected);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.record-dialog-target {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 470;
+}
+
+.record-dialog h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 540;
+  letter-spacing: -.015em;
+}
+
+.record-dialog > p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.record-dialog-stage {
+  display: flex;
+  min-height: 76px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--window);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.record-dialog-waiting {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.record-dialog-hint {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--error-text);
+  background: var(--error-panel);
+  font-size: 12px;
+}
+
+.record-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
+
+.record-dialog-esc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.preferences-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 470;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 42%), 0 2px 6px rgb(0 0 0 / 22%), inset 0 0 0 1px var(--search-border);
+  animation: dialog-in 150ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+:root[data-theme="light"] .preferences-toast {
+  box-shadow: 0 10px 24px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 6%), inset 0 0 0 1px var(--border-subtle);
+}
+
+.preferences-toast-icon {
+  color: var(--text);
+  flex: none;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-dot,
+  .record-dialog-backdrop,
+  .record-dialog,
+  .preferences-toast,
+  .tutorial-tip {
+    animation: none;
+  }
+}
+
+.preference-feedback {
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.preferences-error {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-row);
+  color: var(--error-text);
+  background: var(--error-panel);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}

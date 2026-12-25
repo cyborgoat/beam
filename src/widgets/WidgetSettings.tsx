@@ -1,6 +1,6 @@
 import { useEffect, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { ChevronRight, LayoutGrid, Pin } from "lucide-react";
-import { listen } from "@tauri-apps/api/event";
+import { watchWidgets } from "./watchWidgets";
 import { commands, type DesktopWidgets, type ModuleInfo, type WidgetChange } from "../bindings";
 import { Alert, Button, Select, Switch } from "../ui/controls";
 import { PluginIcon } from "../PluginIcon";
@@ -58,20 +58,7 @@ export function WidgetSettings({ modules, busy, query, expanded, setExpanded, br
   const [searchBranches, setSearchBranches] = useState<Branches>({});
   useEffect(() => { setSearchBranches({}); }, [query]);
 
-  useEffect(() => {
-    let active = true;
-    let serial = 0;
-    const refresh = async () => {
-      const request = ++serial;
-      try {
-        const snapshot = await commands.desktopWidgets();
-        if (active && request === serial) setSaved(snapshot);
-      } catch (reason) { if (active) setError(errorMessage(reason)); }
-    };
-    const stop = listen("beam://widgets-changed", refresh);
-    void stop.then(refresh).catch(reason => setError(errorMessage(reason)));
-    return () => { active = false; void stop.then(off => off()); };
-  }, [modules]);
+  useEffect(() => watchWidgets(commands.desktopWidgets, setSaved, setError), [modules]);
 
   async function run(change: () => Promise<unknown>) {
     setSaving(true);

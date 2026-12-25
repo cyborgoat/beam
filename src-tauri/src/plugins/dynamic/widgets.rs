@@ -22,16 +22,27 @@ pub struct WidgetSpec {
     storage_key: String,
 }
 
+// These keys are persisted in Favorites. Manifest command IDs cannot contain slashes.
+const COMMAND_PREFIX: &str = "widget/";
+
 impl WidgetSpec {
+    fn visibility_key(&self) -> String {
+        format!("{COMMAND_PREFIX}{}/visibility", self.id)
+    }
+
+    fn pin_key(&self) -> String {
+        format!("{COMMAND_PREFIX}{}/pin", self.id)
+    }
+
     fn commands(&self) -> [(String, String, WidgetChange); 2] {
         [
             (
-                format!("widget/{}/visibility", self.id),
+                self.visibility_key(),
                 format!("Toggle {} Widget", self.title),
                 WidgetChange::ToggleVisibility,
             ),
             (
-                format!("widget/{}/pin", self.id),
+                self.pin_key(),
                 "Toggle Always on Top".into(),
                 WidgetChange::TogglePin,
             ),
@@ -66,22 +77,18 @@ impl DynamicPlugin {
     }
 
     pub(in crate::plugins) fn widget_command(&self, key: &str) -> Option<(String, Effect)> {
-        for w in &self.manifest.widgets {
-            for (id, name, change) in w.commands() {
-                if key == id {
-                    return Some((
-                        name,
-                        Effect::Widget {
-                            plugin: self.id().into(),
-                            widget: w.id.clone(),
-                            revision: self.fingerprint,
-                            change,
-                        },
-                    ));
-                }
-            }
-        }
-        None
+        let (widget, _) = key.strip_prefix(COMMAND_PREFIX)?.split_once('/')?;
+        let spec = self.manifest.widgets.iter().find(|w| w.id == widget)?;
+        let (_, name, change) = spec.commands().into_iter().find(|(id, _, _)| id == key)?;
+        Some((
+            name,
+            Effect::Widget {
+                plugin: self.id().into(),
+                widget: spec.id.clone(),
+                revision: self.fingerprint,
+                change,
+            },
+        ))
     }
 }
 
@@ -132,7 +139,7 @@ impl Placement {
 
 fn saved(db: &Database) -> rusqlite::Result<Vec<Placement>> {
     let mut stmt = db.0.prepare(
-        "SELECT plugin,widget,small,x,y,hidden,pinned FROM desktop_widgets ORDER BY rowid",
+        "SELECT plugin,widget,small,x,y,hidden,pinned FROM widget_placements ORDER BY rowid",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok(Placement {
@@ -187,8 +194,26 @@ fn action_window(window: &WebviewWindow) -> bool {
 pub struct WidgetControl {
     id: String,
     title: String,
+    visibility_id: String,
+    pin_id: String,
     visible: bool,
     pinned: bool,
+}
+
+impl WidgetSpec {
+    fn control(self, plugin: &str, placements: &[Placement], hidden: bool) -> WidgetControl {
+        let p = placements
+            .iter()
+            .find(|p| p.plugin == plugin && p.widget == self.id);
+        WidgetControl {
+            visibility_id: crate::plugins::command_id(plugin, &self.visibility_key()),
+            pin_id: crate::plugins::command_id(plugin, &self.pin_key()),
+            id: self.id,
+            title: self.title,
+            visible: !hidden && p.is_some_and(|p| !p.hidden),
+            pinned: p.is_some_and(|p| p.pinned),
+        }
+    }
 }
 
 #[tauri::command]
@@ -220,17 +245,7 @@ pub fn widget_controls(
     let hidden = HIDDEN.load(Ordering::Relaxed);
     Ok(specs
         .into_iter()
-        .map(|w| {
-            let p = placements
-                .iter()
-                .find(|p| p.plugin == plugin && p.widget == w.id);
-            WidgetControl {
-                id: w.id,
-                title: w.title,
-                visible: !hidden && p.is_some_and(|p| !p.hidden),
-                pinned: p.is_some_and(|p| p.pinned),
-            }
-        })
+        .map(|spec| spec.control(&plugin, &placements, hidden))
         .collect())
 }
 
@@ -301,7 +316,7 @@ fn save_change(
     }
     if matches!(change, Remove) {
         db.0.execute(
-            "DELETE FROM desktop_widgets WHERE plugin=?1 AND widget=?2",
+            "DELETE FROM widget_placements WHERE plugin=?1 AND widget=?2",
             params![p.plugin, p.widget],
         )
         .map_err(error_message)?;
@@ -309,7 +324,7 @@ fn save_change(
     }
     let reveal = p.update(change, suspended);
     db.0.execute(
-        "INSERT INTO desktop_widgets(plugin,widget,small,x,y,hidden,pinned) VALUES (?1,?2,?3,?4,?5,?6,?7)
+        "INSERT INTO widget_placements(plugin,widget,small,x,y,hidden,pinned) VALUES (?1,?2,?3,?4,?5,?6,?7)
          ON CONFLICT(plugin,widget) DO UPDATE SET small=?3,x=?4,y=?5,hidden=?6,pinned=?7",
         params![p.plugin, p.widget, p.small, p.x, p.y, p.hidden, p.pinned],
     ).map_err(error_message)?;
@@ -519,7 +534,7 @@ pub fn widget_open(
         }) || config
             .options
             .commands
-            .get(&format!("beam.{}/{}", p.plugin, command_id))
+            .get(&plugin.command_full_id(&command_id))
             .is_some_and(|o| !o.enabled)
         {
             return Err("Command unavailable.".into());
@@ -536,14 +551,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn placement_migration_visibility_and_pin_are_independent() {
+    fn placement_visibility_and_pin_are_independent() {
         use WidgetChange::*;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("db");
-        rusqlite::Connection::open(&path).unwrap().execute_batch(
-            "CREATE TABLE desktop_widgets(plugin TEXT, widget TEXT, small INTEGER, x INTEGER, y INTEGER, PRIMARY KEY(plugin,widget));
-             INSERT INTO desktop_widgets VALUES ('fixture','one',1,10,20);"
-        ).unwrap();
         let db = Database::open(&path).unwrap();
         let card = |id: &str| Placement {
             plugin: "fixture".into(),
@@ -554,8 +565,11 @@ mod tests {
             pinned: false,
             hidden: true,
         };
-        let old = saved(&db).unwrap().remove(0);
-        assert!(!old.hidden && !old.pinned);
+        let mut first = card("one");
+        first.x = Some(10);
+        first.y = Some(20);
+        assert!(save_change(&db, first, Show, false).unwrap());
+        save_change(&db, card("one"), Small, false).unwrap();
         assert!(save_change(&db, card("one"), TogglePin, false).unwrap());
         assert!(!save_change(&db, card("one"), Hide, false).unwrap());
         assert!(save_change(&db, card("two"), TogglePin, false).unwrap());
@@ -598,18 +612,34 @@ mod tests {
         let registry = Registry::with_paths(&db, paths).unwrap();
         assert!(saved(&db).unwrap().is_empty());
         db.0.execute(
-            "INSERT INTO desktop_widgets(plugin,widget,small,x,y) VALUES ('fixture','card',1,-120,60)",
+            "INSERT INTO widget_placements(plugin,widget,small,x,y) VALUES ('fixture','card',1,-120,60)",
             [],
         )
         .unwrap();
         let p = saved(&Database::open(&path).unwrap()).unwrap().remove(0);
         assert!(p.small && p.x == Some(-120) && p.y == Some(60));
-        let revision = provider(&registry.config.read().unwrap(), &p)
-            .unwrap()
-            .0
-            .fingerprint;
+        let (revision, controls) = {
+            let config = registry.config.read().unwrap();
+            let (plugin, _) = provider(&config, &p).unwrap();
+            let controls: Vec<_> = plugin
+                .manifest
+                .widgets
+                .iter()
+                .cloned()
+                .map(|spec| spec.control(plugin.id(), std::slice::from_ref(&p), false))
+                .collect();
+            (plugin.fingerprint, controls)
+        };
+        // Pin down the stored IDs independently of their generator. Actions, search,
+        // invocation and existing Favorites must all address the same widget.
+        assert_eq!(
+            controls[0].visibility_id,
+            "beam.fixture/widget/card/visibility"
+        );
+        assert_eq!(controls[1].pin_id, "beam.fixture/widget/second/pin");
+        assert!(controls[0].visible && !controls[1].visible);
         let request = Invocation {
-            id: "beam.fixture/widget/second/pin".into(),
+            id: controls[1].pin_id.clone(),
             action: "run".into(),
             query: "pin details".into(),
             scope: SearchScope::All,
@@ -620,7 +650,7 @@ mod tests {
             widget, change: WidgetChange::TogglePin, ..
         }) if widget == "second"));
         let show = Invocation {
-            id: "beam.fixture/widget/card/visibility".into(),
+            id: controls[0].visibility_id.clone(),
             action: "run".into(),
             query: "Toggle Overview Widget".into(),
             scope: SearchScope::All,
@@ -630,8 +660,16 @@ mod tests {
         assert!(matches!(registry.resolve(&show), Ok(Effect::Widget {
             widget, change: WidgetChange::ToggleVisibility, ..
         }) if widget == "card"));
-        let favorites = registry.favorites(vec![(show.id.clone(), "Old name".into())], vec![]);
+        let favorites = registry.favorites(
+            vec![
+                (show.id.clone(), "Old name".into()),
+                (request.id.clone(), "Old pin".into()),
+            ],
+            vec![],
+        );
         assert_eq!(favorites.commands[0].name, "Toggle Overview Widget");
+        assert_eq!(favorites.commands[1].id, controls[1].pin_id);
+        assert_eq!(favorites.commands[1].name, "Toggle Always on Top");
         assert!(registry
             .resolve(&Invocation {
                 version: revision.wrapping_add(1),

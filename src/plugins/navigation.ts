@@ -8,8 +8,8 @@ type BackState = {
   dirty?: boolean;
 };
 
-// One gesture affects only the topmost layer. Unannotated launcher views
-// keep ownership of pop so older workers can still unwind nested screens.
+// One gesture affects only the topmost layer. The SDK lets inline views
+// handle pop themselves when they omit canGoBack.
 export function backStep(state: BackState) {
   if (state.overlay) return "dismiss";
   if (state.selected) return "deselect";

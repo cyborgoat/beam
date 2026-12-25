@@ -379,22 +379,12 @@ export type LauncherRow_Serialize = {
 	item: LauncherItem_Serialize,
 };
 
-export type LauncherShortcuts = LauncherShortcuts_Serialize | LauncherShortcuts_Deserialize;
-
-export type LauncherShortcuts_Deserialize = {
+export type LauncherShortcuts = {
 	search_web: string,
 	actions: string,
 	reveal: string,
 	copy_path: string,
-	open_in_terminal?: string | null,
-};
-
-export type LauncherShortcuts_Serialize = {
-	search_web: string,
-	actions: string,
-	reveal: string,
-	copy_path: string,
-	open_in_terminal: string | null,
+	open_in_terminal: string,
 };
 
 export type LiveAction = LiveAction_Serialize | LiveAction_Deserialize;
@@ -715,7 +705,7 @@ export type Preferences_Deserialize = {
 	preferred_terminal: TerminalId,
 	configured_shortcut?: string | null,
 	active_shortcut?: string | null,
-	launcher_shortcuts: LauncherShortcuts_Deserialize,
+	launcher_shortcuts: LauncherShortcuts,
 	open_at_login: boolean,
 	can_set_open_at_login: boolean,
 	tutorial_completed: boolean,
@@ -730,7 +720,7 @@ export type Preferences_Serialize = {
 	preferred_terminal: TerminalId,
 	configured_shortcut: string | null,
 	active_shortcut: string | null,
-	launcher_shortcuts: LauncherShortcuts_Serialize,
+	launcher_shortcuts: LauncherShortcuts,
 	open_at_login: boolean,
 	can_set_open_at_login: boolean,
 	tutorial_completed: boolean,
@@ -815,6 +805,8 @@ export type WidgetChange = "show" | "hide" | "pin" | "unpin" | "small" | "medium
 export type WidgetControl = {
 	id: string,
 	title: string,
+	visibility_id: string,
+	pin_id: string,
 	visible: boolean,
 	pinned: boolean,
 };

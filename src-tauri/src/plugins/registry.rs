@@ -167,11 +167,9 @@ impl Registry {
                 .and_then(|(plugin_id, command_id)| {
                     let config = self.config.read().unwrap();
                     let plugin = config.plugins.iter().find(|p| p.id() == plugin_id)?;
-                    if command_id.starts_with("widget/") {
-                        return plugin.widget_command(command_id).map(|(name, _)| name);
-                    }
-                    let command = plugin.manifest.commands.iter().find(|c| c.id == command_id)?;
-                    Some(command.name.clone())
+                    plugin.manifest.commands.iter().find(|c| c.id == command_id)
+                        .map(|command| command.name.clone())
+                        .or_else(|| plugin.widget_command(command_id).map(|(name, _)| name))
                 })
                 .or_else(|| settings_search::title(&id).map(str::to_owned))
                 .unwrap_or(saved_name);

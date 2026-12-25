@@ -53,8 +53,7 @@ export class Sessions {
     sessions.quick = ctx.presentation === "inline" && ctx.capabilities.includes("chatPanel");
     const { endpoint, model } = ctx.preferences;
     const profile = ctx.preferences["network.profileId"];
-    // Earlier hosts cannot distinguish profiles pointing to the same URL.
-    if (ctx.capabilities.includes("chatSessions") && profile) {
+    if (profile) {
       try {
         await sessions.restoreIndex([profile, endpoint, model], fresh);
       } catch {

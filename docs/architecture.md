@@ -16,7 +16,7 @@ flowchart LR
 
 ### Launcher lifecycle
 
-The [Tauri host](../src-tauri/src/lib.rs) prewarms a transparent launcher and reuses a resizable Settings window.
+The [Tauri entry point](../src-tauri/src/lib.rs) registers commands and wires up the [launcher window](../src-tauri/src/launcher_window.rs), [tray](../src-tauri/src/tray.rs) and [browser integration](../src-tauri/src/browser.rs). Beam prewarms a transparent launcher and reuses a resizable Settings window.
 
 | Event | Host and WebView behavior |
 | --- | --- |
@@ -43,7 +43,7 @@ The [launcher transition](../src/useLauncherSurfaceTransition.ts) measures the d
 
 ### Desktop widgets
 
-The host derives the Widgets settings tree, launcher commands and contextual Actions from validated manifest declarations. SQLite stores each configured card’s size, optional physical coordinates, visibility and pin state. A session-wide tray override temporarily hides cards without changing saved visibility. The desktop window manager reconciles these placements against enabled providers on startup, registry changes, resume and tray actions. It creates non-focusing Tauri windows behind normal windows or above them when pinned on macOS and Windows and constrains saved positions to the available work area.
+The host derives the Widgets settings tree, launcher commands and contextual Actions from validated manifest declarations. Rust supplies stable widget command IDs to search, Favorites and Actions so renaming a widget preserves saved shortcuts. Settings and Actions use the same [widget subscription](../src/widgets/watchWidgets.ts). It subscribes before reading state and discards responses superseded by another refresh. SQLite stores each configured card’s size, optional physical coordinates, visibility and pin state. A session-wide tray override temporarily hides cards without changing saved visibility. The desktop window manager reconciles these placements against enabled providers on startup, registry changes, resume and tray actions. It creates non-focusing Tauri windows behind normal windows or above them when pinned on macOS and Windows and constrains saved positions to the available work area.
 
 A window label identifies one plugin and card. Each render or completion starts a short-lived sandboxed worker with one storage record and a limited preference snapshot. The host renders validated card data. Storage writes invalidate matching cards. Completions recheck installation, worker identity and the previous record before updating storage and reminders together. Open commands receive the existing data-change event. See the [widget contract](plugin-developer-guide.md#desktop-widgets).
 
@@ -160,7 +160,9 @@ The launcher loads Settings, the plugin view host, rich detail rendering and the
 
 ### Maintenance boundaries
 
-The [plugin session](../src/plugins/runtime.ts) tracks startup, revision changes and late replies. For workers with event acknowledgements, the first outstanding action starts a 35-second deadline. Typing more text does not extend it. Acknowledgements advance the deadline while work remains. HTTP requests and native pickers have longer deadlines. An unresponsive worker is stopped without replaying actions. The React hook owns presentation state. When adding new controls, extract keyboard and focus behavior from `PluginView` behind interaction tests before expanding it. Keep permission checks in the native host. Split window lifecycle and tray setup from the native entry point when changing those features.
+The [plugin session](../src/plugins/runtime.ts) tracks startup, revision changes and late replies. For workers with event acknowledgements, the first outstanding action starts a 35-second deadline. Typing more text does not extend it. Acknowledgements advance the deadline while work remains. HTTP requests and native pickers have longer deadlines. An unresponsive worker is stopped without replaying actions. [PluginView](../src/plugins/PluginView.tsx) composes the [keyboard](../src/plugins/usePluginKeyboard.ts), [focus](../src/plugins/usePluginFocus.ts), [filter](../src/plugins/usePluginFilter.tsx) and [action](../src/plugins/usePluginActions.ts) hooks. The native host enforces permissions.
+
+[Settings](../src/Preferences.tsx) owns navigation and shared state. The [page components](../src/preferences) handle their own controls. Shortcut recording stays mounted in the shell so switching sections can end the native recording session.
 
 Shared synthetic [manifest cases](../tests/fixtures/plugin-manifests.json) exercise the SDK and desktop loader. Add a case to both validation paths when changing the contract. Catalog publication adds stricter release rules, including semantic versions.
 
@@ -174,7 +176,7 @@ Rust checks revision and permission per request. Disable redirects, bound UTF-8 
 
 - **Static HTTPS domains** need individual grants tied to plugin, domain and bundle. The OS credential store holds grants and optional bearer tokens. The host alone handles OAuth code exchange with PKCE.
 - **Configured POST endpoints** require the active profile and full URL on every request. Fixed paths affect base URL entry only. Apply per-profile timeouts and proxies, always bypassing proxies for loopback.
-- **Profiles** live in SQLite. A blank default permits zero profiles and no destination. Activate the first saved profile. Settings sorts independently, edits by ID and reads only the declared inactive summary. The original profile uses base preference keys, others separate namespaces. Workers see declared preferences and opaque profile ID only. Emit `preferences_change` even for equal values on switch.
+- **Profiles** live in SQLite. A blank default permits zero profiles and no destination. Activate the first saved profile. Settings sorts independently, edits by ID and reads only the declared inactive summary. Every profile uses its own preference namespace and credential slot keyed by profile ID. Renaming a profile preserves both. Workers see declared preferences and opaque profile ID only. Emit `preferences_change` even for equal values on switch.
 - **Keys** bind to exact endpoint, profile and bundle in the OS credential store. SQLite records presence only. Skip lookup for keyless profiles and require matching credentials otherwise.
 
 The Settings window can issue a cancellable empty POST for Beam AI through the same endpoint validation, timeout, redirect and proxy rules. It bypasses credential lookup and discards response bodies. Only status, elapsed time or a sanitized transport category reaches the UI.
