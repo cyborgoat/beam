@@ -116,6 +116,8 @@ If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from
 
 Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases, filter by permission and review new access before updating. Use **Installed** to manage commands and **Check for Updates** to find newer versions.
 
+Beam matches saved plugin commands locally. You can give them aliases and pin them to Favorites without enabling live search.
+
 See [Plugins and commands](docs/plugins.md) for local installs, aliases, editor windows and troubleshooting. To build your own, follow [Build your first plugin](docs/build-a-plugin.md).
 
 To start over, open **Settings → General → Reset Beam**. You can [reset launcher settings or erase local Beam data](docs/configuration.md#reset-beam). Both options require confirmation and restart Beam.

@@ -219,6 +219,7 @@ mod tests {
             let row = &matches(registry, input)[index];
             let result = registry
                 .resolve(&Invocation {
+                    registration: None,
                     id: row.id.clone(),
                     query: input.into(),
                     action: "run".into(),

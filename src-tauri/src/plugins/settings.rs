@@ -120,6 +120,7 @@ impl CommandOptions {
 
 #[derive(Serialize, Type)]
 pub struct CommandSetting {
+    pub grouped: bool,
     pub id: String,
     pub name: String,
     pub options: CommandOptions,
@@ -206,12 +207,8 @@ impl ModuleInfo {
         if let Some(group) = &self.alias_group {
             group.validate_tokens()?;
             claim(&group.alias, self.name.clone())?;
-        } else {
-            for cmd in self.commands.iter().filter(|c| c.options.enabled) {
-                claim(&cmd.options.alias, format!("{} / {}", self.name, cmd.name))?;
-            }
         }
-        for cmd in self.dynamic_commands.iter().filter(|c| c.options.enabled) {
+        for cmd in self.commands.iter().filter(|c| c.options.enabled) {
             claim(&cmd.options.alias, format!("{} / {}", self.name, cmd.name))?;
         }
         used.extend(claims);

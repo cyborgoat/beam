@@ -11,14 +11,9 @@ export function aliasIssue(settings: PluginSettings | undefined, value: string, 
   const conflict = (name: string) => `“${token}” is already assigned to ${name}. Choose another alias or leave it blank.`;
   for (const module of settings?.modules ?? []) {
     if (!module.enabled) continue;
-    const item = module.dynamic_commands?.find(c => c.options.enabled && c.id !== current && c.options.alias.toLowerCase() === key);
-    if (item) return conflict(`${module.name} / ${item.name}`);
-    if (module.alias_group) {
-      if (module.id !== current && module.alias_group.alias.toLowerCase() === key) return conflict(module.name);
-    } else {
-      const command = module.commands.find(cmd => cmd.options.enabled && cmd.id !== current && cmd.options.alias.toLowerCase() === key);
-      if (command) return conflict(`${module.name} / ${command.name}`);
-    }
+    if (module.id !== current && module.alias_group?.alias.toLowerCase() === key) return conflict(module.name);
+    const command = module.commands.find(cmd => cmd.options.enabled && cmd.id !== current && cmd.options.alias.toLowerCase() === key);
+    if (command) return conflict(`${module.name} / ${command.name}`);
   }
   return "";
 }
@@ -26,20 +21,14 @@ export function aliasIssue(settings: PluginSettings | undefined, value: string, 
 // Use the editor's rules to take a blocked switch directly to the saved shortcut.
 export function activationConflict(settings: PluginSettings | undefined, module: ModuleInfo) {
   if (!settings || module.enabled) return;
-  for (const cmd of module.dynamic_commands ?? []) {
-    if (!cmd.options.enabled) continue;
-    const issue = aliasIssue(settings, cmd.options.alias, cmd.id);
-    if (issue) return { issue, item: cmd };
-  }
   if (module.alias_group) {
     const issue = aliasIssue(settings, module.alias_group.alias, module.id);
     if (issue) return { issue };
-  } else {
-    for (const cmd of module.commands) {
-      if (!cmd.options.enabled) continue;
-      const issue = aliasIssue(settings, cmd.options.alias, cmd.id);
-      if (issue) return { issue };
-    }
+  }
+  for (const cmd of module.commands) {
+    if (!cmd.options.enabled) continue;
+    const issue = aliasIssue(settings, cmd.options.alias, cmd.id);
+    if (issue) return { issue, item: cmd };
   }
 }
 
@@ -62,7 +51,7 @@ export function localCommands(module: ModuleInfo) {
   return module.commands.map(command => {
     const id = command.id.split("/")[1];
     const tokens = group && Object.hasOwn(group.subcommands, id) ? group.subcommands[id] : [];
-    return { id, name: command.name, alias: group ? "" : command.options.alias,
+    return { id, name: command.name, alias: command.options.alias,
       shortcuts: group?.alias ? tokens.map(token => group.alias + " " + token) : [] };
   });
 }

@@ -29,7 +29,7 @@ Other commands show their plugin’s name on the right. When a shortcut hint occ
 
 Open the installed plugin’s **Commands** tab and give a command an alias. A plugin with grouped commands has one main alias. Type it in Beam to see the available subcommands.
 
-Enabled commands and saved plugin items share aliases. If Beam reports a conflict, choose **Fix alias** in Installed or rename the existing alias. Disabling a plugin frees its alias while keeping the saved value.
+Plugins can register saved items as commands. You can find them by name, assign aliases or pin them to Favorites without granting live search access. Each enabled alias belongs to one command or group. If Beam reports a conflict, choose **Fix alias** in Installed or rename the existing alias. Disabling a plugin frees its alias while keeping the saved value.
 
 **Reset to Defaults** re-enables a plugin and restores its default settings and command aliases. Saved items and files are kept.
 

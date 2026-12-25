@@ -22,7 +22,7 @@ export function matchesPlugin(item: Entry | ModuleInfo, local: ModuleInfo | unde
   }
   if (local) {
     terms.push(...local.keywords);
-    for (const command of [...local.commands, ...local.dynamic_commands]) terms.push(command.name, command.options.alias);
+    for (const command of local.commands) terms.push(command.name, command.options.alias);
     const group = local.alias_group;
     if (group) terms.push(group.alias, ...Object.values(group.subcommands).flat());
   }

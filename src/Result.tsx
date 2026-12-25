@@ -3,7 +3,6 @@ import { FolderOpen, Globe, Info, LayoutGrid, Monitor, Puzzle, Settings, Setting
 import { Fragment, useState } from "react";
 import type { CommandRow, LauncherItem as Row } from "./bindings";
 import { PluginIcon } from "./PluginIcon";
-import { isLiveRow } from "./plugins/liveSearch";
 import { titleMatches } from "./titleMatches";
 
 // Keep the command's own title for favorites and invocation.
@@ -37,7 +36,7 @@ function coreResultGlyph(item: CommandRow) {
 export function ResultIcon({ item, revision }: { item: Row; revision: number }) {
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("actions" in item) {
-    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={isLiveRow(item) ? undefined : item.plugin} custom={isLiveRow(item)} /> : <span aria-hidden="true" />;
+    if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={item.registration != null ? undefined : item.plugin} custom={item.registration != null} /> : <span aria-hidden="true" />;
     if (item.icon_plugin && item.icon) return <PluginIcon icon={item.icon} pluginId={item.icon_plugin} />;
     const Glyph = coreResultGlyph(item);
     return (

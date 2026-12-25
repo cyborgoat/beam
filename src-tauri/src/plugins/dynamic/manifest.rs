@@ -33,9 +33,9 @@ pub struct PluginCommandSpec {
     #[serde(skip)]
     pub(super) full_id: String,
     #[serde(skip)]
-    title: crate::core::title::Title,
+    pub(super) title: crate::core::title::Title,
     #[serde(skip)]
-    search_text: String,
+    pub(super) search_text: String,
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -78,8 +78,8 @@ pub struct PluginManifest {
     #[serde(default)]
     pub widgets: Vec<widgets::WidgetSpec>,
     pub settings_view: Option<String>,
-    #[serde(default)]
-    pub initial_items: Vec<DynamicItem>,
+    #[serde(default, deserialize_with = "optional_field")]
+    pub registered_commands: Option<Registration>,
     pub settings_action: Option<PluginSettingsAction>,
     pub presentation: Option<PluginPresentation>,
     #[serde(default, deserialize_with = "optional_field")]
@@ -231,8 +231,15 @@ impl<'a> CommandQuery<'a> {
         }
     }
 
-    fn match_command(&self, cmd: &PluginCommandSpec, config: &Config) -> Option<CommandMatch<'a>> {
-        let options = config.options.commands.get(&cmd.full_id);
+    fn match_command(
+        &self,
+        cmd: &PluginCommandSpec,
+        config: &Config,
+        saved: Option<&RegisteredCommand>,
+    ) -> Option<CommandMatch<'a>> {
+        let options = saved
+            .map(|entry| &entry.options)
+            .or_else(|| config.options.commands.get(&cmd.full_id));
         if options.is_some_and(|o| !o.enabled) {
             return None;
         }
@@ -258,17 +265,32 @@ impl<'a> CommandQuery<'a> {
                 arg.filter(|_| shortcut),
             )
         };
+        if let Some(entry) = saved {
+            if argument.is_some_and(|arg| !arg.is_empty()) && !cmd.accepts_argument {
+                return None;
+            }
+            if !entry.prompt
+                && entry.item.argument_prompt.is_some()
+                && argument.is_none_or(str::is_empty)
+            {
+                return None;
+            }
+        }
+        let fuzzy = saved.is_none_or(|entry| entry.fuzzy);
         // Keep a group's declared command order.
-        let tier = if self.group.is_some() && hint.is_some() {
+        let tier = if (self.group.is_some() && hint.is_some())
+            || saved.is_some_and(|entry| !entry.match_names)
+            || (!fuzzy && !cmd.title.lower.contains(&self.normalized))
+        {
             None
         } else {
             cmd.title.classify(&self.normalized)
         };
-        if self.primary.is_none()
+        if (saved.is_some() || self.primary.is_none())
             && !exact
             && hint.is_none()
             && tier.is_none()
-            && !crate::plugins::matches_lowercase_terms(&self.normalized, &cmd.search_text)
+            && !crate::plugins::matches_lowercase_terms(&self.normalized, &cmd.search_text, fuzzy)
         {
             return None;
         }
@@ -321,7 +343,26 @@ impl DynamicPlugin {
         }).map(|cmd| cmd.id.as_str())
     }
 
-    fn command_row(&self, cmd: &PluginCommandSpec) -> CommandRow {
+    fn launcher_commands<'a>(
+        &'a self,
+        config: &'a Config,
+    ) -> impl Iterator<Item = (&'a PluginCommandSpec, Option<&'a RegisteredCommand>)> {
+        self.manifest.commands.iter().map(|cmd| (cmd, None)).chain(
+            config
+                .items
+                .get(self.id())
+                .into_iter()
+                .flat_map(|items| items.values())
+                .map(|entry| (&entry.spec, Some(entry))),
+        )
+    }
+
+    fn command_row(
+        &self,
+        cmd: &PluginCommandSpec,
+        saved: Option<&RegisteredCommand>,
+        config: &Config,
+    ) -> CommandRow {
         let label = cmd.label.trim();
         let mut row = self.row(
             &cmd.id,
@@ -334,6 +375,14 @@ impl DynamicPlugin {
             },
         );
         row.source = self.source;
+        if let Some(entry) = saved {
+            row.registration = Some(config.revision);
+            row.icon = if entry.show_icon {
+                entry.item.icon.clone()
+            } else {
+                String::new()
+            };
+        }
         row.version = self.fingerprint;
         row.plugin_match = Some(PluginMatch::Command);
         row
@@ -355,7 +404,11 @@ impl DynamicPlugin {
 
     pub(in crate::plugins) fn favorite(&self, key: &str, config: &Config) -> Option<CommandRow> {
         if let Some(cmd) = self.enabled_command(key, config) {
-            return Some(self.command_row(cmd));
+            return Some(self.command_row(cmd, None, config));
+        }
+        if let Some(entry) = config.items.get(self.id()).and_then(|items| items.get(key)) {
+            return (entry.item.enabled && (entry.prompt || entry.item.argument_prompt.is_none()))
+                .then(|| self.command_row(&entry.spec, Some(entry), config));
         }
         self.widget_command(key).map(|cmd| cmd.row(self))
     }
@@ -428,6 +481,7 @@ impl DynamicPlugin {
             .commands
             .iter()
             .map(|cmd| CommandSetting {
+                grouped: self.manifest.alias_group.is_some(),
                 id: cmd.full_id.clone(),
                 name: cmd.name.clone(),
                 options: CommandOptions {
@@ -457,11 +511,14 @@ impl Plugin for DynamicPlugin {
             return;
         }
         let query = CommandQuery::new(self, config, query);
-        for cmd in &self.manifest.commands {
-            let Some(hit) = query.match_command(cmd, config) else {
+        for (cmd, saved) in self.launcher_commands(config) {
+            let Some(hit) = query.match_command(cmd, config, saved) else {
                 continue;
             };
-            let mut row = self.command_row(cmd);
+            let mut row = self.command_row(cmd, saved, config);
+            if hit.argument.is_none() && saved.is_some_and(|s| s.item.argument_prompt.is_some()) {
+                row.actions[0].label = "Enter Argument".into();
+            }
             if hit.entry {
                 row.plugin_match = Some(PluginMatch::Entry);
             }
@@ -485,13 +542,26 @@ impl Plugin for DynamicPlugin {
                 .resolve(self, &query.normalized)
                 .ok_or_else(|| STALE_COMMAND.into());
         }
-        let cmd = self
-            .manifest
-            .commands
-            .iter()
-            .find(|c| c.id == key)
+        let saved = config
+            .items
+            .get(self.id())
+            .and_then(|entries| entries.get(key));
+        let cmd = saved
+            .map(|entry| &entry.spec)
+            .or_else(|| self.enabled_command(key, config))
             .ok_or(STALE_COMMAND)?;
-        let hit = query.match_command(cmd, config).ok_or(STALE_COMMAND)?;
+        if request.registration != saved.map(|_| config.revision) {
+            return Err(STALE_COMMAND.into());
+        }
+        // A pin can still open by title when name matching is disabled.
+        let inline = if saved.is_some_and(|entry| entry.item.enabled && request.query == cmd.name) {
+            None
+        } else {
+            query
+                .match_command(cmd, config, saved)
+                .ok_or(STALE_COMMAND)?
+                .argument
+        };
         if let Some(panel_id) = &cmd.panel_id {
             return Ok(Effect::OpenPanel {
                 plugin_id: self.manifest.id.clone(),
@@ -501,17 +571,39 @@ impl Plugin for DynamicPlugin {
                 title: cmd.name.clone(),
             });
         }
-        // Matching a shortcut and accepting its trailing text are independent.
-        let argument = hit
-            .argument
-            .map(str::to_owned)
-            .or_else(|| request.argument.clone())
-            .filter(|_| cmd.accepts_argument);
+        let (command_id, icon, argument) = if let Some(entry) = saved {
+            let reg = self
+                .manifest
+                .registered_commands
+                .as_ref()
+                .ok_or(STALE_COMMAND)?;
+            let argument = match (&entry.item.argument_prompt, inline) {
+                (Some(_), None) if !entry.prompt => return Err(STALE_COMMAND.into()),
+                (Some(label), None) => {
+                    let Some(value) = request.argument.as_deref().filter(|s| !s.trim().is_empty())
+                    else {
+                        return Ok(Effect::Prompt(label.clone()));
+                    };
+                    Some(value)
+                }
+                _ => inline,
+            };
+            // Only a completed invocation reaches the handler. Never forward the search text.
+            let input = serde_json::json!({
+                "id": cmd.id, "data": entry.item.data, "argument": argument
+            });
+            (&reg.command_id, &entry.item.icon, Some(input.to_string()))
+        } else {
+            let argument = inline
+                .or(request.argument.as_deref())
+                .filter(|_| cmd.accepts_argument);
+            (&cmd.id, &self.manifest.icon, argument.map(str::to_owned))
+        };
         Ok(Effect::OpenView {
-            plugin_id: self.manifest.id.clone(),
-            command_id: cmd.id.clone(),
+            plugin_id: self.id().into(),
+            command_id: command_id.clone(),
             title: cmd.name.clone(),
-            icon: self.manifest.icon.clone(),
+            icon: icon.clone(),
             argument,
         })
     }
@@ -779,7 +871,18 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         }
     }
 
-    validate_search_manifest(&manifest)?;
+    if let Some(id) = &manifest.settings_view {
+        if !valid_slug(id)
+            || manifest.commands.iter().any(|c| &c.id == id)
+            || manifest
+                .settings_action
+                .as_ref()
+                .is_some_and(|a| &a.command_id == id)
+        {
+            return Err("Invalid settingsView command.".into());
+        }
+    }
+    validate_registration(&manifest)?;
     let entry_rel = Path::new(manifest.entry.trim());
     if entry_rel.as_os_str().is_empty() || entry_rel.is_absolute() {
         return Err("Plugin entry must be a relative path inside the plugin directory.".into());

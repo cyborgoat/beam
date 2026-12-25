@@ -195,7 +195,7 @@ Separate **Main alias** from **Subcommands** with live previews and comma-separa
 
 **Try it in Beam** pairs selectable commands with short instructions. Use **After installation** until installed. Prefer `searchExample`, then catalog examples, then the first command.
 
-Show **Allow live search** for plugins declaring query access. Start new installs with access off. Explain that private text may be included. Mount declarative plugin lists and forms inside the Settings tab. Keep the user on that tab while editing and show destructive confirmations before dispatch.
+List registered and manifest commands together in **Commands**. Resolve pinned commands locally and collect required input before launching the handler. Show **Allow live search** for plugins declaring query access. Start new installs with access off. Explain that private text may be included. Mount declarative plugin lists and forms inside the Settings tab. Keep the user on that tab while editing and show destructive confirmations before dispatch.
 
 ### Installs and updates
 

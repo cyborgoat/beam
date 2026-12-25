@@ -108,18 +108,6 @@ export function validateManifest(manifest, folder) {
     check(slug(manifest.settingsView) && !ids.has(manifest.settingsView) &&
       manifest.settingsView !== manifest.settingsAction?.commandId, "settingsView");
   }
-  if (manifest.initialItems !== undefined) {
-    check(requested.includes("search:live") && requested.includes("storage") &&
-      Array.isArray(manifest.initialItems) && manifest.initialItems.length <= 32, "initialItems");
-    for (const item of manifest.initialItems) {
-      check(item && /^[a-z0-9_-]{1,40}$/.test(item.id) && !ids.has(item.id) &&
-        label(item.name, 100) && typeof item.enabled === "boolean" && item.version === 0 &&
-        typeof item.data === "string" && label(item.icon, 64) &&
-        (item.alias === "" || aliasToken(item.alias) && !aliases.has(item.alias.toLowerCase())), "initialItems");
-      ids.add(item.id);
-      if (item.alias) aliases.add(item.alias.toLowerCase());
-    }
-  }
   const action = manifest.settingsAction;
   if (action !== undefined) {
     check(slug(action?.commandId) && !ids.has(action.commandId) && line(action.label, 48) &&
@@ -194,6 +182,36 @@ export function validateManifest(manifest, folder) {
           field.options.every((v) => typeof v === "string"),
         field.key,
       );
+    }
+  }
+  const reg = manifest.registeredCommands;
+  if (reg !== undefined) {
+    const reserved = new Set([...ids, manifest.settingsView, action?.commandId]);
+    check(requested.includes("storage") && slug(reg?.commandId) && !reserved.has(reg.commandId), "registeredCommands");
+    reserved.add(reg.commandId);
+    const switches = ["matchNames", "matchKeywords", "fuzzy", "showSubtitle", "showIcons", "prompt", "inlineArguments"];
+    for (const [key, value] of Object.entries(reg)) {
+      if (key === "commandId" || key === "initial") continue;
+      check(switches.includes(key) && preferences.some(f => f.key === value && f.type === "toggle"), "registeredCommands." + key);
+    }
+    const { initial = [] } = reg;
+    check(Array.isArray(initial) && initial.length <= 32, "registeredCommands.initial");
+    if (manifest.aliasGroup) aliases.add(manifest.aliasGroup.alias.toLowerCase());
+    const bytes = (s, max) => typeof s === "string" && new TextEncoder().encode(s).length <= max;
+    for (const item of initial) {
+      check(typeof item?.id === "string" && /^[a-z0-9_-]{1,40}$/.test(item.id) && !reserved.has(item.id) &&
+        label(item.name, 100) && typeof item.enabled === "boolean" && item.version === 0 &&
+        bytes(item.data, 65536) && slug(item.icon) &&
+        (item.subtitle === undefined || bytes(item.subtitle, 2048)) &&
+        (item.acceptsArgument === undefined || typeof item.acceptsArgument === "boolean") &&
+        (item.argumentPrompt == null || label(item.argumentPrompt, 80)) &&
+        (item.keywords === undefined || Array.isArray(item.keywords) && item.keywords.length <= 32 &&
+          item.keywords.every(word => bytes(word, 256) && word.length)) &&
+        (item.alias === "" || aliasToken(item.alias) && !aliases.has(item.alias.toLowerCase())) &&
+        Object.keys(item).every(key => ["id", "name", "enabled", "alias", "version", "data", "icon",
+          "keywords", "subtitle", "acceptsArgument", "argumentPrompt"].includes(key)), "registeredCommands.initial");
+      reserved.add(item.id);
+      if (item.alias) aliases.add(item.alias.toLowerCase());
     }
   }
   return manifest;

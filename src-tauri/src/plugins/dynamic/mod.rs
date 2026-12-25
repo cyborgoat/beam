@@ -35,6 +35,8 @@ pub(crate) mod history;
 mod agent;
 pub use agent::*;
 const RESERVED_IDS: &[&str] = &["core"];
+mod registered;
+pub use registered::*;
 mod live;
 pub use live::*;
 
@@ -140,6 +142,7 @@ pub fn plugin_load_bundle(
     let settings_action = plugin.manifest.settings_action.as_ref()
         .is_some_and(|action| action.command_id == command_id);
     if plugin.manifest.settings_view.as_deref() != Some(&command_id)
+        && plugin.manifest.registered_commands.as_ref().is_none_or(|r| r.command_id != command_id)
         && !settings_action
         && plugin.enabled_command(&command_id, &config).is_none()
     {

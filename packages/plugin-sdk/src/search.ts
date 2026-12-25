@@ -1,5 +1,24 @@
-// Dynamic commands are private to the owning plugin. The host reserves aliases
-// and pins by ID, while the worker owns the payload and matching rules.
+/** The handler receives JSON-encoded RegisteredCommandInput in ctx.argument. */
+export interface RegisteredCommands {
+  commandId: string;
+  initial?: SearchItem[];
+  /** Optional toggle preference keys. Omitted switches are on. */
+  matchNames?: string;
+  matchKeywords?: string;
+  fuzzy?: string;
+  showSubtitle?: string;
+  showIcons?: string;
+  prompt?: string;
+  inlineArguments?: string;
+}
+
+export interface RegisteredCommandInput {
+  id: string;
+  data: string;
+  argument: string | null;
+}
+
+/** Beam indexes the metadata locally. Only the owning plugin interprets data. */
 export interface SearchItem {
   id: string;
   name: string;
@@ -8,6 +27,11 @@ export interface SearchItem {
   icon: string;
   data: string;
   version: number;
+  subtitle?: string;
+  keywords?: string[];
+  acceptsArgument?: boolean;
+  /** Require input before activation. Also enables inline alias arguments. */
+  argumentPrompt?: string | null;
 }
 
 export type SearchAction =
@@ -27,12 +51,11 @@ export interface SearchResult {
 
 export interface SearchContext {
   query: string;
-  /** Only supplied for a user-initiated prompt or pinned item. */
+  /** Only supplied for a user-initiated prompt. */
   itemId?: string;
   argument?: string;
   preferences: Readonly<Record<string, string>>;
   aliases: Readonly<Record<string, string>>;
-  items: readonly SearchItem[];
   signal: AbortSignal;
 }
 
@@ -41,7 +64,7 @@ export type SearchHandler = (context: SearchContext) => SearchResult[] | Promise
 // A search instance never receives a command mount or an RPC channel.
 export function registerSearch(handler: SearchHandler) {
   let controller: AbortController | undefined;
-  let snapshot: Pick<SearchContext, "preferences" | "aliases" | "items">;
+  let snapshot: Pick<SearchContext, "preferences" | "aliases">;
   globalThis.addEventListener("message", async ({ data }: MessageEvent) => {
     if (data?.type === "beam.search.init") {
       snapshot = data.snapshot;
@@ -51,7 +74,7 @@ export function registerSearch(handler: SearchHandler) {
     controller?.abort();
     const { signal } = controller = new AbortController();
     const { sequence, query, itemId, argument } = data;
-    if (!query && !itemId) return;
+    if (!query) return;
     try {
       const results = await handler({ ...snapshot, signal, query, itemId, argument });
       if (!signal.aborted) globalThis.postMessage({ type: "beam.results", sequence, results });

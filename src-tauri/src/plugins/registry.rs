@@ -46,7 +46,8 @@ impl Config {
         let disabled = disabled
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let (items, live) = dynamic::load_search_state(db, &plugins)?;
+        let items = dynamic::load_items(db, &plugins, &options)?;
+        let live = dynamic::live_grants(db, &plugins)?;
         Ok(Self {
             disabled,
             items,
@@ -167,14 +168,6 @@ impl Registry {
         };
         let config = self.config.read().unwrap();
         config.favorite(plugin, key).is_some()
-            || config.live.contains(plugin)
-                && config.enabled_plugin(plugin).is_some()
-                && config
-                    .items
-                    .get(plugin)
-                    .into_iter()
-                    .flatten()
-                    .any(|i| i.enabled && i.id == key)
     }
 
     pub(crate) fn favorites(
@@ -254,13 +247,6 @@ impl Registry {
             network_domains: module.network_targets(config),
             settings_view: manifest.settings_view.clone(),
             live_access: config.live.contains(module.id()),
-            dynamic_commands: config
-                .items
-                .get(module.id())
-                .into_iter()
-                .flatten()
-                .map(|item| item.command(module.id()))
-                .collect(),
             settings_action: manifest.settings_action.clone(),
             oauth: manifest.oauth.clone(),
             plugin_revision: module.fingerprint,
@@ -299,6 +285,8 @@ impl Registry {
                         .unwrap_or(command.options);
                     command
                 })
+                .chain(config.items.get(module.id()).into_iter()
+                    .flat_map(|entries| entries.values()).map(|entry| entry.setting()))
                 .collect(),
         }
     }

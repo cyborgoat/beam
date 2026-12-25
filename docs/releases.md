@@ -45,6 +45,10 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- Beam can match saved plugin commands and open them from Favorites without live search access. Ship desktop support before publishing packages that require `registeredCommands`.
+
 ### Beam 0.1.24
 
 - Choose **Reset Settings** in **Settings → General** to start over with your plugins and their data intact. **Erase All Data** also removes downloaded plugins, saved data and connection keys. Both choices require confirmation and restart Beam. Updating Beam keeps your data.

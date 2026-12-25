@@ -307,6 +307,7 @@ pub async fn agent_request(
         let outcome = crate::plugins::run_command(
             app.clone(),
             Invocation {
+                registration: None,
                 id: crate::plugins::command_id(&req.id, cmd),
                 version: req.revision,
                 action: "run".into(),

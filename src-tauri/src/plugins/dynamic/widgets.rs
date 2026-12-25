@@ -661,6 +661,7 @@ mod tests {
         assert_eq!(controls[1].pin_id, "beam.fixture/widget/second/pin");
         assert!(controls[0].visible && !controls[1].visible);
         let request = Invocation {
+            registration: None,
             id: controls[1].pin_id.clone(),
             action: "run".into(),
             query: "pin details".into(),
@@ -672,6 +673,7 @@ mod tests {
             widget, change: WidgetChange::TogglePin, ..
         }) if widget == "second"));
         let show = Invocation {
+            registration: None,
             id: controls[0].visibility_id.clone(),
             action: "run".into(),
             query: "Toggle Overview Widget".into(),

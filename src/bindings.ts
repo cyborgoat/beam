@@ -41,7 +41,7 @@ export const commands = {
 	installedPluginArtwork: (options?: InvokeOptions) => __TAURI_INVOKE<PluginArtwork[]>("installed_plugin_artwork", undefined, options),
 	liveSearchBundles: (options?: InvokeOptions) => __TAURI_INVOKE<LiveBundle[]>("live_search_bundles", undefined, options),
 	liveSearchAction: (pluginId: string, id: string, revision: number, generation: number, action: LiveAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("live_search_action", { pluginId, id, revision, generation, action }, options),
-	pluginSearchItems: (pluginId: string, session: number, change: string, options?: InvokeOptions) => __TAURI_INVOKE<DynamicItem[]>("plugin_search_items", { pluginId, session, change }, options),
+	pluginSearchItems: (pluginId: string, session: number, change: string, options?: InvokeOptions) => __TAURI_INVOKE<DynamicItem_Serialize[]>("plugin_search_items", { pluginId, session, change }, options),
 	updatePlugins: (change: PluginChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
 	desktopWidgets: (options?: InvokeOptions) => __TAURI_INVOKE<DesktopWidgets_Serialize>("desktop_widgets", undefined, options),
 	toggleWidgets: (options?: InvokeOptions) => __TAURI_INVOKE<null>("toggle_widgets", undefined, options),
@@ -205,6 +205,7 @@ export type CommandRow_Deserialize = {
 	name: string,
 	subtitle: string,
 	version: number,
+	registration?: number | null,
 	actions: CommandAction[],
 };
 
@@ -221,10 +222,12 @@ export type CommandRow_Serialize = {
 	name: string,
 	subtitle: string,
 	version: number,
+	registration: number | null,
 	actions: CommandAction[],
 };
 
 export type CommandSetting = {
+	grouped: boolean,
 	id: string,
 	name: string,
 	options: CommandOptions,
@@ -249,13 +252,33 @@ export type DesktopWidgets_Serialize = {
 	hidden: boolean,
 };
 
-export type DynamicItem = {
+export type DynamicItem = DynamicItem_Serialize | DynamicItem_Deserialize;
+
+export type DynamicItem_Deserialize = {
 	id: string,
 	name: string,
 	alias: string,
 	enabled: boolean,
 	icon: string,
 	data: string,
+	subtitle?: string,
+	keywords?: string[],
+	argumentPrompt?: string | null,
+	acceptsArgument?: boolean,
+	version: number,
+};
+
+export type DynamicItem_Serialize = {
+	id: string,
+	name: string,
+	alias: string,
+	enabled: boolean,
+	icon: string,
+	data: string,
+	subtitle: string,
+	keywords: string[],
+	argumentPrompt: string | null,
+	acceptsArgument: boolean,
 	version: number,
 };
 
@@ -339,6 +362,7 @@ export type Invocation_Deserialize = {
 	id: string,
 	action: string,
 	version: number,
+	registration?: number | null,
 	query: string,
 	scope: SearchScope,
 	argument?: string | null,
@@ -348,6 +372,7 @@ export type Invocation_Serialize = {
 	id: string,
 	action: string,
 	version: number,
+	registration: number | null,
 	query: string,
 	scope: SearchScope,
 	argument: string | null,
@@ -413,7 +438,6 @@ export type LiveBundle = {
 	generation: number,
 	aliases: { [key in string]: string },
 	preferences: { [key in string]: string },
-	items: DynamicItem[],
 	code: string,
 };
 
@@ -438,7 +462,6 @@ export type ModuleInfo_Deserialize = {
 	keywords: string[],
 	settings_view?: string | null,
 	live_access: boolean,
-	dynamic_commands: CommandSetting[],
 	settings_action?: PluginSettingsAction | null,
 	search_example?: UsageExample_Deserialize | null,
 	alias_group?: AliasGroup | null,
@@ -462,7 +485,6 @@ export type ModuleInfo_Serialize = {
 	keywords: string[],
 	settings_view: string | null,
 	live_access: boolean,
-	dynamic_commands: CommandSetting[],
 	settings_action: PluginSettingsAction | null,
 	search_example: UsageExample_Serialize | null,
 	alias_group: AliasGroup | null,

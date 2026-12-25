@@ -16,13 +16,11 @@ class Provider {
   private cancelTimeout?: () => void;
   private finish?: (rows: LiveRow[]) => void;
   private stopped = false;
-  private items;
 
   constructor(readonly bundle: LiveBundle) {
-    const { code, preferences, aliases, items } = bundle;
-    this.items = new Map(items.map(item => [item.id, item]));
+    const { code, preferences, aliases } = bundle;
     this.worker = new SandboxWorker("beam-search-" + bundle.id, code, () => this.stop());
-    this.worker.post({ type: "beam.search.init", snapshot: { preferences, aliases, items } });
+    this.worker.post({ type: "beam.search.init", snapshot: { preferences, aliases } });
   }
 
   stop() {
@@ -65,15 +63,14 @@ class Provider {
         !result.title.trim() || result.title.length > 512 ||
         (result.subtitle != null && (typeof result.subtitle !== "string" || result.subtitle.length > 2048)) ||
         (result.label != null && (typeof result.label !== "string" || result.label.length > 80))) return;
-    const item = this.items.get(result.id);
-    if (!item && !Object.hasOwn(aliases, result.id)) return;
-    const alias = item?.alias ?? aliases[result.id];
+    if (!Object.hasOwn(aliases, result.id)) return;
+    const alias = aliases[result.id];
     const instant = result.instant === true;
     const priority = instant || result.title.toLowerCase() === query.toLowerCase() || !!alias && alias.toLowerCase() === query.split(/\s/, 1)[0].toLowerCase();
     if (result.action && !["copy", "url", "prompt"].includes(result.action.kind)) return;
     return {
-      id: this.bundle.command_prefix + result.id, icon_plugin: null, plugin: id, source, group: name, version: revision,
-      name: result.title, subtitle: result.subtitle ?? "", icon: result.hideIcon ? "" : item?.icon ?? icon,
+      id: this.bundle.command_prefix + result.id, icon_plugin: null, plugin: id, source, group: name, version: revision, registration: null,
+      name: result.title, subtitle: result.subtitle ?? "", icon: result.hideIcon ? "" : icon,
       kind: instant ? "instant" : "command", alias_hint: null, plugin_match: null,
       actions: result.action ? [{ id: "run", label: result.label || "Open" }] : [],
       provider: this, result, priority,
@@ -86,20 +83,9 @@ class Provider {
     if (this.stopped || !result?.action) throw new Error("Search result expired. Try again.");
     return commands.liveSearchAction(id, result.id, revision, generation, result.action);
   }
-
-  async favorites(ids: string[], current: () => boolean) {
-    const rows: LiveRow[] = [];
-    const prefix = this.bundle.command_prefix;
-    for (const full of ids) {
-      if (!current()) break;
-      const id = full.slice(prefix.length);
-      if (full.startsWith(prefix) && this.items.has(id)) rows.push(...await this.search("", id));
-    }
-    return rows;
-  }
 }
 
-export function useLiveSearch(active: boolean, revision: object, search: Search, pins: string[] | undefined, base: Rows) {
+export function useLiveSearch(active: boolean, revision: object, search: Search, base: Rows) {
   const [providers, setProviders] = useState<Provider[]>();
   const [settled, settle] = useState<Search>();
   // Paint indexed results immediately. Give an unselected Enter a short window
@@ -126,13 +112,12 @@ export function useLiveSearch(active: boolean, revision: object, search: Search,
     return () => { valid = false; loaded.forEach(p => p.stop()); };
   }, [active, revision]);
 
-  const favorites = search.term ? undefined : pins;
   useEffect(() => {
-    if (!active || !providers?.length || search.scope !== "all") return;
+    if (!active || !search.term || !providers?.length || search.scope !== "all") return;
     let valid = true;
     const replies = new Map<Provider, LiveRow[]>();
     for (const p of providers) {
-      void (search.term ? p.search(search.term) : p.favorites(favorites ?? [], () => valid)).then(rows => {
+      void p.search(search.term).then(rows => {
         if (!valid) return;
         replies.set(p, rows);
         if (replies.size === providers.length) settle(search);
@@ -140,27 +125,20 @@ export function useLiveSearch(active: boolean, revision: object, search: Search,
       });
     }
     return () => { valid = false; };
-  }, [active, providers, search, favorites]);
+  }, [active, providers, search]);
 
   const rows = useMemo(() => {
     if (!active || reply?.search !== search || reply.providers !== providers || !reply.rows.length) return base;
     const live = reply.rows;
     const ids = new Set(live.map(item => item.id));
     const native = base.filter(({ item }) => !("id" in item && ids.has(item.id)));
-    if (!search.term) {
-      const byId = new Map([...native.map(r => r.item), ...live].map(item => ["id" in item ? item.id : item.path, item]));
-      return (pins ?? []).flatMap(id => {
-        const item = byId.get(id);
-        return item ? [item] : [];
-      }).map((item, index) => ({ item, heading: index ? null : "Favorites" }));
-    }
     const group = (priority: boolean, title: string) => live.filter(row => row.priority === priority)
       .map((item, index) => ({ item, heading: index ? null : title }));
     const top = group(true, "Top Results");
     const other = group(false, "Commands");
     if (top.length && native[0]?.heading === "Top Results") native[0] = { ...native[0], heading: null };
     return [...top, ...native, ...other];
-  }, [active, reply, search, providers, base, pins]);
+  }, [active, reply, search, providers, base]);
   const pending = active && !!search.term && search.scope === "all" && providers?.length !== 0 && settled !== search;
   return { rows, pending };
 }

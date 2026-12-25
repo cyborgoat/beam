@@ -19,6 +19,8 @@ pnpm add -D --save-exact @x21labs/beam-plugin-sdk
 
 Import `definePlugin`, `defineCommand` and view types from `@x21labs/beam-plugin-sdk`. Build tools can import `validateManifest` and `packageFiles` from `@x21labs/beam-plugin-sdk/manifest`. Bundle the worker and its SDK into an IIFE at `dist/index.js`.
 
+Use [registered commands](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#register-saved-commands) and `storage` for saved entries with aliases, arguments and Favorites. Request `search:live` only to compute results as the user types.
+
 Use `defineWidget` to offer opt-in [desktop cards](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#desktop-widgets) backed by one plugin storage record. Register the card at module scope alongside your commands.
 
 For AI tools that propose changes, use `toolReview` and `reviewField` to provide a structured local preview and a readable text fallback. See [Presenting a proposed change](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#presenting-a-proposed-change).

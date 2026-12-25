@@ -78,7 +78,7 @@ export interface PluginManifest {
   widgets?: import("./widgets.js").WidgetSpec[];
   /** A command rendered inside the Settings tab, separate from launcher commands. */
   settingsView?: string;
-  initialItems?: import("./search.js").SearchItem[];
+  registeredCommands?: import("./search.js").RegisteredCommands;
   /** A separate worker command launched from plugin settings, outside launcher search. */
   settingsAction?: { commandId: string; label: string; description: string };
   /** Expose the internal MCP tool listener in a separate worker. */

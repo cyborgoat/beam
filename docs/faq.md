@@ -86,7 +86,7 @@ Yes. Choose **Settings → General → Reset Settings…** to keep installed plu
 
 ## Can plugins read my searches?
 
-Only plugins with **Allow live search** enabled receive what you type in the main launcher in **All**. Check each plugin’s Settings tab to turn access off. See [Live search](plugins.md#live-search).
+Only plugins with **Allow live search** enabled receive what you type in the main launcher in **All**. Beam matches saved commands locally. A plugin receives the argument you submit when you run its command. Check each plugin’s Settings tab to turn live access off. See [Live search](plugins.md#live-search).
 
 ## Can plugins recover unfinished edits?
 

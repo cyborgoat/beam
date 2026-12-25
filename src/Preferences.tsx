@@ -61,8 +61,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     matchesSearch(navQuery, "plugins", module.name, module.description,
       ...module.fields.flatMap((field) => [field.label, field.group]),
       module.alias_group?.alias ?? "",
-      ...localCommands(module).flatMap(command => [command.name, command.alias, ...command.shortcuts]),
-      ...module.dynamic_commands.flatMap(command => [command.name, command.options.alias]))
+      ...localCommands(module).flatMap(command => [command.name, command.alias, ...command.shortcuts]))
   ) ?? [], [plugins.settings, navQuery]);
   const aiChat = visibleModules.find(module => module.id === AI_CHAT_ID);
   const installed = visibleModules.filter(module => module.id !== AI_CHAT_ID);

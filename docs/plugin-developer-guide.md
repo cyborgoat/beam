@@ -98,13 +98,23 @@ Name the installed directory after the manifest ID. Drop a valid plugin folder i
 - Set `entry` to `dist/index.js` when using the starter or catalog build.
 - Preferences use the same control kinds as built-in plugins (`text`, `toggle`, `select`, …)
 
+### Register saved commands
+
+Declare `"permissions": ["storage"]` and `"registeredCommands": { "commandId": "invoke" }` in the manifest. Add the handler to `definePlugin({ commands: { manage, invoke } })`. Give it an ID distinct from launcher commands and settings handlers. Beam matches and ranks saved commands locally and resolves their Favorites without starting a worker.
+
+Call `ctx.searchItems.list()`, `.save(item)` or `.remove(item)` from an editor command. Each returns the updated list. A `SearchItem` has a stable lowercase ID, name, alias, enabled flag, icon, opaque string data and version. Start at version 0 and keep the versions returned by writes. Use `registeredCommands.initial` for up to 32 starter records. Deleting the last saved command keeps the collection empty.
+
+Use `subtitle` for display and `keywords` for extra search terms. Set `acceptsArgument: true` to accept optional text after an exact alias. For required input, set `argumentPrompt` to the prompt label. Beam accepts an inline argument or asks for one before activation, including from Favorites.
+
+On activation, parse `ctx.argument` as JSON of type `RegisteredCommandInput`. It contains the selected record’s `id`, opaque `data` and submitted `argument` (or `null`). Validate the payload and perform the action in the handler. Normal permissions apply to each operation.
+
+The optional `registeredCommands` fields `matchNames`, `matchKeywords`, `fuzzy`, `showSubtitle`, `showIcons`, `prompt` and `inlineArguments` each name a toggle preference from the manifest. Omitted switches are on. With prompts off, commands that require input appear only with an inline argument.
+
 ### Live search and embedded settings
 
-Declare `search:live` and pass `onSearch` to `definePlugin`. Wait for the user to enable live search. Beam creates a separate worker without a command RPC channel. It receives the current launcher query in **All**, preferences, aliases, enabled items and an abort signal. Keep matching local, avoid logging queries and return up to 20 results promptly. A stalled search instance is terminated after one second.
+Declare `search:live` and pass `onSearch` to `definePlugin`. Wait for the user to enable live search. Beam creates a separate worker without a command RPC channel. It receives the nonempty launcher query in **All**, preferences, enabled manifest command aliases and an abort signal. Keep matching local, avoid logging queries and return up to 20 results promptly. A stalled search instance is terminated after one second.
 
-Each `SearchResult` needs a declared command or saved item ID and title. Set `instant` for an immediate answer. An optional action can request `copy` with clipboard permission, `url` with open_url permission or `prompt` with a label. Effects require user activation. A prompt resubmits the query with `itemId` and `argument`. Pinned items receive their ID with an empty query.
-
-For persistent commands, also declare `storage`. Use `ctx.searchItems.list()`, `.save(item)` and `.remove(item)` in command handlers. Each item has a stable lowercase ID, name, alias, enabled flag, icon, string data and version. Start at version 0 and keep the versions returned by writes. Use `initialItems` for starter records. Deleting the last saved item keeps the collection empty.
+Each `SearchResult` needs an enabled manifest command ID and title. Set `instant` for an immediate answer. An optional action can request `copy` with clipboard permission, `url` with open_url permission or `prompt` with a label. Effects require user activation. A prompt resubmits the query with `itemId` and `argument`.
 
 Set `settingsView` to a distinct handler ID outside the launcher commands. Register it under `commands` in `definePlugin`. The host mounts it with `presentation: "settings"` and renders list and form views directly inside the settings page. Add `allowUpload: true` to an icon picker to support custom images.
 

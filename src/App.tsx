@@ -138,7 +138,7 @@ export function App({
   }, [revision]);
   const favoriteIds = useMemo(() => new Set(favorites?.ids), [favorites]);
   const results = hasQuery ? response?.result : favorites?.results;
-  const { rows, pending: livePending } = useLiveSearch(native && !hidden && !activePlugin && !showTutorial, pluginRevisions, search, favorites?.ids, results?.rows ?? []);
+  const { rows, pending: livePending } = useLiveSearch(native && !hidden && !activePlugin && !showTutorial, pluginRevisions, search, results?.rows ?? []);
   const showResults = hasQuery || rows.length > 0;
   const webItem = results?.web;
   const orderedItems = rows.map(row => row.item);
@@ -398,7 +398,7 @@ export function App({
     setError("");
     try {
       const outcome = isLiveRow(row) ? await row.provider.run(row, searchTerm, value) : await commands.runCommand({
-        id: row.id, version: row.version, action,
+        id: row.id, version: row.version, registration: "registration" in row ? row.registration : null, action,
         query: searchTerm || ("name" in row ? row.name : ""), scope: hasQuery ? activeScope : "all", argument: value,
       });
       if ((outcome.kind === "prompt" || outcome.kind === "open_view") && !stillCurrent()) return;

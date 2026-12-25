@@ -77,6 +77,7 @@ struct CommandRow {
     name: String,
     subtitle: String,
     version: u32,
+    registration: Option<u32>,
     actions: Vec<CommandAction>,
 }
 #[derive(Serialize, Type)]
@@ -90,6 +91,7 @@ pub struct Invocation {
     id: String,
     action: String,
     version: u32,
+    registration: Option<u32>,
     query: String,
     scope: SearchScope,
     argument: Option<String>,
@@ -112,6 +114,7 @@ pub enum Outcome {
     },
 }
 enum Effect {
+    Prompt(String),
     Widget {
         plugin: String,
         widget: String,
@@ -176,6 +179,7 @@ trait Plugin: Send + Sync {
             name: name.into(),
             subtitle: subtitle.into(),
             version: 0,
+            registration: None,
             actions: vec![CommandAction {
                 id: "run".into(),
                 label: label.into(),
@@ -185,14 +189,14 @@ trait Plugin: Send + Sync {
 }
 
 fn matches_terms(query: &str, terms: &str) -> bool {
-    matches_lowercase_terms(&query.to_lowercase(), &terms.to_lowercase())
+    matches_lowercase_terms(&query.to_lowercase(), &terms.to_lowercase(), true)
 }
 
-fn matches_lowercase_terms(query: &str, terms: &str) -> bool {
+fn matches_lowercase_terms(query: &str, terms: &str, fuzzy: bool) -> bool {
     query.split_whitespace().all(|word| {
         let mut chars = terms.chars();
         terms.contains(word)
-            || (word.chars().count() >= 3 && word.chars().all(|c| chars.any(|other| other == c)))
+            || (fuzzy && word.chars().count() >= 3 && word.chars().all(|c| chars.any(|other| other == c)))
     })
 }
 mod settings_search;
@@ -279,6 +283,7 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
             )
             .await?;
         }
+        Effect::Prompt(label) => return Ok(Outcome::Prompt(label)),
         Effect::Settings(section) => crate::preferences::open_preferences(app.clone(), section)?,
         Effect::Url(url) => {
             crate::open_browser(app.clone(), url).await?;
@@ -309,7 +314,6 @@ struct ModuleInfo {
     keywords: Vec<String>,
     settings_view: Option<String>,
     live_access: bool,
-    dynamic_commands: Vec<CommandSetting>,
     settings_action: Option<dynamic::PluginSettingsAction>,
     search_example: Option<dynamic::UsageExample>,
     alias_group: Option<dynamic::AliasGroup>,
@@ -540,8 +544,8 @@ fn apply_change(
             if config.options.commands.contains_key(&id) {
                 options.save(&transaction, &id)?;
             } else {
-                let item = config.items.get(plugin).into_iter().flatten()
-                    .find(|item| item.id == key).ok_or("Unknown command")?;
+                let item = &config.items.get(plugin).and_then(|items| items.get(key))
+                    .ok_or("Unknown command")?.item;
                 dynamic::update_items(&transaction, &config, plugin, item.rename_alias(&options.alias))?;
             }
         }
@@ -770,6 +774,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert!(add_row.exact);
 
     let mut invocation = Invocation {
+        registration: None,
         id: add_row.id.clone(),
         action: "run".into(),
         version: add_row.version,
@@ -802,6 +807,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         );
         let row = rows.commands.iter().find(|r| r.id == "beam.fixture/tool").unwrap();
         let invocation = Invocation {
+            registration: None,
             id: row.id.clone(),
             action: "run".into(),
             version: row.version,
@@ -827,6 +833,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     let first = &workspace.commands[0];
     assert_eq!(first.id, "beam.fixture/panel");
     assert!(matches!(registry.resolve(&Invocation {
+        registration: None,
         id: first.id.clone(), version: first.version, action: "run".into(),
         query: "rec workspace".into(), scope: SearchScope::All, argument: None,
     }), Ok(Effect::OpenPanel { panel_id, .. }) if panel_id == "workspace"));
@@ -836,6 +843,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     let pinned = &favorites.commands[0];
     assert!(matches!(
         registry.resolve(&Invocation {
+            registration: None,
             id: pinned.id.clone(),
             action: "run".into(),
             version: pinned.version,
@@ -848,6 +856,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
 
     // The launcher can open the installed plugin’s settings directly.
     let configure = Invocation {
+        registration: None,
         id: "beam.core/configure/fixture".into(),
         action: "run".into(),
         version: 0,

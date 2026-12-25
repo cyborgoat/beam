@@ -681,8 +681,8 @@ mod tests {
         let manifest = serde_json::json!({
             "apiVersion":1,"id":"fixture","name":"Fixture","version":"1.0.0","entry":"dist/index.js",
             "commands":[{"id":"open","name":"Open"}],"permissions":["search:live","storage"],
-            "settingsView":"edit","initialItems":[{"id":"1","name":"Docs","alias":"docs","enabled":true,
-                "data":"payload","icon":"link","version":0}]
+            "settingsView":"edit","registeredCommands":{"commandId":"run","initial":[{"id":"1","name":"Docs","alias":"docs","enabled":true,
+                "data":"payload","icon":"link","version":0}]}
         });
         let stage = |version: &str, code: &str| {
             let folder = dir.path().join("stage");
@@ -706,7 +706,7 @@ mod tests {
         let settings = registry.settings(&registry.config.read().unwrap());
         let info = &settings.modules[0];
         assert!(!info.live_access && info.source == PluginSource::User);
-        assert_eq!(info.dynamic_commands[0].options.alias, "docs");
+        assert_eq!(info.commands[1].options.alias, "docs");
         let grant = |enabled| PluginChange::LiveAccess {
             id: "fixture".into(),
             revision: info.plugin_revision,

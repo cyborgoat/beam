@@ -20,7 +20,7 @@ const plugin = { id: "fixture", name: "Records", enabled: true, commands, alias_
 const plain = { id: "plain", name: "Library", enabled: true,
   commands: [{ id: "beam.plain/open", name: "Open", options: { enabled: true, alias: "browse" } }] };
 const docs = { id: "beam.saved/12", name: "Docs", options: { enabled: true, alias: "docs" } };
-const saved = { id: "saved", name: "Saved", enabled: true, commands: [], dynamic_commands: [docs] };
+const saved = { id: "saved", name: "Saved", enabled: true, commands: [docs] };
 const settings = { modules: [plugin, plain, saved] };
 
 test("only active owners reserve aliases", () => {
@@ -29,7 +29,7 @@ test("only active owners reserve aliases", () => {
     assert.equal(aliasIssue({ ...settings, modules: disabled }, alias), "");
   }
   const links = [{ ...docs, options: { ...docs.options, enabled: false } }];
-  assert.equal(aliasIssue({ modules: [plugin, plain, { ...saved, dynamic_commands: links }] }, "docs"), "");
+  assert.equal(aliasIssue({ modules: [plugin, plain, { ...saved, commands: links }] }, "docs"), "");
   assert.match(aliasIssue(settings, "docs"), /Saved \/ Docs/);
   assert.match(aliasIssue(settings, "BROWSE"), /Library \/ Open/);
   assert.match(aliasIssue(settings, "rec"), /Records/);
@@ -40,7 +40,7 @@ test("activation points to the conflicting command, prefix or link", () => {
   const disabled = { ...plugin, enabled: false, alias_group: { ...group, alias: "docs" } };
   assert.match(activationConflict(settings, disabled).issue, /Saved .*Docs/);
   const link = { ...docs, options: { enabled: true, alias: "BROWSE" } };
-  const off = { ...saved, enabled: false, dynamic_commands: [link] };
+  const off = { ...saved, enabled: false, commands: [link] };
   const result = activationConflict({ modules: [plain, off] }, off);
   assert.equal(result.item, link);
   assert.match(result.issue, /Library .*Open/);

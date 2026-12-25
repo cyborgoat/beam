@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validMessage, validToolReview, viewError } from "./src/protocol.ts";
+import { validateRpc, validMessage, validToolReview, viewError } from "./src/protocol.ts";
 import { reviewField, toolReview } from "./src/review.ts";
+
+test("registered commands require storage independently of live search", () => {
+  const params = { change: "" };
+  assert.equal(validateRpc("search.items", params, new Set(["storage"])), params);
+  assert.throws(() => validateRpc("search.items", params, new Set(["search:live"])), /Missing permission/);
+});
 
 test("review metadata and its plain-text fallback show only changed fields", () => {
   const { review, detail } = toolReview({

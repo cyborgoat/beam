@@ -5,7 +5,7 @@ import { matchesPlugin, unfiltered } from "../src/plugins/discovery.ts";
 const local = {
   id: "sample", name: "Sample", description: "Reader", keywords: ["document"], permissions: ["search:live"],
   enabled: false, live_access: false, alias_group: {alias:"read", subcommands:{open:["browse"]}},
-  commands: [], dynamic_commands: [{name:"Volume", options:{alias:"vol"}}],
+  commands: [{name:"Volume", options:{alias:"vol"}}],
   fields: [{value:"private"}],
 };
 const entry = {...local, downloadUrl: "", commands: [

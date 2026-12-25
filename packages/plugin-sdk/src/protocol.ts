@@ -16,7 +16,7 @@ export const rpcContract = {
   "calendar.read": method<string>()({ fileId: "string" }, "calendar:read"),
   "notes.request": method<string>()({ request: "string" }, "notes:folder"),
   "notes.choose": method<boolean>()({}, "notes:folder"),
-  "search.items": method<import("./search.js").SearchItem[]>()({ change: "string" }, "search:live", "storage"),
+  "search.items": method<import("./search.js").SearchItem[]>()({ change: "string" }, "storage"),
   "storage.get": method<string | null>()({ key: "string" }, "storage"),
   "storage.set": action({ key: "string", value: "string" }, "storage"),
   "storage.remove": action({ key: "string" }, "storage"),

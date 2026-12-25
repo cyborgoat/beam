@@ -54,9 +54,10 @@ function AliasRow({ label, description, value, disabled, validate, save, kind = 
 
 export function CommandAliases({ module, state }: { module: ModuleInfo; state: State }) {
   const group = module.alias_group;
-  if (!group) return <section className="plugin-section">
+  const direct = module.commands.filter(cmd => !cmd.grouped);
+  const aliases = direct.length > 0 && <section className="plugin-section">
     <h2 className="preferences-section-label">Command aliases</h2>
-    <div className="preference-card">{[...module.commands, ...module.dynamic_commands].map(cmd =>
+    <div className="preference-card">{direct.map(cmd =>
       <AliasRow key={cmd.id} label={cmd.name} disabled={state.busy} value={cmd.options.alias}
         validate={value => aliasIssue(state.settings, value, cmd.id)}
         save={value => state.setCommandAlias(cmd.id, value)} />
@@ -64,6 +65,7 @@ export function CommandAliases({ module, state }: { module: ModuleInfo; state: S
     <p className="plugin-section-hint">Type an alias in Beam to open its command.</p>
   </section>;
 
+  if (!group) return aliases;
   const prefix = group.alias;
   return <>
     <section className="plugin-section">
@@ -93,5 +95,6 @@ export function CommandAliases({ module, state }: { module: ModuleInfo; state: S
       </div>
       <p className="plugin-section-hint">Separate multiple names for the same command with commas.</p>
     </section>
+    {aliases}
   </>;
 }
