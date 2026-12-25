@@ -42,6 +42,12 @@ export const commands = {
 	liveSearchAction: (pluginId: string, id: string, revision: number, generation: number, action: LiveAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("live_search_action", { pluginId, id, revision, generation, action }, options),
 	pluginSearchItems: (pluginId: string, session: number, change: string, options?: InvokeOptions) => __TAURI_INVOKE<DynamicItem[]>("plugin_search_items", { pluginId, session, change }, options),
 	updatePlugins: (change: PluginChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
+	desktopWidgets: (options?: InvokeOptions) => __TAURI_INVOKE<Placement_Serialize[]>("desktop_widgets", undefined, options),
+	configureWidget: (plugin: string, widget: string, revision: number, enabled: boolean, small: boolean, reset: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_widget", { plugin, widget, revision, enabled, small, reset }, options),
+	widgetPosition: (restore: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_position", { restore }, options),
+	widgetInput: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetInput_Serialize>("widget_input", undefined, options),
+	widgetCommit: (revision: number, before: string | null, after: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_commit", { revision, before, after }, options),
+	widgetOpen: (revision: number, commandId: string, argument: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_open", { revision, commandId, argument }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	openPluginSettingsAction: (pluginId: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plugin_settings_action", { pluginId, revision }, options),
 	testAiConnection: (requestId: string, endpoint: string, timeout: string, proxyMode: string, proxyUrl: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionCheck>("test_ai_connection", { requestId, endpoint, timeout, proxyMode, proxyUrl }, options),
@@ -413,6 +419,7 @@ export type MediaFolders_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
+	widgets: WidgetSpec[],
 	keywords: string[],
 	settings_view?: string | null,
 	live_access: boolean,
@@ -437,6 +444,7 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
+	widgets: WidgetSpec[],
 	keywords: string[],
 	settings_view: string | null,
 	live_access: boolean,
@@ -492,6 +500,24 @@ export type Outcome_Serialize = { kind: "done" } | { kind: "copied"; value: {
 	argument: string | null,
 } };
 
+export type Placement = Placement_Serialize | Placement_Deserialize;
+
+export type Placement_Deserialize = {
+	plugin: string,
+	widget: string,
+	small: boolean,
+	x?: number | null,
+	y?: number | null,
+};
+
+export type Placement_Serialize = {
+	plugin: string,
+	widget: string,
+	small: boolean,
+	x: number | null,
+	y: number | null,
+};
+
 export type PluginArtwork = {
 	id: string,
 	icon: string,
@@ -501,6 +527,7 @@ export type PluginArtwork = {
 export type PluginBundle = PluginBundle_Serialize | PluginBundle_Deserialize;
 
 export type PluginBundle_Deserialize = {
+	has_widgets: boolean,
 	tools: boolean,
 	window_open: boolean,
 	presentation?: PluginPresentation | null,
@@ -517,6 +544,7 @@ export type PluginBundle_Deserialize = {
 };
 
 export type PluginBundle_Serialize = {
+	has_widgets: boolean,
 	tools: boolean,
 	window_open: boolean,
 	presentation: PluginPresentation | null,
@@ -762,4 +790,33 @@ export type UsageExample_Serialize = {
 	preview: ExamplePreview | null,
 	input: string,
 	description: string,
+};
+
+export type WidgetInput = WidgetInput_Serialize | WidgetInput_Deserialize;
+
+export type WidgetInput_Deserialize = {
+	plugin: string,
+	spec: WidgetSpec,
+	revision: number,
+	small: boolean,
+	code: string,
+	record?: string | null,
+	preferences: { [key in string]: string },
+};
+
+export type WidgetInput_Serialize = {
+	plugin: string,
+	spec: WidgetSpec,
+	revision: number,
+	small: boolean,
+	code: string,
+	record: string | null,
+	preferences: { [key in string]: string },
+};
+
+export type WidgetSpec = {
+	id: string,
+	title: string,
+	description: string,
+	storageKey: string,
 };

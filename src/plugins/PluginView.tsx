@@ -350,7 +350,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
   useEffect(() => {
     pendingChange.current = null;
-    if (!bundle?.tools) return;
+    if (!bundle?.tools && !bundle?.has_widgets) return;
     return watchChanges(target.pluginId, payload => {
       const { documents, affectedIds, changeType } = payload;
       setMulti(undefined);
@@ -368,7 +368,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
       };
     });
-  }, [bundle?.tools, target.pluginId, dispatch]);
+  }, [bundle?.tools, bundle?.has_widgets, target.pluginId, dispatch]);
 
   useEffect(() => {
     if (!bundle?.permissions.includes("notes:folder")) return;
@@ -477,13 +477,15 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         .catch(reason => setError(errorMessage(reason)));
       return;
     }
-    if (view?.kind === "form" && action.id === view.submitActionId) {
+    if (view?.kind === "form" && (action.id === view.submitActionId || action.id === view.footerActionIds?.[0])) {
       // Footer actions and keyboard shortcuts bypass the browser's submit validation.
       const incomplete = contentRef.current?.querySelector<HTMLInputElement>('.ext-form input[type="datetime-local"]:invalid');
       if (incomplete) {
         incomplete.reportValidity();
         return;
       }
+    }
+    if (view?.kind === "form" && action.id === view.submitActionId) {
       const inputs = contentRef.current?.querySelectorAll<HTMLInputElement>(".ext-form input[data-masked-field]");
       const maskedValues = inputs?.length
         ? Object.fromEntries(Array.from(inputs, input => [input.dataset.maskedField!, input.value]))
@@ -540,6 +542,11 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const activePrimaryAction = batch ? batch.find(entry => entry.action.style !== "destructive") :
     view ? primaryAction(view, selectedItem) : undefined;
   const availableActions = useMemo(() => batch ?? (view ? resolveActions(view, selectedItem) : []), [batch, view, selectedItem]);
+
+  const [footerAction, iconAction] = view?.kind === "form"
+    ? view.footerActionIds?.map(id => view.actions?.find(action => action.id === id)) ?? [] : [];
+  const footerKeys = footerAction && actionKeys(footerAction);
+  const FooterIcon = footerAction?.icon && resolveIconGlyph(footerAction.icon);
 
   function activatePrimary() {
     if (!batch && searchable && pendingSearch !== undefined && searchEdit) {
@@ -729,7 +736,9 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (view.kind === "form" && (matchesShortcut(event, shortcuts.submit) ||
         matchesShortcut(event, activePrimaryAction?.action.keybinding))) {
       event.preventDefault();
-      if (!event.repeat && activePrimaryAction) dispatchAction(activePrimaryAction.action);
+      const action = footerAction?.keybinding === shortcuts.submit && matchesShortcut(event, shortcuts.submit)
+        ? footerAction : activePrimaryAction?.action;
+      if (!event.repeat && action) dispatchAction(action);
       return;
     }
 
@@ -793,6 +802,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   }
 
   const documentForm = view?.kind === "form" && view.layout === "document";
+  const statusBadge = view?.kind === "form" ? view.statusBadge : undefined;
+  const StatusIcon = statusBadge?.icon && resolveIconGlyph(statusBadge.icon);
   const badgeIcon = view?.badge?.icon ?? bundle?.icon ?? target.icon;
   const badgeLabel = view?.badge?.label ?? target.title;
   // A row can take over Enter while the list's create shortcut stays available.
@@ -909,6 +920,10 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         ) : (
           <div className="ext-topbar-title">
             <strong>{ownTitle ? target.title : view?.title ?? target.title}</strong>
+            {statusBadge && <div role="status" className={`ext-form-status ext-chip ext-chip-${statusBadge.color ?? "default"}`}>
+              {StatusIcon && <StatusIcon size={15} strokeWidth={2.4} aria-hidden="true" />}
+              <span>{statusBadge.label}</span>
+            </div>}
             {chat && badgeLabel !== view.title && (bundle?.connection_profiles.length ?? 0) <= 1 && <span>{badgeLabel}</span>}
             {!ownTitle && view?.kind === "detail" && view.subtitle && <span>{view.subtitle}</span>}
           </div>
@@ -1125,10 +1140,22 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
         {!chat && <footer className="footer ext-footer" data-tauri-drag-region={dragRegion} data-create-hint={separateCreate || undefined}>
           <div className="ext-footer-left">
-            <span className="ext-command-pill" title={windowLock ? commandLabel + " · Drag to move Beam" : commandLabel}>
+            {footerAction ? <>
+              <button type="button" className="toolbar-button ext-form-action"
+                title={footerAction.label} data-destructive={footerAction.style === "destructive" || undefined}
+                onClick={() => dispatchAction(footerAction)}>
+                {FooterIcon && <FooterIcon size={15} aria-hidden="true" />}
+                <span>{footerAction.label}</span>
+                {footerKeys && <kbd>{footerKeys.join(" ")}</kbd>}
+              </button>
+              {iconAction && <>
+                <span className="footer-divider" aria-hidden="true" />
+                <InlineAction action={iconAction} run={dispatchAction} />
+              </>}
+            </> : <span className="ext-command-pill" title={windowLock ? commandLabel + " · Drag to move Beam" : commandLabel}>
               <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />
               <span className="ext-command-label">{commandLabel}</span>
-            </span>
+            </span>}
             {feedback}
           </div>
           {grip}
@@ -1140,7 +1167,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
                 onClick={activatePrimary}
               >
                 <span>{activePrimaryAction.action.label}</span>
-                {documentForm && primaryKeys ? <kbd>{primaryKeys.join(" ")}</kbd> :
+                {(documentForm || footerAction) && primaryKeys ? <kbd>{primaryKeys.join(" ")}</kbd> :
                   primaryKeys?.map((key, index) => <kbd key={index}>{key}</kbd>)}
                 {createHint && !separateCreate && <kbd>{formatShortcut(shortcuts.new)}</kbd>}
               </button>

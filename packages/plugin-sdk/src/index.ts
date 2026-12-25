@@ -1,4 +1,5 @@
 export * from "./schema.js";
+export * from "./widgets.js";
 export type { SearchItem, SearchContext, SearchResult, SearchHandler, SearchAction } from "./search.js";
 import type { Reminder } from "./schema.js";
 

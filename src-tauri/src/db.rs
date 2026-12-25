@@ -88,6 +88,10 @@ impl Database {
                  plugin TEXT NOT NULL REFERENCES plugin_item_sets(plugin) ON DELETE CASCADE,
                  id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(plugin,id)
              );
+             CREATE TABLE IF NOT EXISTS desktop_widgets (
+                 plugin TEXT NOT NULL, widget TEXT NOT NULL, small INTEGER NOT NULL,
+                 x INTEGER, y INTEGER, PRIMARY KEY(plugin, widget)
+             );
              CREATE TABLE IF NOT EXISTS plugin_search_access (plugin TEXT PRIMARY KEY, digest TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS disabled_plugins (id TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_installs (id TEXT PRIMARY KEY, source TEXT NOT NULL, version TEXT NOT NULL);

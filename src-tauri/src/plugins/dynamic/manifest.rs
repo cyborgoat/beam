@@ -72,6 +72,8 @@ fn optional_field<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    #[serde(default)]
+    pub widgets: Vec<widgets::WidgetSpec>,
     pub settings_view: Option<String>,
     #[serde(default)]
     pub initial_items: Vec<DynamicItem>,
@@ -207,18 +209,18 @@ pub struct DynamicPlugin {
     pub source: PluginSource,
     pub overriding_bundled: bool,
     pub fingerprint: u32,
-    tool_digest: Option<[u8; 32]>,
+    worker_digest: Option<[u8; 32]>,
     pub search_digest: Option<String>,
 }
 
-fn tool_digest(code: &[u8]) -> [u8; 32] {
+fn worker_digest(code: &[u8]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     Sha256::digest(code).into()
 }
 
 impl DynamicPlugin {
     pub(super) fn tool_identity(&self) -> Option<[u8; 32]> {
-        self.tool_digest
+        self.worker_digest.filter(|_| self.manifest.tools)
     }
 
     pub fn has_permission(&self, permission: PluginPermission) -> bool {
@@ -236,8 +238,8 @@ impl DynamicPlugin {
         if self.search_digest.as_ref().is_some_and(|d| *d != search_identity(code.as_bytes())) {
             return Err("Search worker changed. Reload the plugin.".into());
         }
-        if self.tool_digest.is_some_and(|digest| digest != tool_digest(code.as_bytes())) {
-            return Err("The plugin changed on disk. Reload it before using tools.".into());
+        if self.worker_digest.is_some_and(|digest| digest != worker_digest(code.as_bytes())) {
+            return Err("The plugin changed on disk. Reload it before using it.".into());
         }
         Ok(code)
     }
@@ -588,6 +590,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         ));
     }
     validate_network(&manifest)?;
+    widgets::validate(&manifest)?;
     manifest.id = manifest.id.trim().to_owned();
     manifest.name = manifest.name.trim().to_owned();
     manifest.version = manifest.version.trim().to_owned();
@@ -756,8 +759,8 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
             dur.as_nanos().hash(&mut hasher);
         }
     }
-    let tool_digest = if manifest.tools {
-        let digest = tool_digest(&fs::read(&entry_path).map_err(|e| e.to_string())?);
+    let worker_digest = if manifest.tools || !manifest.widgets.is_empty() {
+        let digest = worker_digest(&fs::read(&entry_path).map_err(|e| e.to_string())?);
         digest.hash(&mut hasher);
         Some(digest)
     } else {
@@ -773,7 +776,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     Ok(DynamicPlugin {
         entry_names,
         search_digest,
-        tool_digest,
+        worker_digest,
         icon_webp,
         root_dir,
         manifest,

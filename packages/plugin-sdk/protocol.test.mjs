@@ -254,3 +254,23 @@ test("navigation state is optional and strictly boolean", () => {
     assert.equal(validMessage({ type: "render", view }), canGoBack === undefined || typeof canGoBack === "boolean");
   }
 });
+
+test("form status badges require a label and use semantic colors", () => {
+  const form = { kind: "form", title: "Edit", fields: [], submitLabel: "Save", submitActionId: "save" };
+  assert.ok(render({ ...form, statusBadge: { label: "Ready", icon: "check", color: "green" } }));
+  for (const statusBadge of [{ label: " " }, { label: "Ready", icon: true }, { label: "Ready", color: "#fff" }]) {
+    assert.ok(!render({ ...form, statusBadge }));
+  }
+});
+
+test("form footer references a labeled action and an optional distinct icon action", () => {
+  const form = { kind: "form", title: "Edit", fields: [], submitLabel: "Save", submitActionId: "save",
+    footerActionIds: ["apply", "clear"],
+    actions: [{ id: "clear", label: "Clear", icon: "trash" }, { id: "apply", label: "Apply" }, { id: "save", label: "Save" }] };
+  assert.ok(render(form));
+  assert.ok(render({ ...form, footerActionIds: ["apply"] }));
+  for (const footerActionIds of [[], ["save"], ["apply", "apply"], ["clear", "apply"], ["missing"], 42]) {
+    assert.ok(!render({ ...form, footerActionIds }));
+  }
+  assert.ok(!render({ ...form, actions: [...form.actions, form.actions[0]] }));
+});

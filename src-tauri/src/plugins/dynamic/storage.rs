@@ -76,7 +76,10 @@ pub fn plugin_storage_set(
     if plugin_id == AI_ID && key.starts_with("chats:") {
         return history::save(&db, &key, &value);
     }
-    reminders::save(&db, &app.state::<Registry>(), &plugin_id, session, &key, &value)
+    reminders::save(&db, &app.state::<Registry>(), &plugin_id, session, &key, &value)?;
+    drop(db);
+    widgets::changed(&app, &plugin_id, &key);
+    Ok(())
 }
 
 #[tauri::command]
@@ -96,6 +99,8 @@ pub fn plugin_storage_remove(
         PluginPermission::Storage,
     )?;
     db.plugin_kv_remove(&plugin_id, &key).map_err(crate::error_message)?;
+    drop(db);
+    widgets::changed(&app, &plugin_id, &key);
     drafts::forget(&plugin_id, &key);
     Ok(())
 }

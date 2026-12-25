@@ -138,6 +138,12 @@ The host handles Back, Actions, confirmations and focus restoration. Use themed 
 
 Lists and agendas support ⌘/Ctrl-click to toggle, Shift-click or Shift+↑/↓ for ranges and ⌘/Ctrl+A for visible results outside text fields. Show the count in the footer and operations in Actions. Esc clears selection. Preserve row checkbox behavior, priority rings, date metadata and chips.
 
+### Form actions
+
+Show a form’s optional status badge beside the title. Pair a short label with a distinct icon and color so the state remains visible while scrolling.
+
+Keep primary submission on the right. A form can replace the command badge with a labeled secondary action on the left. Keep its shortcut visible when space permits. A divider separates the labeled action from an optional icon button with an accessible name and hover label. Destructive actions use a red hover state and should ask for confirmation.
+
 ### Agenda and field controls
 
 | Control | Design |
@@ -150,6 +156,10 @@ Lists and agendas support ⌘/Ctrl-click to toggle, Shift-click or Shift+↑/↓
 | Eyedropper | Hide the launcher, then restore focus and pin state after pick or cancel. On Windows replace the pointer with an 11 × 11 magnifier scaled to the display. Keep it onscreen at edges. Each cell is one physical pixel. Outline the sampled center in black and white. |
 | Transform | Drag the divider or focus and arrow. ⌘/Ctrl+Enter runs. Tint input lightly and support right-to-left in both panes. Put a single selector in the header or pairs above panes, with a center button only if supplied. |
 | Grid and table | Navigate grid search with arrows. Table headings toggle sorting. Paginate rows. |
+
+### Desktop widgets
+
+A plugin’s Settings tab lists its optional desktop cards. Small cards measure 266 × 178 logical pixels and show up to three rows. Medium cards measure 324 × 258 and show up to five. Use the header for dragging, the hover control for removal and the footer for command links. Row completion stays on the desktop, with an inline confirmation when requested. Only opening a command should summon the launcher.
 
 ### Reminders and checklists
 

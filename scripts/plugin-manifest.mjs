@@ -92,6 +92,18 @@ export function validateManifest(manifest, folder) {
   const line = (s, max) => label(s, max) && !/[\x00-\x1f\x7f-\x9f]/.test(s);
   check(Array.isArray(alternateNames) && alternateNames.every(name => line(name, 64)) &&
     (!alternateNames.length || primaryCommand !== undefined || commands.length === 1), "alternateNames");
+  if (manifest.widgets !== undefined) {
+    const widgets = manifest.widgets;
+    check(Array.isArray(widgets) && widgets.length <= 8 && (!widgets.length || requested.includes("storage")), "widgets");
+    const seen = new Set();
+    for (const widget of widgets) {
+      check(slug(widget?.id) && !seen.has(widget.id) && line(widget.title, 48) && line(widget.description, 160) &&
+        typeof widget.storageKey === "string" && /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}$/.test(widget.storageKey) &&
+        !widget.storageKey.startsWith("draft:") &&
+        Object.keys(widget).every(key => ["id", "title", "description", "storageKey"].includes(key)), "widget");
+      seen.add(widget.id);
+    }
+  }
   if (manifest.settingsView !== undefined) {
     check(slug(manifest.settingsView) && !ids.has(manifest.settingsView) &&
       manifest.settingsView !== manifest.settingsAction?.commandId, "settingsView");

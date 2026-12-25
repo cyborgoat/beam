@@ -253,13 +253,15 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
     }
     match &effect["after"] {
         Value::String(v) if v.len() <= MAX_KV_VALUE_BYTES => {
-            return reminders::save(&db, &app.state::<Registry>(), &req.id, req.revision, key, v)
-                .map(|_| Value::Null);
+            reminders::save(&db, &app.state::<Registry>(), &req.id, req.revision, key, v)?;
         }
-        Value::Null if effect.get("after").is_some() => db.plugin_kv_remove(&req.id, key),
+        Value::Null if effect.get("after").is_some() => db
+            .plugin_kv_remove(&req.id, key)
+            .map_err(crate::error_message)?,
         _ => return Err("Invalid data or storage limit exceeded.".into()),
     }
-    .map_err(crate::error_message)?;
+    drop(db);
+    widgets::changed(app, &req.id, key);
     Ok(Value::Null)
 }
 

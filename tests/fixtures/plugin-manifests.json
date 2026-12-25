@@ -8,6 +8,19 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": { "permissions": ["storage"], "widgets": [
+      { "id": "overview", "title": "Overview", "description": "Recent items", "storageKey": "items:v2" }
+    ] } },
+    { "valid": false, "patch": { "widgets": [
+      { "id": "overview", "title": "Overview", "description": "Recent items", "storageKey": "items" }
+    ] } },
+    { "valid": false, "patch": { "permissions": ["storage"], "widgets": [
+      { "id": "overview", "title": "Overview", "description": "Recent items", "storageKey": "draft:private" }
+    ] } },
+    { "valid": false, "patch": { "permissions": ["storage"], "widgets": [
+      { "id": "card", "title": "A", "description": "First", "storageKey": "record" },
+      { "id": "card", "title": "B", "description": "Second", "storageKey": "record" }
+    ] } },
     { "valid": true, "patch": {
       "permissions": ["search:live", "storage"], "settingsView": "edit",
       "initialItems": [{ "id": "1", "name": "Docs", "alias": "docs", "enabled": true, "version": 0, "icon": "book", "data": "payload" }]

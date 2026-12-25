@@ -57,6 +57,8 @@ function object(value: unknown): value is RecordValue {
 const text = (v: unknown) => typeof v === "string";
 const optional = (v: unknown, valid: (item: unknown) => boolean) => v === undefined || valid(v);
 const array = (v: unknown, valid: (item: unknown) => boolean) => Array.isArray(v) && v.every(valid);
+const semanticColor = (color: unknown) =>
+  typeof color === "string" && ["default", "muted", "blue", "purple", "green", "amber", "red"].includes(color);
 const strings = (v: RecordValue, ...keys: string[]) => keys.every((key) => optional(v[key], text));
 
 /** Tool replies come from isolated workers, including older and third-party SDKs. */
@@ -69,8 +71,7 @@ export function validToolReview(v: unknown): v is ToolReview {
         if (!object(section) || !strings(section, "title")) return false;
         switch (section.kind) {
           case "fields": return array(section.fields, field => object(field) && label(field.label) &&
-            text(field.value) && strings(field, "previous") && optional(field.color, color =>
-              typeof color === "string" && ["default", "muted", "blue", "purple", "green", "amber", "red"].includes(color)));
+            text(field.value) && strings(field, "previous") && optional(field.color, semanticColor));
           case "text": return text(section.value) && strings(section, "previous");
           case "tags": return labels(section.values) && optional(section.previous, labels);
           case "list": return array(section.items, item => object(item) && label(item.label) &&
@@ -343,8 +344,14 @@ function view(v: unknown): boolean {
         strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
         optional(v.outputs, rows => array(rows, r => object(r) && option(r) &&
           optional(r.action, validAction) && optional(r.highlighted, h => typeof h === "boolean"))) &&
+        optional(v.statusBadge, b => object(b) && typeof b.label === "string" && !!b.label.trim() &&
+          strings(b, "icon") && optional(b.color, semanticColor)) &&
         text(v.submitLabel) &&
         text(v.submitActionId) &&
+        optional(v.footerActionIds, ids => Array.isArray(ids) && ids.length >= 1 && ids.length <= 2 &&
+          ids[0] !== ids[1] && ids.every((id, i) => text(id) && id !== v.submitActionId &&
+            Array.isArray(v.actions) && v.actions.filter(a => a.id === id).length === 1 &&
+            (i === 0 || text(v.actions.find(a => a.id === id)?.icon)))) &&
         array(v.fields, field) &&
         (!Array.isArray(v.fields) || v.fields.every(f => (!f.generator || v.sensitiveSession) && (!f.pickColor || !v.sensitiveSession))) &&
         optional(v.composition, c => v.layout === undefined && formComposition(c, v.fields)) &&

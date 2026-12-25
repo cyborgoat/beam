@@ -2121,6 +2121,7 @@ kbd {
 .grant-token small { width: 100%; }
 
 .plugin-row:has(> .ui-switch) { grid-template-columns: minmax(0, 1fr) auto; }
+.plugin-row.widget-size { grid-template-columns: minmax(0, 1fr) minmax(90px, 128px) auto; }
 .plugin-row[data-endpoint] { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 10px; }
 .plugin-row[data-endpoint] .ui-input { width: 100%; }
 .plugin-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
@@ -2290,7 +2291,13 @@ kbd {
   white-space: nowrap;
 }
 
-.ext-topbar-title span {
+.ext-topbar-title:has(.ext-form-status) {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.ext-topbar-title > span {
   overflow: hidden;
   color: var(--muted);
   font-size: 12px;
@@ -2643,6 +2650,16 @@ button.ext-leading:hover { background: var(--raised); }
 
 .ext-chip:not(.ext-chip-muted) { background: color-mix(in srgb, currentColor 10%, var(--raised)); }
 .ext-chip svg { flex: none; }
+.ext-topbar-title .ext-form-status {
+  gap: 5px;
+  min-height: 25px;
+  max-width: 46%;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
 
 .ext-chip span {
   overflow: hidden;
@@ -3037,7 +3054,13 @@ button.ext-leading:hover { background: var(--raised); }
   gap: 8px;
   padding-inline: 16px 10px;
 }
-.ext-footer .footer-actions button { gap: 5px; padding-inline: 6px; }
+.ext-footer:has(.ext-form-action) { height: 42px; padding-inline: 10px; }
+.ext-footer-left:has(.ext-form-action) { gap: 6px; }
+.ext-footer-left button[data-destructive]:hover { color: var(--error-text); background: var(--error-panel); }
+.ext-form-action { color: var(--text); min-width: 0; }
+.ext-form-action > span { overflow: hidden; text-overflow: ellipsis; }
+.ext-footer .footer-actions button, .ext-form-action { gap: 5px; padding-inline: 6px; }
+@media (max-width: 560px) { .ext-form-action kbd { display: none; } }
 .ext-footer .footer-divider { height: 16px; }
 .ext-footer kbd { min-width: 20px; padding-inline: 4px; font-variant-numeric: tabular-nums; }
 

@@ -75,6 +75,7 @@ export interface TabMetadata {
 }
 
 export interface PluginManifest {
+  widgets?: import("./widgets.js").WidgetSpec[];
   /** A command rendered inside the Settings tab, separate from launcher commands. */
   settingsView?: string;
   initialItems?: import("./search.js").SearchItem[];
@@ -382,8 +383,12 @@ export interface FormView extends ViewLayout {
   kind: "form";
   title: string;
   badge?: { icon?: string; label: string };
+  /** Persistent state shown beside the launcher form title. */
+  statusBadge?: { label: string; icon?: string; color?: SemanticColor };
   submitLabel: string;
   submitActionId: string;
+  /** A labeled action and an optional icon action from actions, in the launcher footer. */
+  footerActionIds?: [string, string?];
   fields: FormField[];
   /** Read-only values with an optional action on each row (formOutputs). */
   outputs?: { label: string; value: string; action?: ActionItem; highlighted?: boolean }[];

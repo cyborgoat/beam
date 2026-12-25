@@ -116,6 +116,7 @@ impl Registry {
         } else {
             kind
         };
+        dynamic::widgets::sync(app);
         let _ = app.emit(
             "beam://plugins-changed",
             PluginNotification {
@@ -257,6 +258,7 @@ impl Registry {
     ) -> ModuleInfo {
         let plugin = config.plugins.iter().find(|p| p.id() == module.id());
         ModuleInfo {
+            widgets: plugin.map(|p| p.manifest.widgets.clone()).unwrap_or_default(),
             keywords: plugin
                 .into_iter()
                 .flat_map(|p| p.manifest.commands.iter())

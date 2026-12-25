@@ -278,6 +278,7 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
 
 #[derive(Serialize, Type)]
 struct ModuleInfo {
+    widgets: Vec<dynamic::widgets::WidgetSpec>,
     keywords: Vec<String>,
     settings_view: Option<String>,
     live_access: bool,

@@ -12,6 +12,10 @@ Beam supports Apple silicon and Intel Macs, and Windows x64 PCs. [Download Beam]
 
 Beam is under development. Apple hasn’t notarized the Mac app, and the Windows installer is unsigned. Check the download source and follow the [installation guide](https://beam.x21labs.com/docs/install) for your platform. Stop if your computer reports malware or a damaged file.
 
+## Where is my desktop widget?
+
+Cards live behind app windows while Beam runs. Reveal the desktop, check **Show Widgets** in Beam’s menu if available, and make sure the plugin is enabled. Use **Reset Position** in the plugin’s [Desktop Widgets settings](plugins.md#desktop-widgets) if the card was on another monitor.
+
 ## Do reminders work with Beam hidden?
 
 Yes. Leave Beam running in the tray. If you quit, pending reminders appear the next time you start Beam. Up to three stay visible at once. Snooze waits ten minutes. Choose **Dismiss** or **×** to clear just that alert. Titles and subtitles can be seen by anyone viewing your screen.

@@ -41,6 +41,12 @@ On macOS the non-activating `NSPanel` uses `NSStatusWindowLevel` with `MoveToAct
 
 The [launcher transition](../src/useLauncherSurfaceTransition.ts) measures the departing field before navigation. The destination ref starts a 260 ms animation when the new field mounts, including after lazy loading. A decorative surface connects the two positions while the mounted input owns focus. The launcher holds its previous minimum height during travel to avoid per-frame native resizing. Reduced motion, blur and interrupted navigation cancel the animation.
 
+### Desktop widgets
+
+The host validates each manifest declaration and stores enabled cards in SQLite with a size and optional physical coordinates. The desktop window manager reconciles these placements against enabled providers on startup, registry changes, resume and tray actions. It creates non-focusing, bottom-level Tauri windows on macOS and Windows and constrains saved positions to the available work area.
+
+A window label identifies one plugin and card. Each render or completion starts a short-lived sandboxed worker with one storage record and a limited preference snapshot. The host renders validated card data. Storage writes invalidate matching cards. Completions recheck installation, worker identity and the previous record before updating storage and reminders together. Open commands receive the existing data-change event. See the [widget contract](plugin-developer-guide.md#desktop-widgets).
+
 ### Scheduled reminders
 
 A storage record can own a set of local reminders. Rust checks the plugin permission and target command, then reconciles the schedule and the record inside one SQLite transaction for manual writes, approved tool changes and undo. A foreign key removes schedules when data is purged. The scheduler checks the clock and enabled commands every second, including after sleep. It creates a non-focusing window only when reminders are due. Snooze uses elapsed time. Other reminders follow the local wall clock.

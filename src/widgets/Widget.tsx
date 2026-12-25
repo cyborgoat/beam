@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from "react";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { listen } from "@tauri-apps/api/event";
+import { ArrowUpRight, Check, Plus, RotateCw, X } from "lucide-react";
+import type { WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
+import { commands, type WidgetInput_Serialize as Input } from "../bindings";
+import { runWidget } from "./worker";
+import "./widget.css";
+
+type Card = { input: Input; view: WidgetView };
+
+export default function Widget() {
+  const [card, setCard] = useState<Card>();
+  const [error, setError] = useState("");
+  const [pending, confirm] = useState<WidgetRow>();
+  const [saving, setSaving] = useState("");
+  const busy = useRef(false);
+  const [revision, refresh] = useState(0);
+  const reload = () => refresh(n => n + 1);
+
+  useEffect(() => {
+    // A sleeping or occluded webview can miss a calendar boundary or display change.
+    // Check the clock locally. No worker or native call runs on an ordinary tick.
+    const display = () => [screen.availWidth, screen.availHeight, devicePixelRatio].join("/");
+    let previous = display();
+    let last = Date.now();
+    let offset = new Date().getTimezoneOffset();
+    const clock = window.setInterval(() => {
+      const now = Date.now();
+      const zone = new Date().getTimezoneOffset();
+      const screenId = display();
+      const resumed = Math.abs(now - last - 60000) > 15000;
+      if (screenId !== previous || resumed) {
+        void commands.widgetPosition(true).catch(() => setError("Couldn’t restore position"));
+      }
+      if (resumed || zone !== offset) reload();
+      last = now;
+      offset = zone;
+      previous = screenId;
+    }, 60000);
+    const webview = getCurrentWebviewWindow();
+    let moved: number;
+    const position = webview.onMoved(() => {
+      window.clearTimeout(moved);
+      moved = window.setTimeout(() => void commands.widgetPosition(false).catch(() => setError("Couldn’t save position")), 250);
+    });
+    const stop = listen("beam://widget-refresh", reload);
+    void stop.then(reload);
+    return () => {
+      window.clearTimeout(moved);
+      window.clearInterval(clock);
+      for (const listener of [position, stop]) void listener.then(off => off());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!revision) return;
+    let active = true;
+    let timer: number;
+    confirm(undefined);
+    async function update() {
+      const input = await commands.widgetInput();
+      if (!active) return;
+      const view = await runWidget(input);
+      if (!active) return;
+      setCard({ input, view });
+      setError(message => message === "Couldn’t load widget" ? "" : message);
+      if (view.refreshAt) timer = window.setTimeout(reload, Math.min(86400000, Math.max(60000, view.refreshAt - Date.now())));
+    }
+    void update().catch(() => {
+      if (active) { setCard(undefined); setError("Couldn’t load widget"); }
+    });
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [revision]);
+
+  async function open(link: WidgetLink) {
+    if (!card || busy.current) return;
+    setError("");
+    try { await commands.widgetOpen(card.input.revision, link.commandId, link.argument ?? null); }
+    catch { setError("Couldn’t open command"); }
+  }
+
+  async function complete(row: WidgetRow, confirmed = false) {
+    if (!card || busy.current) return;
+    if (row.complete?.confirm && !confirmed) return confirm(row);
+    const { input } = card;
+    busy.current = true;
+    setSaving(row.id);
+    setError("");
+    confirm(undefined);
+    try {
+      const after = await runWidget(input, row.id);
+      await commands.widgetCommit(input.revision, input.record, after);
+    } catch {
+      setError("Couldn’t save. Try again.");
+      reload();
+    } finally {
+      busy.current = false;
+      setSaving("");
+    }
+  }
+
+  const { input, view } = card ?? {};
+  return <main className="desktop-widget" data-small={input?.small || undefined} onMouseDown={e => {
+    if (!(e.target as Element).closest("[data-tauri-drag-region]")) e.preventDefault();
+  }}>
+    <header data-tauri-drag-region>
+      <strong>{input?.spec.title ?? "Widget"}</strong>
+      <span>{view?.summary}</span>
+      {input && <button className="widget-remove" aria-label="Remove widget" title="Remove widget"
+        onClick={() => void commands.configureWidget(input.plugin, input.spec.id, input.revision, false, false, false)
+          .catch(() => setError("Couldn’t remove widget"))}><X size={14}/></button>}
+    </header>
+    {pending ? <section className="widget-confirm">
+      <span>{pending.complete?.confirm}</span>
+      <div><button onClick={() => confirm(undefined)}>Cancel</button>
+        <button onClick={() => void complete(pending, true)}>Complete</button></div>
+    </section> : <>
+      {view?.progress !== undefined && <progress aria-label="Progress" value={view.progress} max={1}/>}
+      <section className="widget-content">
+        {view?.text && <p>{view.text}</p>}
+        {view?.rows?.slice(0, input?.small ? 3 : 5).map(row =>
+          <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
+            {row.complete && <button className="widget-check" title={row.complete.label}
+              aria-label={row.complete.label + " " + row.title} disabled={!!saving}
+              onClick={() => void complete(row)}><Check size={12}/></button>}
+            {row.open ? <button title={row.title} className="widget-title" onClick={() => void open(row.open!)}>{row.title}</button>
+              : <span className="widget-title">{row.title}</span>}
+            {row.detail && <small data-urgent={row.urgent || undefined}>{row.detail}</small>}
+          </div>)}
+      </section>
+      <footer>
+        {error ? <button role="alert" onClick={() => { setError(""); reload(); }}><RotateCw size={13}/>{error}</button> : <>
+          {view?.primary && <button onClick={() => void open(view.primary!)}><Plus size={14}/>{view.primary.label}</button>}
+          {view?.secondary && <button onClick={() => void open(view.secondary!)}>{view.secondary.label}<ArrowUpRight size={13}/></button>}
+        </>}
+      </footer>
+    </>}
+  </main>;
+}

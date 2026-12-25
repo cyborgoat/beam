@@ -249,6 +249,10 @@ fn transition(
             tx.execute("DELETE FROM plugin_search_access WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
         }
+        if install.is_none() || install.is_some_and(|(_, source, _)| source == "file") {
+            tx.execute("DELETE FROM desktop_widgets WHERE plugin=?1", [id])
+                .map_err(crate::error_message)?;
+        }
         if purge {
             crate::db::Database::purge_plugin_rows(&tx, id).map_err(crate::error_message)?;
         }

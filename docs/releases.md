@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.21` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.22` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,11 +10,11 @@ Pushing a version tag such as `v0.1.21` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.21`, the tag is `v0.1.21`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.22`, the tag is `v0.1.22`.
 
 ```sh
-git tag -a v0.1.21 -m "Beam v0.1.21"
-git push upstream v0.1.21
+git tag -a v0.1.22 -m "Beam v0.1.22"
+git push upstream v0.1.22
 ```
 
 The three build jobs validate the release version and pinned archives, then inspect the packaged architecture, built-in worker and archive checksums. The Windows and Intel Mac jobs also verify fresh installation, live search grants and restart on their own disposable runners. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -24,6 +24,10 @@ The three build jobs validate the release version and pinned archives, then insp
 The release job publishes after the required checks pass. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
 
 macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. When signing changes, update the website notice, FAQ and [installation guide](https://beam.x21labs.com/docs/install). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
+
+## Desktop widget smoke check
+
+For changes to desktop widgets, check both macOS and Windows with an opted-in test plugin. Verify that clicking a row leaves the current app focused, opening a command summons Beam, a moved card returns after relaunch and disabling or uninstalling the plugin closes it. Check tray visibility and recovery after disconnecting a display.
 
 ## macOS DMG window
 
@@ -38,6 +42,12 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+### Beam 0.1.22
+
+- Add desktop widgets from a supported plugin’s Settings tab. Choose Small or Medium, drag a card by its header, and hide or show all cards from Beam’s menu bar or system tray.
+- Use widget actions directly on the desktop. Beam checks for newer changes before saving an edit and keeps reminders in sync.
+- Plugin editors can display a status badge beside the title and put frequently used actions in the footer. Check for plugin updates under **Settings → Plugins** to get the new controls.
 
 ### Beam 0.1.21
 

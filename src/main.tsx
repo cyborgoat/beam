@@ -8,6 +8,7 @@ import { lazy, Suspense } from "react";
 import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";
 import "./styles.css";
 
+const Widget = lazy(() => import("./widgets/Widget"));
 const Reminders = lazy(() => import("./Reminders"));
 const PreferencesPanel = lazy(() => import("./Preferences").then(module => ({ default: module.PreferencesPanel })));
 const EditorWindow = lazy(() => import("./plugins/EditorWindow"));
@@ -32,6 +33,7 @@ if (import.meta.hot && isTauri() && label === "main") {
 
 function Beam() {
   const { settings, setSettings, error } = usePreferences();
+  if (label.startsWith("widget-")) return <Suspense fallback={null}><Widget /></Suspense>;
   if (label === "reminders") return <Suspense fallback={null}><Reminders /></Suspense>;
   if (label.startsWith("editor-")) {
     return <Suspense fallback={null}><EditorWindow launcherShortcuts={settings?.launcher_shortcuts ?? defaultLauncherShortcuts} /></Suspense>;

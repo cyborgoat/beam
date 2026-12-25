@@ -56,6 +56,7 @@ pub mod reminders;
 pub(crate) mod drafts;
 mod sampler;
 pub use sampler::*;
+pub(crate) mod widgets;
 mod storage;
 pub use storage::*;
 mod watcher;
@@ -70,6 +71,7 @@ mod package;
 use package::*;
 #[derive(Serialize, Type)]
 pub struct PluginBundle {
+    pub has_widgets: bool,
     pub tools: bool,
     pub window_open: bool,
     pub presentation: Option<PluginPresentation>,
@@ -157,6 +159,7 @@ pub fn plugin_load_bundle(
         .collect();
     let profiles = config.options.profiles.get(&plugin_id);
     Ok(PluginBundle {
+        has_widgets: !plugin.manifest.widgets.is_empty(),
         tools: plugin.manifest.tools,
         connection_profiles: profiles.into_iter().flatten().map(|p| p.name.clone()).collect(),
         profile_id: config.options.profile(&plugin_id).map(|p| p.id.clone()),

@@ -111,6 +111,37 @@ For persistent commands, also declare `storage`. Use `ctx.searchItems.list()`, `
 
 Set `settingsView` to a distinct handler ID outside the launcher commands. Register it under `commands` in `definePlugin`. The host mounts it with `presentation: "settings"` and renders list and form views directly inside the settings page. Add `allowUpload: true` to an icon picker to support custom images.
 
+### Desktop widgets
+
+Declare up to eight optional cards with unique IDs in the manifest. Each needs the `storage` permission and one key owned by the plugin. Use a record suitable for display on a shared screen. Never put secrets, private drafts or sensitive content on a card. Keys starting with `draft:` are reserved.
+
+```json
+{
+  "permissions": ["storage"],
+  "widgets": [
+    { "id": "overview", "title": "Overview", "description": "Show the saved count", "storageKey": "count" }
+  ]
+}
+```
+
+Register the same ID at module scope alongside your commands.
+
+```ts
+import { defineWidget } from "@x21labs/beam-plugin-sdk";
+
+defineWidget("overview", {
+  render({ record }) {
+    return { text: `${Number(record ?? 0)} items` };
+  },
+});
+```
+
+The synchronous handler receives the raw record or `null`, `size` (`small` or `medium`) and the plugin’s toggle, select and number preferences. Return plain text, progress from 0 to 1, or rows with unique IDs and titles. Limit rows to three for Small and five for Medium. An optional `summary` appears in the header. Row `open` and footer `primary` and `secondary` links use a label, an enabled command ID from the same plugin and an optional argument accepted by that command.
+
+To offer completion, set a row’s `complete` to `{ label: "Complete" }` with optional `confirm` text. Implement `complete(context, rowId)` to return a replacement string for the same key. Revalidate the row and preserve other data. Beam rejects stale writes. Handle `agent_data_change` in open commands to reload saved data while preserving unsaved edits.
+
+Workers receive no command RPC and exit after each response. Storage changes trigger a render. For calendar boundaries set `refreshAt` to a Unix timestamp in milliseconds. Beam bounds the delay to one minute through one day.
+
 ### Choose the main command
 
 Set `primaryCommand` to a local ID from `commands`. Beam uses the only command automatically. With several commands, omitting the field keeps ordinary command results. A disabled main command has no fallback.
@@ -211,6 +242,12 @@ Render before requesting a file when possible. Return promptly from handlers. St
 | `TableView` | Sortable columns, paged rows, trend lines and row actions |
 
 A tap on a list row selects it. Double-click runs its optional `openAction` and falls back to its primary or first action. Enter runs the selected primary action. An actionable leading indicator dispatches its action with the row ID. Supply a stable accessible `leading.label` and set `leading.checked` when it represents a toggle.
+
+Use `FormView.statusBadge` for a short, persistent state beside the form title. Supply a `label` and optional `icon` and semantic `color`, for example `{ label: "Ready", icon: "circle-check", color: "green" }`. Keep the label meaningful without color.
+
+A launcher `FormView` can promote up to two entries from `actions` using `footerActionIds`. The first button shows its label and shortcut. The second requires an icon and shows its label on hover. Each ID must reference one distinct action other than `submitActionId`. Both dispatch an `action` event and honor confirmation. Only submission sends masked fields.
+
+To give the footer action ⌘Enter or Ctrl+Enter while editing, assign it `shortcuts.submit` and bind the primary submit action to `shortcuts.save`. Forms without that footer binding keep the usual submit shortcut.
 
 ### Open a command from Settings
 

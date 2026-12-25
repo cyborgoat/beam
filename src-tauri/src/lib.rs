@@ -568,10 +568,12 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
         "Quit Beam",
         tauri::include_image!("icons/tray/quit.png"),
     )?;
+    let widgets = tauri::menu::MenuItem::with_id(app, "widgets", "Hide Widgets", true, None::<&str>)?;
     let menu = build_tray_menu(
         app,
         &[
             &show,
+            &widgets,
             &PredefinedMenuItem::separator(app)?,
             &preferences,
             &PredefinedMenuItem::separator(app)?,
@@ -587,7 +589,11 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .tooltip("Beam")
-        .on_menu_event(|app, event| match event.id.as_ref() {
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            "widgets" => {
+                let hidden = plugins::dynamic::widgets::toggle(app);
+                let _ = widgets.set_text(if hidden { "Show Widgets" } else { "Hide Widgets" });
+            }
             "show" => show_launcher(app, false),
             "check_for_updates" => {
                 let app = app.clone();
@@ -844,6 +850,12 @@ pub fn run() {
             plugins::dynamic::live_search_action,
             plugins::dynamic::plugin_search_items,
             plugins::update_plugins,
+            plugins::dynamic::widgets::desktop_widgets,
+            plugins::dynamic::widgets::configure_widget,
+            plugins::dynamic::widgets::widget_position,
+            plugins::dynamic::widgets::widget_input,
+            plugins::dynamic::widgets::widget_commit,
+            plugins::dynamic::widgets::widget_open,
             plugins::dynamic::plugin_load_bundle,
             plugins::dynamic::open_plugin_settings_action,
             plugins::dynamic::test_ai_connection,
@@ -959,6 +971,7 @@ pub fn run() {
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             setup_launcher(app.handle())?;
+            plugins::dynamic::widgets::sync(app.handle());
             plugins::dynamic::reminders::start(app.handle());
             plugins::dynamic::history::start(app.handle());
             #[cfg(debug_assertions)]
@@ -1038,6 +1051,9 @@ pub fn run() {
                 if label.starts_with(editor_windows::PREFIX) {
                     editor_windows::destroyed(_app, label);
                 }
+            }
+            if matches!(_event, tauri::RunEvent::Resumed) {
+                plugins::dynamic::widgets::sync(_app);
             }
             if let tauri::RunEvent::ExitRequested { ref api, .. } = _event {
                 plugins::dynamic::drafts::flush(_app, None);

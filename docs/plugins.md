@@ -33,6 +33,14 @@ Enabled commands and saved plugin items share aliases. If Beam reports a conflic
 
 **Reset to Defaults** re-enables a plugin and restores its default settings and command aliases. Saved items and files are kept.
 
+## Desktop widgets
+
+In **Settings → Plugins → Installed**, open a plugin’s **Settings** tab. If it offers **Desktop Widgets**, switch on a card and choose **Small** or **Medium**. Cards start off. Anyone who can see your desktop can read a visible card.
+
+Drag the header to move a card. Beam remembers its position and size. Choose **Reset Position** in the same settings to bring it back to your primary display. Hover over a card and click **×** to remove it without deleting the plugin’s data.
+
+Use **Hide Widgets** in the Beam menu bar or system tray to hide all cards for this session. Choose **Show Widgets** to bring them back. Disabling a plugin suspends its cards. Uninstalling it removes their placements.
+
 ## Live search
 
 **Allow live search** lets a plugin read everything you type in the main launcher search box in **All**. That can include private text. Verified plugins included with Beam may start with this permission enabled. Other installations require your consent.
