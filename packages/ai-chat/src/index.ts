@@ -117,6 +117,9 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
           id: message.id,
           role: message.role,
           mentions: context?.mentions,
+          sources: context?.pages?.map(({ url, title, error, truncated, links }) => ({
+            url, links, label: (title || new URL(url).hostname) + (error ? " · " + error : truncated ? " · Partial" : ""),
+          })),
           textFiles: context?.textFiles?.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
           body,
           bodyFormat: message.role === "assistant" ? "markdown" : "text",
@@ -151,6 +154,15 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       return;
     }
     if (event.type !== "action") return;
+    if (event.actionId === "chat.follow") {
+      const message = sessions.current.messages.find(m => m.id === event.itemId);
+      if (message && Array.isArray(event.payload) && event.payload.every(Number.isSafeInteger)) {
+        const [page, index] = event.payload;
+        const link = contextOf(message)?.pages?.[page]?.links?.[index];
+        if (link && !setupRequired) sessions.send("Read this linked page and summarize it.", undefined, link.url);
+      }
+      return;
+    }
     if (event.actionId === "chat.preview") {
       const message = sessions.current.messages.find(m => m.id === event.itemId);
       sessions.current.textPreview = message && typeof event.payload === "number"

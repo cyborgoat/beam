@@ -54,6 +54,10 @@ export const commands = {
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	openPluginSettingsAction: (pluginId: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plugin_settings_action", { pluginId, revision }, options),
 	testAiConnection: (requestId: string, endpoint: string, timeout: string, proxyMode: string, proxyUrl: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionCheck>("test_ai_connection", { requestId, endpoint, timeout, proxyMode, proxyUrl }, options),
+	readPage: (requestId: string, scope: string, url: string, document: string | null, previewLink: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Page_Serialize>("read_page", { requestId, scope, url, document, previewLink }, options),
+	cancelPage: (requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_page", { requestId }, options),
+	readerSettings: (remove: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Status>("reader_settings", { remove }, options),
+	openSource: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_source", { url }, options),
 	pluginHttp: (pluginId: string, session: number, requestId: string, request: HttpRequest_Deserialize, onChunk: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_http", { pluginId, session, requestId, request, onChunk }, options),
 	pluginCancelHttp: (pluginId: string, session: number, requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("plugin_cancel_http", { pluginId, session, requestId }, options),
 	pluginNetworkGrant: (pluginId: string, session: number, domain: string, profileId: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, profileId, operation, token }, options),
@@ -535,6 +539,31 @@ export type Outcome_Serialize = { kind: "done" } | { kind: "copied"; value: {
 	argument: string | null,
 } };
 
+export type Page = Page_Serialize | Page_Deserialize;
+
+export type PageLink = {
+	label: string,
+	url: string,
+};
+
+export type Page_Deserialize = {
+	links: PageLink[],
+	title: string,
+	text: string,
+	truncated: boolean,
+	document?: string | null,
+	model?: string | null,
+};
+
+export type Page_Serialize = {
+	links: PageLink[],
+	title: string,
+	text: string,
+	truncated: boolean,
+	document: string | null,
+	model: string | null,
+};
+
 export type Placement = Placement_Serialize | Placement_Deserialize;
 
 export type Placement_Deserialize = {
@@ -797,6 +826,13 @@ export type SearchItem = {
 };
 
 export type SearchScope = "all" | "apps" | "files" | "images" | "audio" | "videos";
+
+export type Status = {
+	installed: boolean,
+	connected: boolean,
+	sites: string[],
+	online: string[],
+};
 
 export type StoredFile = {
 	id: string,

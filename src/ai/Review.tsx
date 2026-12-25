@@ -9,6 +9,7 @@ type Review = {
   description: string;
   confirm: string;
   danger?: boolean;
+  skip?: boolean;
   entries?: ReviewEntry[];
   text?: string;
 };
@@ -22,6 +23,8 @@ function Prompt({ review, done }: { review: Review; done: (choice: number[]) => 
       title={review.title}
       description={review.description}
       confirmLabel={review.confirm + (single ? "" : " (" + selected.length + ")")}
+      cancelLabel={review.skip ? "Skip" : undefined}
+      initialFocus={review.skip ? "cancel" : undefined}
       neutral={!review.danger}
       confirmDisabled={!selected.length}
       onConfirm={() => done(selected)}

@@ -27,7 +27,7 @@ The [Tauri entry point](../src-tauri/src/lib.rs) registers commands and wires up
 | `launcher://hidden` | Clear search and lock private sessions immediately. After 10 seconds hidden, unmount the launcher’s plugin stack. Check the deadline on summon and targeted opens in case sleep delayed the timer. |
 | Settings | Stay open on blur and own the folder picker. Switch to regular macOS activation or clear Windows `skipTaskbar`. Restore tray-only presence after the last Settings or plugin window closes. |
 
-On macOS the non-activating `NSPanel` uses `NSStatusWindowLevel` with `MoveToActiveSpace | Transient | FullScreenAuxiliary | IgnoresCycle`. Keep it in its Space during transitions. On summon, check `isOnActiveSpace` before toggling focus to move the session intact.
+On macOS the non-activating `NSPanel` uses `NSFloatingWindowLevel` to leave input method candidates visible above the launcher, with `MoveToActiveSpace | Transient | FullScreenAuxiliary | IgnoresCycle`. Keep it in its Space during transitions. On summon, check `isOnActiveSpace` before toggling focus to move the session intact.
 
 ### Platform integration
 
@@ -103,6 +103,10 @@ A registry snapshot pairs a sorted plugin list with an ID index. Preferences cha
 Desktop builds package Beam AI. At startup Beam recovers interrupted plugin operations and loads existing installations. The only privileged worker is Beam AI.
 
 ## Beam AI
+
+On Send, the built-in worker extracts explicit links from the user's message and asks the host broker for snapshots. Page reads are independent of plugin tool access. The worker stores bounded snapshots in message metadata and supplies them as untrusted references on model turns. Each snapshot keeps up to 40 labeled HTTPS links within a 16 KiB budget. The worker gives the model link IDs, labels and hostnames. A tool-capable model can request one saved destination per turn through `follow_link`. The worker resolves IDs against this chat and rejects invented URLs. Both this tool and the **Read in chat** action use the host confirmation flow. Public destinations require confirmation before the network request. Browser destinations use the existing per-document approval.
+
+The [native reader](../src-tauri/src/ai/mod.rs) checks the model profile and resolves and pins public addresses for each HTTPS request and redirect. Approved origins route exclusively through the [optional browser extension](../apps/browser-extension/README.md). Its native messaging host authenticates to a per-session loopback listener. The browser first returns the exact tab's title and document ID. After confirmation it checks the origin permission, URL and document again before extracting text.
 
 Build `packages/ai-chat` into a reserved app resource. Only the built-in worker receives a turn-scoped channel to the [broker](../src/ai/broker.ts). Each turn allows eight steps and 24 calls.
 

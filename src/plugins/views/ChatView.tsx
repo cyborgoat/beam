@@ -1,3 +1,4 @@
+import { commands, type PageLink } from "../../bindings";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
 import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, Clock3, ListTree, LoaderCircle, MessageSquareText, Wrench } from "lucide-react";
@@ -129,6 +130,33 @@ function DestinationCards({message, run}: {message: ChatMessage; run: Run}) {
   });
 }
 
+// Only the native chat supplies captured navigation alongside its sources.
+function PageSource({ source, enabled, follow }: {
+  source: { label: string; url: string; links?: PageLink[] };
+  enabled: boolean;
+  follow: (index: number) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const open = (url: string) => void commands.openSource(url).catch(() => {});
+  return <div className="ai-page">
+    <button type="button" className="ai-page-source" title={source.url} onClick={() => open(source.url)}>
+      <ArrowUpRight size={13}/><span dir="auto">{source.label}</span>
+    </button>
+    {!!source.links?.length && <details onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>{source.links.length} {source.links.length === 1 ? "link" : "links"}</summary>
+      <div className="ai-page-links">
+        {expanded && source.links.map((link, index) => <div key={link.url}>
+          <button type="button" title={link.url} onClick={() => open(link.url)}>
+            <ArrowUpRight size={13}/><span dir="auto">{link.label}</span><small>{new URL(link.url).hostname}</small>
+          </button>
+          <button type="button" className="text-button" disabled={!enabled}
+            aria-label={"Read " + link.label + " in chat"} onClick={() => follow(index)}>Read in chat</button>
+        </div>)}
+      </div>
+    </details>}
+  </div>;
+}
+
 // Adapted from shadcn AI Elements' Base UI Chat, Message and Prompt Input patterns.
 type MessageProps = Pick<ChatProps, "run" | "openLink" | "dispatch" | "ai"> & {
   message: ChatMessage;
@@ -155,7 +183,10 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
       <DestinationCards message={message} run={run}/>
       <div className={footerActivity ? "ext-activity-footer" : "ext-inline-actions"}>
         {footerActivity && <ChatActivityGroup message={message}/>}
-        {message.sources?.map(source => <button className="text-button" key={source.url}
+        {message.sources?.map((source, page) => ai && user
+          ? <PageSource key={source.url} source={source} enabled={editable}
+              follow={index => dispatch({ type: "action", actionId: "chat.follow", itemId: message.id, payload: [page, index] })}/>
+          : <button className="text-button" key={source.url}
           disabled={!openLink} title={source.url} onClick={() => openLink?.(source.url)}>{source.label}</button>)}
         {message.actions?.filter(action => !action.card).map(action => <InlineAction key={action.id} action={action} run={a => run(a, message.id)} />)}
       </div>

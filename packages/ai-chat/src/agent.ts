@@ -1,3 +1,15 @@
+export type PageSnapshot = {
+  url: string;
+  title: string;
+  followed?: boolean;
+  links?: { label: string; url: string }[];
+  source: "public" | "browser";
+  timestamp: number;
+  text: string;
+  truncated?: boolean;
+  error?: string;
+};
+
 // Only the app's embedded chat worker can attach a broker channel.
 // Each turn owns one channel, cancelled even when no HTTP stream is active.
 export interface Call {
@@ -20,6 +32,7 @@ export interface Result {
   };
 }
 export type Agent = {
+  pages(urls: string[], scope: string, follow?: boolean): Promise<PageSnapshot[]>;
   list(): Promise<unknown[] | {
     definitions: unknown[];
     activePlugin: { id: string; name: string; view: string };
@@ -52,6 +65,7 @@ export function connect(chatId: string, signal?: AbortSignal): Agent {
     });
   }
   return {
+    pages: (urls, scope, follow) => request({ type: "pages", urls, scope, follow }),
     list: () => request({ type: "list" }),
     execute: (calls) => request({ type: "execute", calls }),
     close,

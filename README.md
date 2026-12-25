@@ -60,6 +60,8 @@ Ask Beam AI to plan tomorrow’s work. In this [14-second demo](https://beam.x21
 
 Connect an OpenAI-compatible model in **Settings → Beam AI**. Use **Test Connection** to check the endpoint before sending a message. Type a question in the launcher and press **Tab** to review it before sending. You can attach text files. Their contents stay in the conversation and go to your provider again on follow-ups.
 
+Paste an HTTPS link into a message to read the page and save its text with the chat. Ask Beam to follow a link by name or expand the source’s links and choose **Read in chat**. For signed-in pages, set up the optional [Beam Reader extension](apps/browser-extension/README.md) and approve each page before sharing it with your model.
+
 To work with plugins, enable **Allow agent tool calls** under **Settings → Beam AI → Tools** and choose the integrations to share. Use `@` to mention an action or `@current` in a supported plugin’s Quick AI panel to reference a saved item. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
 
 ## Download

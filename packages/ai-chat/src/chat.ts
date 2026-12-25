@@ -1,4 +1,5 @@
-import type { ChatContext, ChatTextFile } from "@x21labs/beam-plugin-sdk";
+import { linkId, pageUrls, fitPages, pageReferences, type PageReader, type MessageContext } from "./pages.ts";
+import type { ChatTextFile } from "@x21labs/beam-plugin-sdk";
 import { readUIMessageStream, type ChatTransport, type UIMessage } from "ai";
 
 export function textOf(message: UIMessage) {
@@ -8,15 +9,18 @@ export function textOf(message: UIMessage) {
     .join("\n\n");
 }
 
-export function contextOf(message: UIMessage): ChatContext | undefined {
-  return message.role === "user" ? message.metadata as ChatContext | undefined : undefined;
+export function contextOf(message: UIMessage): MessageContext | undefined {
+  return message.role === "user" ? message.metadata as MessageContext | undefined : undefined;
 }
 
 // Reserve room for tool definitions and the system prompt. The transport still
 // checks the exact serialized size before each network request.
 export function remainingBytes(messages: UIMessage[]) {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
-  const history = messages.map(m => ({ role: m.role, content: textOf(m), files: contextOf(m)?.textFiles }));
+  const history = messages.map(m => {
+    const context = contextOf(m);
+    return { role: m.role, content: textOf(m) + (context?.pages?.length ? pageReferences(context.pages, m.id) : ""), files: context?.textFiles };
+  });
   return Math.max(0, Math.min(960 * 1024 - bytes(history), 2 * 1024 * 1024 - 4096 - bytes(messages)));
 }
 
@@ -27,9 +31,12 @@ export class Conversation {
   // Only parts received in this request can be active.
   liveParts: UIMessage["parts"] = [];
   private request?: AbortController;
+  private reading = false;
+  readPages?: PageReader;
   error?: string;
   textPreview?: ChatTextFile;
-  branchDraft?: ChatContext & { text: string };
+  branchDraft?: MessageContext & { text: string };
+  branchPages?: MessageContext["pages"];
   retryId?: string;
 
   constructor(transport: ChatTransport<UIMessage>, onChange: () => void, chatId = "chat") {
@@ -50,6 +57,7 @@ export class Conversation {
   // still take seconds. Keep progress local to the active, cancellable turn.
   get progress() {
     if (!this.busy) return;
+    if (this.reading) return "Reading pages…";
     const last = this.liveParts.at(-1);
     if (!last) return "Waiting for reply…";
     if (last.type === "reasoning" && last.state === "streaming") return "Thinking…";
@@ -63,6 +71,7 @@ export class Conversation {
 
   stop() {
     if (this.request) this.retryId = this.messages.slice().reverse().find(m => m.role === "user")?.id;
+    this.reading = false;
     this.request?.abort();
     this.request = undefined;
     this.liveParts = [];
@@ -74,7 +83,7 @@ export class Conversation {
     if (user?.id === id) return this.send(textOf(user), contextOf(user), true);
   }
 
-  async send(value: string, context?: ChatContext, retry = false) {
+  async send(value: string, context?: MessageContext, retry = false, selectedLink?: string) {
     // Mention offsets refer to the untrimmed composer text.
     const text = context?.mentions?.length ? value : value.trim();
     if (!text.trim() || this.busy) return;
@@ -83,16 +92,58 @@ export class Conversation {
     this.retryId = undefined;
     const previous = retry && this.messages.at(-1)?.role === "assistant" ? this.messages.pop() : undefined;
     const activity = previous?.parts.filter(p => p.type === "dynamic-tool") ?? [];
+    const urls = selectedLink ? [selectedLink] : !retry && this.readPages ? pageUrls(text) : [];
+    // An edited branch may have removed or replaced links.
+    const saved = this.branchPages;
+    this.branchPages = undefined;
     if (!retry) this.messages.push({ id: "user-" + this.messages.length, role: "user", ...(context && { metadata: context }), parts: [{ type: "text", text }] });
     const index = this.messages.length;
     const history = this.messages.slice();
     if (previous) this.messages.push(previous);
     try {
+      if (urls.length && this.readPages) {
+        this.reading = true;
+        const pages = new Map(saved?.filter(p => !p.error).map(p => [p.url, p]));
+        const missing = urls.filter(url => !pages.has(url));
+        if (missing.length) {
+          for (const result of await this.readPages(missing, request.signal, !!selectedLink))
+            pages.set(result.url, selectedLink ? { ...result, followed: true } : result);
+        }
+        if (request.signal.aborted) return;
+        const snapshots = fitPages(urls.map(url => pages.get(url)!), context, remainingBytes(history) - 4096);
+        history[index - 1].metadata = { ...context, pages: snapshots };
+        this.reading = false;
+        this.onChange();
+      }
+      const user = history[index - 1];
+      const links = new Map<string, string>();
+      if (!retry && !selectedLink && this.readPages && urls.length < 5) {
+        for (const message of history) {
+          contextOf(message)?.pages?.forEach((page, i) => page.links?.forEach((link, j) =>
+            links.set(linkId(message.id, i, j), link.url)));
+        }
+      }
+      // This callback stays inside the worker. Only the resolved page is
+      // returned to the model and stored alongside this turn's other sources.
+      const follow = async (id: string) => {
+        const url = links.get(id);
+        const current = contextOf(user);
+        const pages = current?.pages ?? [];
+        if (!url || !this.readPages || pages.some(page => page.url === url)) return;
+        const [page] = await this.readPages([url], request.signal, true);
+        request.signal.throwIfAborted();
+        const used = pages.reduce((n, p) => n + new TextEncoder().encode(p.text).length, 0);
+        const [snapshot] = fitPages([{ ...page, followed: true }], current, remainingBytes(history) - 4096, used);
+        user.metadata = { ...current, pages: [...pages, snapshot] };
+        this.onChange();
+        return snapshot;
+      };
       const stream = await this.transport.sendMessages({
         chatId: this.chatId,
         trigger: "submit-message",
         messageId: undefined,
         messages: history,
+        ...(links.size && { body: { follow } }),
         // Never replay local change labels or error details to a provider.
         ...(retry && { body: { replyOnly: true, activity: activity.map(p => ({
           tool: p.toolName, state: p.state === "output-available" ? "finished" : "unconfirmed",
@@ -121,6 +172,7 @@ export class Conversation {
         this.error = error instanceof Error ? error.message : "Couldn't finish the reply.";
     } finally {
       if (this.request === request) {
+        this.reading = false;
         this.request = undefined;
         this.liveParts = [];
         this.onChange();

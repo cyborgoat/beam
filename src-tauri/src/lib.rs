@@ -1,3 +1,4 @@
+mod ai;
 mod browser;
 mod core;
 mod db;
@@ -224,6 +225,10 @@ pub fn run() {
             plugins::dynamic::plugin_load_bundle,
             plugins::dynamic::open_plugin_settings_action,
             plugins::dynamic::test_ai_connection,
+            ai::read_page,
+            ai::cancel_page,
+            ai::reader_settings,
+            ai::open_source,
             plugins::dynamic::plugin_http,
             plugins::dynamic::plugin_cancel_http,
             plugins::dynamic::plugin_network_grant,
@@ -340,6 +345,7 @@ pub fn run() {
             let watch_plugins_dir = plugin_paths.user_dir.clone();
             let registry = plugins::Registry::with_paths(&db, plugin_paths)?;
             app.manage(registry);
+            app.manage(ai::Reader::new());
             app.manage(plugins::dynamic::Notebooks::default());
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());

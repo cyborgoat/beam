@@ -1,5 +1,6 @@
 import type { ChatContext, CommandContext } from "@x21labs/beam-plugin-sdk";
 import type { ChatTransport, UIMessage } from "ai";
+import { connect } from "./agent.ts";
 import { Conversation, contextOf, textOf } from "./chat.ts";
 
 type Session = {
@@ -37,6 +38,7 @@ export class Sessions {
   private transport: ChatTransport<UIMessage>;
   private key = "";
   private quick = false;
+  private reader = false;
   private quickWrites = 0;
   private changes?: BroadcastChannel;
   activeId = "";
@@ -50,6 +52,7 @@ export class Sessions {
 
   static async load(ctx: CommandContext, transport: ChatTransport<UIMessage>, fresh = false) {
     const sessions = new Sessions(ctx, transport);
+    sessions.reader = ctx.capabilities.includes("agent");
     sessions.quick = ctx.presentation === "inline" && ctx.capabilities.includes("chatPanel");
     const { endpoint, model } = ctx.preferences;
     const profile = ctx.preferences["network.profileId"];
@@ -233,6 +236,11 @@ export class Sessions {
       }
       this.render();
     }, item.id);
+    if (this.reader && this.key) chat.readPages = async (urls, signal, follow) => {
+      const channel = connect(item.id, signal);
+      try { return await channel.pages(urls, this.key, follow); }
+      finally { channel.close(); }
+    };
     this.conversations.set(item.id, chat);
     return chat;
   }
@@ -258,12 +266,12 @@ export class Sessions {
     this.activeId = item.id;
   }
 
-  send(value: string, context?: ChatContext) {
+  send(value: string, context?: ChatContext, selectedLink?: string) {
     if (!value.trim() || this.current.busy) return;
     const item = this.items.find(item => item.id === this.activeId)!;
     if (!item.updatedAt) item.title = Array.from(value.trim().replace(/\s+/g, " ")).slice(0, 64).join("");
     item.lastActiveAt = item.updatedAt = Date.now();
-    void this.current.send(value, context);
+    void this.current.send(value, context, false, selectedLink);
     void this.save(item);
   }
 
@@ -391,7 +399,9 @@ export class Sessions {
       const source = messages[index];
       this.create(true);
       this.current.messages.push(...messages.slice(0, index));
-      this.current.branchDraft = { text: textOf(source), ...contextOf(source) };
+      const { pages, ...draft } = contextOf(source) ?? {};
+      this.current.branchPages = pages;
+      this.current.branchDraft = { text: textOf(source), ...draft };
       return;
     }
     if (action === "history.sync" && id === this.key && Array.isArray(payload)) {

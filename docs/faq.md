@@ -72,6 +72,14 @@ Search for part of the file name without filters. Check that its folder and file
 
 [Check open issues](https://github.com/x21labs/beam/issues) for an existing report. Include your Beam version, operating system, steps to reproduce, expected behavior and actual result. Remove personal data and private file paths from screenshots or logs.
 
+## Can I follow links from a page in Beam AI?
+
+Ask for a destination by name or expand the links beside the source and choose **Read in chat**. Beam asks before reading the linked page. If the list misses a menu item, open the page yourself and paste its exact URL. Scripted controls without a link address may be missing.
+
+## Why couldn’t Beam AI read my link?
+
+Beam reads public HTTPS text and HTML pages. A page that requires sign-in or JavaScript may return only a login screen or an empty document. For these sites, [use Beam Reader](ai-chat.md#read-webpages) and open the exact URL in your connected Chrome or Edge profile. Check **Settings → Beam AI → Web Pages** and select **Refresh**. Send the link again to capture a fresh copy.
+
 ## Can I use Beam without AI?
 
 Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat.

@@ -30,6 +30,7 @@ import { PluginIcon } from "./PluginIcon";
 import { Alert, Badge, Button, MenuItem, OverflowMenu, ConfirmDialog, Input, Select, Switch } from "./ui/controls";
 import { TestConnection } from "./ai/TestConnection";
 import { AI_CHAT_ID } from "./ai/access";
+import { WebPages } from "./ai/WebPages";
 import { AgentSettings, AgentTools } from "./ai/AgentSettings";
 
 function sourceLabel(module: ModuleInfo): string {
@@ -436,7 +437,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const plugin = module ?? entry ?? fallback;
   const { id, name, icon, description, version, permissions } = plugin;
   const conflict = module && activationConflict(state.settings, module);
-  const [tab, setTab] = useState<"overview" | "commands" | "settings" | "tools">(
+  const [tab, setTab] = useState<"overview" | "commands" | "settings" | "tools" | "web">(
     openTools && id === AI_CHAT_ID ? "tools" :
     (!configure && id !== AI_CHAT_ID) || !module ? "overview" : conflict ? "commands" : "settings");
   const [notice, setNotice] = useState("");
@@ -539,6 +540,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {module.commands.length > 0 && <button aria-pressed={tab === "commands"} onClick={() => setTab("commands")}>Commands</button>}
       <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>Settings</button>
       {id === AI_CHAT_ID && <button aria-pressed={tab === "tools"} onClick={() => setTab("tools")}>Tools</button>}
+      {id === AI_CHAT_ID && <button aria-pressed={tab === "web"} onClick={() => setTab("web")}>Web Pages</button>}
     </div>}
     {showOverview ? <>
       <PluginGallery previews={(showcase?.previews.length ? showcase.previews : entry?.previews ?? [])} classes={{
@@ -579,7 +581,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </div>)}</div>
       </section>}
       <Permissions permissions={permissions} update={module && canInstall ? entry?.permissions : undefined}/>
-    </> : tab === "tools" ? <AgentTools enabled={module.enabled}/> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
+    </> : tab === "web" ? <WebPages/> : tab === "tools" ? <AgentTools enabled={module.enabled}/> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
       <div className="preference-card"><div className="plugin-row"><span>Enable {name}</span>
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || creating || !!conflict}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />

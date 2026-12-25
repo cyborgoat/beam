@@ -114,6 +114,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
   return <>
     {dragging && <div className="ext-file-drop">Drop text files here</div>}
     {preview && <FilePreview file={preview} close={() => setPreview(undefined)} />}
+    {ai && /\bhttps?:\/\//i.test(text) && <small className="ai-link-hint">Beam reads up to five HTTPS links on send and saves page text with this chat.</small>}
     {!!textFiles.length && <div className="ext-draft-files">
       <FileChips files={textFiles} preview={i => setPreview(textFiles[i])}
         remove={i => edit({ ...draft, textFiles: textFiles.filter((_, n) => n !== i) })} />

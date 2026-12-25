@@ -1,3 +1,4 @@
+import { readPages } from "./pages";
 import { agentRequest, type Provider, type Status } from "./access";
 import { toolReview, validToolReview, type ToolReview } from "@beam/plugin-sdk";
 import { storageCommit } from "./dataChanges";
@@ -531,6 +532,11 @@ export class Broker {
       if (busy) return;
       busy = true;
       try {
+        if (data.type === "pages") {
+          const pages = await readPages(data.urls, data.scope, signal, data.follow);
+          if (!signal.aborted) port.postMessage({ value: pages });
+          return;
+        }
         const value = data.type === "list" ? await discover() : await batch(data.calls);
         if (status?.enabled) {
           const now = await agentRequest("status");

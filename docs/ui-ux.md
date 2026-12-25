@@ -175,6 +175,8 @@ Keep the native picker visible. Clicking or editing an empty reminder starts one
 
 ### Chat
 
+Disclose automatic link reading in the composer. Show a source for each attempted page, including unreadable, skipped and shortened results. Show a collapsible link list beside each source. The title opens the destination in the browser. **Read in chat** starts a summary after confirmation. For an approved browser site, identify the site, title and model without previewing the contents. Focus **Skip** initially. Skipping a page continues the chat. Keep tool reviews separate from page sharing.
+
 Move the search input below the conversation as the composer. Back or Esc reverses this. Skip animation for reduced motion. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.
 
 - Keep the launcher lock beside the composer. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.

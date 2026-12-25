@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.1.24` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.25` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.1.24` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.24`, the tag is `v0.1.24`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.25`, the tag is `v0.1.25`.
 
 ```sh
-git tag -a v0.1.24 -m "Beam v0.1.24"
-git push upstream v0.1.24
+git tag -a v0.1.25 -m "Beam v0.1.25"
+git push upstream v0.1.25
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -45,9 +45,12 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-### Unreleased
+### Beam 0.1.25
 
-- Beam can match saved plugin commands and open them from Favorites without live search access. Ship desktop support before publishing packages that require `registeredCommands`.
+- Paste a public HTTPS link into Beam AI to read the page. Ask follow-up questions using the saved snapshot, or expand the links beside a source and choose **Read in chat**. Beam asks before following a suggested link.
+- Signed-in pages require [local setup of the optional Beam Reader extension](https://github.com/x21labs/beam/tree/v0.1.25/apps/browser-extension) for Chrome or Edge. Open the exact page in your connected browser and approve each page before sharing it with your model.
+- Find saved plugin commands in search and Favorites without granting live search access.
+- On macOS, the launcher now floats at a lower window level so it can display Mandarin input candidates above the search field.
 
 ### Beam 0.1.24
 

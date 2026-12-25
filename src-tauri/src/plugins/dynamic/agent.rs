@@ -48,6 +48,21 @@ pub(super) fn context(config: &Config) -> String {
     )
 }
 
+pub(crate) fn reader_model(app: &AppHandle, scope: &str) -> Result<String, String> {
+    let registry = app.state::<Registry>();
+    let config = registry.config.read().unwrap();
+    if !config
+        .enabled_plugin(AI_ID)
+        .is_some_and(|p| p.source == PluginSource::Builtin)
+        || scope
+            .strip_prefix("chats:")
+            .is_none_or(|key| key != context(&config))
+    {
+        return Err(STALE.into());
+    }
+    Ok(config.options.get(AI_ID, "model").to_owned())
+}
+
 // Bind each turn to the loaded worker and the actual data source. Never send
 // local folder paths to the webview or the model as part of discovery.
 fn source_id(db: &crate::db::Database, plugin: &DynamicPlugin) -> Result<String, String> {

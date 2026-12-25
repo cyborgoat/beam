@@ -33,7 +33,7 @@ mod macos_panel {
 pub(super) fn configure_macos_launcher_window(window: &WebviewWindow) {
     use objc2::{runtime::AnyObject, MainThreadMarker};
     use objc2_app_kit::{
-        NSPanel, NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+        NSFloatingWindowLevel, NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
     };
 
     let apply = |window: &WebviewWindow| {
@@ -65,7 +65,9 @@ pub(super) fn configure_macos_launcher_window(window: &WebviewWindow) {
                 | NSWindowCollectionBehavior::Transient
                 | NSWindowCollectionBehavior::IgnoresCycle,
         );
-        ns_window.setLevel(NSStatusWindowLevel);
+        // A status-level launcher can cover the input method's candidate
+        // window. Float above ordinary apps while leaving room for IME UI.
+        ns_window.setLevel(NSFloatingWindowLevel);
         ns_window.setHidesOnDeactivate(false);
         panel.setFloatingPanel(true);
         panel.setWorksWhenModal(true);

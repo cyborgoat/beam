@@ -61,6 +61,7 @@
 .review-sections { display: grid; gap: 12px; margin-top: 10px; user-select: text; }
 .review-section-title { margin-bottom: 4px; font-weight: 550; }
 .review-text {
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   padding: 8px 10px;
   border-radius: var(--radius-small);

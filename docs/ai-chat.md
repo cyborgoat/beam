@@ -62,6 +62,20 @@ Type `@` at the start of a message or after a space. Search by plugin, action, o
 
 Hover over a prompt or use Tab to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** requests a text response after a failed or stopped reply. It disables tools for that request so a previous edit cannot run twice.
 
+## Read webpages
+
+Paste a link and send a message such as “Read https://example.org/plan and add the unfinished items to my task list.” Beam checks up to five distinct links in your message when you send. It reads public HTTPS pages without browser cookies. Beam saves up to 40 distinct HTTPS links from the page, including navigation menus.
+
+Ask “Go to Pricing and compare the plans.” A model that supports tool calls can request one saved link per turn. Beam asks before reading the destination. Each new page becomes a source you can ask about or navigate from on the next turn.
+
+You can also expand the link count beside a source. Select a title to open it in your browser, or choose **Read in chat** to request a summary in this conversation. This works even if your model lacks tool support. If the page requires sign-in, open the destination in your connected browser first.
+
+For signed-in pages, [set up Beam Reader](https://github.com/x21labs/beam/tree/main/apps/browser-extension) in Chrome or Edge. Allow the site from the extension and check **Settings → Beam AI → Web Pages**. Leave the exact URL open in that browser profile, including the query and fragment. Beam shows the site, page title and destination model. Choose **Share page** to extract the page text, or **Skip** to continue without it. If the tab is missing or the browser is disconnected, Beam marks the source unreadable and continues. Approved sites never fall back to a public request.
+
+Check the source beneath your message for a shortened, skipped or unreadable page. Follow-ups use the saved text, even after the page changes or the tab closes. Send the URL in a new message to read it again. Beam keeps up to 64 KiB per page, with a shared 256 KiB limit for pages and text files per message. Long chats may have less space.
+
+Enabled tools still work. Webpages can contain misleading instructions, so check proposed changes carefully before approving them.
+
 ## Attach text files
 
 Choose the paperclip or drop files into any Beam AI conversation. Add a message describing what you want. Click a filename to preview its contents. Use the × beside a draft attachment to remove it before sending.
@@ -93,6 +107,8 @@ Undo is available only in this chat session. Closing or transferring the chat, c
 ## What your provider receives
 
 When you send a message, your configured provider receives conversation text. This includes the names and text of attached files, even with tools off. Beam keeps a snapshot in this profile’s local chat history and sends it again on follow-ups, including after reopening a chat. Changing or removing the original file leaves the snapshot intact. Beam does not send the local path. Check attachments for secrets before sending. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
+
+Your original message includes pasted URLs even if you skip a page or Beam cannot read it. Avoid URLs containing secrets. Your provider receives extracted text, link labels, destination hostnames and source details for readable pages, including approved browser pages. Follow-ups send the saved snapshots again. Removing browser access leaves existing chat history intact.
 
 A provider may retain what you send. Later replies can quote shared content. Use a local model if you want to keep the conversation on your computer and check how that server handles requests.
 
