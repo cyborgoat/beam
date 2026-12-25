@@ -3,8 +3,8 @@ mod settings;
 use settings::*;
 mod registry;
 use registry::*;
-mod image_resource;
 pub mod dynamic;
+mod image_resource;
 use crate::{
     core::search::{MatchTier, SearchResponse, SearchScope},
     db::Database,
@@ -196,7 +196,9 @@ fn matches_lowercase_terms(query: &str, terms: &str, fuzzy: bool) -> bool {
     query.split_whitespace().all(|word| {
         let mut chars = terms.chars();
         terms.contains(word)
-            || (fuzzy && word.chars().count() >= 3 && word.chars().all(|c| chars.any(|other| other == c)))
+            || (fuzzy
+                && word.chars().count() >= 3
+                && word.chars().all(|c| chars.any(|other| other == c)))
     })
 }
 mod settings_search;
@@ -259,7 +261,12 @@ pub(crate) fn clear_credentials(db: &Database, paths: &PluginPaths) -> Result<()
 #[specta::specta]
 pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome, String> {
     match app.state::<Registry>().resolve(&request)? {
-        Effect::Widget { plugin, widget, revision, change } => {
+        Effect::Widget {
+            plugin,
+            widget,
+            revision,
+            change,
+        } => {
             dynamic::widgets::apply(&app, plugin, widget, revision, change)?;
         }
         Effect::OpenPanel {
@@ -379,10 +386,17 @@ pub enum PluginChange {
         id: String,
         enabled: bool,
     },
-    LiveAccess { id: String, revision: u32, enabled: bool },
+    LiveAccess {
+        id: String,
+        revision: u32,
+        enabled: bool,
+    },
     #[serde(skip)]
     #[specta(skip)]
-    Items { id: String, change: dynamic::ItemChange },
+    Items {
+        id: String,
+        change: dynamic::ItemChange,
+    },
 }
 
 #[tauri::command]
@@ -544,13 +558,25 @@ fn apply_change(
             if config.options.commands.contains_key(&id) {
                 options.save(&transaction, &id)?;
             } else {
-                let item = &config.items.get(plugin).and_then(|items| items.get(key))
-                    .ok_or("Unknown command")?.item;
-                dynamic::update_items(&transaction, &config, plugin, item.rename_alias(&options.alias))?;
+                let item = &config
+                    .items
+                    .get(plugin)
+                    .and_then(|items| items.get(key))
+                    .ok_or("Unknown command")?
+                    .item;
+                dynamic::update_items(
+                    &transaction,
+                    &config,
+                    plugin,
+                    item.rename_alias(&options.alias),
+                )?;
             }
         }
         PluginChange::GroupAlias { id, alias } => {
-            if !plugins_snapshot.iter().any(|p| p.id() == id && p.manifest.alias_group.is_some()) {
+            if !plugins_snapshot
+                .iter()
+                .any(|p| p.id() == id && p.manifest.alias_group.is_some())
+            {
                 return Err("Unknown alias group.".into());
             }
             let alias = alias.trim().to_ascii_lowercase();
@@ -560,10 +586,23 @@ fn apply_change(
                 rusqlite::params![id, alias],
             ).map_err(crate::error_message)?;
         }
-        PluginChange::Subcommands { id, command, aliases } => {
-            let mut group = registry.config.read().unwrap().alias_groups
-                .get(&id).cloned().ok_or("Unknown alias group.")?;
-            let tokens = group.subcommands.get_mut(&command).ok_or("Unknown grouped command.")?;
+        PluginChange::Subcommands {
+            id,
+            command,
+            aliases,
+        } => {
+            let mut group = registry
+                .config
+                .read()
+                .unwrap()
+                .alias_groups
+                .get(&id)
+                .cloned()
+                .ok_or("Unknown alias group.")?;
+            let tokens = group
+                .subcommands
+                .get_mut(&command)
+                .ok_or("Unknown grouped command.")?;
             *tokens = aliases;
             group.validate_tokens()?;
             transaction.execute(
@@ -607,8 +646,14 @@ fn apply_change(
                 .execute(sql, [id])
                 .map_err(crate::error_message)?;
         }
-        PluginChange::LiveAccess { id, revision, enabled } => {
-            let plugin = plugins_snapshot.iter().find(|p| p.id() == id && p.fingerprint == revision)
+        PluginChange::LiveAccess {
+            id,
+            revision,
+            enabled,
+        } => {
+            let plugin = plugins_snapshot
+                .iter()
+                .find(|p| p.id() == id && p.fingerprint == revision)
                 .ok_or("Plugin changed. Reopen settings.")?;
             dynamic::set_live_access(&transaction, plugin, enabled)?;
         }
@@ -663,18 +708,32 @@ fn launcher_limits_preserve_priority_rows_and_renamed_favorites() {
     let db = Database::open(std::path::Path::new(":memory:")).unwrap();
     let registry = Registry::new(&db).unwrap();
     let pinned = registry.favorites(
-        &["beam.core/settings".into(), "/file".into(), "beam.core/about".into()],
+        &[
+            "beam.core/settings".into(),
+            "/file".into(),
+            "beam.core/about".into(),
+        ],
         vec![],
     );
-    let names: Vec<_> = pinned.commands.iter().map(|r| (r.name.as_str(), r.group.as_str())).collect();
+    let names: Vec<_> = pinned
+        .commands
+        .iter()
+        .map(|r| (r.name.as_str(), r.group.as_str()))
+        .collect();
     assert_eq!(names, [("Settings", "Beam"), ("About", "Beam")]);
-    let mut result = registry.search("beam settings", SearchScope::All, SearchResponse {
-        query_id: 1,
-        items: vec![],
-    });
+    let mut result = registry.search(
+        "beam settings",
+        SearchScope::All,
+        SearchResponse {
+            query_id: 1,
+            items: vec![],
+        },
+    );
     assert_eq!(result.commands[0].match_tier, MatchTier::Exact);
     for i in 0..30 {
-        result.commands.push(Core.row(&i.to_string(), "Fixture", "", "Run"));
+        result
+            .commands
+            .push(Core.row(&i.to_string(), "Fixture", "", "Run"));
     }
     let mut alias = Core.row("test", "Shortcut", "", "Run");
     alias.exact = true;
@@ -803,9 +862,16 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         let rows = registry.search(
             query,
             SearchScope::All,
-            SearchResponse { query_id: 1, items: Vec::new() },
+            SearchResponse {
+                query_id: 1,
+                items: Vec::new(),
+            },
         );
-        let row = rows.commands.iter().find(|r| r.id == "beam.fixture/tool").unwrap();
+        let row = rows
+            .commands
+            .iter()
+            .find(|r| r.id == "beam.fixture/tool")
+            .unwrap();
         let invocation = Invocation {
             registration: None,
             id: row.id.clone(),
@@ -815,10 +881,13 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
             scope: SearchScope::All,
             argument: Some("explicit".into()),
         };
-        assert!(matches!(
-            registry.resolve(&invocation),
-            Ok(Effect::OpenView { argument: None, .. })
-        ), "{query}");
+        assert!(
+            matches!(
+                registry.resolve(&invocation),
+                Ok(Effect::OpenView { argument: None, .. })
+            ),
+            "{query}"
+        );
     }
 
     // A full panel name must beat a sibling alias and must never mount an inline view.
@@ -895,10 +964,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert_eq!(fixture_info.source, PluginSource::User);
 
     let favorites = registry.favorites(
-        &[
-            "beam.fixture/list".into(),
-            "beam.fixture/add".into(),
-        ],
+        &["beam.fixture/list".into(), "beam.fixture/add".into()],
         vec![],
     );
     assert_eq!(favorites.commands.len(), 1);
@@ -912,10 +978,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         .disabled
         .insert("fixture".into());
     assert!(!registry.can_pin("beam.fixture/list"));
-    let pins = registry.favorites(
-        &["beam.fixture/list".into(), configure.id.clone()],
-        vec![],
-    );
+    let pins = registry.favorites(&["beam.fixture/list".into(), configure.id.clone()], vec![]);
     assert_eq!(pins.commands.len(), 1);
     assert_eq!(pins.commands[0].id, configure.id);
     assert!(matches!(

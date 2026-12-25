@@ -210,12 +210,10 @@ mod tests {
     fn windows_webview_paths_accept_both_separator_styles() {
         let candidates =
             candidate_icon_paths("C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk");
-        assert!(candidates.contains(
-            &"C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk".to_owned()
-        ));
-        assert!(candidates.contains(
-            &r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned()
-        ));
+        assert!(candidates
+            .contains(&"C:/ProgramData/Microsoft/Windows/Start Menu/Programs/App.lnk".to_owned()));
+        assert!(candidates
+            .contains(&r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk".to_owned()));
         assert_eq!(candidates.len(), 2);
     }
 
@@ -233,10 +231,9 @@ mod tests {
 
     #[test]
     fn expands_windows_environment_placeholders() {
-        let expanded = expand_windows_env_with(
-            r"%SystemRoot%\System32\shell32.dll",
-            |name| (name == "SystemRoot").then(|| r"C:\Windows".to_owned()),
-        );
+        let expanded = expand_windows_env_with(r"%SystemRoot%\System32\shell32.dll", |name| {
+            (name == "SystemRoot").then(|| r"C:\Windows".to_owned())
+        });
         assert_eq!(expanded, r"C:\Windows\System32\shell32.dll");
     }
 

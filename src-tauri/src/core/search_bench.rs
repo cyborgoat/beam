@@ -1,6 +1,8 @@
 //! Run with cargo test --release --lib search_latency -- --ignored --nocapture
 use super::ranking::Ranking;
-use super::search::{prepare, search, ItemKind, ItemRecord, SearchFilters, SearchScope};
+use super::search::{
+    prepare, search, ItemKind, ItemRecord, SearchFilters, SearchScope, SearchToken,
+};
 use std::{hint::black_box, sync::atomic::AtomicU32, time::Instant};
 
 fn fixture(i: usize) -> ItemRecord {
@@ -71,8 +73,7 @@ fn search_latency() {
                     &filters,
                     *query,
                     SearchScope::All,
-                    1,
-                    &latest,
+                    SearchToken::new(1, &latest),
                 ));
                 if round >= 3 {
                     timings[i].push(start.elapsed().as_secs_f64() * 1000.0);

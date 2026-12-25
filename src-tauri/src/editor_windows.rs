@@ -480,12 +480,11 @@ pub fn install_quit_guard(app: &AppHandle) -> Result<(), &'static str> {
     // an object receiver, selector and NSApplication argument on 64-bit macOS.
     // Only add the missing method to Tao's own delegate. Never replace a handler.
     let installed = unsafe {
-        let callback: extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> Reply =
-            should_terminate;
+        type ShouldTerminate = extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> Reply;
         objc2::ffi::class_addMethod(
             class as *const AnyClass as *mut AnyClass,
             selector,
-            std::mem::transmute::<_, Imp>(callback),
+            std::mem::transmute::<ShouldTerminate, Imp>(should_terminate),
             c"Q@:@".as_ptr(),
         )
     };

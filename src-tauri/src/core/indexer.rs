@@ -256,7 +256,7 @@ mod tests {
     use super::*;
     use crate::core::{
         ranking::Ranking,
-        search::{prepare, search, MatchTier, SearchFilters, SearchScope},
+        search::{prepare, search, MatchTier, SearchFilters, SearchScope, SearchToken},
     };
     use std::{fs, sync::atomic::AtomicU32};
 
@@ -284,8 +284,7 @@ mod tests {
             &SearchFilters::default(),
             "assessment.md",
             SearchScope::All,
-            1,
-            &AtomicU32::new(1),
+            SearchToken::new(1, &AtomicU32::new(1)),
         );
         assert_eq!(results.items.len(), 1);
         assert_eq!(Path::new(&results.items[0].path), file);

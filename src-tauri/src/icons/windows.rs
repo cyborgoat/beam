@@ -276,8 +276,14 @@ pub fn render(source: &IconSource) -> Option<Vec<u8>> {
         IconSource::Executable(path) => shell_item(path)
             .and_then(|item| render_shell_item(&item))
             .or_else(|| render_executable_icon(path, 0)),
-        IconSource::Resource { path, index } => render_executable_icon(path, *index)
-            .or_else(|| (*index == 0).then(|| shell_item(path)).flatten().and_then(|item| render_shell_item(&item))),
+        IconSource::Resource { path, index } => {
+            render_executable_icon(path, *index).or_else(|| {
+                (*index == 0)
+                    .then(|| shell_item(path))
+                    .flatten()
+                    .and_then(|item| render_shell_item(&item))
+            })
+        }
     }
 }
 

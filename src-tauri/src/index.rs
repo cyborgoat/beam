@@ -163,7 +163,11 @@ impl Index {
         let mut db = self.db.lock().unwrap();
         let key = db.clear_search_history()?;
         let mut ranking = self.ranking.write().unwrap();
-        *ranking = Arc::new(Ranking { key, settings: ranking.settings, ..Ranking::default() });
+        *ranking = Arc::new(Ranking {
+            key,
+            settings: ranking.settings,
+            ..Ranking::default()
+        });
         Ok(())
     }
 
@@ -184,8 +188,7 @@ impl Index {
             &filters,
             query,
             scope,
-            id,
-            &self.latest_query,
+            search::SearchToken::new(id, &self.latest_query),
         )
     }
 

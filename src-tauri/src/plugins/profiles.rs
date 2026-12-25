@@ -63,7 +63,7 @@ impl Profile {
 }
 
 impl Options {
-    pub fn profile(&self, id: &str) -> Option<&Profile> {
+    pub(super) fn profile(&self, id: &str) -> Option<&Profile> {
         self.profiles.get(id)?.first()
     }
 
@@ -162,7 +162,7 @@ impl Options {
 
     // First entry is active. Renaming keeps both the database namespace and
     // credential slot stable, including when two profiles use the same URL.
-    pub fn change_profile(
+    pub(super) fn change_profile(
         &self,
         db: &Connection,
         id: &str,
@@ -223,7 +223,8 @@ impl Options {
                 db.execute(
                     "DELETE FROM plugin_preferences WHERE module=?1 AND instr(key,?2)=1",
                     params![id, profile.prefix()],
-                ).map_err(crate::error_message)?;
+                )
+                .map_err(crate::error_message)?;
                 changed = Some(profile);
             }
             _ => return Err("Cannot change this profile.".into()),

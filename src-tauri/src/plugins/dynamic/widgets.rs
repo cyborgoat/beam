@@ -258,8 +258,7 @@ pub fn widget_controls(
     let registry = window.state::<Registry>();
     let specs = {
         let config = registry.config.read().unwrap();
-        let Some(owner) = config.session(&plugin, revision)
-        else {
+        let Some(owner) = config.session(&plugin, revision) else {
             return Ok(vec![]);
         };
         owner.manifest.widgets.clone()
@@ -407,7 +406,7 @@ pub(crate) fn apply(
         let db = index.db.lock().unwrap();
         let registry = app.state::<Registry>();
         let config = registry.config.read().unwrap();
-        if !provider(&config, &p).is_some_and(|(plugin, _)| plugin.fingerprint == revision) {
+        if provider(&config, &p).is_none_or(|(plugin, _)| plugin.fingerprint != revision) {
             return Err("Widget changed or unavailable.".into());
         }
         if let Some(pos) = position {
@@ -684,10 +683,7 @@ mod tests {
         assert!(matches!(registry.resolve(&show), Ok(Effect::Widget {
             widget, change: WidgetChange::ToggleVisibility, ..
         }) if widget == "card"));
-        let favorites = registry.favorites(
-            &[show.id.clone(), request.id.clone()],
-            vec![],
-        );
+        let favorites = registry.favorites(&[show.id.clone(), request.id.clone()], vec![]);
         assert_eq!(favorites.commands[0].name, "Toggle Overview Widget");
         assert_eq!(favorites.commands[1].id, controls[1].pin_id);
         assert_eq!(favorites.commands[1].name, "Toggle Always on Top");

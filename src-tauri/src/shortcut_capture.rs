@@ -11,7 +11,11 @@ fn windows_vk_to_code(vk: u32, extended: bool) -> Option<Code> {
     match vk {
         0x08 => Some(Code::Backspace),
         0x09 => Some(Code::Tab),
-        0x0D => Some(if extended { Code::NumpadEnter } else { Code::Enter }),
+        0x0D => Some(if extended {
+            Code::NumpadEnter
+        } else {
+            Code::Enter
+        }),
         0x20 => Some(Code::Space),
         0x21 => Some(Code::PageUp),
         0x22 => Some(Code::PageDown),
@@ -169,9 +173,8 @@ mod platform {
         UI::{
             Input::KeyboardAndMouse::GetAsyncKeyState,
             WindowsAndMessaging::{
-                CallNextHookEx, GetForegroundWindow, SetWindowsHookExW, UnhookWindowsHookEx,
-                HHOOK, KBDLLHOOKSTRUCT, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
-                WM_SYSKEYUP,
+                CallNextHookEx, GetForegroundWindow, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK,
+                KBDLLHOOKSTRUCT, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
             },
         },
     };
@@ -201,10 +204,21 @@ mod platform {
     static EVENT_TX: OnceLock<Sender<CaptureEvent>> = OnceLock::new();
 
     enum CaptureEvent {
-        Recorded { session: u32, shortcut: String },
-        Modifiers { session: u32, modifiers: Vec<&'static str> },
-        Cancelled { session: u32 },
-        Hint { session: u32, message: &'static str },
+        Recorded {
+            session: u32,
+            shortcut: String,
+        },
+        Modifiers {
+            session: u32,
+            modifiers: Vec<&'static str>,
+        },
+        Cancelled {
+            session: u32,
+        },
+        Hint {
+            session: u32,
+            message: &'static str,
+        },
     }
 
     #[derive(Clone, Serialize)]
@@ -330,9 +344,21 @@ mod platform {
         let vk = info.vkCode;
         let extended = (info.flags.0 & LLKHF_EXTENDED_BIT) != 0;
 
-        let ctrl = if is_ctrl_vk(vk) { is_down } else { key_is_down(VK_CONTROL) };
-        let alt = if is_alt_vk(vk) { is_down } else { key_is_down(VK_MENU) };
-        let shift = if is_shift_vk(vk) { is_down } else { key_is_down(VK_SHIFT) };
+        let ctrl = if is_ctrl_vk(vk) {
+            is_down
+        } else {
+            key_is_down(VK_CONTROL)
+        };
+        let alt = if is_alt_vk(vk) {
+            is_down
+        } else {
+            key_is_down(VK_MENU)
+        };
+        let shift = if is_shift_vk(vk) {
+            is_down
+        } else {
+            key_is_down(VK_SHIFT)
+        };
         let super_key = if is_win_vk(vk) {
             is_down
         } else {
@@ -379,7 +405,8 @@ mod platform {
                 return LRESULT(1);
             }
 
-            if let Some(shortcut) = build_windows_shortcut(ctrl, alt, shift, super_key, vk, extended)
+            if let Some(shortcut) =
+                build_windows_shortcut(ctrl, alt, shift, super_key, vk, extended)
             {
                 RECORDING_SESSION.store(0, Ordering::Release);
                 if let Some(tx) = EVENT_TX.get() {
@@ -470,10 +497,7 @@ mod tests {
 
         let alt_space = build_windows_shortcut(false, true, false, false, 0x20, false)
             .expect("Alt+Space should build a valid Shortcut");
-        assert_eq!(
-            alt_space,
-            Shortcut::new(Some(Modifiers::ALT), Code::Space)
-        );
+        assert_eq!(alt_space, Shortcut::new(Some(Modifiers::ALT), Code::Space));
         assert!(build_windows_shortcut(false, false, true, false, 0x20, false).is_none());
     }
 }

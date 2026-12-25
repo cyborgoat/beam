@@ -129,8 +129,7 @@ pub(super) fn registry_url(value: &str) -> Result<tauri::Url, String> {
         "" => PLUGIN_CATALOG_URL,
         value => value,
     };
-    let url = tauri::Url::parse(value)
-        .map_err(|_| "Enter the HTTPS URL of a plugin catalog.")?;
+    let url = tauri::Url::parse(value).map_err(|_| "Enter the HTTPS URL of a plugin catalog.")?;
     #[cfg(debug_assertions)]
     if url.as_str() == DEV_CATALOG {
         return Ok(url);
@@ -215,7 +214,11 @@ fn transfer_error(subject: &str, error: reqwest::Error) -> String {
     format!("Could not load {subject}. {hint}")
 }
 
-pub(super) fn verify_download(bytes: &[u8], expected: Option<&str>, required: bool) -> Result<(), String> {
+pub(super) fn verify_download(
+    bytes: &[u8],
+    expected: Option<&str>,
+    required: bool,
+) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     match expected {
         None if !required => Ok(()),
@@ -268,7 +271,9 @@ pub(super) async fn download_bytes(
         .map_err(|err| transfer_error("the plugin", err))?
     {
         if (bytes.len() + chunk.len()) as u64 > MAX_PACKAGE_BYTES {
-            return Err("The plugin exceeds the 32 MiB download limit. Contact the publisher.".into());
+            return Err(
+                "The plugin exceeds the 32 MiB download limit. Contact the publisher.".into(),
+            );
         }
         bytes.extend_from_slice(&chunk);
         if last.elapsed() >= Duration::from_millis(80) {

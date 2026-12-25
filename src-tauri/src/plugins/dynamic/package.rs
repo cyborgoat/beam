@@ -4,8 +4,8 @@ pub(super) fn extract_plugin_zip(bytes: &[u8], dest: &Path) -> Result<(), String
         return Err("Choose a plugin package smaller than 32 MiB.".into());
     }
     let reader = std::io::Cursor::new(bytes);
-    let mut archive =
-        zip::ZipArchive::new(reader).map_err(|_| "Invalid plugin archive. Download a fresh .beam-plugin file and retry.")?;
+    let mut archive = zip::ZipArchive::new(reader)
+        .map_err(|_| "Invalid plugin archive. Download a fresh .beam-plugin file and retry.")?;
     fs::create_dir_all(dest).map_err(crate::error_message)?;
 
     let mut remaining = MAX_PACKAGE_BYTES;
@@ -13,7 +13,7 @@ pub(super) fn extract_plugin_zip(bytes: &[u8], dest: &Path) -> Result<(), String
         let mut file = archive
             .by_index(index)
             .map_err(|err| format!("Could not read plugin package: {err}"))?;
-        let Some(enclosed) = file.enclosed_name().map(PathBuf::from) else {
+        let Some(enclosed) = file.enclosed_name() else {
             continue;
         };
         let out_path = dest.join(&enclosed);

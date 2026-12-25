@@ -106,9 +106,9 @@ fn check_access(app: &AppHandle, req: &Request) -> Result<(), String> {
         .is_some_and(|p| p.source == PluginSource::Builtin)
         || context(&config) != req.profile
         || req.source.is_empty()
-        || !config.session(&req.id, req.revision).is_some_and(|p| {
-            p.manifest.tools && source_id(&db, p).as_ref() == Ok(&req.source)
-        })
+        || !config
+            .session(&req.id, req.revision)
+            .is_some_and(|p| p.manifest.tools && source_id(&db, p).as_ref() == Ok(&req.source))
         || !permitted(&db, &req.id)?
     {
         return Err(STALE.into());
@@ -167,7 +167,7 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
     for p in config
         .plugins
         .iter()
-        .filter(|p| p.id() != AI_ID && config.enabled(*p))
+        .filter(|p| p.id() != AI_ID && config.enabled(p))
     {
         let commands = available_commands(p, &config);
         if commands.is_empty() {

@@ -170,11 +170,12 @@ mod tests {
         let path = dir.path().join("beam.sqlite");
         let now = now_ms();
         let old = Database::open(&path).unwrap();
-        old.0.execute(
-            "INSERT INTO search_history VALUES (X'', 'a', 1.0, ?1), (X'', 'expired', 1.0, ?2)",
-            params![now, now - RETENTION],
-        )
-        .unwrap();
+        old.0
+            .execute(
+                "INSERT INTO search_history VALUES (X'', 'a', 1.0, ?1), (X'', 'expired', 1.0, ?2)",
+                params![now, now - RETENTION],
+            )
+            .unwrap();
         drop(old);
 
         let mut db = Database::open(&path).unwrap();

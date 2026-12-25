@@ -150,14 +150,7 @@ impl DynamicPlugin {
                     .unwrap_or_default(),
             );
         }
-        Some(
-            config
-                .options
-                .commands
-                .get(&cmd.full_id)?
-                .alias
-                .clone(),
-        )
+        Some(config.options.commands.get(&cmd.full_id)?.alias.clone())
     }
 }
 
@@ -247,7 +240,9 @@ mod tests {
         for query in ["reco", "Browse records", "rec", "rec list"] {
             let rows = matches(&registry, query);
             assert!(!rows.is_empty());
-            assert!(rows.iter().all(|r| r.plugin_match == Some(PluginMatch::Command)));
+            assert!(rows
+                .iter()
+                .all(|r| r.plugin_match == Some(PluginMatch::Command)));
         }
         open(&registry, "Browse records", 0, "list", None);
         let pins = registry.favorites(&["beam.fixture/list".into()], vec![]);
@@ -340,15 +335,37 @@ mod tests {
         fs::create_dir_all(contender.join("dist")).unwrap();
         fs::write(contender.join("dist/index.js"), "// fixture").unwrap();
         let manifest = fs::read_to_string(path.join("manifest.json")).unwrap();
-        fs::write(contender.join("manifest.json"), manifest.replace("fixture", "another").replace("Records", "Other")).unwrap();
+        fs::write(
+            contender.join("manifest.json"),
+            manifest
+                .replace("fixture", "another")
+                .replace("Records", "Other"),
+        )
+        .unwrap();
         let settings = registry.reload_plugins(&db).unwrap();
-        assert!(!settings.modules.iter().find(|m| m.id == "another").unwrap().enabled);
-        let enable = || PluginChange::Toggle { id: "another".into(), enabled: true };
+        assert!(
+            !settings
+                .modules
+                .iter()
+                .find(|m| m.id == "another")
+                .unwrap()
+                .enabled
+        );
+        let enable = || PluginChange::Toggle {
+            id: "another".into(),
+            enabled: true,
+        };
         let issue = apply_change(&registry, &mut db, enable()).err().unwrap();
         assert!(issue.contains("Records") && issue.contains("Other"));
-        apply_change(&registry, &mut db, PluginChange::GroupAlias {
-            id: "another".into(), alias: "records".into(),
-        }).unwrap();
+        apply_change(
+            &registry,
+            &mut db,
+            PluginChange::GroupAlias {
+                id: "another".into(),
+                alias: "records".into(),
+            },
+        )
+        .unwrap();
         apply_change(&registry, &mut db, enable()).unwrap();
         open(&registry, "rec show", 0, "list", None);
     }

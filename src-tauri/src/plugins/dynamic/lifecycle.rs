@@ -559,7 +559,7 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
             }
         };
         match install_requested(app_handle.clone(), &registry, &plugin_id, None, |_| {}).await {
-            Ok(None) => return,
+            Ok(None) => (),
             Ok(Some(_)) => {
                 let _ = crate::preferences::open_preferences(
                     app_handle,

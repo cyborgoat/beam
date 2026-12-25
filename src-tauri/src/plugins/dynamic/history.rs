@@ -38,16 +38,12 @@ fn valid_scope(key: &str) -> bool {
 }
 
 fn days(db: &Database) -> Result<i64, String> {
-    Ok(
-        match db
-            .plugin_kv_get("core", POLICY)
-            .map_err(error_message)?
-            .and_then(|s| s.parse().ok())
-        {
-            Some(n @ (0 | 3 | 7 | 14 | 30)) => n,
-            _ => 3,
-        },
-    )
+    Ok(db
+        .plugin_kv_get("core", POLICY)
+        .map_err(error_message)?
+        .and_then(|s| s.parse().ok())
+        .filter(|days| matches!(days, 0 | 3 | 7 | 14 | 30))
+        .unwrap_or(3))
 }
 
 fn stamp(row: &Value, field: &str) -> i64 {

@@ -6,8 +6,13 @@ use std::collections::HashMap;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Control {
     Toggle,
-    Select { options: Vec<String> },
-    Number { min: u8, max: u8 },
+    Select {
+        options: Vec<String>,
+    },
+    Number {
+        min: u8,
+        max: u8,
+    },
     Text,
     Endpoint,
     Proxy,
@@ -185,10 +190,7 @@ impl Options {
 }
 impl ModuleInfo {
     // Reserve a module's aliases together so a rejected plugin never claims a partial set.
-    fn claim_aliases(
-        &self,
-        used: &mut HashMap<String, String>,
-    ) -> Result<(), String> {
+    fn claim_aliases(&self, used: &mut HashMap<String, String>) -> Result<(), String> {
         if !self.enabled {
             return Ok(());
         }

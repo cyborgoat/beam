@@ -47,8 +47,7 @@ pub(super) fn require_plugin_permission(
     permission: PluginPermission,
 ) -> Result<(), String> {
     let config = registry.config.read().unwrap();
-    let plugin = config.plugin(plugin_id)
-        .ok_or("Plugin not found.")?;
+    let plugin = config.plugin(plugin_id).ok_or("Plugin not found.")?;
     if !config.enabled(plugin) {
         return Err("Plugin is disabled.".into());
     }

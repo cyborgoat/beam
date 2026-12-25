@@ -285,8 +285,14 @@ impl Registry {
                         .unwrap_or(command.options);
                     command
                 })
-                .chain(config.items.get(module.id()).into_iter()
-                    .flat_map(|entries| entries.values()).map(|entry| entry.setting()))
+                .chain(
+                    config
+                        .items
+                        .get(module.id())
+                        .into_iter()
+                        .flat_map(|entries| entries.values())
+                        .map(|entry| entry.setting()),
+                )
                 .collect(),
         }
     }

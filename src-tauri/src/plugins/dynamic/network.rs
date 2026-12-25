@@ -421,7 +421,7 @@ async fn authorize(app: &AppHandle, config: &OAuthConfig) -> Result<String, Stri
     let mut response = Url::parse(&redirect).map_err(crate::error_message)?;
     response.set_query(Some(query));
     let params: HashMap<_, _> = response.query_pairs().collect();
-    if !params.get("state").is_some_and(|s| s == &state) {
+    if params.get("state").is_none_or(|s| s != &state) {
         return Err("Invalid OAuth state.".into());
     }
     let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nReturn to Beam to check your connection.").await;
@@ -460,7 +460,11 @@ fn read_connection(
     key_saved: Option<bool>,
     read: impl FnOnce() -> Result<Option<String>, String>,
 ) -> Result<Option<String>, String> {
-    if key_saved == Some(false) { Ok(None) } else { read() }
+    if key_saved == Some(false) {
+        Ok(None)
+    } else {
+        read()
+    }
 }
 
 fn change_profile_key(
@@ -906,8 +910,7 @@ mod tests {
         assert!(validate_network(&plugin.manifest).is_err());
         plugin.manifest.preferences[0].default = url.into();
         let db = crate::db::Database::open(&dir.path().join("test.sqlite")).unwrap();
-        let config =
-            Config::from_snapshot(&db.0, vec![plugin.clone()], vec![]).unwrap();
+        let config = Config::from_snapshot(&db.0, vec![plugin.clone()], vec![]).unwrap();
         let mut request = HttpRequest {
             profile_id: None,
             method: "POST".into(),

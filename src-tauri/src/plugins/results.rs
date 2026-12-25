@@ -226,13 +226,17 @@ mod tests {
         let result = candidates(
             vec![alias, entry, Core.row("add", "New record", "", "")],
             vec![indexed("Records", FileCategory::App, MatchTier::Exact)],
-        ).ranked();
-        assert_eq!(rows(&result), [
-            ("beam.core/shortcut", Some("Top Results")),
-            ("beam.core/list", Some("Best Match")),
-            ("Records", Some("Applications")),
-            ("beam.core/add", Some("Commands")),
-        ]);
+        )
+        .ranked();
+        assert_eq!(
+            rows(&result),
+            [
+                ("beam.core/shortcut", Some("Top Results")),
+                ("beam.core/list", Some("Best Match")),
+                ("Records", Some("Applications")),
+                ("beam.core/add", Some("Commands")),
+            ]
+        );
     }
 
     #[test]

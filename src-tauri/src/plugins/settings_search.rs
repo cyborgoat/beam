@@ -106,7 +106,10 @@ pub(super) fn section(key: &str, config: &Config) -> Option<PreferencesSection> 
 
 pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
     let query = query.trim().to_lowercase();
-    let title_query = query.strip_prefix("beam ").or_else(|| query.strip_suffix(" beam")).unwrap_or(&query);
+    let title_query = query
+        .strip_prefix("beam ")
+        .or_else(|| query.strip_suffix(" beam"))
+        .unwrap_or(&query);
     let mut add_page = |page: &Destination, keyword_match: bool| {
         let tier = crate::core::title::Title::new(page.name).classify(title_query);
         if keyword_match || tier.is_some_and(|tier| tier >= MatchTier::Typo) {
@@ -145,14 +148,19 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
     }
     let specific = configure || terms.len() > 1 || terms[0].chars().count() >= 3;
     for page in PAGES {
-        let keyword_match = specific && terms.iter().all(|term| {
-            page.keywords.split_whitespace().any(|keyword| keyword.starts_with(term))
-        });
+        let keyword_match = specific
+            && terms.iter().all(|term| {
+                page.keywords
+                    .split_whitespace()
+                    .any(|keyword| keyword.starts_with(term))
+            });
         add_page(page, keyword_match);
     }
     // Explicit configuration queries work even for disabled plugins. Bare command names
     // stay available to apps and plugin commands in normal searches.
-    if !configure { return; }
+    if !configure {
+        return;
+    }
     for plugin in config.plugins.iter() {
         if terms
             .iter()
@@ -160,7 +168,8 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
         {
             let mut row = configure_row(plugin, config);
             row.match_tier = crate::core::title::Title::new(&row.name)
-                .classify(title_query).unwrap_or(MatchTier::Path);
+                .classify(title_query)
+                .unwrap_or(MatchTier::Path);
             rows.push(row);
         }
     }

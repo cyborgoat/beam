@@ -219,10 +219,7 @@ fn resolve_for_platform(stored: &StoredLauncherShortcuts, mac: bool) -> Launcher
         actions: resolve(LauncherHotkey::Actions, &stored.actions),
         reveal: resolve(LauncherHotkey::Reveal, &stored.reveal),
         copy_path: resolve(LauncherHotkey::CopyPath, &stored.copy_path),
-        open_in_terminal: resolve(
-            LauncherHotkey::OpenInTerminal,
-            &stored.open_in_terminal,
-        ),
+        open_in_terminal: resolve(LauncherHotkey::OpenInTerminal, &stored.open_in_terminal),
     }
 }
 
@@ -438,7 +435,9 @@ pub fn open_preferences(app: AppHandle, section: PreferencesSection) -> Result<(
 pub fn set_search_ranking(app: AppHandle, ranking: RankingSettings) -> Result<Preferences, String> {
     let state = app.state::<PreferenceState>();
     let mut settings = state.settings.lock().unwrap();
-    app.state::<Index>().set_ranking(ranking).map_err(error_message)?;
+    app.state::<Index>()
+        .set_ranking(ranking)
+        .map_err(error_message)?;
     settings.data.ranking = ranking;
     let data = settings.data.clone();
     drop(settings);
@@ -450,9 +449,17 @@ pub fn set_search_ranking(app: AppHandle, ranking: RankingSettings) -> Result<Pr
 #[tauri::command]
 #[specta::specta]
 pub fn clear_search_history(app: AppHandle) -> Result<Preferences, String> {
-    app.state::<Index>().clear_search_history().map_err(error_message)?;
+    app.state::<Index>()
+        .clear_search_history()
+        .map_err(error_message)?;
     let _ = app.emit("launcher://index-updated", ());
-    Ok(app.state::<PreferenceState>().settings.lock().unwrap().data.clone())
+    Ok(app
+        .state::<PreferenceState>()
+        .settings
+        .lock()
+        .unwrap()
+        .data
+        .clone())
 }
 
 #[tauri::command]
@@ -657,8 +664,13 @@ mod tests {
         let db = Database::open(Path::new(":memory:")).unwrap();
         assert_eq!(db.preferences().unwrap(), (Appearance::System, None));
         assert!(parse_shortcut("KeyK", false).is_err());
-        let shortcut = parse_shortcut("Control+Alt+KeyK", false).unwrap().to_string();
-        assert_eq!(parse_shortcut(&shortcut, false).unwrap().to_string(), shortcut);
+        let shortcut = parse_shortcut("Control+Alt+KeyK", false)
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            parse_shortcut(&shortcut, false).unwrap().to_string(),
+            shortcut
+        );
         db.save_preferences(Appearance::System, Some(&shortcut))
             .unwrap();
         assert_eq!(

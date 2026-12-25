@@ -76,7 +76,14 @@ pub fn plugin_storage_set(
     if plugin_id == AI_ID && key.starts_with("chats:") {
         return history::save(&db, &key, &value);
     }
-    reminders::save(&db, &app.state::<Registry>(), &plugin_id, session, &key, &value)?;
+    reminders::save(
+        &db,
+        &app.state::<Registry>(),
+        &plugin_id,
+        session,
+        &key,
+        &value,
+    )?;
     drop(db);
     widgets::changed(&app, &plugin_id, &key);
     Ok(())
@@ -98,7 +105,8 @@ pub fn plugin_storage_remove(
         session,
         PluginPermission::Storage,
     )?;
-    db.plugin_kv_remove(&plugin_id, &key).map_err(crate::error_message)?;
+    db.plugin_kv_remove(&plugin_id, &key)
+        .map_err(crate::error_message)?;
     drop(db);
     widgets::changed(&app, &plugin_id, &key);
     drafts::forget(&plugin_id, &key);
@@ -120,7 +128,9 @@ pub fn plugin_storage_list(
         session,
         PluginPermission::Storage,
     )?;
-    let mut keys = db.plugin_kv_list(&plugin_id).map_err(crate::error_message)?;
+    let mut keys = db
+        .plugin_kv_list(&plugin_id)
+        .map_err(crate::error_message)?;
     drafts::hide_open(&plugin_id, &mut keys);
     Ok(keys)
 }

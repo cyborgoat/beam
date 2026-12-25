@@ -270,6 +270,22 @@ const ALL_FILES: usize = 10;
 const ALL_FOLDERS: usize = 10;
 const ALL_APPS: usize = 20;
 
+/// A search keeps its original ID while newer queries can cancel it.
+pub struct SearchToken<'a> {
+    id: u32,
+    latest: &'a AtomicU32,
+}
+
+impl<'a> SearchToken<'a> {
+    pub fn new(id: u32, latest: &'a AtomicU32) -> Self {
+        Self { id, latest }
+    }
+
+    fn cancelled(&self) -> bool {
+        self.latest.load(Ordering::Relaxed) != self.id
+    }
+}
+
 pub fn search<'a>(
     entries: &[Arc<IndexedItem>],
     roots: &[String],
@@ -277,11 +293,10 @@ pub fn search<'a>(
     filters: &SearchFilters,
     query: impl Into<super::filters::Query<'a>>,
     scope: SearchScope,
-    query_id: u32,
-    latest: &AtomicU32,
+    token: SearchToken<'_>,
 ) -> SearchResponse {
-    let cancelled = || latest.load(Ordering::Relaxed) != query_id;
-    if cancelled() {
+    let query_id = token.id;
+    if token.cancelled() {
         return SearchResponse {
             query_id,
             items: vec![],
@@ -316,7 +331,7 @@ pub fn search<'a>(
             |(matcher, buf, parent), (chunk_index, chunk)| {
                 let mut top = Top::default();
                 for (offset, item) in chunk.iter().enumerate() {
-                    if cancelled() {
+                    if token.cancelled() {
                         break;
                     }
                     let kind = item.record.kind;
@@ -476,8 +491,7 @@ mod tests {
                 &SearchFilters::default(),
                 query,
                 SearchScope::All,
-                1,
-                &AtomicU32::new(1),
+                SearchToken::new(1, &AtomicU32::new(1)),
             )
             .items
         };
@@ -525,8 +539,7 @@ mod tests {
                 &SearchFilters::default(),
                 "CAL",
                 scope,
-                1,
-                &AtomicU32::new(1),
+                SearchToken::new(1, &AtomicU32::new(1)),
             )
             .items
         };
@@ -563,8 +576,7 @@ mod tests {
                 &SearchFilters::default(),
                 "STUDIO",
                 scope,
-                1,
-                &AtomicU32::new(1),
+                SearchToken::new(1, &AtomicU32::new(1)),
             )
             .items
         };
@@ -609,8 +621,7 @@ mod tests {
             &SearchFilters::default(),
             "chat",
             SearchScope::All,
-            1,
-            &AtomicU32::new(1),
+            SearchToken::new(1, &AtomicU32::new(1)),
         );
         assert_eq!(result.items.len(), ALL_FILES + 1);
         assert_eq!(result.items[0].name, "ChatGPT");
@@ -659,8 +670,7 @@ mod tests {
                 &SearchFilters::default(),
                 query,
                 SearchScope::All,
-                1,
-                &AtomicU32::new(1),
+                SearchToken::new(1, &AtomicU32::new(1)),
             );
             assert!(!result.items.is_empty(), "{query}");
             assert_eq!(result.items[0].name, "assessment.md", "{query}");
@@ -692,17 +702,32 @@ mod tests {
         }
         let entries = prepare(records);
         let mut ranking = Ranking::default();
-        let usage = |weight| Usage { weight, last_open: now_ms() };
+        let usage = |weight| Usage {
+            weight,
+            last_open: now_ms(),
+        };
         let general = ranking.history.entry(vec![]).or_default();
         general.insert(usual.into(), usage(20.0));
         general.insert(shortcut.into(), usage(3.0));
         general.insert(near.into(), usage(100.0));
         let key = ranking.query_key("conf").unwrap();
-        ranking.history.entry(key.to_vec()).or_default().insert(shortcut.into(), usage(3.0));
-        let results = |query: &str| search(
-            &entries, &["/Projects".into()], &ranking, &SearchFilters::default(),
-            query, SearchScope::All, 1, &AtomicU32::new(1),
-        ).items;
+        ranking
+            .history
+            .entry(key.to_vec())
+            .or_default()
+            .insert(shortcut.into(), usage(3.0));
+        let results = |query: &str| {
+            search(
+                &entries,
+                &["/Projects".into()],
+                &ranking,
+                &SearchFilters::default(),
+                query,
+                SearchScope::All,
+                SearchToken::new(1, &AtomicU32::new(1)),
+            )
+            .items
+        };
         let items = results("config.json");
         assert_eq!(items.len(), ALL_FILES);
         assert_eq!(items[0].path, usual);
@@ -737,8 +762,7 @@ mod tests {
                 &SearchFilters::default(),
                 query,
                 scope,
-                1,
-                &AtomicU32::new(1),
+                SearchToken::new(1, &AtomicU32::new(1)),
             )
             .items
         };
@@ -781,8 +805,7 @@ mod tests {
                 &SearchFilters::default(),
                 "sample",
                 SearchScope::All,
-                id,
-                &AtomicU32::new(2),
+                SearchToken::new(id, &AtomicU32::new(2)),
             )
             .items
         };
@@ -824,8 +847,7 @@ mod tests {
             &filters,
             "calculator",
             SearchScope::All,
-            1,
-            &latest,
+            SearchToken::new(1, &latest),
         );
 
         let names: Vec<_> = response
@@ -842,8 +864,7 @@ mod tests {
                 &filters,
                 "budget",
                 SearchScope::Files,
-                1,
-                &latest
+                SearchToken::new(1, &latest)
             )
             .items
             .len(),
@@ -856,8 +877,7 @@ mod tests {
             &filters,
             "budget",
             SearchScope::Files,
-            1,
-            &latest
+            SearchToken::new(1, &latest)
         )
         .items
         .is_empty());
@@ -908,11 +928,19 @@ mod tests {
 
         // Default filters include Apps, Folders, Images; exclude Archives & custom .sketch
         let defaults = SearchFilters::default();
-        let names: Vec<_> = search(&entries, &roots, &ranking, &defaults, "", SearchScope::All, 1, &latest)
-            .items
-            .into_iter()
-            .map(|item| item.name)
-            .collect();
+        let names: Vec<_> = search(
+            &entries,
+            &roots,
+            &ranking,
+            &defaults,
+            "",
+            SearchScope::All,
+            SearchToken::new(1, &latest),
+        )
+        .items
+        .into_iter()
+        .map(|item| item.name)
+        .collect();
         assert_eq!(names, ["Finder", "Designs", "Hero.png"]);
 
         // Adding a custom extension with leading dot and uppercase matches .sketch
@@ -927,11 +955,19 @@ mod tests {
             custom.available_scopes(),
             [SearchScope::All, SearchScope::Files, SearchScope::Images]
         );
-        let names: Vec<_> = search(&entries, &roots, &ranking, &custom, "", SearchScope::All, 1, &latest)
-            .items
-            .into_iter()
-            .map(|item| item.name)
-            .collect();
+        let names: Vec<_> = search(
+            &entries,
+            &roots,
+            &ranking,
+            &custom,
+            "",
+            SearchScope::All,
+            SearchToken::new(1, &latest),
+        )
+        .items
+        .into_iter()
+        .map(|item| item.name)
+        .collect();
         assert_eq!(names, ["Designs", "Hero.png", "Mockup.sketch"]);
 
         // Enabling search_all_files includes .zip and .sketch even when presets are off
@@ -954,14 +990,28 @@ mod tests {
                 SearchScope::Videos,
             ]
         );
-        let names: Vec<_> = search(&entries, &roots, &ranking, &all_files, "", SearchScope::All, 1, &latest)
-            .items
-            .into_iter()
-            .map(|item| item.name)
-            .collect();
+        let names: Vec<_> = search(
+            &entries,
+            &roots,
+            &ranking,
+            &all_files,
+            "",
+            SearchScope::All,
+            SearchToken::new(1, &latest),
+        )
+        .items
+        .into_iter()
+        .map(|item| item.name)
+        .collect();
         assert_eq!(
             names,
-            ["Backup.zip", "Demo.mp4", "Hero.png", "Mockup.sketch", "VoiceMemo.m4a"]
+            [
+                "Backup.zip",
+                "Demo.mp4",
+                "Hero.png",
+                "Mockup.sketch",
+                "VoiceMemo.m4a"
+            ]
         );
 
         // Media scope tabs filter specifically to Images, Audio (voice), and Videos
@@ -982,28 +1032,49 @@ mod tests {
                 SearchScope::Videos,
             ]
         );
-        let audio_names: Vec<_> =
-            search(&entries, &roots, &ranking, &media_enabled, "", SearchScope::Audio, 1, &latest)
-                .items
-                .into_iter()
-                .map(|item| item.name)
-                .collect();
+        let audio_names: Vec<_> = search(
+            &entries,
+            &roots,
+            &ranking,
+            &media_enabled,
+            "",
+            SearchScope::Audio,
+            SearchToken::new(1, &latest),
+        )
+        .items
+        .into_iter()
+        .map(|item| item.name)
+        .collect();
         assert_eq!(audio_names, ["VoiceMemo.m4a"]);
 
-        let video_names: Vec<_> =
-            search(&entries, &roots, &ranking, &media_enabled, "", SearchScope::Videos, 1, &latest)
-                .items
-                .into_iter()
-                .map(|item| item.name)
-                .collect();
+        let video_names: Vec<_> = search(
+            &entries,
+            &roots,
+            &ranking,
+            &media_enabled,
+            "",
+            SearchScope::Videos,
+            SearchToken::new(1, &latest),
+        )
+        .items
+        .into_iter()
+        .map(|item| item.name)
+        .collect();
         assert_eq!(video_names, ["Demo.mp4"]);
 
-        let image_names: Vec<_> =
-            search(&entries, &roots, &ranking, &media_enabled, "", SearchScope::Images, 1, &latest)
-                .items
-                .into_iter()
-                .map(|item| item.name)
-                .collect();
+        let image_names: Vec<_> = search(
+            &entries,
+            &roots,
+            &ranking,
+            &media_enabled,
+            "",
+            SearchScope::Images,
+            SearchToken::new(1, &latest),
+        )
+        .items
+        .into_iter()
+        .map(|item| item.name)
+        .collect();
         assert_eq!(image_names, ["Hero.png"]);
     }
 }

@@ -19,8 +19,8 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use super::{
-    CommandOptions, CommandRow, CommandSetting, Config, Control, Effect, Field,
-    Invocation, Plugin, PluginMatch, PluginSettings, Registry,
+    CommandOptions, CommandRow, CommandSetting, Config, Control, Effect, Field, Invocation, Plugin,
+    PluginMatch, PluginSettings, Registry,
 };
 use crate::{core::search::SearchScope, db::PluginFileRecord, index::Index};
 
@@ -31,8 +31,8 @@ const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024;
 const PLUGIN_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PLUGIN_POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const AI_ID: &str = "ai-chat";
-pub(crate) mod history;
 mod agent;
+pub(crate) mod history;
 pub use agent::*;
 const RESERVED_IDS: &[&str] = &["core"];
 mod registered;
@@ -54,12 +54,12 @@ mod network;
 pub use network::*;
 mod clipboard;
 pub use clipboard::*;
-pub mod reminders;
 pub(crate) mod drafts;
+pub mod reminders;
 mod sampler;
 pub use sampler::*;
-pub(crate) mod widgets;
 mod storage;
+pub(crate) mod widgets;
 pub use storage::*;
 mod watcher;
 pub use watcher::*;
@@ -115,14 +115,19 @@ pub fn open_plugin_settings_action(
         let plugin = config
             .session(&plugin_id, revision)
             .ok_or("Plugin changed or disabled. Reopen its settings.")?;
-        let action = plugin.manifest.settings_action.as_ref().ok_or("Action unavailable.")?;
+        let action = plugin
+            .manifest
+            .settings_action
+            .as_ref()
+            .ok_or("Action unavailable.")?;
         serde_json::json!({
             "pluginId": plugin_id, "commandId": action.command_id, "title": plugin.name(),
             "icon": plugin.icon(), "argument": null
         })
     };
     crate::show_launcher(&app, false);
-    app.emit_to("main", "beam://plugin-open", target).map_err(crate::error_message)
+    app.emit_to("main", "beam://plugin-open", target)
+        .map_err(crate::error_message)
 }
 
 #[tauri::command]
@@ -134,32 +139,52 @@ pub fn plugin_load_bundle(
 ) -> Result<PluginBundle, String> {
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
-    let plugin = config.plugin(&plugin_id)
-        .ok_or("Plugin unavailable.")?;
+    let plugin = config.plugin(&plugin_id).ok_or("Plugin unavailable.")?;
     if !config.enabled(plugin) {
         return Err("Plugin is disabled.".into());
     }
-    let settings_action = plugin.manifest.settings_action.as_ref()
+    let settings_action = plugin
+        .manifest
+        .settings_action
+        .as_ref()
         .is_some_and(|action| action.command_id == command_id);
     if plugin.manifest.settings_view.as_deref() != Some(&command_id)
-        && plugin.manifest.registered_commands.as_ref().is_none_or(|r| r.command_id != command_id)
+        && plugin
+            .manifest
+            .registered_commands
+            .as_ref()
+            .is_none_or(|r| r.command_id != command_id)
         && !settings_action
         && plugin.enabled_command(&command_id, &config).is_none()
     {
         return Err("Plugin command unavailable.".into());
     }
     let code = plugin.read_bundle_code()?;
-    let preferences = plugin.manifest.preferences.iter()
-        .map(|spec| (spec.key.clone(), config.options.get(&plugin_id, &spec.key).to_owned()))
+    let preferences = plugin
+        .manifest
+        .preferences
+        .iter()
+        .map(|spec| {
+            (
+                spec.key.clone(),
+                config.options.get(&plugin_id, &spec.key).to_owned(),
+            )
+        })
         .collect();
     let profiles = config.options.profiles.get(&plugin_id);
     Ok(PluginBundle {
         has_widgets: !plugin.manifest.widgets.is_empty(),
         tools: plugin.manifest.tools,
-        connection_profiles: profiles.into_iter().flatten().map(|p| p.name.clone()).collect(),
+        connection_profiles: profiles
+            .into_iter()
+            .flatten()
+            .map(|p| p.name.clone())
+            .collect(),
         profile_id: config.options.profile(&plugin_id).map(|p| p.id.clone()),
         window_open: plugin.manifest.presentation.is_some()
-            && app.get_webview_window(&format!("{}{plugin_id}", crate::editor_windows::PREFIX)).is_some(),
+            && app
+                .get_webview_window(&format!("{}{plugin_id}", crate::editor_windows::PREFIX))
+                .is_some(),
         presentation: plugin.manifest.presentation.clone(),
         plugin_id: plugin.manifest.id.clone(),
         name: plugin.manifest.name.clone(),
@@ -181,7 +206,10 @@ mod tests {
     #[test]
     fn registry_defaults_and_asset_boundaries() {
         for value in ["", " "] {
-            assert_eq!(registry_url(value).unwrap().as_str(), "https://beam.x21labs.com/plugins/catalog.json");
+            assert_eq!(
+                registry_url(value).unwrap().as_str(),
+                "https://beam.x21labs.com/plugins/catalog.json"
+            );
         }
         let registry = registry_url("https://example.org/plugins/catalog.json").unwrap();
         assert_eq!(
@@ -230,7 +258,8 @@ mod tests {
         let dir = tempdir().unwrap();
         write_sample_plugin(dir.path(), "fixture", "Records", "dist/index.js");
         let file = dir.path().join("manifest.json");
-        let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         let search = |config: &Config| {
             let plugin = load_plugin_dir(dir.path(), PluginSource::User).unwrap();
             let mut rows = Vec::new();
@@ -241,18 +270,28 @@ mod tests {
         let rows = search(&config);
         assert_eq!(rows.len(), 1);
         assert!(rows[0].plugin_match == Some(PluginMatch::Entry));
-        manifest["commands"].as_array_mut().unwrap().push(serde_json::json!({
-            "id": "add", "name": "Add Record"
-        }));
+        manifest["commands"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id": "add", "name": "Add Record"
+            }));
         fs::write(&file, manifest.to_string()).unwrap();
         let rows = search(&config);
         assert_eq!(rows.len(), 2);
-        assert!(rows.iter().all(|r| r.plugin_match == Some(PluginMatch::Command)));
+        assert!(rows
+            .iter()
+            .all(|r| r.plugin_match == Some(PluginMatch::Command)));
 
         manifest["primaryCommand"] = "add".into();
         fs::write(&file, manifest.to_string()).unwrap();
         assert!(search(&config)[1].plugin_match == Some(PluginMatch::Entry));
-        config.options.commands.entry("beam.fixture/add".into()).or_default().enabled = false;
+        config
+            .options
+            .commands
+            .entry("beam.fixture/add".into())
+            .or_default()
+            .enabled = false;
         let rows = search(&config);
         assert_eq!(rows.len(), 1);
         assert!(rows[0].plugin_match == Some(PluginMatch::Command));
@@ -263,7 +302,8 @@ mod tests {
         let dir = tempdir().unwrap();
         write_sample_plugin(dir.path(), "fixture", "Records", "dist/index.js");
         let file = dir.path().join("manifest.json");
-        let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         manifest["presentation"] = serde_json::json!({
             "mode": "detachable", "window": {"layout": "tabs", "width": 900, "height": 720, "minWidth": 560, "minHeight": 420},
             "newTabCommand": "panel", "openTabCommand": "panel"
@@ -280,18 +320,27 @@ mod tests {
         for cmd in plugin.commands() {
             config.options.commands.insert(cmd.id, cmd.options);
         }
-        for (query, command) in [("Rec Desk", "panel"), ("records", "panel"), ("rec desk lamp", "add")] {
+        for (query, command) in [
+            ("Rec Desk", "panel"),
+            ("records", "panel"),
+            ("rec desk lamp", "add"),
+        ] {
             let mut rows = Vec::new();
             plugin.search(query, SearchScope::All, &config, &mut rows);
-            let exact: Vec<_> = rows.iter()
-                .filter(|row| row.exact || row.plugin_match == Some(PluginMatch::Entry)).collect();
+            let exact: Vec<_> = rows
+                .iter()
+                .filter(|row| row.exact || row.plugin_match == Some(PluginMatch::Entry))
+                .collect();
             assert_eq!(exact.len(), 1, "{query}");
             assert_eq!(
                 exact[0].id,
                 crate::plugins::command_id(plugin.id(), command)
             );
             assert_eq!(exact[0].exact, command == "add");
-            assert_eq!(exact[0].alias_hint.as_deref(), (command == "add").then_some("rec"));
+            assert_eq!(
+                exact[0].alias_hint.as_deref(),
+                (command == "add").then_some("rec")
+            );
         }
     }
 
@@ -308,7 +357,10 @@ mod tests {
         fs::write(&path, manifest.to_string()).unwrap();
         let plugin = load_plugin_dir(dir.path(), PluginSource::User).unwrap();
         assert_eq!(plugin.commands().len(), 1);
-        assert_eq!(plugin.manifest.settings_action.unwrap().command_id, "manage");
+        assert_eq!(
+            plugin.manifest.settings_action.unwrap().command_id,
+            "manage"
+        );
         for id in ["list", "../invalid"] {
             manifest["settingsAction"]["commandId"] = id.into();
             fs::write(&path, manifest.to_string()).unwrap();
@@ -421,11 +473,16 @@ mod tests {
         apply_change(
             &registry,
             &mut db,
-            PluginChange::Reset { id: "fixture".into() },
+            PluginChange::Reset {
+                id: "fixture".into(),
+            },
         )
         .unwrap();
         assert_eq!(value(), "Inbox");
-        assert_eq!(db.plugin_kv_get("fixture", "items").unwrap().as_deref(), Some("saved"));
+        assert_eq!(
+            db.plugin_kv_get("fixture", "items").unwrap().as_deref(),
+            Some("saved")
+        );
     }
 
     #[test]
@@ -465,7 +522,10 @@ mod tests {
                     .unwrap();
             assert_eq!(count, if purge { 1 } else { 3 });
             assert_eq!(data.exists(), !purge);
-            assert_eq!(db.plugin_kv_get("fixture", "items").unwrap().is_some(), !purge);
+            assert_eq!(
+                db.plugin_kv_get("fixture", "items").unwrap().is_some(),
+                !purge
+            );
         }
     }
 
@@ -483,7 +543,10 @@ mod tests {
             db.plugin_kv_get("other", "items").unwrap().as_deref(),
             Some("[9]")
         );
-        assert_eq!(db.plugin_kv_list("fixture").unwrap(), vec!["items".to_owned()]);
+        assert_eq!(
+            db.plugin_kv_list("fixture").unwrap(),
+            vec!["items".to_owned()]
+        );
 
         db.plugin_file_insert(&PluginFileRecord {
             id: "f1".into(),

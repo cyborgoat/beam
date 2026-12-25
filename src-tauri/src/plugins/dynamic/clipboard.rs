@@ -27,7 +27,11 @@ pub fn plugin_copy(
     Ok(())
 }
 
-pub(super) fn copy_text(window: &WebviewWindow, text: &str, temporary: bool) -> Result<u64, String> {
+pub(super) fn copy_text(
+    window: &WebviewWindow,
+    text: &str,
+    temporary: bool,
+) -> Result<u64, String> {
     if text.is_empty() || text.contains('\0') {
         return Err("Invalid clipboard text.".into());
     }

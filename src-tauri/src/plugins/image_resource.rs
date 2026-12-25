@@ -11,17 +11,11 @@ pub(super) fn normalize_icon(bytes: &[u8]) -> Result<Vec<u8>, String> {
             if !image::codecs::png::PngDecoder::new(Cursor::new(bytes))
                 .map_err(|_| bad)?
                 .is_apng()
-                .map_err(|_| bad)? =>
-        {
-            ()
-        }
+                .map_err(|_| bad)? => {}
         ImageFormat::WebP
             if !image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))
                 .map_err(|_| bad)?
-                .has_animation() =>
-        {
-            ()
-        }
+                .has_animation() => {}
         ImageFormat::Jpeg => (),
         _ => return Err(bad.into()),
     }
