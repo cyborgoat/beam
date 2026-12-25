@@ -1,3 +1,6 @@
+mod diagnostics;
+pub use diagnostics::*;
+
 use super::*;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use sha2::{Digest, Sha256};
@@ -605,7 +608,19 @@ struct PendingRequest {
     cancel: oneshot::Sender<()>,
 }
 
-type Requests = HashMap<(String, u32, String), PendingRequest>;
+type RequestKey = (String, u32, String);
+type Requests = HashMap<RequestKey, PendingRequest>;
+
+fn register_request(key: &RequestKey, domain: String) -> Result<oneshot::Receiver<()>, String> {
+    let mut pending = REQUESTS.lock().unwrap();
+    if pending.len() >= 16 || pending.contains_key(key) {
+        return Err("Too many active requests.".into());
+    }
+    let (cancel, cancelled) = oneshot::channel();
+    pending.insert(key.clone(), PendingRequest { domain, cancel });
+    Ok(cancelled)
+}
+
 static REQUESTS: LazyLock<Mutex<Requests>> = LazyLock::new(Default::default);
 
 fn disconnect(id: &str, domain: &str) -> Result<(), String> {
@@ -719,20 +734,7 @@ pub async fn plugin_http(
     let domain = target.as_str();
     let (plugin, slot, key_saved) = network_plugin(&app, &plugin_id, session, domain, profile_id)?;
     let key = (plugin_id.clone(), session, request_id);
-    let (tx, rx) = oneshot::channel();
-    {
-        let mut pending = REQUESTS.lock().unwrap();
-        if pending.len() >= 16 || pending.contains_key(&key) {
-            return Err("Too many active requests.".into());
-        }
-        pending.insert(
-            key.clone(),
-            PendingRequest {
-                domain: slot.clone(),
-                cancel: tx,
-            },
-        );
-    }
+    let rx = register_request(&key, slot.clone())?;
     let run = async {
         let optional_local = !profile_id.is_empty() && !request.authenticated && loopback(&url);
         let saved = read_connection(key_saved, optional_local, || {
@@ -757,13 +759,7 @@ pub async fn plugin_http(
             builder = builder.bearer_auth(token);
         }
         network_plugin(&app, &plugin_id, session, domain, profile_id)?;
-        let mut response = builder.send().await.map_err(|error| {
-            if error.is_timeout() {
-                "Request timed out."
-            } else {
-                "Plugin HTTP request failed."
-            }
-        })?;
+        let mut response = builder.send().await.map_err(diagnostics::transport_error)?;
         let status = response.status().as_u16();
         let bytes = read_response(
             &mut response,

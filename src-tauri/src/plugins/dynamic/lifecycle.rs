@@ -1,3 +1,6 @@
+mod defaults;
+pub(crate) use defaults::install_defaults;
+
 use super::*;
 use tauri::ipc::Channel;
 use tokio::{sync::Semaphore, task::JoinSet};
@@ -606,6 +609,7 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
 #[cfg(test)]
 mod tests {
     use super::super::tests::write_sample_plugin;
+    use super::defaults::{install_default, DefaultPackage};
     use super::*;
     use crate::db::Database;
 
@@ -744,11 +748,54 @@ mod tests {
         install_default(&registry, &mut db, &pin).unwrap();
         assert!(registry.config.read().unwrap().live.is_empty());
         apply_change(&registry, &mut db, grant(true)).unwrap();
-        fs::write(paths.user_dir.join("fixture/dist/index.js"), "// changed").unwrap();
+        db.plugin_kv_set("fixture", "value", "preserved").unwrap();
+        let stage = |version: &str| {
+            let folder = dir.path().join("stage");
+            fs::create_dir_all(folder.join("dist")).unwrap();
+            let mut next = manifest.clone();
+            next["version"] = version.into();
+            fs::write(folder.join("manifest.json"), next.to_string()).unwrap();
+            fs::write(folder.join("dist/index.js"), "// changed").unwrap();
+            folder
+        };
+        let update = stage("1.1.0");
+        transition(
+            &registry,
+            &mut db,
+            "fixture",
+            Some((&update, "registry", "1.1.0")),
+            false,
+            false,
+        )
+        .unwrap();
+        install_default(&registry, &mut db, &pin).unwrap();
+        assert_eq!(
+            db.plugin_kv_get("fixture", "value").unwrap().as_deref(),
+            Some("preserved")
+        );
+        assert_eq!(
+            installation_source(&db, "fixture").unwrap().as_deref(),
+            Some("registry")
+        );
         assert!(!registry.reload_plugins(&db).unwrap().modules[0].live_access);
         remove_plugin(&registry, &mut db, "fixture", false, true).unwrap();
         install_default(&registry, &mut db, &pin).unwrap();
         assert!(!registry.is_plugin_installed("fixture"));
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        install_default(&registry, &mut db, &pin).unwrap();
+        assert!(!registry.is_plugin_installed("fixture"));
+        let reinstall = stage("1.1.0");
+        transition(
+            &registry,
+            &mut db,
+            "fixture",
+            Some((&reinstall, "file", "1.1.0")),
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(registry.is_plugin_installed("fixture"));
+        assert!(!registry.reload_plugins(&db).unwrap().modules[0].live_access);
     }
 
     #[test]
@@ -820,62 +867,4 @@ mod tests {
             Some("kept")
         );
     }
-}
-
-#[derive(Deserialize)]
-struct DefaultPackage {
-    id: String,
-    version: String,
-    sha256: String,
-}
-
-pub(crate) fn install_defaults(
-    registry: &Registry,
-    db: &mut crate::db::Database,
-) -> Result<(), String> {
-    let packages: Vec<DefaultPackage> =
-        serde_json::from_str(include_str!("../../../../default-plugins.lock.json"))
-            .map_err(crate::error_message)?;
-    for package in packages {
-        // A damaged optional resource should not prevent the launcher opening.
-        if let Err(error) = install_default(registry, db, &package) {
-            eprintln!("Unable to install {}: {error}", package.id);
-        }
-    }
-    Ok(())
-}
-
-fn install_default(
-    registry: &Registry,
-    db: &mut crate::db::Database,
-    package: &DefaultPackage,
-) -> Result<(), String> {
-    let id = &package.id;
-    let paths = registry.paths();
-    let archive = paths.bundled_dir.join(format!("{id}.beam-plugin"));
-    if !archive.is_file() || paths.user_dir.join(id).exists() ||
-        db.0.query_row("SELECT EXISTS(SELECT 1 FROM uninstalled_plugins WHERE id=?1 UNION ALL SELECT 1 FROM plugin_installs WHERE id=?1)",
-            [id],|r|r.get::<_,bool>(0)).map_err(crate::error_message)? {
-        return Ok(());
-    }
-    let bytes = fs::read(archive).map_err(crate::error_message)?;
-    verify_download(&bytes, Some(&package.sha256), true)?;
-    let staged = tempfile::Builder::new()
-        .prefix(".extract-")
-        .tempdir_in(&paths.user_dir)
-        .map_err(crate::error_message)?;
-    extract_plugin_zip(&bytes, staged.path())?;
-    let plugin = load_plugin_dir(staged.path(), PluginSource::User)?;
-    if plugin.id() != id || plugin.manifest.version != package.version {
-        return Err("Default package does not match the release lockfile.".into());
-    }
-    transition(
-        registry,
-        db,
-        id,
-        Some((staged.path(), "release", &package.version)),
-        false,
-        false,
-    )?;
-    Ok(())
 }
