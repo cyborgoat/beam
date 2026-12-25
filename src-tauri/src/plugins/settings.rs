@@ -132,9 +132,9 @@ pub struct Options {
     pub commands: HashMap<String, CommandOptions>,
 }
 impl Options {
-    pub fn load<'a>(
+    pub fn load(
         db: &Connection,
-        modules: impl IntoIterator<Item = &'a dyn Plugin>,
+        modules: &[DynamicPlugin],
         groups: &HashMap<String, dynamic::AliasGroup>,
     ) -> rusqlite::Result<Self> {
         let mut options = Self::default();
@@ -160,7 +160,7 @@ impl Options {
             }
         }
         options.read_fields(db)?;
-        let mut stmt = db.prepare("SELECT id,alias,enabled FROM command_preferences")?;
+        let mut stmt = db.prepare("SELECT id,alias FROM command_preferences")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
@@ -253,7 +253,7 @@ impl Registry {
                     "INSERT OR IGNORE INTO disabled_plugins VALUES (?1)",
                     [&module.id],
                 )?;
-                next.disabled.push(module.id);
+                next.disabled.insert(module.id);
             }
         }
         Ok(())
@@ -262,7 +262,7 @@ impl Registry {
 
 pub fn set_field(
     db: &Connection,
-    module: &dyn Plugin,
+    module: &DynamicPlugin,
     profile: Option<&profiles::Profile>,
     key: &str,
     value: &str,
@@ -273,7 +273,6 @@ pub fn set_field(
         .find(|f| f.key == key)
         .ok_or("Unknown setting")?;
     field.validate(value)?;
-    module.validate(key, value)?;
     db.execute(
         "INSERT OR REPLACE INTO plugin_preferences(module,key,value) VALUES(?1,?2,?3)",
         params![

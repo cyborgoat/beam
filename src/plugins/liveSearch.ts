@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SearchResult } from "@beam/plugin-sdk";
 import { commands, type CommandRow, type LauncherResponse, type LiveBundle, type SearchScope } from "../bindings";
-import { SANDBOX_BOOTSTRAP } from "./sandbox";
+import { SandboxWorker } from "./sandbox";
 
 type Search = { term: string; scope: SearchScope };
 type LiveRow = CommandRow & { provider: Provider; result: SearchResult; priority: boolean };
@@ -11,9 +11,9 @@ export const isLiveRow = (row: object): row is LiveRow => "provider" in row;
 // This worker has no command RPC dispatcher. Only result messages can cross
 // the boundary. In particular a plugin cannot self-activate a returned action.
 class Provider {
-  private worker: Worker;
+  private worker: SandboxWorker;
   private sequence = 0;
-  private timer?: number;
+  private cancelTimeout?: () => void;
   private finish?: (rows: LiveRow[]) => void;
   private stopped = false;
   private items;
@@ -21,21 +21,15 @@ class Provider {
   constructor(readonly bundle: LiveBundle) {
     const { code, preferences, aliases, items } = bundle;
     this.items = new Map(items.map(item => [item.id, item]));
-    const url = URL.createObjectURL(new Blob([SANDBOX_BOOTSTRAP, "\n", code], { type: "text/javascript" }));
-    try {
-      this.worker = new Worker(url, { name: "beam-search-" + bundle.id });
-    } finally { URL.revokeObjectURL(url); }
-    this.worker.onerror = this.worker.onmessageerror = () => this.stop();
-    this.worker.postMessage({ type: "beam.search.init", snapshot: { preferences, aliases, items } });
+    this.worker = new SandboxWorker("beam-search-" + bundle.id, code, () => this.stop());
+    this.worker.post({ type: "beam.search.init", snapshot: { preferences, aliases, items } });
   }
 
   stop() {
     this.stopped = true;
-    this.worker.terminate();
-    this.worker.onmessage = null;
+    this.worker.close();
     this.finish?.([]);
     this.finish = undefined;
-    window.clearTimeout(this.timer);
   }
 
   search(query: string, itemId?: string, argument?: string): Promise<LiveRow[]> {
@@ -43,14 +37,15 @@ class Provider {
     this.finish?.([]);
     const sequence = ++this.sequence;
     // Typing more characters mustn't keep a wedged worker alive.
-    this.timer ??= window.setTimeout(() => this.stop(), 1000);
+    this.cancelTimeout ??= this.worker.timeout(() => this.stop(), 1000);
     return new Promise(resolve => {
       this.finish = resolve;
       this.worker.onmessage = ({ data }) => {
         if (data?.type !== "beam.results" || data.sequence !== sequence || !this.finish) return;
-        window.clearTimeout(this.timer);
-        this.timer = undefined;
+        this.cancelTimeout?.();
+        this.cancelTimeout = undefined;
         this.finish = undefined;
+        this.worker.onmessage = null;
         const rows: LiveRow[] = [];
         if (Array.isArray(data.results)) {
           for (const result of data.results.slice(0, 20)) {
@@ -60,7 +55,7 @@ class Provider {
         }
         resolve(rows);
       };
-      this.worker.postMessage({ type: "beam.search", sequence, query, itemId, argument });
+      this.worker.post({ type: "beam.search", sequence, query, itemId, argument });
     });
   }
 
@@ -77,7 +72,7 @@ class Provider {
     const priority = instant || result.title.toLowerCase() === query.toLowerCase() || !!alias && alias.toLowerCase() === query.split(/\s/, 1)[0].toLowerCase();
     if (result.action && !["copy", "url", "prompt"].includes(result.action.kind)) return;
     return {
-      id: "beam." + id + "/" + result.id, plugin: id, source, group: name, version: revision,
+      id: this.bundle.command_prefix + result.id, icon_plugin: null, plugin: id, source, group: name, version: revision,
       name: result.title, subtitle: result.subtitle ?? "", icon: result.hideIcon ? "" : item?.icon ?? icon,
       kind: instant ? "instant" : "command", alias_hint: null, plugin_match: null,
       actions: result.action ? [{ id: "run", label: result.label || "Open" }] : [],
@@ -94,7 +89,7 @@ class Provider {
 
   async favorites(ids: string[], current: () => boolean) {
     const rows: LiveRow[] = [];
-    const prefix = "beam." + this.bundle.id + "/";
+    const prefix = this.bundle.command_prefix;
     for (const full of ids) {
       if (!current()) break;
       const id = full.slice(prefix.length);

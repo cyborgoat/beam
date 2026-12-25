@@ -101,9 +101,10 @@ impl Database {
 
     pub fn purge_plugin_rows(transaction: &Transaction<'_>, plugin_id: &str) -> Result<()> {
         transaction.execute("DELETE FROM plugin_item_sets WHERE plugin=?1", [plugin_id])?;
+        let prefix = crate::plugins::command_prefix(plugin_id);
         transaction.execute(
-            "DELETE FROM favorites WHERE instr(id, ?1)=1",
-            [format!("beam.{plugin_id}/")],
+            "DELETE FROM favorites WHERE instr(id, ?1)=1 OR id=?2",
+            [&prefix, &crate::plugins::configure_command_id(plugin_id)],
         )?;
         transaction.execute("DELETE FROM plugin_kv WHERE plugin_id = ?1", [plugin_id])?;
         transaction.execute("DELETE FROM plugin_files WHERE plugin_id = ?1", [plugin_id])?;
@@ -113,27 +114,13 @@ impl Database {
         )?;
         transaction.execute(
             "DELETE FROM command_preferences WHERE instr(id, ?1) = 1",
-            [format!("beam.{plugin_id}/")],
+            [prefix],
         )?;
         transaction.execute(
             "DELETE FROM command_subaliases WHERE plugin = ?1",
             [plugin_id],
         )?;
         transaction.execute("DELETE FROM disabled_plugins WHERE id = ?1", [plugin_id])?;
-        Ok(())
-    }
-
-    pub fn mark_plugin_uninstalled(&self, plugin_id: &str) -> Result<()> {
-        self.0.execute(
-            "INSERT OR IGNORE INTO uninstalled_plugins VALUES (?1)",
-            [plugin_id],
-        )?;
-        Ok(())
-    }
-
-    pub fn clear_plugin_uninstalled(&self, plugin_id: &str) -> Result<()> {
-        self.0
-            .execute("DELETE FROM uninstalled_plugins WHERE id = ?1", [plugin_id])?;
         Ok(())
     }
 }

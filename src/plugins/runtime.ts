@@ -12,7 +12,7 @@ import type {
 import { commands, type PluginBundle, type PluginPermission } from "../bindings";
 import { errorMessage } from "../preferences-client";
 
-import { SANDBOX_BOOTSTRAP } from "./sandbox";
+import { SandboxWorker } from "./sandbox";
 
 export interface TabMount {
   presentation: "tab" | "picker";
@@ -33,6 +33,17 @@ export interface PluginSessionCallbacks {
   onLoaded: (bundle: PluginBundle) => void;
 }
 
+// API v1 features shared by every command. Only the remaining capabilities
+// depend on the current surface, plugin metadata or privileged host services.
+const standardCapabilities = [
+  "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags",
+  "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs",
+  "trackSelection", "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus",
+  "timeFields", "choiceFields", "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",
+  "batchActions", "navigation", "canGoBack", "http", "networkEndpoint", "chatActivity", "chatSessions",
+  "calendarRead", "managedImages",
+];
+
 const pendingWrites = new Map<string, Set<Promise<unknown>>>();
 
 // A stable opaque id lets a worker separate local state even for identical endpoints.
@@ -51,27 +62,25 @@ export class PluginSession {
   private checkpointId = 0;
   private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
   private latest?: PluginView;
-  private worker: Worker | null = null;
-  private blobUrl: string | null = null;
+  private worker: SandboxWorker | null = null;
   private bundle: PluginBundle | null = null;
   private disposed = false;
   private mounted = false;
   private rendered = false;
-  private acknowledgesEvents = false;
   private eventId = 0;
   private lastResponse = 0;
   private panelError?: string;
   private request = 0;
-  private startupTimer: number | undefined;
+  private cancelStartup?: () => void;
   private extendedForPicker = false;
-  private actionTimer?: number;
+  private cancelAction?: () => void;
   private actionDeadline = 0;
   private requests = new Map<string, { revision: number; id: string }>();
   private permissions = new Set<PluginPermission>();
 
   private awaitStartup(timeout: number, message: string) {
-    window.clearTimeout(this.startupTimer);
-    this.startupTimer = window.setTimeout(() => this.fail(message), timeout);
+    this.cancelStartup?.();
+    this.cancelStartup = this.worker?.timeout(() => this.fail(message), timeout);
   }
 
   constructor(
@@ -96,16 +105,17 @@ export class PluginSession {
       const previous = this.bundle;
       const sameWorker = this.worker && previous && previous.revision === bundle.revision && previous.code === bundle.code &&
         this.permissions.size === bundle.permissions.length && bundle.permissions.every((permission) => this.permissions.has(permission));
-      this.bundle = bundle;
       if (!force && sameWorker) {
+        this.bundle = bundle;
         this.callbacks.onLoaded(bundle);
         if (this.mounted && (previous.profile_id !== bundle.profile_id || !samePreferences(previous.preferences, bundle.preferences))) {
-          this.post({ type: "event", event: { type: "preferences_change", preferences: workerPreferences(bundle) } });
+          this.dispatch({ type: "preferences_change", preferences: workerPreferences(bundle) });
         }
         return;
       }
 
       this.stopWorker();
+      this.bundle = bundle;
       this.callbacks.onLoading();
       await Promise.allSettled(pendingWrites.get(this.pluginId) ?? []);
       if (this.disposed || request !== this.request) return;
@@ -117,11 +127,7 @@ export class PluginSession {
         if (this.disposed || request !== this.request) return;
         this.broker = new Broker();
       }
-      const blob = new Blob([SANDBOX_BOOTSTRAP, "\n", bundle.code], {
-        type: "text/javascript",
-      });
-      this.blobUrl = URL.createObjectURL(blob);
-      const worker = new Worker(this.blobUrl, { name: `beam-plugin-${this.pluginId}` });
+      const worker = new SandboxWorker(`beam-plugin-${this.pluginId}`, bundle.code, message => this.fail(message));
       this.worker = worker;
       this.awaitStartup(10_000, "Plugin worker did not become ready.");
 
@@ -130,19 +136,11 @@ export class PluginSession {
         const message = event.data as { type: string; chatId?: string };
         if (this.broker && message?.type === "agent" && message.chatId && event.ports.length) {
           const { chatId } = message;
-          this.broker.attach(event.ports[0], SANDBOX_BOOTSTRAP, this.sideContext?.(chatId),
+          this.broker.attach(event.ports[0], this.sideContext?.(chatId),
             run => this.callbacks.onToolRun?.(chatId, run), chatId);
           return;
         }
         this.handleWorkerMessage(event.data);
-      };
-
-      worker.onerror = (event) => {
-        if (this.worker === worker) this.fail(event.message || "Plugin crashed unexpectedly.");
-      };
-
-      worker.onmessageerror = () => {
-        if (this.worker === worker) this.fail("Plugin sent an unreadable message.");
       };
     } catch (reason) {
       if (!this.disposed && request === this.request) this.fail(errorMessage(reason));
@@ -152,10 +150,10 @@ export class PluginSession {
   dispatch(event: PluginEvent): number | undefined {
     // The SDK serializes events behind mount. Don't lose a commit that lands
     // after the initial storage read but before the worker's first render.
-    if (!this.rendered && !(this.mounted && event.type === "agent_data_change")) return undefined;
-    const eventId = this.acknowledgesEvents ? ++this.eventId : undefined;
+    if (!this.rendered && !(this.mounted && ["agent_data_change", "preferences_change"].includes(event.type))) return undefined;
+    const eventId = ++this.eventId;
     // Repeated typing must not keep a wedged worker alive indefinitely.
-    if (eventId !== undefined && this.actionTimer === undefined) this.awaitAction();
+    if (this.rendered && !this.cancelAction) this.awaitAction();
     this.post({ type: "event", event, eventId });
     return eventId;
   }
@@ -172,7 +170,7 @@ export class PluginSession {
   async mentionCatalog(chatId: string, signal: AbortSignal) {
     if (!this.broker) return [];
     const { mentionCatalog } = await import("../ai/broker");
-    return mentionCatalog(SANDBOX_BOOTSTRAP, signal, this.sideContext?.(chatId));
+    return mentionCatalog(signal, this.sideContext?.(chatId));
   }
 
   async openPanel(snapshot?: string) {
@@ -213,12 +211,13 @@ export class PluginSession {
 
   // The SDK processes this after preceding events, including async saves.
   async checkpoint(exportState = false) {
-    if (!this.worker || !this.rendered) throw new Error("The editor is unavailable.");
+    const worker = this.worker;
+    if (!worker || !this.rendered) throw new Error("The editor is unavailable.");
     const id = ++this.checkpointId;
     const snapshot = await new Promise<string | undefined>((resolve, reject) => {
-      const timer = window.setTimeout(() => this.checkpoints.get(id)?.(undefined, "The editor is busy. Try again."), 35000);
+      const cancel = worker.timeout(() => this.checkpoints.get(id)?.(undefined, "The editor is busy. Try again."), 35000);
       this.checkpoints.set(id, (value, error) => {
-        window.clearTimeout(timer);
+        cancel();
         this.checkpoints.delete(id);
         if (error || (exportState && value === undefined)) reject(new Error(error || "Missing editor state."));
         else resolve(value);
@@ -226,7 +225,9 @@ export class PluginSession {
       this.post({ type: "checkpoint", id, exportState });
     });
     await Promise.all(pendingWrites.get(this.pluginId) ?? []);
+    if (this.worker !== worker) throw new Error("The editor was interrupted.");
     if (this.draftKey) await this.draft(this.draftKey, null);
+    if (this.worker !== worker) throw new Error("The editor was interrupted.");
     return { snapshot, tab: this.latest?.tab };
   }
 
@@ -234,16 +235,16 @@ export class PluginSession {
     const timeout = rpcTimeoutMs(method) + 5_000;
     const deadline = Date.now() + timeout;
     if (deadline <= this.actionDeadline) return;
-    window.clearTimeout(this.actionTimer);
+    this.cancelAction?.();
     this.actionDeadline = deadline;
-    this.actionTimer = window.setTimeout(() => {
+    this.cancelAction = this.worker?.timeout(() => {
       this.fail("The plugin stopped responding. Check whether your last action completed before trying again.");
     }, timeout);
   }
 
   private clearActionTimer() {
-    window.clearTimeout(this.actionTimer);
-    this.actionTimer = undefined;
+    this.cancelAction?.();
+    this.cancelAction = undefined;
     this.actionDeadline = 0;
   }
 
@@ -287,25 +288,23 @@ export class PluginSession {
     this.mounted = false;
     this.extendedForPicker = false;
     this.rendered = false;
-    this.acknowledgesEvents = false;
-    window.clearTimeout(this.startupTimer);
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
-    if (this.blobUrl) {
-      URL.revokeObjectURL(this.blobUrl);
-      this.blobUrl = null;
-    }
+    this.cancelStartup?.();
+    this.cancelStartup = undefined;
+    this.worker?.close();
+    this.worker = null;
   }
 
   private post(message: HostToWorkerMessage): void {
-    this.worker?.postMessage(message);
+    this.worker?.post(message);
   }
 
   private handleWorkerMessage(message: WorkerToHostMessage): void {
     const diagnostic = message?.type === "render" ? message.view : undefined;
     if (!validMessage(message)) {
+      if ((message as { type?: string })?.type === "ready") {
+        this.fail("Unsupported plugin protocol. Update the plugin and try again.");
+        return;
+      }
       this.fail(diagnostic ? viewError(diagnostic) : "Plugin sent an unreadable message.");
       return;
     }
@@ -313,12 +312,8 @@ export class PluginSession {
       this.checkpoints.get(message.id)?.(message.snapshot, message.error);
       return;
     }
-    if (message.type === "ready" && !this.mounted) {
-      this.acknowledgesEvents = message.acknowledgesEvents === true || !!message.capabilities?.includes("eventAck");
-      if (this.blobUrl) {
-        URL.revokeObjectURL(this.blobUrl);
-        this.blobUrl = null;
-      }
+    if (message.type === "ready") {
+      if (this.mounted) return this.fail("Plugin sent a second ready message.");
       this.mounted = true;
       // Leave time for the SDK to report a timed-out request before terminating it.
       this.awaitStartup(rpcTimeoutMs() + 5_000, "Plugin did not finish initializing.");
@@ -328,11 +323,12 @@ export class PluginSession {
         documentId: this.tab?.documentId,
         openDocuments: this.tab?.openDocuments,
         snapshot: this.tab?.snapshot,
-        capabilities: [...(this.broker ? ["agent"] : []), "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags", "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs", "trackSelection",
-          "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
-          "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery", "batchActions",
-          ...(!this.tab ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
-          "navigation", "canGoBack", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
+        capabilities: [
+          ...standardCapabilities,
+          ...(this.broker ? ["agent"] : []),
+          ...(!this.tab && !this.settings ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
+          ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : []),
+        ],
         commandId: this.commandId,
         argument: typeof this.argument === "function" ? this.argument() : this.argument,
         preferences: this.bundle ? workerPreferences(this.bundle) : {},
@@ -341,12 +337,10 @@ export class PluginSession {
     }
 
     if ((message.type === "render" || message.type === "error") && message.eventId !== undefined) {
-      if (message.eventId < this.lastResponse || message.eventId > this.eventId) return;
-      if (message.eventId > this.lastResponse) {
-        this.lastResponse = message.eventId;
-        if (this.lastResponse === this.eventId) this.clearActionTimer();
-        else this.awaitAction();
-      }
+      if (message.eventId <= this.lastResponse || message.eventId > this.eventId) return;
+      this.lastResponse = message.eventId;
+      if (this.lastResponse === this.eventId) this.clearActionTimer();
+      else this.awaitAction();
     }
     if (message.type === "render") {
       if (!this.mounted) {
@@ -360,10 +354,11 @@ export class PluginSession {
         this.draftKey = recovery.key;
         void this.draft(recovery.key, recovery.value);
       }
+      if (!this.rendered && this.eventId > this.lastResponse) this.awaitAction();
       this.rendered = true;
       this.latest = message.view;
       if (this.tab) this.tab.snapshot = undefined;
-      window.clearTimeout(this.startupTimer);
+      this.cancelStartup?.();
       if (this.broker && message.view.kind === "chat" && message.view.sessions) {
         this.broker.retain(new Set(message.view.sessions.items.filter(item => item.state === "open").map(item => item.id)));
       }
@@ -406,12 +401,12 @@ export class PluginSession {
     return write;
   }
 
-  private async handleRpc(worker: Worker, id: number, method: RpcMethod, params: unknown): Promise<void> {
+  private async handleRpc(worker: SandboxWorker, id: number, method: RpcMethod, params: unknown): Promise<void> {
     if (!this.bundle || worker !== this.worker) return;
     const revision = this.bundle.revision;
     try {
       const args = validateRpc(method, params, this.permissions);
-      if (this.actionTimer !== undefined && rpcTimeoutMs(method) > rpcTimeoutMs()) {
+      if (this.cancelAction && rpcTimeoutMs(method) > rpcTimeoutMs()) {
         this.awaitAction(method);
       }
       if (!this.rendered && !this.extendedForPicker && (method === "files.pick" || method === "notes.choose")) {
@@ -432,6 +427,8 @@ export class PluginSession {
         case "http.request": {
           const requestId = String(args.requestId);
           if (this.requests.has(requestId) || this.requests.size >= 4) throw new Error("Too many active requests.");
+          const request = JSON.parse(String(args.request));
+          request.profile_id = this.bundle.profile_id;
           const entry = { id: crypto.randomUUID(), revision };
           this.requests.set(requestId, entry);
           const chunks = new Channel<string>();
@@ -443,8 +440,6 @@ export class PluginSession {
           };
           chunks.onmessage = stream;
           try {
-            const request = JSON.parse(String(args.request));
-            request.profile_id = this.bundle.profile_id;
             const response = JSON.parse(await commands.pluginHttp(this.pluginId, revision, entry.id, request, chunks));
             // Large IPC channel messages can arrive after the invoke response.
             if (request.stream && received < response.body.length) stream(response.body.slice(received));
@@ -468,7 +463,7 @@ export class PluginSession {
           break;
         case "storage.get":
           result = await commands.pluginStorageGet(this.pluginId, revision, String(args.key ?? ""));
-          if (this.bundle.tools && this.worker === worker && !String(args.key).startsWith("draft:")) this.snapshots.set(String(args.key), result as string | null);
+          if (this.worker === worker && this.bundle.tools && !String(args.key).startsWith("draft:")) this.snapshots.set(String(args.key), result as string | null);
           break;
         case "storage.set":
         case "storage.remove": {
@@ -505,9 +500,6 @@ export class PluginSession {
           await commands.pluginDeleteFile(this.pluginId, revision, String(args.fileId ?? ""));
           break;
         case "clipboard.copy":
-          if (!this.permissions.has("clipboard")) {
-            throw new Error("Plugin does not declare the “clipboard” permission.");
-          }
           await commands.pluginCopy(this.pluginId, revision, String(args.text ?? ""), Boolean(this.latest?.sensitiveSession));
           if (!this.settings && !this.tab && args.hide && this.worker === worker) {
             await commands.hideWindow();

@@ -88,9 +88,15 @@ The [query parser](../src-tauri/src/core/filters.rs) separates extension, type, 
 
 [Tauri Specta bindings](../src/bindings.ts) expose search, index status (including live app/file counts, active filters, and OS application roots), preferences (including `complete_tutorial` / `restart_tutorial` / `set_open_at_login`), search filter updates (`set_search_filters`), media folder paths, folder selection, save, removal and reset, a full refresh, result actions, plugin settings and command execution (including web search), and window sizing and hiding. React calls `launcher_ready` after the first paint so the host can open the search bar on launch; it also listens for summon and index updates to restore focus or request fresh results. Change command types in Rust and regenerate the bindings using the [project README](../README.md#development).
 
-## Built-in plugins
+## Explicit reset
+
+[Reset](../src-tauri/src/reset.rs) checks the Settings window and requires an exact confirmation for erasure. The editor quit guard handles save, discard and cancel before SQLite records a request. Beam consumes that request once on restart, before starting the index or plugin watchers. Settings reset clears host tables in one transaction and uses normal first-run defaults. Erasure clears known credential slots, closes SQLite and removes only Beam-managed paths. Neither operation traverses a granted notebook or indexed folder. The launcher clears UI preferences on the first successful startup after reset.
+
+## Command registry
 
 The [registry](../src-tauri/src/plugins/registry.rs) owns the in-process core commands plus **dynamic plugins** discovered from disk. The launcher combines indexed items with built-in and plugin commands. Indexed items keep their existing native validation. The registry rechecks scope, enablement, command identity, version, and action before dispatch. Configuration changes commit to SQLite and replace the in-memory snapshot before `beam://plugins-changed` refreshes the launcher.
+
+A registry snapshot pairs a sorted plugin list with an ID index. Preferences changes share the immutable list. Favorites store only stable IDs. One SQLite query retrieves the ordered pins and any matching indexed records. The registry resolves commands directly against one snapshot, including widget commands and plugin settings. Removing or disabling a command suppresses its result. Reinstalling a retained plugin makes matching IDs available again. Search and invocation use the same title, panel and alias matching rules.
 
 Desktop builds package Beam AI. At startup Beam recovers interrupted plugin operations and loads existing installations. The only privileged worker is Beam AI.
 
@@ -118,11 +124,11 @@ Serialize updates under the database lock. Confirmed batch deletion removes both
 
 ## Hot-swappable plugins
 
-[beam-plugins](https://github.com/x21labs/beam-plugins) owns downloadable packages and examples. Catalog workers bundle the workspace’s pinned SDK. Beam owns the SDK, native plugins, runtime and catalog tooling. Website staging consumes archives. Desktop builds require no catalog checkout or archives.
+[beam-plugins](https://github.com/x21labs/beam-plugins) owns downloadable packages and examples. Catalog workers bundle the workspace’s pinned SDK. Beam owns the SDK, core commands, Beam AI, runtime and catalog tooling. Website staging consumes archives. Desktop builds require no catalog checkout or archives.
 
 ### Worker lifecycle
 
-1. The [loader](../src-tauri/src/plugins/dynamic/mod.rs) validates manifests under `resources/plugins` and `<app_data_dir>/plugins` (user installs and overrides). Static search uses command metadata. With permission, separate workers process launcher queries concurrently. Each receives a read-only snapshot of preferences, aliases and enabled items. Responses expire with the query or plugin revision. The host validates requested effects on user activation.
+1. The [loader](../src-tauri/src/plugins/dynamic/manifest.rs) reads Beam AI only from `resources/plugins/ai-chat` and discovers installed packages under `<app_data_dir>/plugins`. The built-in ID is reserved. Static search uses command metadata. With permission, separate workers process launcher queries concurrently. Each receives a read-only snapshot of preferences, aliases and enabled items. Responses expire with the query or plugin revision. The host validates requested effects on user activation.
 2. `Outcome::OpenView` mounts a [Blob Worker](../src/plugins/runtime.ts). [PluginView](../src/plugins/PluginView.tsx) renders eight declarative JSON view types. Chat, Transform, Calendar, Grid and Table load on demand. Chat uses the shadcn scroller. The shell handles shortcuts and confirmation. Renderers share controls, rich content, attachments and status. Collapsible progress and tool details are display data.
 3. The [SDK protocol](../packages/plugin-sdk/src/protocol.ts) validates nested views, messages and RPC arguments and defines permissions and return types. Rust checks plugin ID, enabled state, revision and grants for storage, file and URL requests. Revisions detect stale requests and confer no permissions. SQLite scopes `plugin_kv` and `plugin_files` by plugin ID.
 4. The watcher batches filesystem changes and reuses unaffected manifests when directories are identifiable. Settings changes reuse discovered plugins. Registry events include ID, change kind and revision. Compare code, permissions and preferences. Deliver preference changes in place. Before replacing a worker, disable controls and drain pending writes.
@@ -138,7 +144,7 @@ Rust handles password generation, temporary copies and color sampling. AppKit sa
 | Download | Share three slots across direct, web and batch installs. Verify each ZIP’s SHA-256 before separate extraction. Custom registries may omit the digest. Retain original progress indexes and report updated and skipped counts plus errors by ID. |
 | Validate | Check semantic precedence before download and again at activation. Batch updates require an installed copy at both checks. File installs bypass version gating. Check identity, version and permissions. Alias conflicts abort activation. |
 | Activate | The [lifecycle module](../src-tauri/src/plugins/dynamic/lifecycle.rs) serializes final checks and directory swaps under the database lock. Valid packages activate without a second prompt. Record provenance in `plugin_installs` and journal backups in `plugin_operations` through purge. Before discovery recover incomplete swaps and clean committed backups. |
-| Uninstall | Keep `uninstalled_plugins` records even after data deletion. Reinstall or Restore Bundled clears the record. |
+| Uninstall | Remove the installed package, provenance, widget placements, live search access and folder grants. Keep saved records and files unless the user selects deletion. Reinstall through the usual catalog or file flow. |
 
 Validate `icon.webp` on load. Each window reloads installed artwork at startup and after changes, preferring it to cached entries even on same-version installs. Settings requests `plugin_showcase` by ID without starting a worker. Rust checks containment, size and static WebP dimensions. Use catalog URLs when local images are absent.
 
@@ -160,7 +166,9 @@ The launcher loads Settings, the plugin view host, rich detail rendering and the
 
 ### Maintenance boundaries
 
-The [plugin session](../src/plugins/runtime.ts) tracks startup, revision changes and late replies. For workers with event acknowledgements, the first outstanding action starts a 35-second deadline. Typing more text does not extend it. Acknowledgements advance the deadline while work remains. HTTP requests and native pickers have longer deadlines. An unresponsive worker is stopped without replaying actions. [PluginView](../src/plugins/PluginView.tsx) composes the [keyboard](../src/plugins/usePluginKeyboard.ts), [focus](../src/plugins/usePluginFocus.ts), [filter](../src/plugins/usePluginFilter.tsx) and [action](../src/plugins/usePluginActions.ts) hooks. The native host enforces permissions.
+[SandboxWorker](../src/plugins/sandbox.ts) owns the Blob URL, deadlines, cancellation and termination. Each caller handles its own messages. Search and widgets never get the command RPC dispatcher. AI tool workers use a private port. Command workers send a version 1 ready message with event acknowledgements. A response from a replaced worker cannot advance the active session.
+
+The [plugin session](../src/plugins/runtime.ts) tracks startup, revision changes and late replies. The first outstanding action starts a 35-second deadline. Typing more text does not extend it. Acknowledgements advance the deadline while work remains. HTTP requests and native pickers have longer deadlines. An unresponsive worker is stopped without replaying actions. [PluginView](../src/plugins/PluginView.tsx) composes the [keyboard](../src/plugins/usePluginKeyboard.ts), [focus](../src/plugins/usePluginFocus.ts), [filter](../src/plugins/usePluginFilter.tsx) and [action](../src/plugins/usePluginActions.ts) hooks. The native host enforces permissions.
 
 [Settings](../src/Preferences.tsx) owns navigation and shared state. The [page components](../src/preferences) handle their own controls. Shortcut recording stays mounted in the shell so switching sections can end the native recording session.
 
@@ -181,7 +189,7 @@ Rust checks revision and permission per request. Disable redirects, bound UTF-8 
 
 The Settings window can issue a cancellable empty POST for Beam AI through the same endpoint validation, timeout, redirect and proxy rules. It bypasses credential lookup and discards response bodies. Only status, elapsed time or a sanitized transport category reaches the UI.
 
-For nested screens the SDK keeps navigation state in the worker. Workers report `canGoBack` and `navigationKey`. Launcher and Settings use the same back-step decision in `src/plugins/navigation.ts`. The shell tracks selection and scroll position by navigation key. Tables paginate locally and the image renderer requests managed thumbnails as they become visible.
+For nested screens the SDK keeps navigation state in the worker. Nested views report `canGoBack: true` and `navigationKey`. A missing flag denotes the root. Launcher and Settings use the same back-step decision in `src/plugins/navigation.ts`. The shell tracks selection and scroll position by navigation key. Tables paginate locally and the image renderer requests managed thumbnails as they become visible.
 
 ### Document editing limits
 

@@ -226,9 +226,9 @@ export function FormBody({
           </div>
         );
 
-      case "select":
+      case "select": {
+        const options = new Map(field.options.map(item => [item.value, item]));
         if (field === destination) {
-          const options = new Map(field.options.map(item => [item.value, item]));
           const optionLabel = (v: string) => {
             const option = options.get(v);
             const Icon = option?.icon && resolveIconGlyph(option.icon);
@@ -275,15 +275,15 @@ export function FormBody({
                   </button>
                 ))}
               </div>
-            ) : field.style === "dropdown" || field.style === "segmented" || field.options.some(opt => opt.icon) ? (
+            ) : (
               <Select
                 id={`${prefix}-ext-field-${field.id}`}
                 label={field.label}
-                options={field.options.map((o) => o.value)}
+                options={Array.from(options.keys())}
                 value={value}
                 onChange={(v) => onFieldChange(field.id, v)}
                 renderOption={(v) => {
-                  const opt = field.options.find((o) => o.value === v);
+                  const opt = options.get(v);
                   return (
                     <span className="icon-option">
                       {opt?.icon && <PluginIcon icon={opt.icon} />}
@@ -293,23 +293,11 @@ export function FormBody({
                   );
                 }}
               />
-            ) : (
-              <select
-                id={`${prefix}-ext-field-${field.id}`}
-                className="ext-select"
-                value={value}
-                onChange={(event) => onFieldChange(field.id, event.target.value)}
-              >
-                {field.options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
             )}
             {fieldError && <span className="ext-field-error">{fieldError}</span>}
           </div>
         );
+      }
 
       case "time":
       case "datetime":

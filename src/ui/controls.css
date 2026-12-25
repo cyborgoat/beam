@@ -65,6 +65,7 @@
   overflow-wrap: anywhere;
   cursor: default;
 }
+.ui-select-item[data-disabled] { color: var(--muted); opacity: 0.6; }
 .ui-select-item[data-highlighted] { background: var(--selected); }
 
 .ui-switch {

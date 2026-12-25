@@ -66,6 +66,7 @@ struct CommandRow {
     source: PluginSource,
     group: String,
     icon: String,
+    icon_plugin: Option<String>,
     #[serde(skip)]
     exact: bool,
     alias_hint: Option<String>,
@@ -135,8 +136,20 @@ enum Effect {
     },
 }
 
-fn command_id(plugin: &str, key: &str) -> String {
-    format!("beam.{plugin}/{key}")
+pub(crate) const COMMAND_NAMESPACE: &str = "beam.";
+const STALE_COMMAND: &str = "Command changed or unavailable. Reopen it to try again.";
+
+pub(crate) fn command_id(plugin: &str, key: &str) -> String {
+    format!("{COMMAND_NAMESPACE}{plugin}/{key}")
+}
+
+pub(crate) fn command_prefix(plugin: &str) -> String {
+    command_id(plugin, "")
+}
+
+fn split_command_id(id: &str) -> Option<(&str, &str)> {
+    let (plugin, key) = id.strip_prefix(COMMAND_NAMESPACE)?.split_once('/')?;
+    (!plugin.is_empty() && !key.is_empty()).then_some((plugin, key))
 }
 
 trait Plugin: Send + Sync {
@@ -145,26 +158,8 @@ trait Plugin: Send + Sync {
     fn icon(&self) -> &str {
         "puzzle"
     }
-    fn description(&self) -> &str {
-        ""
-    }
-    fn search_example(&self, _config: &Config) -> Option<dynamic::UsageExample> {
-        None
-    }
-    fn fields(&self) -> Vec<Field> {
-        vec![]
-    }
-    fn commands(&self) -> Vec<CommandSetting> {
-        vec![]
-    }
-    fn validate(&self, _key: &str, _value: &str) -> Result<(), String> {
-        Ok(())
-    }
-    fn optional(&self) -> bool {
-        true
-    }
     fn search(&self, query: &str, scope: SearchScope, config: &Config, rows: &mut Vec<CommandRow>);
-    fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String>;
+    fn resolve(&self, key: &str, config: &Config, request: &Invocation) -> Result<Effect, String>;
     fn row(&self, key: &str, name: &str, subtitle: &str, label: &str) -> CommandRow {
         CommandRow {
             id: command_id(self.id(), key),
@@ -172,6 +167,7 @@ trait Plugin: Send + Sync {
             source: PluginSource::Builtin,
             group: self.name().into(),
             icon: self.icon().into(),
+            icon_plugin: None,
             exact: false,
             alias_hint: None,
             plugin_match: None,
@@ -200,6 +196,8 @@ fn matches_lowercase_terms(query: &str, terms: &str) -> bool {
     })
 }
 mod settings_search;
+pub(crate) use settings_search::configure_command_id;
+
 struct Core;
 impl Plugin for Core {
     fn id(&self) -> &str {
@@ -207,9 +205,6 @@ impl Plugin for Core {
     }
     fn name(&self) -> &str {
         "Beam"
-    }
-    fn optional(&self) -> bool {
-        false
     }
     fn search(&self, query: &str, scope: SearchScope, config: &Config, rows: &mut Vec<CommandRow>) {
         if matches!(scope, SearchScope::All | SearchScope::Apps) {
@@ -225,17 +220,36 @@ impl Plugin for Core {
         row.kind = RowKind::Web;
         rows.push(row);
     }
-    fn run(&self, _: &Config, request: &Invocation) -> Result<Effect, String> {
-        match request.id.as_str() {
-            "beam.core/web" => crate::browser_target(&request.query).map(Effect::Url),
-            id => settings_search::section(id)
-                .map(Effect::Settings)
-                .ok_or_else(|| "Unknown command".into()),
+    fn resolve(&self, key: &str, config: &Config, request: &Invocation) -> Result<Effect, String> {
+        if request.version != 0 {
+            return Err(STALE_COMMAND.into());
         }
+        if key == "web" {
+            return crate::browser_target(&request.query).map(Effect::Url);
+        }
+        if !matches!(request.scope, SearchScope::All | SearchScope::Apps) {
+            return Err(STALE_COMMAND.into());
+        }
+        settings_search::section(key, config)
+            .map(Effect::Settings)
+            .ok_or_else(|| STALE_COMMAND.into())
     }
 }
 
 pub use registry::{PluginNotification, Registry};
+
+pub(crate) fn clear_credentials(db: &Database, paths: &PluginPaths) -> Result<(), String> {
+    for (id, slot) in profiles::saved_slots(&db.0)? {
+        dynamic::disconnect(&id, &slot)?;
+    }
+    // Static network and OAuth grants use the declared domain as their slot.
+    for plugin in dynamic::discover_plugins(paths).0 {
+        for domain in &plugin.manifest.network_domains {
+            dynamic::disconnect(plugin.id(), domain)?;
+        }
+    }
+    Ok(())
+}
 
 #[tauri::command]
 #[specta::specta]
@@ -307,8 +321,7 @@ struct ModuleInfo {
     name: String,
     enabled: bool,
     source: PluginSource,
-    version: Option<String>,
-    overriding_bundled: bool,
+    version: String,
     permissions: Vec<String>,
     network_domains: Vec<String>,
     oauth: Option<dynamic::OAuthConfig>,
@@ -390,12 +403,9 @@ pub async fn update_plugins(
             }
             id.clone()
         }
-        PluginChange::Command { id, .. } => id
-            .trim_start_matches("beam.")
-            .split('/')
-            .next()
-            .unwrap_or("")
-            .to_owned(),
+        PluginChange::Command { id, .. } => {
+            split_command_id(id).ok_or("Unknown command")?.0.to_owned()
+        }
         PluginChange::Toggle { id, .. }
         | PluginChange::Profile { id, .. }
         | PluginChange::Set { id, .. }
@@ -420,15 +430,8 @@ fn apply_change(
     db: &mut Database,
     change: PluginChange,
 ) -> Result<PluginSettings, String> {
-    let plugins_snapshot: Vec<DynamicPlugin> = registry.config.read().unwrap().plugins.clone();
-    let find_optional = |id: &str| -> Option<&dyn Plugin> {
-        registry
-            .modules
-            .iter()
-            .map(|m| m.as_ref())
-            .chain(plugins_snapshot.iter().map(|p| p as &dyn Plugin))
-            .find(|m| m.optional() && m.id() == id)
-    };
+    let plugins_snapshot = registry.config.read().unwrap().plugins.clone();
+    let find_plugin = |id: &str| plugins_snapshot.iter().find(|p| p.id() == id);
     let transaction = db.0.transaction().map_err(crate::error_message)?;
     let mut cleanup = None;
     let mut new_key = None;
@@ -442,9 +445,8 @@ fn apply_change(
         } => {
             let config = registry.config.read().unwrap();
             let plugin = config
-                .plugins
-                .iter()
-                .find(|p| p.id() == id && p.fingerprint == revision)
+                .plugin(&id)
+                .filter(|p| p.fingerprint == revision)
                 .ok_or("Plugin changed. Reopen Settings and try again.")?;
             let endpoint = plugin
                 .manifest
@@ -506,7 +508,7 @@ fn apply_change(
             value,
             profile_id,
         } => {
-            let module = find_optional(&id).ok_or("Unknown plugin")?;
+            let module = find_plugin(&id).ok_or("Unknown plugin")?;
             let config = registry.config.read().unwrap();
             if config.options.profiles.get(&id).is_some_and(Vec::is_empty) {
                 return Err("Create a connection profile first.".into());
@@ -533,21 +535,14 @@ fn apply_change(
             }
         }
         PluginChange::Command { id, options } => {
-            let exists = registry
-                .modules
-                .iter()
-                .map(|m| m.as_ref())
-                .chain(plugins_snapshot.iter().filter(|p| p.manifest.alias_group.is_none()).map(|p| p as &dyn Plugin))
-                .flat_map(|m| m.commands())
-                .any(|cmd| cmd.id == id);
-            if exists {
+            let (plugin, key) = split_command_id(&id).ok_or("Unknown command")?;
+            let config = registry.config.read().unwrap();
+            if config.options.commands.contains_key(&id) {
                 options.save(&transaction, &id)?;
             } else {
-                let (plugin, _) = id.strip_prefix("beam.").and_then(|s|s.split_once('/')).ok_or("Unknown command")?;
-                let config = registry.config.read().unwrap();
                 let item = config.items.get(plugin).into_iter().flatten()
-                    .find(|item|item.command(plugin).id == id).ok_or("Unknown command")?;
-                dynamic::update_items(&transaction,&config,plugin,item.rename_alias(&options.alias))?;
+                    .find(|item| item.id == key).ok_or("Unknown command")?;
+                dynamic::update_items(&transaction, &config, plugin, item.rename_alias(&options.alias))?;
             }
         }
         PluginChange::GroupAlias { id, alias } => {
@@ -576,7 +571,7 @@ fn apply_change(
             if let Some(profiles) = registry.config.read().unwrap().options.profiles.get(&id) {
                 cleanup = Some((id.clone(), profiles.iter().map(|p| p.slot()).collect()));
             }
-            if find_optional(&id).is_none() {
+            if find_plugin(&id).is_none() {
                 return Err("Unknown plugin".into());
             }
             transaction
@@ -588,7 +583,7 @@ fn apply_change(
             transaction
                 .execute(
                     "DELETE FROM command_preferences WHERE instr(id,?1)=1",
-                    [format!("beam.{id}/")],
+                    [command_prefix(&id)],
                 )
                 .map_err(crate::error_message)?;
             transaction
@@ -596,7 +591,7 @@ fn apply_change(
                 .map_err(crate::error_message)?;
         }
         PluginChange::Toggle { id, enabled } => {
-            if find_optional(&id).is_none() {
+            if find_plugin(&id).is_none() {
                 return Err("Unknown plugin".into());
             }
             let sql = if enabled {
@@ -619,7 +614,7 @@ fn apply_change(
         }
     }
     let errors = registry.config.read().unwrap().plugin_errors.clone();
-    let mut next = Config::from_snapshot(&transaction, &registry.modules, plugins_snapshot, errors)
+    let mut next = Config::from_snapshot(&transaction, plugins_snapshot, errors)
         .map_err(crate::error_message)?;
     if let Some((id, _, _, _)) = &new_key {
         next.options
@@ -663,10 +658,10 @@ fn apply_change(
 fn launcher_limits_preserve_priority_rows_and_renamed_favorites() {
     let db = Database::open(std::path::Path::new(":memory:")).unwrap();
     let registry = Registry::new(&db).unwrap();
-    let pinned = registry.favorites(vec![
-        ("beam.core/settings".into(), "Beam Settings".into()),
-        ("beam.core/about".into(), "About Beam".into()),
-    ], vec![]);
+    let pinned = registry.favorites(
+        &["beam.core/settings".into(), "/file".into(), "beam.core/about".into()],
+        vec![],
+    );
     let names: Vec<_> = pinned.commands.iter().map(|r| (r.name.as_str(), r.group.as_str())).collect();
     assert_eq!(names, [("Settings", "Beam"), ("About", "Beam")]);
     let mut result = registry.search("beam settings", SearchScope::All, SearchResponse {
@@ -691,11 +686,11 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
     let paths = PluginPaths {
-        bundled_dir: dir.path().join("bundled"),
+        builtin_dir: dir.path().join("resources"),
         user_dir: dir.path().join("user"),
         data_dir: dir.path().join("data"),
     };
-    let fixture_dir = paths.bundled_dir.join("fixture");
+    let fixture_dir = paths.user_dir.join("fixture");
     std::fs::create_dir_all(fixture_dir.join("dist")).unwrap();
     std::fs::write(fixture_dir.join("dist/index.js"), "/* bundle */").unwrap();
     std::fs::write(
@@ -731,6 +726,19 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     .unwrap();
 
     let registry = Registry::with_paths(&db, paths.clone()).unwrap();
+    assert!(registry.can_pin("beam.fixture/list"));
+    assert!(registry.can_pin("beam.core/configure/fixture"));
+    for id in [
+        "",
+        "fixture/list",
+        "beam./list",
+        "beam.fixture/",
+        "beam.fixture/unknown",
+        "beam.core/configure/missing",
+        "beam.core/web",
+    ] {
+        assert!(!registry.can_pin(id), "{id}");
+    }
     let named_rows = registry.search(
         "My Records",
         SearchScope::All,
@@ -742,7 +750,9 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     assert!(named_rows
         .commands
         .iter()
-        .any(|row| row.id == "beam.fixture/list" && !row.exact && row.source == PluginSource::Bundled));
+        .any(|row| row.id == "beam.fixture/list"
+            && !row.exact
+            && row.source == PluginSource::User));
 
     let res = registry.search(
         "rec Example entry",
@@ -759,16 +769,20 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         .expect("expected Rec Entry command row");
     assert!(add_row.exact);
 
-    let effect = registry
-        .resolve(&Invocation {
-            id: add_row.id.clone(),
-            action: "run".into(),
-            version: add_row.version,
-            query: "rec Example entry".into(),
-            scope: SearchScope::All,
-            argument: None,
-        })
-        .unwrap();
+    let mut invocation = Invocation {
+        id: add_row.id.clone(),
+        action: "run".into(),
+        version: add_row.version,
+        query: "rec Example entry".into(),
+        scope: SearchScope::Files,
+        argument: None,
+    };
+    assert!(registry.resolve(&invocation).is_err());
+    invocation.scope = SearchScope::All;
+    invocation.action = "unknown".into();
+    assert!(registry.resolve(&invocation).is_err());
+    invocation.action = "run".into();
+    let effect = registry.resolve(&invocation).unwrap();
     assert!(matches!(
         effect,
         Effect::OpenView {
@@ -818,7 +832,7 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
     }), Ok(Effect::OpenPanel { panel_id, .. }) if panel_id == "workspace"));
 
     // A pinned command name beginning with its alias must not become an inline argument.
-    let favorites = registry.favorites(vec![(add_row.id.clone(), add_row.name.clone())], vec![]);
+    let favorites = registry.favorites(std::slice::from_ref(&add_row.id), vec![]);
     let pinned = &favorites.commands[0];
     assert!(matches!(
         registry.resolve(&Invocation {
@@ -845,12 +859,10 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         matches!(registry.resolve(&configure), Ok(Effect::Settings(PreferencesSection::Plugin(id))) if id == "fixture")
     );
 
-    // Hot-swap override in user_dir
-    let override_dir = paths.user_dir.join("fixture");
-    std::fs::create_dir_all(override_dir.join("dist")).unwrap();
-    std::fs::write(override_dir.join("dist/index.js"), "/* override */").unwrap();
+    // Refresh the installed plugin in place.
+    std::fs::write(fixture_dir.join("dist/index.js"), "/* updated */").unwrap();
     std::fs::write(
-        override_dir.join("manifest.json"),
+        fixture_dir.join("manifest.json"),
         r#"{
           "apiVersion": 1,
           "id": "fixture",
@@ -872,16 +884,36 @@ fn dynamic_plugin_resolves_open_view_and_hot_reloads() {
         .expect("fixture module in settings");
     assert_eq!(fixture_info.name, "Record Pro");
     assert_eq!(fixture_info.source, PluginSource::User);
-    assert!(fixture_info.overriding_bundled);
 
     let favorites = registry.favorites(
-        vec![
-            ("beam.fixture/list".into(), "My Records".into()),
-            ("beam.fixture/add".into(), "Rec Entry".into()),
+        &[
+            "beam.fixture/list".into(),
+            "beam.fixture/add".into(),
         ],
         vec![],
     );
     assert_eq!(favorites.commands.len(), 1);
     assert_eq!(favorites.commands[0].name, "My Tasks");
     assert_eq!(favorites.commands[0].source, PluginSource::User);
+    assert!(registry.resolve(&invocation).is_err());
+    registry
+        .config
+        .write()
+        .unwrap()
+        .disabled
+        .insert("fixture".into());
+    assert!(!registry.can_pin("beam.fixture/list"));
+    let pins = registry.favorites(
+        &["beam.fixture/list".into(), configure.id.clone()],
+        vec![],
+    );
+    assert_eq!(pins.commands.len(), 1);
+    assert_eq!(pins.commands[0].id, configure.id);
+    assert!(matches!(
+        registry.resolve(&configure),
+        Ok(Effect::Settings(_))
+    ));
 }
+
+#[cfg(test)]
+mod command_bench;

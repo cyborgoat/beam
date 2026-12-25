@@ -7,7 +7,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	searchQuery: (query: string, scope: SearchScope, queryId: number, options?: InvokeOptions) => __TAURI_INVOKE<LauncherResponse_Serialize>("search_query", { query, scope, queryId }, options),
 	favorites: (options?: InvokeOptions) => __TAURI_INVOKE<Favorites_Serialize>("favorites", undefined, options),
-	setFavorite: (id: string, commandName: string | null, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { id, commandName, pinned }, options),
+	setFavorite: (id: string, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { id, pinned }, options),
 	previewFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<Preview>("preview_file", { path }, options),
 	indexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("index_status", undefined, options),
 	setSearchFilters: (filters: SearchFilters, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("set_search_filters", { filters }, options),
@@ -29,6 +29,7 @@ export const commands = {
 	setLauncherShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_shortcut", { shortcut }, options),
 	setLauncherActionShortcut: (action: LauncherHotkey, shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_launcher_action_shortcut", { action, shortcut }, options),
 	resetAllShortcuts: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("reset_all_shortcuts", undefined, options),
+	resetBeam: (mode: ResetMode, confirmation: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_beam", { mode, confirmation }, options),
 	setShortcutRecording: (session: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shortcut_recording", { session }, options),
 	completeTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("complete_tutorial", undefined, options),
 	restartTutorial: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("restart_tutorial", undefined, options),
@@ -79,7 +80,7 @@ export const commands = {
 	setPluginRegistry: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_registry", { url }, options),
 	fetchPluginCatalog: (options?: InvokeOptions) => __TAURI_INVOKE<PluginCatalog_Serialize>("fetch_plugin_catalog", undefined, options),
 	pluginShowcase: (pluginId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginShowcase_Serialize | null>("plugin_showcase", { pluginId }, options),
-	uninstallPlugin: (pluginId: string, purgeData: boolean, hideBundled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("uninstall_plugin", { pluginId, purgeData, hideBundled }, options),
+	uninstallPlugin: (pluginId: string, purgeData: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("uninstall_plugin", { pluginId, purgeData }, options),
 	openPluginTab: (pluginId: string, commandId: string, revision: number, payload: string, onlyExisting: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_plugin_tab", { pluginId, commandId, revision, payload, onlyExisting }, options),
 	takePluginTab: (options?: InvokeOptions) => __TAURI_INVOKE<TabTransfer | null>("take_plugin_tab", undefined, options),
 	finishPluginTab: (token: number, error: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_plugin_tab", { token, error }, options),
@@ -91,6 +92,13 @@ export const commands = {
 	resizeLauncher: (height: number, sideChat: boolean, sideWidth: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height, sideChat, sideWidth }, options),
 	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
 };
+
+/* Constants */
+export const MAC_LAUNCHER_SHORTCUTS = {"actions":"super+KeyK","copy_path":"shift+super+KeyC","open_in_terminal":"shift+super+KeyT","reveal":"shift+super+KeyR","search_web":"super+Enter"} as const;
+
+export const WEB_COMMAND_ID = "beam.core/web" as const;
+
+export const WINDOWS_LAUNCHER_SHORTCUTS = {"actions":"control+KeyK","copy_path":"shift+control+KeyC","open_in_terminal":"shift+control+KeyT","reveal":"shift+control+KeyR","search_web":"control+Enter"} as const;
 
 /* Types */
 export type AboutLink = "organization" | "author";
@@ -190,6 +198,7 @@ export type CommandRow_Deserialize = {
 	source: PluginSource,
 	group: string,
 	icon: string,
+	icon_plugin?: string | null,
 	alias_hint?: string | null,
 	plugin_match?: PluginMatch | null,
 	kind: RowKind,
@@ -205,6 +214,7 @@ export type CommandRow_Serialize = {
 	source: PluginSource,
 	group: string,
 	icon: string,
+	icon_plugin: string | null,
 	alias_hint: string | null,
 	plugin_match: PluginMatch | null,
 	kind: RowKind,
@@ -394,6 +404,7 @@ export type LiveAction_Deserialize = { kind: "copy"; text: string; hide?: boolea
 export type LiveAction_Serialize = { kind: "copy"; text: string; hide: boolean } | { kind: "url"; url: string } | { kind: "prompt"; label: string };
 
 export type LiveBundle = {
+	command_prefix: string,
 	id: string,
 	name: string,
 	icon: string,
@@ -439,8 +450,7 @@ export type ModuleInfo_Deserialize = {
 	name: string,
 	enabled: boolean,
 	source: PluginSource,
-	version?: string | null,
-	overriding_bundled: boolean,
+	version: string,
 	permissions: string[],
 	network_domains: string[],
 	oauth?: OAuthConfig | null,
@@ -464,8 +474,7 @@ export type ModuleInfo_Serialize = {
 	name: string,
 	enabled: boolean,
 	source: PluginSource,
-	version: string | null,
-	overriding_bundled: boolean,
+	version: string,
 	permissions: string[],
 	network_domains: string[],
 	oauth: OAuthConfig | null,
@@ -650,7 +659,7 @@ export type PluginShowcase_Serialize = {
 	commands: CatalogCommand_Serialize[],
 };
 
-export type PluginSource = "builtin" | "bundled" | "user";
+export type PluginSource = "builtin" | "user";
 
 export type PluginUpdateProgress = PluginUpdateProgress_Serialize | PluginUpdateProgress_Deserialize;
 
@@ -709,6 +718,7 @@ export type Preferences_Deserialize = {
 	open_at_login: boolean,
 	can_set_open_at_login: boolean,
 	tutorial_completed: boolean,
+	reset_ui: boolean,
 	section: PreferencesSection,
 };
 
@@ -724,6 +734,7 @@ export type Preferences_Serialize = {
 	open_at_login: boolean,
 	can_set_open_at_login: boolean,
 	tutorial_completed: boolean,
+	reset_ui: boolean,
 	section: PreferencesSection,
 };
 
@@ -739,6 +750,8 @@ export type RankingSettings = {
 	learn_from_opens: boolean,
 	remember_queries: boolean,
 };
+
+export type ResetMode = "settings" | "erase";
 
 export type RowKind = "command" | "instant" | "web";
 

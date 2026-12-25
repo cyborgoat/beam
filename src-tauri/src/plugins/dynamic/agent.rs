@@ -102,17 +102,12 @@ fn check_access(app: &AppHandle, req: &Request) -> Result<(), String> {
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
     if !config
-        .plugins
-        .iter()
-        .any(|p| p.id() == AI_ID && config.enabled(p) && p.source == PluginSource::Builtin)
+        .enabled_plugin(AI_ID)
+        .is_some_and(|p| p.source == PluginSource::Builtin)
         || context(&config) != req.profile
         || req.source.is_empty()
-        || !config.plugins.iter().any(|p| {
-            p.id() == req.id
-                && p.manifest.tools
-                && config.enabled(p)
-                && p.fingerprint == req.revision
-                && source_id(&db, p).as_ref() == Ok(&req.source)
+        || !config.session(&req.id, req.revision).is_some_and(|p| {
+            p.manifest.tools && source_id(&db, p).as_ref() == Ok(&req.source)
         })
         || !permitted(&db, &req.id)?
     {
@@ -130,7 +125,7 @@ fn available_commands(p: &DynamicPlugin, config: &Config) -> Vec<Value> {
             config
                 .options
                 .commands
-                .get(&p.command_full_id(&cmd.id))
+                .get(&cmd.full_id)
                 .is_none_or(|c| c.enabled)
         })
         .map(|cmd| json!({"id":cmd.id,"title":cmd.name,"argument":cmd.accepts_argument}))
@@ -152,18 +147,18 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
     let config = registry.config.read().unwrap();
     let profile = context(&config);
     let ai = config
-        .plugins
-        .iter()
-        .find(|p| p.id() == AI_ID && p.source == PluginSource::Builtin)
+        .plugin(AI_ID)
+        .filter(|p| p.source == PluginSource::Builtin)
         .ok_or(STALE)?;
     if req.op != "status" {
         // Chat may only change declared integrations after the Settings opt-in.
         let tools = req.op == "integration"
             && config.enabled(ai)
             && tools_enabled(&db)?
-            && config.plugins.iter().any(|p| {
-                p.id() == req.id && p.id() != AI_ID && p.manifest.tools && config.enabled(p)
-            });
+            && req.id != AI_ID
+            && config
+                .enabled_plugin(&req.id)
+                .is_some_and(|p| p.manifest.tools);
         if !can_change_access(label, &req.op, tools) {
             return Err("Open AI settings to change access.".into());
         }
@@ -303,35 +298,16 @@ pub async fn agent_request(
             }
             let registry = app.state::<Registry>();
             let config = registry.config.read().unwrap();
-            if !config
-                .plugins
-                .iter()
-                .any(|p| p.id() == AI_ID && config.enabled(p))
-            {
+            if req.id == AI_ID || config.enabled_plugin(AI_ID).is_none() {
                 return Err(STALE.into());
             }
-            let p = config
-                .plugins
-                .iter()
-                .find(|p| {
-                    p.id() == req.id
-                        && p.fingerprint == req.revision
-                        && p.id() != AI_ID
-                        && config.enabled(*p)
-                })
-                .ok_or(STALE)?;
-            p.manifest
-                .commands
-                .iter()
-                .find(|c| c.id == cmd)
-                .ok_or(STALE)?
-                .name
-                .clone()
+            let p = config.session(&req.id, req.revision).ok_or(STALE)?;
+            p.enabled_command(cmd, &config).ok_or(STALE)?.name.clone()
         };
         let outcome = crate::plugins::run_command(
             app.clone(),
             Invocation {
-                id: format!("beam.{}/{}", req.id, cmd),
+                id: crate::plugins::command_id(&req.id, cmd),
                 version: req.revision,
                 action: "run".into(),
                 query: title,
@@ -535,12 +511,12 @@ mod tests {
     fn discovery_keeps_grouped_commands_and_rejects_user_ai_override() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
         let db = crate::db::Database::open(Path::new(":memory:")).unwrap();
-        for location in [&paths.user_dir, &paths.bundled_dir] {
+        for location in [&paths.user_dir, &paths.builtin_dir] {
             super::super::tests::write_sample_plugin(
                 &location.join(AI_ID),
                 AI_ID,

@@ -1,3 +1,4 @@
+import { SandboxWorker } from "../plugins/sandbox";
 import { commands } from "../bindings";
 import { agentRequest, type Provider } from "./access";
 import { checkArguments, type ToolDefinition, type ToolField, type ToolResult } from "@beam/plugin-sdk";
@@ -18,7 +19,7 @@ type Reply = {
   structuredContent: { data: unknown };
   _meta?: { "beam.x21labs.com/change"?: ToolResult["change"] };
 };
-type Scope = { signal: AbortSignal; profile: string; bootstrap: string };
+type Scope = { signal: AbortSignal; profile: string };
 type Read = { kind: string; key?: string; id?: string; query?: string; notebook?: string; folder?: string };
 export type Overlay = Map<string, string | null>;
 
@@ -34,30 +35,33 @@ export function toolCallKey(name: string, args: Record<string, unknown>) {
 }
 
 export async function connection(provider: Provider, scope: Scope) {
-  const { signal, profile, bootstrap } = scope;
+  const { signal, profile } = scope;
   const { id, revision } = provider;
   const bundle = await commands.pluginLoadBundle(id, provider.commands[0].id);
   if (bundle.revision !== revision) throw Error("Plugin changed.");
   signal.throwIfAborted();
-  const url = URL.createObjectURL(new Blob([bootstrap, "\n", bundle.code], { type: "text/javascript" }));
-  const worker = new Worker(url, { name: "beam-tools-" + id });
+  const worker = new SandboxWorker("beam-tools-" + id, bundle.code, close, signal);
   const { port1, port2 } = new MessageChannel();
-  let seq = 0,
-    invalid = false;
-  port1.addEventListener("message", ({ data }) => {
-    if (data?.jsonrpc === "2.0" && data.method === "notifications/tools/list_changed") invalid = true;
-  });
-  function close() {
-    invalid = true;
-    signal.removeEventListener("abort", close);
+  let seq = 0;
+  let closed = false;
+  let pending: ((error?: string, result?: Reply) => void) | undefined;
+  function close(message = "Tool unavailable. Start a new turn.") {
+    if (closed) return;
+    closed = true;
+    port1.onmessage = port1.onmessageerror = null;
     port1.close();
-    worker.terminate();
-    URL.revokeObjectURL(url);
+    port2.close();
+    worker.close();
+    pending?.(message);
   }
-  signal.addEventListener("abort", close, { once: true });
+  port1.onmessageerror = () => close("Invalid tool response.");
+  function idle({ data }: MessageEvent) {
+    if (data?.jsonrpc === "2.0" && data.method === "notifications/tools/list_changed") close();
+  }
+  port1.onmessage = idle;
   // Only this private port is serviced. Standard command RPCs, including
   // direct writes, HTTP, clipboard and navigation, are intentionally absent.
-  worker.postMessage(
+  worker.post(
     { type: "beam.mcp", name: id, version: bundle.version, preferences: bundle.preferences },
     [port2],
   );
@@ -79,30 +83,30 @@ export async function connection(provider: Provider, scope: Scope) {
     throw Error("Unsupported tool read.");
   }
   function rpc(method: string, params: object = {}, overlay: Overlay = new Map()) {
-    if (invalid) throw Error("Tool unavailable. Start a new turn.");
+    if (closed || pending) throw Error("Tool unavailable. Start a new turn.");
     const request = ++seq;
     return new Promise<Reply>((resolve, reject) => {
       signal.throwIfAborted();
       let reads = 0;
-      const abort = () => finish("Tool interrupted.");
-      const timer = window.setTimeout(() => finish("Tool timed out."), 15000);
-      signal.addEventListener("abort", abort, { once: true });
+      pending = finish;
+      const cancel = worker.timeout(() => finish("Tool timed out."), 15000);
       function finish(error?: string, result?: Reply) {
-        window.clearTimeout(timer);
-        signal.removeEventListener("abort", abort);
-        port1.onmessage = null;
+        if (pending !== finish) return;
+        pending = undefined;
+        cancel();
+        if (!closed) port1.onmessage = idle;
         if (error || !result) {
           close();
           reject(Error(error || "Missing result"));
         } else resolve(result);
       }
-      worker.onerror = () => finish("Tool worker failed.");
       port1.onmessage = async ({ data }) => {
         if (data?.read && method === "tools/call" && ++reads <= 32) {
           try {
-            port1.postMessage({ seq: data.seq, value: await read(data.read, overlay) });
+            const value = await read(data.read, overlay);
+            if (pending === finish) port1.postMessage({ seq: data.seq, value });
           } catch (e) {
-            port1.postMessage({ seq: data.seq, error: String(e) });
+            if (pending === finish) port1.postMessage({ seq: data.seq, error: String(e) });
           }
           return;
         }
@@ -110,19 +114,28 @@ export async function connection(provider: Provider, scope: Scope) {
           return finish("Invalid tool response.");
         finish(undefined, data.result);
       };
-      port1.postMessage({ jsonrpc: "2.0", id: request, method, params: { ...params, _meta: meta } });
+      try {
+        port1.postMessage({ jsonrpc: "2.0", id: request, method, params: { ...params, _meta: meta } });
+      } catch {
+        finish("Could not send tool request.");
+      }
     });
   }
   const info = await rpc("server/discover");
   if (
-    !info.supportedVersions?.includes(meta["io.modelcontextprotocol/protocolVersion"]) ||
+    !Array.isArray(info.supportedVersions) ||
+    !info.supportedVersions.includes(meta["io.modelcontextprotocol/protocolVersion"]) ||
     !info.capabilities?.tools
   ) {
     close();
     throw Error("Incompatible tool server.");
   }
   const { tools } = await rpc("tools/list");
-  if (!Array.isArray(tools) || tools.length > 32 || JSON.stringify(tools).length > 64000) {
+  try {
+    if (!Array.isArray(tools) || tools.length > 32 || JSON.stringify(tools).length > 64000) {
+      throw Error("Invalid tool catalog.");
+    }
+  } catch {
     close();
     throw Error("Invalid tool catalog.");
   }

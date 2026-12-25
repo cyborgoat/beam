@@ -73,13 +73,15 @@ export function usePluginKeyboard({ enabled, view, overlay, hasEditor, filter, a
 
     if (!view || overlay) return;
 
-    if (view.kind === "form" && (matchesShortcut(event, shortcuts.submit) ||
-        matchesShortcut(event, activePrimaryAction?.action.keybinding))) {
-      event.preventDefault();
-      const action = footerAction?.keybinding === shortcuts.submit && matchesShortcut(event, shortcuts.submit)
-        ? footerAction : activePrimaryAction?.action;
-      if (!event.repeat && action) dispatchAction(action);
-      return;
+    if (view.kind === "form") {
+      const submit = matchesShortcut(event, shortcuts.submit);
+      if (submit || matchesShortcut(event, activePrimaryAction?.action.keybinding)) {
+        event.preventDefault();
+        const action = submit && footerAction?.keybinding === shortcuts.submit
+          ? footerAction : activePrimaryAction?.action;
+        if (!event.repeat && action) dispatchAction(action);
+        return;
+      }
     }
 
     const element = event.target instanceof HTMLElement ? event.target : null;
@@ -96,21 +98,14 @@ export function usePluginKeyboard({ enabled, view, overlay, hasEditor, filter, a
       if (!event.repeat) dispatchAction(sampler);
       return;
     }
-    if (editing && view.sensitiveSession && matchesShortcut(event, "mod+KeyL")) {
-      const lock = boundAction(event, availableActions);
-      if (lock) {
-        event.preventDefault();
-        if (!event.repeat) dispatchAction(lock.action, lock.itemId);
-        return;
-      }
-    }
-    if (!editing && canRunActionShortcut(event, element === searchInputRef.current ? searchInputRef.current : null)) {
-      const bound = boundAction(event, availableActions);
-      if (bound) {
-        event.preventDefault();
-        if (!event.repeat) dispatchAction(bound.action, bound.itemId);
-        return;
-      }
+    const allowShortcut = editing
+      ? view.sensitiveSession && matchesShortcut(event, "mod+KeyL")
+      : canRunActionShortcut(event, element === searchInputRef.current ? searchInputRef.current : null);
+    const bound = allowShortcut && boundAction(event, availableActions);
+    if (bound) {
+      event.preventDefault();
+      if (!event.repeat) dispatchAction(bound.action, bound.itemId);
+      return;
     }
 
     if (view.kind === "form" || editing || element?.closest("button, a")) return;

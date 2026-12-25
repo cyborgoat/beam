@@ -389,18 +389,14 @@ export function viewError(v: unknown) {
 export function validMessage(v: unknown): v is WorkerToHostMessage {
   if (
     !object(v) ||
-    !optional(v.eventId, (id) => typeof id === "number" && Number.isSafeInteger(id) && id >= 0)
+    !optional(v.eventId, (id) => typeof id === "number" && Number.isSafeInteger(id) && id > 0)
   )
     return false;
   switch (v.type) {
     case "checkpoint":
       return Number.isSafeInteger(v.id) && strings(v, "snapshot", "error");
     case "ready":
-      return (
-        (v.protocolVersion === undefined || v.protocolVersion === 1) &&
-        optional(v.acknowledgesEvents, (a) => typeof a === "boolean") &&
-        optional(v.capabilities, (c) => array(c, text))
-      );
+      return v.protocolVersion === 1 && v.acknowledgesEvents === true;
     case "error":
       return text(v.message);
     case "render":

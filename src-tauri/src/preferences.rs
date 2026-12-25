@@ -113,6 +113,7 @@ pub struct Preferences {
     open_at_login: bool,
     can_set_open_at_login: bool,
     tutorial_completed: bool,
+    reset_ui: bool,
     section: PreferencesSection,
 }
 
@@ -126,6 +127,7 @@ fn open_at_login_enabled(app: &AppHandle) -> bool {
 
 struct Settings {
     data: Preferences,
+    reset_ui: bool,
     stored_launcher_shortcuts: StoredLauncherShortcuts,
     active: Option<Shortcut>,
 }
@@ -157,12 +159,12 @@ fn register_first(
     })
 }
 
-fn default_launcher_shortcut(action: LauncherHotkey) -> Shortcut {
-    #[cfg(target_os = "macos")]
-    let primary = Modifiers::SUPER;
-    #[cfg(not(target_os = "macos"))]
-    let primary = Modifiers::CONTROL;
-
+fn default_launcher_shortcut(action: LauncherHotkey, mac: bool) -> Shortcut {
+    let primary = if mac {
+        Modifiers::SUPER
+    } else {
+        Modifiers::CONTROL
+    };
     match action {
         LauncherHotkey::SearchWeb => Shortcut::new(Some(primary), Code::Enter),
         LauncherHotkey::Actions => Shortcut::new(Some(primary), Code::KeyK),
@@ -197,10 +199,19 @@ fn parse_shortcut(text: &str, reserve_navigation: bool) -> Result<Shortcut, Stri
 }
 
 fn resolve_launcher_shortcuts(stored: &StoredLauncherShortcuts) -> LauncherShortcuts {
+    resolve_for_platform(stored, cfg!(target_os = "macos"))
+}
+
+#[cfg(debug_assertions)]
+pub(crate) fn launcher_defaults(mac: bool) -> LauncherShortcuts {
+    resolve_for_platform(&StoredLauncherShortcuts::default(), mac)
+}
+
+fn resolve_for_platform(stored: &StoredLauncherShortcuts, mac: bool) -> LauncherShortcuts {
     let resolve = |action: LauncherHotkey, raw: &Option<String>| {
         raw.as_deref()
             .and_then(|text| parse_shortcut(text, true).ok())
-            .unwrap_or_else(|| default_launcher_shortcut(action))
+            .unwrap_or_else(|| default_launcher_shortcut(action, mac))
             .to_string()
     };
     LauncherShortcuts {
@@ -230,7 +241,7 @@ fn ensure_unique_launcher_shortcuts(shortcuts: &LauncherShortcuts) -> Result<(),
 }
 
 impl PreferenceState {
-    pub fn load(app: &AppHandle, db: &Database) -> rusqlite::Result<Self> {
+    pub fn load(app: &AppHandle, db: &Database, reset_ui: bool) -> rusqlite::Result<Self> {
         let (appearance, configured_shortcut) = db.preferences()?;
         let opacity = db.opacity()?;
         let preferred_terminal = db.preferred_terminal()?;
@@ -244,7 +255,9 @@ impl PreferenceState {
         appearance.apply(app);
         Ok(Self {
             settings: Mutex::new(Settings {
+                reset_ui,
                 data: Preferences {
+                    reset_ui: false,
                     version: app.package_info().version.to_string(),
                     appearance,
                     opacity,
@@ -304,11 +317,16 @@ fn publish(app: &AppHandle, data: &Preferences) {
 
 #[tauri::command]
 #[specta::specta]
-pub fn preferences(app: AppHandle) -> Preferences {
+pub fn preferences(window: WebviewWindow) -> Preferences {
+    let app = window.app_handle();
     let state = app.state::<PreferenceState>();
     let mut settings = state.settings.lock().unwrap();
-    settings.data.open_at_login = open_at_login_enabled(&app);
-    settings.data.clone()
+    settings.data.open_at_login = open_at_login_enabled(app);
+    let mut result = settings.data.clone();
+    if window.label() == "main" {
+        result.reset_ui = std::mem::take(&mut settings.reset_ui);
+    }
+    result
 }
 
 #[tauri::command]
@@ -574,7 +592,8 @@ pub fn set_launcher_action_shortcut(
     shortcut: String,
 ) -> Result<Preferences, String> {
     let parsed = parse_shortcut(&shortcut, true)?;
-    let stored_value = (parsed != default_launcher_shortcut(action)).then(|| parsed.to_string());
+    let stored_value = (parsed != default_launcher_shortcut(action, cfg!(target_os = "macos")))
+        .then(|| parsed.to_string());
 
     let state = app.state::<PreferenceState>();
     let mut settings = state.settings.lock().unwrap();
@@ -663,7 +682,13 @@ mod tests {
     #[test]
     fn terminal_shortcut_cannot_duplicate_another_binding() {
         let stored = StoredLauncherShortcuts {
-            reveal: Some(default_launcher_shortcut(LauncherHotkey::OpenInTerminal).to_string()),
+            reveal: Some(
+                default_launcher_shortcut(
+                    LauncherHotkey::OpenInTerminal,
+                    cfg!(target_os = "macos"),
+                )
+                .to_string(),
+            ),
             ..Default::default()
         };
         assert!(ensure_unique_launcher_shortcuts(&resolve_launcher_shortcuts(&stored)).is_err());

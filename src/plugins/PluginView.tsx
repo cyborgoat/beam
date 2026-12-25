@@ -6,7 +6,8 @@ import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ListItem } from "@beam/plugin-sdk";
-import { ExternalLink, Check, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, Settings, X } from "lucide-react";
+import { Notice, PluginLoading, useToast } from "../ui/feedback";
+import { ExternalLink, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, Settings, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LauncherLock } from "../useLauncherLock";
 import { PendingOpen } from "../launcherActivation";
@@ -88,7 +89,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const [sideBusy, setSideBusy] = useState(false);
   const sidePanel = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const [toast, setToast] = useState("");
+  const { feedback, showToast } = useToast(1800);
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [multi, setMulti] = useState<RowSelection>();
   const [actionMenu, setActionMenu] = useState<ChatMenu>(null);
@@ -99,15 +100,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const [searchEdit, setSearchEdit] = useState<{ eventId: number; value: string; choice?: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
-  const toastTimerRef = useRef<number | undefined>(undefined);
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(""), 1800);
-  }, []);
-
-  useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
-
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
     usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden);
 
@@ -470,7 +462,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     pendingOpen.cancel();
     const step = backStep({
       overlay: filterOpen || !!actionMenu, selected: !!selectedIds, side: sideOpen,
-      query: searchValue, presentation: tab?.presentation, canGoBack: view ? view.canGoBack : false,
+      query: searchValue, presentation: tab?.presentation, canGoBack: view?.canGoBack,
       dirty: !discard && formDirty(),
     });
     switch (step) {
@@ -564,11 +556,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     >
       {chat ? <Ellipsis size={18} aria-hidden="true" /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
     </button>
-  );
-  const feedback = toast && (
-    <span className="launcher-toast" role="status" title={toast}>
-      <Check size={12} aria-hidden="true" /> <span>{toast}</span>
-    </span>
   );
 
   return <>
@@ -685,12 +672,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           view.status && <Status status={view.status} />}
         {filter.popover}
 
-        {!view && !error && (
-          <div className="empty-state ext-loading">
-            <LoaderCircle size={18} className="spin" aria-hidden="true" />
-            <p role="status">Loading {target.title}…</p>
-          </div>
-        )}
+        {!view && !error && <PluginLoading title={target.title} />}
 
         {view?.kind === "list" && (
           <div key={screen} className={previewId ? "ext-split" : "ext-list-only"}>
@@ -764,7 +746,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         </Suspense>
 
         {error && (view || stopped
-          ? <div className="notice ext-notice" role="alert">{error}</div>
+          ? <Notice plugin>{error}</Notice>
           : <PluginRecovery target={target} message={error} back={onPop}
               retry={() => void sessionRef.current?.refresh(true)} />)}
 

@@ -118,6 +118,8 @@ Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settin
 
 See [Plugins and commands](docs/plugins.md) for local installs, aliases, editor windows and troubleshooting. To build your own, follow [Build your first plugin](docs/build-a-plugin.md).
 
+To start over, open **Settings → General → Reset Beam**. You can [reset launcher settings or erase local Beam data](docs/configuration.md#reset-beam). Both options require confirmation and restart Beam.
+
 ## Development
 
 Run these commands from the repository root.

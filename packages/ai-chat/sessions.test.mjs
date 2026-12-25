@@ -15,7 +15,7 @@ function fixture() {
   const preferences = { "network.profileId": "local", endpoint: "http://localhost:1234/chat", model: "example" };
   const load = (overrides = {}, presentation, rerender = () => {}) => Sessions.load({
     presentation,
-    preferences: { ...preferences, ...overrides }, capabilities: ["chatSessions", "chatPanel"], storage, rerender,
+    preferences: { ...preferences, ...overrides }, capabilities: ["chatPanel"], storage, rerender,
   }, createChat().transport({ delayMs: 0, fallback: "Hello there" }));
   return { load, values, storage };
 }

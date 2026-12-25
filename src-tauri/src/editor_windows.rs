@@ -11,7 +11,7 @@ use specta::Type;
 use std::{
     fs,
     sync::{
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicU32, Ordering},
         Mutex,
     },
     time::Duration,
@@ -42,7 +42,16 @@ struct Pending {
 pub struct Windows {
     next: AtomicU32,
     pending: Mutex<Option<Pending>>,
-    quitting: AtomicBool,
+    shutdown: Mutex<Shutdown>,
+}
+
+#[derive(Default)]
+enum Shutdown {
+    #[default]
+    Idle,
+    Quit,
+    Reset(oneshot::Sender<()>),
+    Restart,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -211,7 +220,7 @@ pub(crate) async fn open_tab(
     };
     {
         let mut slot = state.pending.lock().unwrap();
-        if slot.is_some() || state.quitting.load(Ordering::SeqCst) {
+        if slot.is_some() || !matches!(*state.shutdown.lock().unwrap(), Shutdown::Idle) {
             return Err("Another window operation is in progress.".into());
         }
         *slot = Some(Pending {
@@ -322,10 +331,7 @@ pub fn close_plugin_window(window: WebviewWindow, cancel: bool) -> Result<(), St
         return Err("Not an editor window.".into());
     }
     if cancel {
-        window
-            .state::<Windows>()
-            .quitting
-            .store(false, Ordering::SeqCst);
+        window.state::<Windows>().cancel_close();
         return Ok(());
     }
     remember(&window);
@@ -340,7 +346,9 @@ fn ask_close(app: &AppHandle) -> bool {
     {
         let _ = w.unminimize();
         let _ = w.set_focus();
-        let _ = w.emit_to(label, "beam://editor-close", false);
+        if w.emit_to(label, "beam://editor-close", false).is_err() {
+            app.state::<Windows>().cancel_close();
+        }
         return true;
     }
     false
@@ -348,8 +356,65 @@ fn ask_close(app: &AppHandle) -> bool {
 
 pub fn request_quit(app: &AppHandle) -> bool {
     let state = app.state::<Windows>();
-    state.quitting.store(true, Ordering::SeqCst);
+    let mut shutdown = state.shutdown.lock().unwrap();
+    match *shutdown {
+        Shutdown::Reset(_) => return true,
+        Shutdown::Restart => return false,
+        _ => *shutdown = Shutdown::Quit,
+    }
+    drop(shutdown);
     ask_close(app)
+}
+
+// Use the normal save/discard prompts, but resume the Settings request instead
+// of exiting when the last editor closes. No reset is queued while waiting.
+pub async fn close_for_reset(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<Windows>();
+    let (done, wait) = oneshot::channel();
+    {
+        let transfer = state.pending.lock().unwrap();
+        let mut shutdown = state.shutdown.lock().unwrap();
+        if transfer.is_some() || !matches!(*shutdown, Shutdown::Idle) {
+            return Err("Wait for the current window operation to finish and try again.".into());
+        }
+        *shutdown = Shutdown::Reset(done);
+    }
+    if !ask_close(app) {
+        state.editors_closed();
+    }
+    wait.await
+        .map_err(|_| "Reset cancelled. No reset was scheduled.".to_owned())
+}
+
+impl Windows {
+    // Return true only for an ordinary Quit.
+    fn editors_closed(&self) -> bool {
+        let mut shutdown = self.shutdown.lock().unwrap();
+        match std::mem::take(&mut *shutdown) {
+            Shutdown::Quit => return true,
+            Shutdown::Reset(done) => {
+                if done.send(()).is_ok() {
+                    *shutdown = Shutdown::Restart;
+                }
+            }
+            Shutdown::Restart => *shutdown = Shutdown::Restart,
+            Shutdown::Idle => {}
+        }
+        false
+    }
+
+    // Dropping the waiting sender cancels the reset before it is recorded.
+    // Once every editor has closed, only a scheduling failure can cancel it.
+    fn cancel_close(&self) {
+        let mut shutdown = self.shutdown.lock().unwrap();
+        if !matches!(*shutdown, Shutdown::Restart) {
+            *shutdown = Shutdown::Idle;
+        }
+    }
+
+    pub fn cancel_restart(&self) {
+        *self.shutdown.lock().unwrap() = Shutdown::Idle;
+    }
 }
 
 // AppKit handles the default Close menu shortcut before the WebView sees it.
@@ -373,7 +438,11 @@ pub fn destroyed(app: &AppHandle, label: &str) {
         }
     }
     update_presence(app);
-    if state.quitting.load(Ordering::SeqCst) && !ask_close(app) {
+    let closing = matches!(
+        *state.shutdown.lock().unwrap(),
+        Shutdown::Quit | Shutdown::Reset(_)
+    );
+    if closing && !ask_close(app) && state.editors_closed() {
         app.exit(0);
     }
 }
@@ -424,4 +493,35 @@ pub fn install_quit_guard(app: &AppHandle) -> Result<(), &'static str> {
         return Err("Could not install the editor quit guard.");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_editors_only_completes_an_active_reset() {
+        let windows = Windows::default();
+        let (sender, mut waiting) = oneshot::channel();
+        *windows.shutdown.lock().unwrap() = Shutdown::Reset(sender);
+        windows.cancel_close();
+        assert!(matches!(
+            waiting.try_recv(),
+            Err(oneshot::error::TryRecvError::Closed)
+        ));
+        assert!(!windows.editors_closed());
+        let (sender, mut waiting) = oneshot::channel();
+        *windows.shutdown.lock().unwrap() = Shutdown::Reset(sender);
+        assert!(!windows.editors_closed());
+        assert!(waiting.try_recv().is_ok());
+        windows.cancel_close();
+        assert!(matches!(
+            *windows.shutdown.lock().unwrap(),
+            Shutdown::Restart
+        ));
+        windows.cancel_restart();
+        assert!(!windows.editors_closed());
+        *windows.shutdown.lock().unwrap() = Shutdown::Quit;
+        assert!(windows.editors_closed());
+    }
 }

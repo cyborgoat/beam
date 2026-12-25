@@ -111,9 +111,7 @@ pub fn open_plugin_settings_action(
         let registry = app.state::<Registry>();
         let config = registry.config.read().unwrap();
         let plugin = config
-            .plugins
-            .iter()
-            .find(|p| p.id() == plugin_id && p.fingerprint == revision && config.enabled(*p))
+            .session(&plugin_id, revision)
             .ok_or("Plugin changed or disabled. Reopen its settings.")?;
         let action = plugin.manifest.settings_action.as_ref().ok_or("Action unavailable.")?;
         serde_json::json!({
@@ -134,24 +132,18 @@ pub fn plugin_load_bundle(
 ) -> Result<PluginBundle, String> {
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
-    let plugin = config
-        .plugins
-        .iter()
-        .find(|p| p.manifest.id == plugin_id)
+    let plugin = config.plugin(&plugin_id)
         .ok_or("Plugin unavailable.")?;
     if !config.enabled(plugin) {
         return Err("Plugin is disabled.".into());
     }
-    let full_cmd_id = format!("beam.{plugin_id}/{command_id}");
     let settings_action = plugin.manifest.settings_action.as_ref()
         .is_some_and(|action| action.command_id == command_id);
-    if plugin.manifest.settings_view.as_deref() != Some(&command_id) && !settings_action && !plugin.manifest.commands.iter().any(|c| c.id == command_id) {
+    if plugin.manifest.settings_view.as_deref() != Some(&command_id)
+        && !settings_action
+        && plugin.enabled_command(&command_id, &config).is_none()
+    {
         return Err("Plugin command unavailable.".into());
-    }
-    if let Some(opts) = config.options.commands.get(&full_cmd_id) {
-        if !opts.enabled {
-            return Err("Plugin command is disabled.".into());
-        }
     }
     let code = plugin.read_bundle_code()?;
     let preferences = plugin.manifest.preferences.iter()
@@ -291,7 +283,10 @@ mod tests {
             let exact: Vec<_> = rows.iter()
                 .filter(|row| row.exact || row.plugin_match == Some(PluginMatch::Entry)).collect();
             assert_eq!(exact.len(), 1, "{query}");
-            assert_eq!(exact[0].id, plugin.command_full_id(command));
+            assert_eq!(
+                exact[0].id,
+                crate::plugins::command_id(plugin.id(), command)
+            );
             assert_eq!(exact[0].exact, command == "add");
             assert_eq!(exact[0].alias_hint.as_deref(), (command == "add").then_some("rec"));
         }
@@ -367,43 +362,22 @@ mod tests {
     }
 
     #[test]
-    fn user_plugin_overrides_bundled_plugin_and_falls_back_when_removed() {
+    fn discovery_ignores_other_resource_folders() {
         let dir = tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
         write_sample_plugin(
-            &paths.bundled_dir.join("fixture"),
+            &paths.builtin_dir.join("fixture"),
             "fixture",
-            "Bundled Record",
+            "Resource",
             "dist/index.js",
         );
         let (plugins, errors) = discover_plugins(&paths);
         assert!(errors.is_empty());
-        assert_eq!(plugins.len(), 1);
-        assert_eq!(plugins[0].manifest.name, "Bundled Record");
-        assert_eq!(plugins[0].source, PluginSource::Bundled);
-        assert!(!plugins[0].overriding_bundled);
-
-        write_sample_plugin(
-            &paths.user_dir.join("fixture"),
-            "fixture",
-            "Hot-Swapped Record",
-            "dist/index.js",
-        );
-        let (plugins, errors) = discover_plugins(&paths);
-        assert!(errors.is_empty());
-        assert_eq!(plugins.len(), 1);
-        assert_eq!(plugins[0].manifest.name, "Hot-Swapped Record");
-        assert_eq!(plugins[0].source, PluginSource::User);
-        assert!(plugins[0].overriding_bundled);
-
-        fs::remove_dir_all(paths.user_dir.join("fixture")).unwrap();
-        let (plugins, _) = discover_plugins(&paths);
-        assert_eq!(plugins[0].manifest.name, "Bundled Record");
-        assert_eq!(plugins[0].source, PluginSource::Bundled);
+        assert!(plugins.is_empty());
     }
 
     #[test]
@@ -411,7 +385,7 @@ mod tests {
         use crate::plugins::{apply_change, PluginChange};
         let dir = tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
@@ -452,39 +426,41 @@ mod tests {
     }
 
     #[test]
-    fn removal_persists_until_reinstall_and_restore_keeps_data() {
+    fn uninstall_removes_package_and_can_preserve_data_for_reinstall() {
         let dir = tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
         let file = dir.path().join("beam.sqlite");
         let mut db = Database::open(&file).unwrap();
-        write_sample_plugin(
-            &paths.bundled_dir.join("fixture"),
-            "fixture",
-            "Record",
-            "dist/index.js",
-        );
         let data = paths.data_dir.join("fixture");
         fs::create_dir_all(&data).unwrap();
         db.plugin_kv_set("fixture", "items", "[]").unwrap();
-        for (purge, hide) in [(false, false), (false, true), (true, true)] {
+        db.0.execute_batch(
+            "INSERT INTO favorites (id) VALUES ('beam.fixture/list'),
+              ('beam.core/configure/fixture'), ('beam.core/configure/fixture-two');",
+        )
+        .unwrap();
+        for purge in [false, true] {
             write_sample_plugin(
                 &paths.user_dir.join("fixture"),
                 "fixture",
-                "Override",
+                "Record",
                 "dist/index.js",
             );
-            db.clear_plugin_uninstalled("fixture").unwrap();
             let registry = Registry::with_paths(&db, paths.clone()).unwrap();
             assert!(registry.is_plugin_installed("fixture"));
-            remove_plugin(&registry, &mut db, "fixture", purge, hide).unwrap();
+            remove_plugin(&registry, &mut db, "fixture", purge).unwrap();
             assert!(!paths.user_dir.join("fixture").exists());
             db = Database::open(&file).unwrap();
             let reopened = Registry::with_paths(&db, paths.clone()).unwrap();
-            assert_eq!(reopened.is_plugin_installed("fixture"), !hide);
+            assert!(!reopened.is_plugin_installed("fixture"));
+            let count: i32 =
+                db.0.query_row("SELECT COUNT(*) FROM favorites", [], |r| r.get(0))
+                    .unwrap();
+            assert_eq!(count, if purge { 1 } else { 3 });
             assert_eq!(data.exists(), !purge);
             assert_eq!(db.plugin_kv_get("fixture", "items").unwrap().is_some(), !purge);
         }
@@ -519,7 +495,7 @@ mod tests {
         assert!(db.plugin_file_get("fixture", "f1").unwrap().is_some());
 
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
@@ -530,16 +506,7 @@ mod tests {
             "dist/index.js",
         );
         let registry = Registry::with_paths(&db, paths).unwrap();
-        remove_plugin(&registry, &mut db, "fixture", true, true).unwrap();
-        assert_eq!(
-            db.0.query_row(
-                "SELECT count(*) FROM uninstalled_plugins WHERE id='fixture'",
-                [],
-                |row| row.get::<_, i32>(0)
-            )
-            .unwrap(),
-            1
-        );
+        remove_plugin(&registry, &mut db, "fixture", true).unwrap();
         assert!(db.plugin_file_get("fixture", "f1").unwrap().is_none());
         assert!(db.plugin_kv_get("fixture", "items").unwrap().is_none());
         assert_eq!(

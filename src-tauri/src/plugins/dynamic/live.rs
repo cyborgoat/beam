@@ -11,10 +11,10 @@ pub(super) fn search_identity(bytes: &[u8]) -> String {
 #[derive(Clone, Serialize, Deserialize, Debug, Type)]
 #[serde(deny_unknown_fields)]
 pub struct DynamicItem {
-    id: String,
+    pub(in crate::plugins) id: String,
     name: String,
     alias: String,
-    enabled: bool,
+    pub(in crate::plugins) enabled: bool,
     icon: String,
     data: String,
     version: u32,
@@ -23,7 +23,7 @@ pub struct DynamicItem {
 impl DynamicItem {
     pub(crate) fn command(&self, plugin: &str) -> CommandSetting {
         CommandSetting {
-            id: format!("beam.{plugin}/{}", self.id),
+            id: crate::plugins::command_id(plugin, &self.id),
             name: self.name.clone(),
             options: CommandOptions {
                 alias: self.alias.clone(),
@@ -175,10 +175,7 @@ pub(in crate::plugins) fn update_items(
     id: &str,
     change: ItemChange,
 ) -> Result<(), String> {
-    let plugin = config
-        .plugins
-        .iter()
-        .find(|p| p.id() == id)
+    let plugin = config.plugin(id)
         .ok_or("Missing plugin.")?;
     let items = config
         .items
@@ -265,6 +262,7 @@ pub fn plugin_search_items(
 
 #[derive(Serialize, Type)]
 pub struct LiveBundle {
+    command_prefix: String,
     id: String,
     name: String,
     icon: String,
@@ -297,13 +295,14 @@ pub fn live_search_bundles(
                 .commands
                 .iter()
                 .filter_map(|cmd| {
-                    let options = config.options.commands.get(&p.command_full_id(&cmd.id))?;
+                    let options = config.options.commands.get(&cmd.full_id)?;
                     options
                         .enabled
                         .then(|| (cmd.id.clone(), options.alias.clone()))
                 })
                 .collect();
             Some(LiveBundle {
+                command_prefix: crate::plugins::command_prefix(p.id()),
                 id: p.id().into(),
                 name: p.name().into(),
                 icon: p.icon().into(),
@@ -362,18 +361,9 @@ pub async fn live_search_action(
         let registry = app.state::<Registry>();
         let config = registry.config.read().unwrap();
         let plugin = config
-            .plugins
-            .iter()
-            .find(|p| p.id() == plugin_id && p.fingerprint == revision && config.enabled(*p))
+            .session(&plugin_id, revision)
             .ok_or("Plugin unavailable.")?;
-        let declared = plugin.manifest.commands.iter().any(|c| {
-            c.id == id
-                && config
-                    .options
-                    .commands
-                    .get(&plugin.command_full_id(&id))
-                    .is_some_and(|o| o.enabled)
-        });
+        let declared = plugin.enabled_command(&id, &config).is_some();
         let registered = config
             .items
             .get(&plugin_id)

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { ResetPreferences } from "./ResetPreferences";
 import { RotateCcw } from "lucide-react";
-import { commands, type Preferences, type TerminalId, type TerminalOption } from "../bindings";
+import { commands, type Preferences, type TerminalOption } from "../bindings";
 import { defaultLauncherShortcuts, formatShortcut, formatShortcutParts } from "../preferences-client";
 import { ShortcutKeys } from "../ShortcutKeys";
-import { Button, ConfirmDialog, Switch } from "../ui/controls";
+import { Button, ConfirmDialog, Select, Switch } from "../ui/controls";
 import { rankingOptions, type searchSettings } from "../settingsSearch";
 import type { useShortcutRecording } from "./useShortcutRecording";
 
@@ -32,7 +33,14 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
       ({ key }) => settings.launcher_shortcuts[key].toLowerCase() !== defaultLauncherShortcuts[key].toLowerCase(),
     );
 
-  const selectedTerminal = terminals?.find((terminal) => terminal.id === settings.preferred_terminal);
+  const terminalOptions = new Map((terminals ?? []).map(option => [option.id as string, option]));
+  if (!terminalOptions.has("automatic")) {
+    terminalOptions.set("automatic", { id: "automatic", label: "Automatic", available: true });
+  }
+  if (!terminalOptions.has(settings.preferred_terminal)) {
+    terminalOptions.set(settings.preferred_terminal, { id: settings.preferred_terminal,
+      label: terminalDiscoveryError ? "Saved terminal" : "Detecting terminals…", available: false });
+  }
 
   useEffect(() => {
     if (!showTerminal) return;
@@ -205,30 +213,20 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
               </div>
             )}
             {showTerminal && (
-              <label className="hotkey-row">
+              <div className="hotkey-row">
                 <span className="hotkey-row-title">Default terminal</span>
-                <select
-                  className="terminal-select"
-                  value={settings.preferred_terminal}
+                <Select label="Default terminal" options={[...terminalOptions.keys()]} value={settings.preferred_terminal}
                   disabled={busy || recording || (!terminals && !terminalDiscoveryError)}
-                  onChange={(event) => {
-                    const terminal = event.target.value as TerminalId;
-                    void run(() => commands.setPreferredTerminal(terminal));
+                  optionDisabled={id => !terminalOptions.get(id)?.available}
+                  renderOption={id => {
+                    const option = terminalOptions.get(id);
+                    return option?.available || !terminals ? option?.label : option?.label + " (Unavailable)";
                   }}
-                >
-                  {!terminals && <option value="automatic">Automatic</option>}
-                  {!selectedTerminal && settings.preferred_terminal !== "automatic" && (
-                    <option value={settings.preferred_terminal} disabled>
-                      {terminalDiscoveryError ? "Saved terminal" : "Detecting terminals…"}
-                    </option>
-                  )}
-                  {terminals?.map(({ id, label, available }) => (
-                    <option key={id} value={id} disabled={!available}>
-                      {available ? label : `${label} (Unavailable)`}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={id => {
+                    const option = terminalOptions.get(id);
+                    if (option?.available) void run(() => commands.setPreferredTerminal(option.id));
+                  }} />
+              </div>
             )}
             {terminalDiscoveryError && <p className="preference-feedback" role="alert">{terminalDiscoveryError}</p>}
           </div>
@@ -258,6 +256,8 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
           </div>
         </>
       )}
+      {matches.showReset && <ResetPreferences disabled={busy || recording}
+        first={!showHotkeys && !showRanking && !showStartup && !showTutorial} />}
     </>
   );
 }

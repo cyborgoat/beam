@@ -3,6 +3,28 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 const PROFILES: &str = "network.connections";
 
+// Include inactive profiles and data retained after uninstall. No credentials
+// are read into the database or passed to the webview.
+pub(super) fn saved_slots(db: &Connection) -> Result<Vec<(String, String)>, String> {
+    let mut stmt = db
+        .prepare("SELECT module, value FROM plugin_preferences WHERE key=?1")
+        .map_err(crate::error_message)?;
+    let mut rows = stmt.query([PROFILES]).map_err(crate::error_message)?;
+    let mut slots = Vec::new();
+    while let Some(row) = rows.next().map_err(crate::error_message)? {
+        let id: String = row.get(0).map_err(crate::error_message)?;
+        let value: String = row.get(1).map_err(crate::error_message)?;
+        let profiles =
+            serde_json::from_str::<Vec<Profile>>(&value).map_err(crate::error_message)?;
+        for profile in profiles {
+            if profile.key_saved {
+                slots.push((id.clone(), profile.slot()));
+            }
+        }
+    }
+    Ok(slots)
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Profile {
     pub id: String,
@@ -252,6 +274,29 @@ impl Options {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn erase_includes_inactive_saved_profiles_without_a_loaded_plugin() {
+        let db = Database::open(std::path::Path::new(":memory:")).unwrap();
+        let saved = |id: &str| Profile {
+            id: id.into(),
+            key_saved: true,
+            ..Default::default()
+        };
+        Options::persist_profiles(
+            &db.0,
+            "fixture",
+            &[saved("active"), Profile::default(), saved("other")],
+        )
+        .unwrap();
+        assert_eq!(
+            saved_slots(&db.0).unwrap(),
+            [
+                ("fixture".into(), "endpoint:active".into()),
+                ("fixture".into(), "endpoint:other".into()),
+            ]
+        );
+    }
 
     #[test]
     fn switching_and_renaming_preserve_settings_and_isolate_credentials() {

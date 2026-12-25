@@ -148,8 +148,8 @@ export function usePlugins() {
     }
   }
 
-  function uninstallPlugin(pluginId: string, purgeData: boolean, hideBundled = true) {
-    return runPluginAction(() => commands.uninstallPlugin(pluginId, purgeData, hideBundled));
+  function uninstallPlugin(pluginId: string, purgeData: boolean) {
+    return runPluginAction(() => commands.uninstallPlugin(pluginId, purgeData));
   }
 
   const pending = new Set(transfers.filter(t => !["complete", "failed"].includes(t.progress.stage)).map(t => t.entry.id));

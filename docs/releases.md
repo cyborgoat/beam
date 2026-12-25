@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.1.23` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.24` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.1.23` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.23`, the tag is `v0.1.23`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.24`, the tag is `v0.1.24`.
 
 ```sh
-git tag -a v0.1.23 -m "Beam v0.1.23"
-git push upstream v0.1.23
+git tag -a v0.1.24 -m "Beam v0.1.24"
+git push upstream v0.1.24
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -44,6 +44,13 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+### Beam 0.1.24
+
+- Choose **Reset Settings** in **Settings → General** to start over with your plugins and their data intact. **Erase All Data** also removes downloaded plugins, saved data and connection keys. Both choices require confirmation and restart Beam. Updating Beam keeps your data.
+- Favorites load faster and stay pinned when a command is renamed. Keyboard shortcuts and the Actions menu now act on the same result.
+- Beam AI stays built in. When you uninstall a downloaded plugin, you can keep its data for a later reinstall or delete it. The Restore Bundled option has been removed.
+- Beam stops plugin workers when their work ends or is canceled. Escape returns to the launcher from a plugin’s main screen and goes back one screen in nested views.
 
 ### Beam 0.1.23
 

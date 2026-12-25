@@ -59,7 +59,13 @@ interface PresentationContext {
   openDocuments: readonly string[];
 }
 
-export interface CommandContext extends PresentationContext {
+export interface RenderContext extends PresentationContext {
+  commandId: string;
+  preferences: Record<string, string>;
+  capabilities: readonly string[];
+}
+
+export interface CommandContext extends RenderContext {
   tabs: {
     open(documentId: string): Promise<void>;
     create(): Promise<void>;
@@ -67,10 +73,7 @@ export interface CommandContext extends PresentationContext {
   };
   http(url: string, options?: HttpOptions): Promise<{ status: number; body: string }>;
   readCalendar(fileId: string): Promise<string>;
-  commandId: string;
   argument: string | null;
-  preferences: Record<string, string>;
-  capabilities: readonly string[];
   notes: ReturnType<typeof notesApi>;
   searchItems: {
     list(): Promise<SearchItem[]>;
@@ -85,12 +88,6 @@ export interface CommandContext extends PresentationContext {
   popToRoot(): Promise<void>;
   closeLauncher(): Promise<void>;
   rerender(): void;
-}
-
-export interface RenderContext extends PresentationContext {
-  commandId: string;
-  preferences: Record<string, string>;
-  capabilities: readonly string[];
 }
 
 export interface CommandHandler<State> {
@@ -323,5 +320,5 @@ export function definePlugin(definition: PluginDefinition): void {
       });
   };
 
-  scope.postMessage({ type: "ready", protocolVersion: 1, capabilities: ["eventAck", "standaloneWindow"], acknowledgesEvents: true });
+  scope.postMessage({ type: "ready", protocolVersion: 1, acknowledgesEvents: true });
 }

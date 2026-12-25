@@ -315,23 +315,9 @@
   letter-spacing: -.01em;
 }
 
-.terminal-select {
-  min-height: 26px;
-  max-width: 55%;
-  padding: 0 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-  background-color: var(--window);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 400;
-}
+.hotkey-row .ui-select-trigger { max-width: 55%; }
 
-.terminal-select:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
+.erase-confirmation { display: grid; gap: 6px; font-size: 13px; }
 
 .hotkey-controls {
   display: inline-flex;

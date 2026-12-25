@@ -1,3 +1,4 @@
+import { Notice } from "../ui/feedback";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Component } from "react";
@@ -303,7 +304,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         <button className="icon-button" aria-label="Open document" title="Open document"
           onClick={() => this.add("picker")}><Search size={16}/></button>
       </div>}
-      {error && <div role="alert" className="notice">{error}<button onClick={() => this.setState({error: undefined})}>Dismiss</button></div>}
+      {error && <Notice>{error}<button onClick={() => this.setState({error: undefined})}>Dismiss</button></Notice>}
       {tabs.map(page => <section key={page.key} role={page.meta?.panel ? "region" : "tabpanel"} id={"page-" + page.key}
         aria-label={page.meta?.panel ? label(page) : undefined} aria-labelledby={page.meta?.panel ? undefined : "tab-" + page.key}
         className="editor-page" hidden={page !== active} inert={closing || !!picker}>

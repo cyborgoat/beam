@@ -5,11 +5,11 @@ import { PluginBrowser } from "./PluginSettings";
 import { usePlugins } from "./plugins/usePlugins";
 import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
-import { Check, Info, FolderOpen, LayoutGrid, Monitor, Puzzle, Search, Settings2, X } from "lucide-react";
+import { Info, FolderOpen, LayoutGrid, Monitor, Puzzle, Search, Settings2, X } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { commands, type Preferences, type PreferencesSection } from "./bindings";
 import { applyUiOpacity, errorMessage, mac } from "./preferences-client";
-import { ShortcutKeys } from "./ShortcutKeys";
+import { useToast } from "./ui/feedback";
 import { matchesSearch, searchSettings } from "./settingsSearch";
 import { GeneralPreferences } from "./preferences/GeneralPreferences";
 import { AppearancePreferences } from "./preferences/AppearancePreferences";
@@ -40,11 +40,10 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const moduleId = section === "ai_tools" ? AI_CHAT_ID : typeof section === "object" ? section.plugin : undefined;
   const [widgetBranches, setWidgetBranches] = useState<Record<string, boolean>>({});
   const [navQuery, setNavQuery] = useState("");
-  const [toast, setToast] = useState<{ label: string; keys?: string[] } | null>(null);
+  const { feedback, showToast } = useToast(2400, "preferences");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [opacityDraft, setOpacityDraft] = useState<number | null>(null);
-  const toastTimer = useRef<number | undefined>(undefined);
   const opacityQueue = useRef<{ pending: number | null; saving: boolean }>({ pending: null, saving: false });
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -108,14 +107,6 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
       }
     })();
   }
-
-  function showToast(label: string, keys?: string[]) {
-    setToast({ label, keys });
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
-  }
-
-  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   async function run(action: () => Promise<Preferences>, onSuccess?: (updated: Preferences) => void) {
     setBusy(true);
@@ -244,13 +235,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
         {sectionVisible && section === "about" && <AboutPreferences version={settings.version}/>}
       </div>
       {shortcuts.dialog}
-      {toast && (
-        <div className="preferences-toast" role="status" aria-live="polite">
-          <Check size={14} className="preferences-toast-icon" aria-hidden="true" />
-          <span>{toast.label}</span>
-          {toast.keys && <ShortcutKeys keys={toast.keys} />}
-        </div>
-      )}
+      {feedback}
     </main>
   );
 }

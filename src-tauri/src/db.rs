@@ -98,13 +98,16 @@ impl Database {
              CREATE TABLE IF NOT EXISTS plugin_installs (id TEXT PRIMARY KEY, source TEXT NOT NULL, version TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_operations (id TEXT PRIMARY KEY, had_user INTEGER NOT NULL, committed INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS plugin_registry (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS uninstalled_plugins (id TEXT PRIMARY KEY NOT NULL);
-             CREATE TABLE IF NOT EXISTS favorites (id TEXT PRIMARY KEY, command_name TEXT);
+             CREATE TABLE IF NOT EXISTS favorites (id TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS entries (
                 path TEXT PRIMARY KEY NOT NULL,
                 name TEXT NOT NULL,
                 kind TEXT NOT NULL CHECK (kind IN ('app', 'file', 'folder'))
+             );
+             CREATE TABLE IF NOT EXISTS reset_request (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                erase INTEGER NOT NULL CHECK (erase IN (0, 1))
              );
              CREATE TABLE IF NOT EXISTS preferences (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -357,6 +360,24 @@ impl Database {
         items
     }
 
+    // Keep the complete pin order even for commands, live results and missing files.
+    pub fn favorite_items(&self) -> Result<(Vec<String>, Vec<ItemRecord>)> {
+        let mut statement = self.0.prepare(
+            "SELECT f.id, e.name, e.kind FROM favorites f
+             LEFT JOIN entries e ON e.path = f.id ORDER BY f.rowid DESC",
+        )?;
+        let mut rows = statement.query([])?;
+        let mut ids = Vec::new();
+        let mut records = Vec::new();
+        while let Some(row) = rows.next()? {
+            if !matches!(row.get_ref(2)?, rusqlite::types::ValueRef::Null) {
+                records.push(read_item(row)?);
+            }
+            ids.push(row.get(0)?);
+        }
+        Ok((ids, records))
+    }
+
     pub fn item(&self, path: &str) -> Result<Option<ItemRecord>> {
         self.0
             .query_row(
@@ -416,6 +437,21 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    #[test]
+    fn favorites_preserve_order_and_join_only_current_index_records() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        db.0.execute_batch(
+            "INSERT INTO entries VALUES ('/a','Updated','file'), ('/b','Other','folder');
+             INSERT INTO favorites (id) VALUES ('/a'), ('beam.core/settings'), ('/gone');",
+        )
+        .unwrap();
+        let (ids, records) = db.favorite_items().unwrap();
+        assert_eq!(ids, ["/gone", "beam.core/settings", "/a"]);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].name, "Updated");
+        assert_eq!(records[0].path, "/a");
+    }
 
     #[test]
     fn persists_search_filters_and_shortcuts() {

@@ -51,7 +51,6 @@ function activityOf(message: UIMessage, liveParts?: UIMessage["parts"]) {
 async function newChat(ctx: CommandContext, fresh = false) {
   const { endpoint, model } = ctx.preferences;
   const setupRequired =
-    !ctx.capabilities.includes("networkEndpoint") ||
     !ctx.preferences["network.profileId"] ||
     !endpoint?.trim() ||
     !model?.trim();
@@ -119,8 +118,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
           role: message.role,
           mentions: context?.mentions,
           textFiles: context?.textFiles?.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
-          body:
-            !body && !ctx.capabilities.includes("chatActivity") && activity.length ? "Model activity…" : body,
+          body,
           bodyFormat: message.role === "assistant" ? "markdown" : "text",
           activity,
           activityLabel: activityLabel(activity),

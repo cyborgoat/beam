@@ -23,14 +23,12 @@ definePlugin({
         return {
           kind: "detail",
           title: "Counter",
-          canGoBack: false,
           metadata: [{ label: "Count", value: String(count) }],
           primaryAction: increment,
           actions: [increment],
         };
       },
-      async onEvent(event, state, ctx) {
-        if (event.type === "pop") return ctx.popToRoot();
+      onEvent(event, state) {
         if (event.type === "action" && event.actionId === increment.id) {
           return { count: state.count + 1 };
         }
@@ -51,6 +49,10 @@ Run `pnpm build` and reinstall the archive. Open the original starter command. P
 | `onEvent(event, state, ctx)` | Handle user actions and return the next state. Match the event type before reading action-specific fields. |
 
 In the counter, the action in the detail view and the event handler share the same ID. Without that match, pressing Enter won’t increment the count.
+
+The SDK sends a protocol version 1 ready message, serializes events and includes each event ID in its response. Use the SDK entry points to get this behavior automatically. The render context supplies presentation details, the command ID, preferences and host capabilities. Use the command context in `init` and `onEvent` for host operations.
+
+Omit `canGoBack` on a root view. When a command pushes a nested screen, set `canGoBack: true` and handle `pop` by returning to the preceding screen. See [navigation](plugin-developer-guide.md#workspace-views-and-controls).
 
 ## Pick a view
 

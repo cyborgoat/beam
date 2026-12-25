@@ -34,61 +34,93 @@ impl WidgetSpec {
         format!("{COMMAND_PREFIX}{}/pin", self.id)
     }
 
-    fn commands(&self) -> [(String, String, WidgetChange); 2] {
+    fn commands(&self) -> [WidgetCommand<'_>; 2] {
         [
-            (
-                self.visibility_key(),
-                format!("Toggle {} Widget", self.title),
-                WidgetChange::ToggleVisibility,
-            ),
-            (
-                self.pin_key(),
-                "Toggle Always on Top".into(),
-                WidgetChange::TogglePin,
-            ),
+            WidgetCommand {
+                spec: self,
+                key: self.visibility_key(),
+                title: format!("Toggle {} Widget", self.title),
+                change: WidgetChange::ToggleVisibility,
+            },
+            WidgetCommand {
+                spec: self,
+                key: self.pin_key(),
+                title: "Toggle Always on Top".into(),
+                change: WidgetChange::TogglePin,
+            },
         ]
+    }
+}
+
+pub(super) struct WidgetCommand<'a> {
+    spec: &'a WidgetSpec,
+    key: String,
+    title: String,
+    change: WidgetChange,
+}
+
+impl WidgetCommand<'_> {
+    fn matches(
+        &self,
+        plugin: &DynamicPlugin,
+        query: &str,
+    ) -> Option<crate::core::search::MatchTier> {
+        if let Some(tier) = crate::core::title::Title::new(&self.title).classify(query) {
+            return Some(tier);
+        }
+        let keywords = if matches!(self.change, WidgetChange::TogglePin) {
+            "pin unpin"
+        } else {
+            "show hide"
+        };
+        let text = format!(
+            "{} {} widget {} {keywords}",
+            plugin.name(),
+            self.spec.title,
+            self.title
+        )
+        .to_lowercase();
+        query
+            .split_whitespace()
+            .all(|word| text.contains(word))
+            .then_some(crate::core::search::MatchTier::Path)
+    }
+
+    pub(super) fn row(&self, plugin: &DynamicPlugin) -> CommandRow {
+        let subtitle = format!("{} · {} Widget", plugin.name(), self.spec.title);
+        let mut row = plugin.row(&self.key, &self.title, &subtitle, "Toggle");
+        row.source = plugin.source;
+        row.plugin_match = Some(PluginMatch::Command);
+        row.version = plugin.fingerprint;
+        row
+    }
+
+    pub(super) fn resolve(&self, plugin: &DynamicPlugin, query: &str) -> Option<Effect> {
+        self.matches(plugin, query)?;
+        Some(Effect::Widget {
+            plugin: plugin.id().into(),
+            widget: self.spec.id.clone(),
+            revision: plugin.fingerprint,
+            change: self.change,
+        })
     }
 }
 
 impl DynamicPlugin {
     pub(super) fn search_widgets(&self, query: &str, rows: &mut Vec<CommandRow>) {
-        for w in &self.manifest.widgets {
-            for (key, title, change) in w.commands() {
-                let keywords = if matches!(change, WidgetChange::TogglePin) {
-                    "pin unpin"
-                } else {
-                    "show hide"
-                };
-                let text =
-                    format!("{} {} widget {title} {keywords}", self.name(), w.title).to_lowercase();
-                let tier = crate::core::title::Title::new(&title).classify(query);
-                if tier.is_none() && !query.split_whitespace().all(|word| text.contains(word)) {
-                    continue;
-                }
-                let subtitle = format!("{} · {} Widget", self.name(), w.title);
-                let mut row = self.row(&key, &title, &subtitle, "Toggle");
-                row.source = self.source;
-                row.plugin_match = Some(PluginMatch::Command);
-                row.version = self.fingerprint;
-                row.match_tier = tier.unwrap_or(crate::core::search::MatchTier::Path);
+        for cmd in self.manifest.widgets.iter().flat_map(WidgetSpec::commands) {
+            if let Some(tier) = cmd.matches(self, query) {
+                let mut row = cmd.row(self);
+                row.match_tier = tier;
                 rows.push(row);
             }
         }
     }
 
-    pub(in crate::plugins) fn widget_command(&self, key: &str) -> Option<(String, Effect)> {
+    pub(super) fn widget_command(&self, key: &str) -> Option<WidgetCommand<'_>> {
         let (widget, _) = key.strip_prefix(COMMAND_PREFIX)?.split_once('/')?;
         let spec = self.manifest.widgets.iter().find(|w| w.id == widget)?;
-        let (_, name, change) = spec.commands().into_iter().find(|(id, _, _)| id == key)?;
-        Some((
-            name,
-            Effect::Widget {
-                plugin: self.id().into(),
-                widget: spec.id.clone(),
-                revision: self.fingerprint,
-                change,
-            },
-        ))
+        spec.commands().into_iter().find(|cmd| cmd.key == key)
     }
 }
 
@@ -156,10 +188,7 @@ fn saved(db: &Database) -> rusqlite::Result<Vec<Placement>> {
 }
 
 fn provider<'a>(config: &'a Config, p: &Placement) -> Option<(&'a DynamicPlugin, &'a WidgetSpec)> {
-    let plugin = config
-        .plugins
-        .iter()
-        .find(|plugin| plugin.id() == p.plugin && config.enabled(*plugin))?;
+    let plugin = config.enabled_plugin(&p.plugin)?;
     Some((
         plugin,
         plugin.manifest.widgets.iter().find(|w| w.id == p.widget)?,
@@ -229,10 +258,7 @@ pub fn widget_controls(
     let registry = window.state::<Registry>();
     let specs = {
         let config = registry.config.read().unwrap();
-        let Some(owner) = config
-            .plugins
-            .iter()
-            .find(|p| p.id() == plugin && p.fingerprint == revision && config.enabled(*p))
+        let Some(owner) = config.session(&plugin, revision)
         else {
             return Ok(vec![]);
         };
@@ -399,7 +425,7 @@ pub(crate) fn apply(
 pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
-    if let Some(p) = config.plugins.iter().find(|p| p.id() == plugin) {
+    if let Some(p) = config.plugin(plugin) {
         for w in p.manifest.widgets.iter().filter(|w| w.storage_key == key) {
             let _ = app.emit_to(
                 format!("{PREFIX}{plugin}:{}", w.id),
@@ -529,13 +555,9 @@ pub fn widget_open(
         let (plugin, _) = provider(&config, &p)
             .filter(|(plugin, _)| plugin.fingerprint == revision)
             .ok_or("Widget changed.")?;
-        if !plugin.manifest.commands.iter().any(|c| {
-            c.id == command_id && c.panel_id.is_none() && (argument.is_none() || c.accepts_argument)
-        }) || config
-            .options
-            .commands
-            .get(&plugin.command_full_id(&command_id))
-            .is_some_and(|o| !o.enabled)
+        if !plugin
+            .enabled_command(&command_id, &config)
+            .is_some_and(|c| c.panel_id.is_none() && (argument.is_none() || c.accepts_argument))
         {
             return Err("Command unavailable.".into());
         }
@@ -593,7 +615,7 @@ mod tests {
     fn widget_edits_are_scoped_versioned_and_opt_in() {
         let root = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: root.path().join("bundled"),
+            builtin_dir: root.path().join("resources"),
             user_dir: root.path().join("installed"),
             data_dir: root.path().join("data"),
         };
@@ -661,10 +683,7 @@ mod tests {
             widget, change: WidgetChange::ToggleVisibility, ..
         }) if widget == "card"));
         let favorites = registry.favorites(
-            vec![
-                (show.id.clone(), "Old name".into()),
-                (request.id.clone(), "Old pin".into()),
-            ],
+            &[show.id.clone(), request.id.clone()],
             vec![],
         );
         assert_eq!(favorites.commands[0].name, "Toggle Overview Widget");
@@ -695,7 +714,7 @@ mod tests {
             .write()
             .unwrap()
             .disabled
-            .push("fixture".into());
+            .insert("fixture".into());
         assert!(provider(&registry.config.read().unwrap(), &p).is_none());
         assert!(registry.resolve(&request).is_err());
         registry.config.write().unwrap().disabled.clear();
@@ -705,7 +724,7 @@ mod tests {
             db.plugin_kv_get("fixture", "items").unwrap().as_deref(),
             Some("one")
         );
-        remove_plugin(&registry, &mut db, "fixture", false, true).unwrap();
+        remove_plugin(&registry, &mut db, "fixture", false).unwrap();
         assert!(saved(&db).unwrap().is_empty());
     }
 }

@@ -1,9 +1,10 @@
 use super::*;
+use crate::{core::search::MatchTier, plugins::STALE_COMMAND};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginSource {
     Builtin,
-    Bundled,
     User,
 }
 
@@ -29,6 +30,8 @@ pub struct PluginCommandSpec {
     pub panel_id: Option<String>,
     #[serde(default = "default_accepts_argument")]
     pub accepts_argument: bool,
+    #[serde(skip)]
+    pub(super) full_id: String,
     #[serde(skip)]
     title: crate::core::title::Title,
     #[serde(skip)]
@@ -146,7 +149,7 @@ pub struct PluginLoadError {
 
 #[derive(Clone, Debug)]
 pub struct PluginPaths {
-    pub bundled_dir: PathBuf,
+    pub builtin_dir: PathBuf,
     pub user_dir: PathBuf,
     pub data_dir: PathBuf,
 }
@@ -159,9 +162,16 @@ impl PluginPaths {
         fs::create_dir_all(&user_dir).map_err(crate::error_message)?;
         fs::create_dir_all(&data_dir).map_err(crate::error_message)?;
 
-        let bundled_dir = resolve_bundled_dir(app);
+        #[cfg(debug_assertions)]
+        let builtin_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/plugins");
+        #[cfg(not(debug_assertions))]
+        let builtin_dir = app
+            .path()
+            .resource_dir()
+            .map_err(crate::error_message)?
+            .join("resources/plugins");
         Ok(Self {
-            bundled_dir,
+            builtin_dir,
             user_dir,
             data_dir,
         })
@@ -172,33 +182,6 @@ impl PluginPaths {
     }
 }
 
-fn resolve_bundled_dir(app: &AppHandle) -> PathBuf {
-    #[cfg(debug_assertions)]
-    {
-        let dev_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("resources")
-            .join("plugins");
-        if dev_dir.is_dir() {
-            return dev_dir;
-        }
-    }
-    if let Ok(resource_dir) = app.path().resource_dir() {
-        for candidate in [
-            resource_dir.join("resources").join("plugins"),
-            resource_dir.join("plugins"),
-        ] {
-            if candidate.is_dir() {
-                return candidate;
-            }
-        }
-    }
-    app.path()
-        .resource_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join("resources")
-        .join("plugins")
-}
-
 #[derive(Clone, Debug)]
 pub struct DynamicPlugin {
     pub manifest: PluginManifest,
@@ -207,7 +190,6 @@ pub struct DynamicPlugin {
     pub entry_path: PathBuf,
     pub icon_webp: Option<std::sync::Arc<str>>,
     pub source: PluginSource,
-    pub overriding_bundled: bool,
     pub fingerprint: u32,
     worker_digest: Option<[u8; 32]>,
     pub search_digest: Option<String>,
@@ -216,6 +198,88 @@ pub struct DynamicPlugin {
 fn worker_digest(code: &[u8]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     Sha256::digest(code).into()
+}
+
+// Search and invocation share one interpretation of titles, aliases and arguments.
+struct CommandQuery<'a> {
+    text: &'a str,
+    normalized: String,
+    group: Option<aliases::GroupMatch<'a>>,
+    primary: Option<&'a str>,
+    panel: Option<&'a str>,
+}
+
+struct CommandMatch<'a> {
+    exact: bool,
+    entry: bool,
+    hint: Option<String>,
+    tier: MatchTier,
+    argument: Option<&'a str>,
+}
+
+impl<'a> CommandQuery<'a> {
+    fn new(plugin: &'a DynamicPlugin, config: &'a Config, text: &'a str) -> Self {
+        let normalized = text.trim().to_lowercase();
+        let primary = plugin.primary_for_name(&normalized);
+        let panel = plugin.named_panel(&normalized, primary, config);
+        Self {
+            text,
+            normalized,
+            group: plugin.group_match(config, text),
+            primary,
+            panel,
+        }
+    }
+
+    fn match_command(&self, cmd: &PluginCommandSpec, config: &Config) -> Option<CommandMatch<'a>> {
+        let options = config.options.commands.get(&cmd.full_id);
+        if options.is_some_and(|o| !o.enabled) {
+            return None;
+        }
+        let id = Some(cmd.id.as_str());
+        let entry = self.group.is_none() && self.primary == id;
+        let mut hint = self.group.as_ref().and_then(|g| g.hint(&cmd.id));
+        // A favorite reopens by its title even if that starts with a group alias.
+        if self.group.is_some() && hint.is_none() && !self.text.eq_ignore_ascii_case(&cmd.name) {
+            return None;
+        }
+        let (exact, argument) = if let Some(group) = &self.group {
+            let exact = group.target == id;
+            (exact, exact.then_some(group.argument))
+        } else {
+            let arg = options.and_then(|opt| opt.named_argument(self.text, &cmd.name));
+            // A complete plugin or panel name must not become a shortcut argument.
+            let shortcut = arg.is_some_and(|s| s.is_empty() || (!entry && self.panel.is_none()));
+            if shortcut {
+                hint = options.map(|opt| opt.alias.clone());
+            }
+            (
+                shortcut || (!entry && self.panel == id),
+                arg.filter(|_| shortcut),
+            )
+        };
+        // Keep a group's declared command order.
+        let tier = if self.group.is_some() && hint.is_some() {
+            None
+        } else {
+            cmd.title.classify(&self.normalized)
+        };
+        if self.primary.is_none()
+            && !exact
+            && hint.is_none()
+            && tier.is_none()
+            && !crate::plugins::matches_lowercase_terms(&self.normalized, &cmd.search_text)
+        {
+            return None;
+        }
+        Some(CommandMatch {
+            exact,
+            entry: entry && !exact,
+            hint,
+            tier: tier.unwrap_or(MatchTier::Path),
+            argument: argument.filter(|s| !s.is_empty()),
+        })
+    }
 }
 
 impl DynamicPlugin {
@@ -253,33 +317,50 @@ impl DynamicPlugin {
     fn named_panel(&self, normalized: &str, primary: Option<&str>, config: &Config) -> Option<&str> {
         self.manifest.commands.iter().find(|cmd| {
             cmd.panel_id.is_some() && primary.map_or(normalized == cmd.title.lower, |id| id == cmd.id)
-                && config.options.commands.get(&self.command_full_id(&cmd.id)).is_some_and(|o| o.enabled)
+                && config.options.commands.get(&cmd.full_id).is_none_or(|o| o.enabled)
         }).map(|cmd| cmd.id.as_str())
     }
 
-    pub(super) fn command_full_id(&self, key: &str) -> String {
-        crate::plugins::command_id(self.id(), key)
-    }
-}
-
-impl Plugin for DynamicPlugin {
-    fn id(&self) -> &str {
-        &self.manifest.id
-    }
-
-    fn name(&self) -> &str {
-        &self.manifest.name
-    }
-
-    fn icon(&self) -> &str {
-        &self.manifest.icon
-    }
-
-    fn description(&self) -> &str {
-        &self.manifest.description
+    fn command_row(&self, cmd: &PluginCommandSpec) -> CommandRow {
+        let label = cmd.label.trim();
+        let mut row = self.row(
+            &cmd.id,
+            &cmd.name,
+            &cmd.subtitle,
+            if label.is_empty() {
+                "Open Command"
+            } else {
+                label
+            },
+        );
+        row.source = self.source;
+        row.version = self.fingerprint;
+        row.plugin_match = Some(PluginMatch::Command);
+        row
     }
 
-    fn fields(&self) -> Vec<Field> {
+    pub(super) fn enabled_command(&self, key: &str, config: &Config) -> Option<&PluginCommandSpec> {
+        self.manifest
+            .commands
+            .iter()
+            .find(|cmd| cmd.id == key)
+            .filter(|cmd| {
+                config
+                    .options
+                    .commands
+                    .get(&cmd.full_id)
+                    .is_none_or(|o| o.enabled)
+            })
+    }
+
+    pub(in crate::plugins) fn favorite(&self, key: &str, config: &Config) -> Option<CommandRow> {
+        if let Some(cmd) = self.enabled_command(key, config) {
+            return Some(self.command_row(cmd));
+        }
+        self.widget_command(key).map(|cmd| cmd.row(self))
+    }
+
+    pub(in crate::plugins) fn fields(&self) -> Vec<Field> {
         let mut fields: Vec<_> = self.manifest
             .preferences
             .iter()
@@ -304,7 +385,7 @@ impl Plugin for DynamicPlugin {
         fields
     }
 
-    fn search_example(&self, config: &Config) -> Option<UsageExample> {
+    pub(in crate::plugins) fn search_example(&self, config: &Config) -> Option<UsageExample> {
         let spec = self.manifest.search_example.as_ref()?;
         let cmd = self
             .manifest
@@ -342,12 +423,12 @@ impl Plugin for DynamicPlugin {
         })
     }
 
-    fn commands(&self) -> Vec<CommandSetting> {
+    pub(in crate::plugins) fn commands(&self) -> Vec<CommandSetting> {
         self.manifest
             .commands
             .iter()
             .map(|cmd| CommandSetting {
-                id: self.command_full_id(&cmd.id),
+                id: cmd.full_id.clone(),
                 name: cmd.name.clone(),
                 options: CommandOptions {
                     alias: cmd.alias.clone(),
@@ -356,86 +437,61 @@ impl Plugin for DynamicPlugin {
             })
             .collect()
     }
+}
+
+impl Plugin for DynamicPlugin {
+    fn id(&self) -> &str {
+        &self.manifest.id
+    }
+
+    fn name(&self) -> &str {
+        &self.manifest.name
+    }
+
+    fn icon(&self) -> &str {
+        &self.manifest.icon
+    }
 
     fn search(&self, query: &str, scope: SearchScope, config: &Config, rows: &mut Vec<CommandRow>) {
         if scope != SearchScope::All {
             return;
         }
-        let normalized = query.trim().to_lowercase();
-        let group = self.group_match(config, query);
-        let primary = self.primary_for_name(&normalized);
-        let panel = self.named_panel(&normalized, primary, config);
+        let query = CommandQuery::new(self, config, query);
         for cmd in &self.manifest.commands {
-            let full_id = self.command_full_id(&cmd.id);
-            let options = config
-                .options
-                .commands
-                .get(&full_id)
-                .cloned()
-                .unwrap_or_default();
-            if !options.enabled {
+            let Some(hit) = query.match_command(cmd, config) else {
                 continue;
-            }
-            let id = Some(cmd.id.as_str());
-            let entry = group.is_none() && primary == id;
-            // A complete plugin name must not become a shortcut argument.
-            let shortcut = group.is_none() && options.named_argument(query, &cmd.name)
-                .is_some_and(|arg| arg.is_empty() || (!entry && panel.is_none()));
-            let exact = match &group {
-                Some(matched) => matched.target == id,
-                None => shortcut || (!entry && panel == id),
             };
-            let hint = group.as_ref().and_then(|matched| matched.hint(&cmd.id));
-            // Within a group, only suggest matching subcommands. Favorites reopen by title.
-            if group.is_some() && hint.is_none() && !query.eq_ignore_ascii_case(&cmd.name) {
-                continue;
+            let mut row = self.command_row(cmd);
+            if hit.entry {
+                row.plugin_match = Some(PluginMatch::Entry);
             }
-            // The prefix names the plugin, so keep its declared command order.
-            let tier = if hint.is_some() { None } else { cmd.title.classify(&normalized) };
-            if primary.is_none() && !exact && hint.is_none() && tier.is_none()
-                && !super::super::matches_lowercase_terms(&normalized, &cmd.search_text)
-            {
-                continue;
-            }
-            let label = if cmd.label.trim().is_empty() {
-                "Open Command"
-            } else {
-                cmd.label.trim()
-            };
-            let mut row = self.row(&cmd.id, &cmd.name, &cmd.subtitle, label);
-            row.source = self.source;
-            row.plugin_match = Some(if entry && !exact {
-                PluginMatch::Entry
-            } else {
-                PluginMatch::Command
-            });
-            row.exact = exact;
-            row.alias_hint = hint.or_else(|| shortcut.then_some(options.alias));
-            row.version = self.fingerprint;
-            row.match_tier = tier.unwrap_or(crate::core::search::MatchTier::Path);
+            row.exact = hit.exact;
+            row.alias_hint = hit.hint;
+            row.match_tier = hit.tier;
             rows.push(row);
         }
-        if group.is_none() {
-            self.search_widgets(&normalized, rows);
+        if query.group.is_none() {
+            self.search_widgets(&query.normalized, rows);
         }
     }
 
-    fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String> {
-        let Some(cmd_key) = request
-            .id
-            .strip_prefix(&format!("beam.{}/", self.manifest.id))
-        else {
-            return Err("Unknown plugin command".into());
-        };
-        if let Some((_, effect)) = self.widget_command(cmd_key) {
-            return Ok(effect);
+    fn resolve(&self, key: &str, config: &Config, request: &Invocation) -> Result<Effect, String> {
+        if request.scope != SearchScope::All || request.version != self.fingerprint {
+            return Err(STALE_COMMAND.into());
+        }
+        let query = CommandQuery::new(self, config, &request.query);
+        if let Some(widget) = self.widget_command(key) {
+            return widget
+                .resolve(self, &query.normalized)
+                .ok_or_else(|| STALE_COMMAND.into());
         }
         let cmd = self
             .manifest
             .commands
             .iter()
-            .find(|c| c.id == cmd_key)
-            .ok_or("Plugin command unavailable")?;
+            .find(|c| c.id == key)
+            .ok_or(STALE_COMMAND)?;
+        let hit = query.match_command(cmd, config).ok_or(STALE_COMMAND)?;
         if let Some(panel_id) = &cmd.panel_id {
             return Ok(Effect::OpenPanel {
                 plugin_id: self.manifest.id.clone(),
@@ -445,18 +501,10 @@ impl Plugin for DynamicPlugin {
                 title: cmd.name.clone(),
             });
         }
-        let normalized = request.query.trim().to_lowercase();
-        let primary = self.primary_for_name(&normalized);
-        let inline = match self.group_match(config, &request.query) {
-            Some(matched) => (matched.target == Some(cmd.id.as_str())).then_some(matched.argument),
-            None if primary == Some(&cmd.id) || self.named_panel(&normalized, primary, config).is_some() => None,
-            None => config.options.commands.get(&self.command_full_id(&cmd.id))
-                .and_then(|opts| opts.named_argument(&request.query, &cmd.name)),
-        }
-        .filter(|arg| !arg.is_empty())
-        .map(str::to_owned);
         // Matching a shortcut and accepting its trailing text are independent.
-        let argument = inline
+        let argument = hit
+            .argument
+            .map(str::to_owned)
             .or_else(|| request.argument.clone())
             .filter(|_| cmd.accepts_argument);
         Ok(Effect::OpenView {
@@ -625,6 +673,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     let mut seen_aliases = HashSet::new();
     let mut seen_cmds = HashSet::new();
     for cmd in &mut manifest.commands {
+        cmd.full_id = crate::plugins::command_id(&manifest.id, &cmd.id);
         cmd.title = crate::core::title::Title::new(&cmd.name);
         cmd.search_text = format!("{} {} {} {}", manifest.name, cmd.name, cmd.subtitle, cmd.keywords.join(" ")).to_lowercase();
         CommandOptions::validate_alias(&cmd.alias)?;
@@ -788,7 +837,6 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         manifest,
         entry_path,
         source,
-        overriding_bundled: false,
         fingerprint,
     })
 }
@@ -802,74 +850,45 @@ pub(super) fn discover_changed(
     changed: Option<&HashSet<String>>,
     previous: &[DynamicPlugin],
 ) -> (Vec<DynamicPlugin>, Vec<PluginLoadError>) {
-    let mut by_id: HashMap<String, DynamicPlugin> = HashMap::new();
-    let mut bundled_ids: HashSet<String> = HashSet::new();
+    let mut plugins = Vec::new();
     let mut errors = Vec::new();
+    let mut load = |folder: String, dir: PathBuf, source: PluginSource| {
+        let cached = changed.filter(|ids| !ids.contains(&folder)).and_then(|_| {
+            previous
+                .iter()
+                .find(|p| p.source == source && p.manifest.id == folder)
+        });
+        match cached
+            .cloned()
+            .map(Ok)
+            .unwrap_or_else(|| load_plugin_dir(&dir, source))
+        {
+            Ok(plugin) if plugin.manifest.id == folder => plugins.push(plugin),
+            Ok(plugin) => errors.push(PluginLoadError {
+                folder,
+                message: format!(
+                    "Rename this folder to match the plugin ID “{}”.",
+                    plugin.manifest.id
+                ),
+            }),
+            Err(message) => errors.push(PluginLoadError { folder, message }),
+        }
+    };
 
-    for (dir, source) in [
-        (&paths.bundled_dir, PluginSource::Bundled),
-        (&paths.user_dir, PluginSource::User),
-    ] {
-        let Ok(entries) = fs::read_dir(dir) else {
-            continue;
-        };
-        let mut subdirs: Vec<PathBuf> = entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.is_dir())
-            .collect();
-        subdirs.sort();
-
-        for subdir in subdirs {
-            let folder_name = subdir
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("unknown")
-                .to_owned();
-            // Only the app bundle may supply the privileged Beam AI worker.
-            if folder_name == AI_ID && source == PluginSource::User { continue; }
-            let source = if folder_name == AI_ID { PluginSource::Builtin } else { source };
-            if folder_name.starts_with('.') {
-                continue;
-            }
-            let cached = previous.iter().find(|p| {
-                p.source == source
-                    && p.manifest.id == folder_name
-                    && changed.is_some_and(|ids| !ids.contains(&folder_name))
-            });
-            match cached
-                .cloned()
-                .map(Ok)
-                .unwrap_or_else(|| load_plugin_dir(&subdir, source))
-            {
-                Ok(plugin) if plugin.manifest.id != folder_name => {
-                    errors.push(PluginLoadError {
-                        folder: folder_name,
-                        message: format!(
-                            "Rename this folder to match the plugin ID “{}”.",
-                            plugin.manifest.id
-                        ),
-                    });
-                }
-                Ok(mut plugin) => {
-                    if source == PluginSource::Bundled {
-                        bundled_ids.insert(plugin.manifest.id.clone());
-                    } else if bundled_ids.contains(&plugin.manifest.id) {
-                        plugin.overriding_bundled = true;
-                    }
-                    by_id.insert(plugin.manifest.id.clone(), plugin);
-                }
-                Err(message) => {
-                    errors.push(PluginLoadError {
-                        folder: folder_name,
-                        message,
-                    });
-                }
+    // Beam AI is the only worker loaded from app resources.
+    let ai = paths.builtin_dir.join(AI_ID);
+    if !paths.builtin_dir.as_os_str().is_empty() && ai.is_dir() {
+        load(AI_ID.into(), ai, PluginSource::Builtin);
+    }
+    if let Ok(entries) = fs::read_dir(&paths.user_dir) {
+        for entry in entries.flatten() {
+            let folder = entry.file_name().to_string_lossy().into_owned();
+            if folder != AI_ID && !folder.starts_with('.') && entry.path().is_dir() {
+                load(folder, entry.path(), PluginSource::User);
             }
         }
     }
-
-    let mut plugins: Vec<DynamicPlugin> = by_id.into_values().collect();
+    errors.sort_by(|a, b| a.folder.cmp(&b.folder));
     plugins.sort_by(|a, b| {
         a.manifest
             .name

@@ -154,7 +154,7 @@ impl DynamicPlugin {
             config
                 .options
                 .commands
-                .get(&self.command_full_id(&cmd.id))?
+                .get(&cmd.full_id)?
                 .alias
                 .clone(),
         )
@@ -174,7 +174,7 @@ mod tests {
     fn grouped_shortcuts_route_once_and_keep_user_overrides() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
@@ -249,7 +249,7 @@ mod tests {
             assert!(rows.iter().all(|r| r.plugin_match == Some(PluginMatch::Command)));
         }
         open(&registry, "Browse records", 0, "list", None);
-        let pins = registry.favorites(vec![("beam.fixture/list".into(), "Browse records".into())], vec![]);
+        let pins = registry.favorites(&["beam.fixture/list".into()], vec![]);
         assert_eq!(pins.commands[0].name, "Browse records");
         let rows = matches(&registry, "rec");
         assert_eq!(rows.len(), 2);

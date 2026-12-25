@@ -40,7 +40,7 @@ test("recovery follows checkpoints and explicit discard without restaging", asyn
   });
   t.after(() => { session.terminate(); delete globalThis.Worker; delete globalThis.window; });
   await session.refresh();
-  worker.send({ type: "ready", protocolVersion: 1 });
+  worker.send({ type: "ready", protocolVersion: 1, acknowledgesEvents: true });
   const render = { type: "render", view: { kind: "detail", title: "Edit", body: "Example", metadata: [], recovery } };
   worker.send(render);
   worker.send(render);
@@ -76,8 +76,12 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   });
   t.after(() => { session.terminate(); delete globalThis.Worker; delete globalThis.window; });
   const reload = async () => { await session.refresh(true); return workers.at(-1); };
-  const ready = { type: "ready", protocolVersion: 1, capabilities: ["eventAck"] };
+  const ready = { type: "ready", protocolVersion: 1, acknowledgesEvents: true };
   const render = { type: "render", view: { kind: "list", sections: [] } };
+  const incompatible = await reload();
+  incompatible.send({ type: "ready" });
+  assert.ok(incompatible.stopped);
+  assert.match(errors.pop(), /protocol/);
   const stalled = await reload();
   t.mock.timers.tick(10_000);
   assert.ok(stalled.stopped);
@@ -116,7 +120,10 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   let resolveOpen;
   commands.pluginOpenUrl = () => new Promise(resolve => { resolveOpen = resolve; });
   const oldOpen = session.openLink("https://example.org/");
+  const late = worker.onmessage;
+  const checkpoint = session.checkpoint();
   const stalledAction = await reload();
+  await assert.rejects(checkpoint, /interrupted/);
   resolveOpen();
   await oldOpen;
   assert.equal(hides, 0);
@@ -148,7 +155,8 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   assert.ok(!picker.stopped);
   const before = renders.length;
   const fresh = await reload();
-  worker.send(render);
+  assert.equal(worker.onmessage, null);
+  late({ data: render });
   assert.equal(renders.length, before);
   fresh.send(ready);
   fresh.send(render);
@@ -207,12 +215,19 @@ test("worker startup, dialog deadlines and session isolation", async t => {
     };
   };
   const tools = await connection({ id: "fixture", revision: 2, commands: [{ id: "demo" }] },
-    { signal: new AbortController().signal, bootstrap: "" });
+    { signal: new AbortController().signal });
   const call = () => tools.call({ name: "edit", inputSchema: { properties: {} } }, {}, new Map());
   const timeout = call();
   t.mock.timers.tick(15_000);
   await assert.rejects(timeout, /timed out/);
   await assert.rejects(call(), /unavailable/);
+  const controller = new AbortController();
+  const other = await connection({ id: "fixture", revision: 2, commands: [{ id: "demo" }] },
+    { signal: controller.signal, profile: "" });
+  const pending = other.call({ name: "edit", inputSchema: { properties: {} } }, {}, new Map());
+  controller.abort();
+  await assert.rejects(pending, /interrupted/);
+  assert.ok(workers.at(-1).stopped);
 });
 
 test("a detached worker restores the last queued edit and preserves independent tab state", async t => {
@@ -292,7 +307,7 @@ test("side chat discovers third-party tools and only narrows global access", asy
     const { port1, port2 } = new MessageChannel();
     const runs = [];
     const side = { pluginId: "board", view: "table", excluded: new Set(["muted"]) };
-    broker.attach(port1, "", side, run => runs.push(run));
+    broker.attach(port1, side, run => runs.push(run));
     const request = payload => new Promise(resolve => {
       port2.onmessage = ({ data }) => resolve(data.value);
       port2.postMessage(payload);
@@ -319,7 +334,7 @@ test("side chat discovers third-party tools and only narrows global access", asy
   assert.deepEqual(catalog.activePlugin, { id: "board", name: "BOARD", view: "table" });
   assert.deepEqual(catalog.definitions.map(d => d.function.name), ["board__find", "mail__find", "suggest_open"]);
   assert.doesNotMatch(JSON.stringify(catalog.definitions), /(board|manual|muted|disabled)\/show/);
-  const suggestions = () => mentionCatalog("", new AbortController().signal,
+  const suggestions = () => mentionCatalog(new AbortController().signal,
     { pluginId: "mail", view: "list", excluded: new Set(["muted"]) });
   assert.deepEqual((await suggestions()).map(o => [o.pluginId, o.title]),
     [["mail", "MAIL"], ["mail", "Find"], ["board", "BOARD"], ["board", "Find"]]);
@@ -386,7 +401,7 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
     await new Promise(resolve => setImmediate(resolve));
     delete globalThis.window;
   });
-  broker.attach(port1, "");
+  broker.attach(port1);
   const request = message => new Promise(resolve => {
     port2.onmessage = ({ data }) => resolve(data.value);
     port2.postMessage(message);
@@ -407,4 +422,76 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
   assert.deepEqual(notifications, ["b", "d"]);
   assert.equal(saved, "ac");
   assert.equal(tickets.size, 0);
+});
+
+test("widget cleanup handles cancellation, deadlines, unreadable replies and failed startup", async t => {
+  const server = await fixture(t);
+  const { runWidget } = await server.ssrLoadModule("/src/widgets/worker.ts");
+  const input = { plugin: "fixture", spec: {id: "card"}, code: "" };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const revoke = t.mock.method(URL, "revokeObjectURL");
+  let worker;
+  globalThis.window = globalThis;
+  globalThis.Worker = class {
+    stopped = 0;
+    constructor() { worker = this; }
+    postMessage() {}
+    terminate() { this.stopped++; }
+  };
+  t.after(() => { delete globalThis.Worker; delete globalThis.window; });
+  for (const reason of ["abort", "timeout", "invalid"]) {
+    const controller = new AbortController();
+    const result = runWidget(input, controller.signal);
+    if (reason === "abort") controller.abort();
+    if (reason === "timeout") t.mock.timers.tick(3500);
+    if (reason === "invalid") worker.onmessageerror();
+    await assert.rejects(result, /unavailable/);
+    t.mock.timers.tick(3500);
+    assert.equal(worker.stopped, 1);
+    assert.equal(worker.onmessage, null);
+  }
+  const save = runWidget(input, new AbortController().signal, "one");
+  worker.onmessage({ data: { type: "beam.widget.result", record: "saved" } });
+  assert.equal(await save, "saved");
+  assert.equal(worker.stopped, 1);
+  globalThis.Worker = class { constructor() { throw Error("startup failed"); } };
+  await assert.rejects(runWidget(input, new AbortController().signal), /startup failed/);
+  assert.equal(revoke.mock.callCount(), 5);
+});
+
+test("launcher shortcuts and Actions use the same result and respect pending searches", async t => {
+  const server = await fixture(t);
+  const { launcherActions } = await server.ssrLoadModule("/src/launcherActions.ts");
+  const { runBoundAction } = await server.ssrLoadModule("/src/shortcuts.ts");
+  const { WINDOWS_LAUNCHER_SHORTCUTS: shortcuts } = await server.ssrLoadModule("/src/bindings.ts");
+  const calls = [];
+  const item = { name: "Example", path: "/fixture", category: "text" };
+  const context = {
+    query: "example", favorites: new Set(), widgets: [], shortcuts, item,
+    open: (action, row) => calls.push([action, row.path]), copy: text => calls.push(["copy", text]),
+    web: () => calls.push(["web"]), preview: row => calls.push(["preview", row.path]),
+  };
+  const key = (code, extra = {}) => ({ code, key: code, ctrlKey: true, shiftKey: true, altKey: false, metaKey: false,
+    preventDefault() {}, stopPropagation() {}, ...extra });
+  const actions = launcherActions(context);
+  for (const [id, event] of [
+    ["reveal", key("KeyR")], ["open-in-terminal", key("KeyT")], ["copy-path", key("KeyC")],
+    ["preview", key("Space", { ctrlKey: false })], ["search-web", key("Enter", { shiftKey: false })],
+  ]) {
+    calls.length = 0;
+    actions.find(a => a.id === id).run();
+    assert.ok(runBoundAction(event, actions));
+    assert.ok(runBoundAction({ ...event, repeat: true }, actions));
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], calls[0]);
+  }
+  assert.deepEqual(launcherActions({ ...context, item: undefined }).map(a => a.id), ["search-web"]);
+  const app = launcherActions({ ...context, item: { ...item, category: "app" } });
+  assert.ok(!app.some(a => a.id === "preview" || a.id === "open-in-terminal"));
+  const command = { kind: "command", plugin: "fixture", id: "beam.fixture/widget/test/pin", actions: [{ id: "run", label: "Toggle" }] };
+  const menu = launcherActions({ ...context, item: command, widgets: [{ id: command.id, label: "Pin", run: assert.fail }],
+    run: (row, action) => calls.push([row.id, action]) });
+  assert.equal(menu.filter(a => a.label === "Pin").length, 1);
+  menu[0].run();
+  assert.deepEqual(calls.at(-1), [command.id, "run"]);
 });

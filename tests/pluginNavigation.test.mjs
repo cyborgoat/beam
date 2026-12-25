@@ -10,11 +10,12 @@ test("Back peels off one layer and preserves unsaved work", () => {
   }
   assert.equal(backStep(state), "pop");
   assert.equal(backStep({canGoBack:false}), "exit");
-  assert.equal(backStep({}), "pop");
+  assert.equal(backStep({}), "exit");
+  assert.equal(backStep({ presentation: "inline" }), "exit");
 });
 
 test("only nested views pop inside editors and embedded settings", () => {
-  for (const presentation of ["settings","picker","tab"]) {
+  for (const presentation of ["inline","settings","picker","tab"]) {
     assert.equal(backStep({presentation,canGoBack:true}), "pop");
     assert.equal(backStep({presentation,canGoBack:false}), presentation === "tab" ? "stay" : "exit");
     assert.equal(backStep({presentation,query:"abc"}), "clear");

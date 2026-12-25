@@ -23,13 +23,13 @@ export function ResultTitle({ name, term }: { name: string; term: string }) {
 
 function coreResultGlyph(item: CommandRow) {
   if (item.kind === "web") return Globe;
-  switch (item.id) {
-    case "beam.core/settings": return Settings2;
-    case "beam.core/appearance": return Monitor;
-    case "beam.core/scope": return FolderOpen;
-    case "beam.core/plugins": return Puzzle;
-    case "beam.core/widgets": return LayoutGrid;
-    case "beam.core/about": return Info;
+  switch (item.icon) {
+    case "settings": return Settings2;
+    case "appearance": return Monitor;
+    case "scope": return FolderOpen;
+    case "plugins": return Puzzle;
+    case "widgets": return LayoutGrid;
+    case "about": return Info;
     default: return Settings;
   }
 }
@@ -38,12 +38,7 @@ export function ResultIcon({ item, revision }: { item: Row; revision: number }) 
   const [image, setImage] = useState<{ source: string; loaded: boolean }>();
   if ("actions" in item) {
     if (item.plugin !== "core") return item.icon ? <PluginIcon icon={item.icon} pluginId={isLiveRow(item) ? undefined : item.plugin} custom={isLiveRow(item)} /> : <span aria-hidden="true" />;
-    const configurePluginId = item.id.startsWith("beam.core/configure/")
-      ? item.id.slice("beam.core/configure/".length)
-      : undefined;
-    if (configurePluginId && item.icon) {
-      return <PluginIcon icon={item.icon} pluginId={configurePluginId} />;
-    }
+    if (item.icon_plugin && item.icon) return <PluginIcon icon={item.icon} pluginId={item.icon_plugin} />;
     const Glyph = coreResultGlyph(item);
     return (
       <span className="result-icon result-icon-glyph" aria-hidden="true">

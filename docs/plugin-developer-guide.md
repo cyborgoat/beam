@@ -29,7 +29,7 @@ Edit the source, run `pnpm build` and reinstall the archive. The [SDK guide](sdk
 
 Beam searches the manifest before starting a worker. Use stable command IDs (`show` in the starter) as handler keys. Users can change aliases such as `my-plugin`.
 
-Follow the [command lifecycle](sdk.md#follow-the-lifecycle). The starter reads `ctx.argument`, initializes `upper: false` and renders a detail view. Its primary action flips `upper`. Handle `pop` with `ctx.popToRoot()`.
+Follow the [command lifecycle](sdk.md#follow-the-lifecycle). The starter reads `ctx.argument`, initializes `upper: false` and renders a detail view. Its primary action flips `upper`. Beam handles Back at the root.
 
 For another command, add a distinct ID to `manifest.json` and a matching `defineCommand` to `src/index.ts`. Start with no permissions. Register one `defineCommand` per manifest command in `definePlugin({ commands })`.
 
@@ -62,10 +62,7 @@ my-plugin/
     index.js          # IIFE bundle (entry)
 ```
 
-Beam discovers plugins from:
-
-1. **Bundled** — `src-tauri/resources/plugins/<id>/` (optional; Beam can ship with none)
-2. **User / override** — `<app_data_dir>/plugins/<id>/` (wins when IDs match)
+Beam loads installed packages from `<app_data_dir>/plugins/<id>/`. Beam AI is the only worker loaded from app resources. Its ID is reserved.
 
 Name the installed directory after the manifest ID. Drop a valid plugin folder into the user plugins directory, or use **Settings → Plugins** to install from a registry or a downloaded package. Changes under the user directory hot-reload via a filesystem watcher (`beam://plugins-changed`). Official CDN installs use `beam://plugin/install?id=<id>`.
 
@@ -213,7 +210,7 @@ The repository build and website share [manifest checks](../scripts/plugin-manif
 
 Use `ctx.storage.setJson(key, withReminders(data, reminders))` with a plain object and the complete list of alerts owned by that record. The SDK reserves `$beamReminders` in the saved object. Supply a unique item `id`, an inline `commandId` accepting arguments, local `at` in YYYY-MM-DDTHH:mm format, a short `title` and an optional `subtitle`. The command receives `beam:reminder:<id>` on Open. Avoid sensitive content. Saving an empty list or removing the record cancels its alerts. Use the same helper for reviewed storage effects. Changing the time schedules a new alert. Changing just the title preserves dismissal and snooze.
 
-With the `checklist` capability, a form field of kind `checklist` takes a JSON string value containing up to 100 rows with unique string `id`, `title` (up to 200 characters) and boolean `completed`. Decode changes with `parseChecklist(event.value)`. Use `placeholder` for the add button.
+A form field of kind `checklist` takes a JSON string value containing up to 100 rows with unique string `id`, `title` (up to 200 characters) and boolean `completed`. Decode changes with `parseChecklist(event.value)`. Use `placeholder` for the add button.
 
 ### Worker timeouts
 
@@ -255,7 +252,7 @@ To provide a plugin action above Management and in the installed plugin menu, ad
 
 ### Compact layouts
 
-Check `ctx.capabilities.includes("compactViews")` before using these optional v1 layouts.
+These compact layouts use the same action IDs and handlers as the standard controls.
 
 - Detail metadata uses aligned label and value rows by default. Use `metadataStyle: "inline"` for short, read-only summaries. Set `composition: { kind: "inspector", icon: "server" }` to show a title, optional header `actions` and `footnote`. Each metadata entry accepts `monospace` and `actions`. In a split list, action events include the previewed item ID.
 - Lists accept `headerActions` next to the filter. A grid with `compact: true` is a single-click icon picker. Keep labels short and supply a primary action on each item.
@@ -310,7 +307,7 @@ Choose **Plugins → Install from File…** to install a `.beam-plugin` file. A 
 The manifest version controls catalog updates. The SDK version identifies the Beam release that published the library. The manifest’s `apiVersion` selects the worker protocol.
 
 1. Choose a published SDK version and run `pnpm add -D --save-exact @x21labs/beam-plugin-sdk@<version>` in your standalone project. Commit the lockfile. The SDK is bundled into your worker, so existing installations keep their original SDK until you ship a new archive.
-2. Check `ctx.capabilities` before using optional features. For example, use `bodyFormat: ctx.capabilities.includes("markdown") ? "markdown" : "text"` and provide readable plain text. Test with the optional capability absent.
+2. Check `ctx.capabilities` for features specific to the current surface, such as `standaloneWindow`, `screenColor` and `maskedFields`. The SDK handles the version 1 handshake and pairs each host event with a response.
 3. Rebuild and reinstall. Check empty input, successful actions, cancellation and rejected requests. Catch expected errors in `onEvent` and return recoverable state, such as a field error. Keep the last saved state if a write fails.
 4. Keep plugin and command IDs stable. Increase the semantic version for changed public bundles, including SDK changes. Build metadata alone does not enable an update. Test an upgrade over the previous version with saved data before submitting it.
 
@@ -383,7 +380,7 @@ Set `preferredHeight: 600` in `definePlugin` or override it per view. Without a 
 - Scroll overflow internally. In resizable forms, `editor: true` expands the text area to fill available space.
 - Remember manual height per plugin. Double-click the grip to restore automatic sizing.
 
-Check `ctx.capabilities` for `preferredHeight`, `document`, `composer` and `suggestions`. Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
+Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
 
 For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
 
@@ -413,14 +410,12 @@ To use `standaloneWindow`, declare a top-level presentation in your manifest. Bo
 
 Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader/README.md) for a working offline example. API v1 exposes `ctx.capabilities` in command and render contexts.
 
-- Use `iconPicker("badge", "Badge icon", state.icon)` from `@x21labs/beam-plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"`. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option. The capability is `icons`.
-- Set `DetailView.bodyFormat` to `"markdown"`, `"code"` or the default `"text"`. Check for `markdown` and `code` respectively. Split rich bodies into sections up to 256 KiB each. Code accepts `language` and `lineNumbers`. Unknown languages and blocks longer than 32,768 JS string units use plain code. Users can copy a block directly.
+- Use `iconPicker("badge", "Badge icon", state.icon)` from `@x21labs/beam-plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"`. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option.
+- Set `DetailView.bodyFormat` to `"markdown"`, `"code"` or the default `"text"`. Split rich bodies into sections up to 256 KiB each. Code accepts `language` and `lineNumbers`. Unknown languages and blocks longer than 32,768 JS string units use plain code. Users can copy a block directly.
 - Markdown supports tables, lists and fenced code. Raw HTML is skipped and images display alt text. Only absolute HTTP(S) links with the plugin's `open_url` permission are interactive.
-- With `detailStatus`, pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.
+- Pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.
 
 ### Workspace views and controls
-
-Check `ctx.capabilities` before using these extensions.
 
 - **calendarAgenda** — Set `CalendarView.agenda` to group events from the selected date onward. Enable `showCounts` for blue dots that distinguish days with 1–2, 3–5 or 6+ events and show the exact total on hover or keyboard navigation. Send all dated events for markers. Use the same `filter` and segmented `controls` as list views. Handle `date_change`, `filter_change` and `control_change`.
 - **batchActions** — On list and calendar views, supply `batchActions` with action IDs, labels, and optional shortcuts. The host sends an `action` event with `itemIds` in displayed order for multi-selection. Set an action’s optional `completed` boolean to target only matching rows. Use `{count}` in labels or confirmation text. Destructive batch actions require a confirmation. Supply `batchNote` on rows to flag consequences. Check `confirmed` and validate every target before saving.
@@ -432,7 +427,7 @@ Workspace views use manifest API v1. Every new view requires a title. The [SDK t
 
 - **Chat** takes `messages` with stable IDs, roles and rich bodies. Enter sends `chat_submit` with `value`. Shift+Enter inserts a line break. Set `stopAction` during a response and handle its action ID to abort the request. Update the same message ID for each partial response. Keep `navigationKey` stable during a conversation and change it when starting a new one to reset the draft and scroll position. Message actions carry the message ID as `itemId`. Sources use `open_url`. When `chatActivity` is available, attach `activity` entries to a message for collapsible thinking text or tool inputs, status and output. Tool entries are display-only. Set `active` to false when thinking ends or a stream stops.
 - **Standalone chat** is available with detachable presentation metadata and the `chatPanel` capability. Return `tab` with `panel: true`, a stable `documentId`, a title and `dirty: false`. Set the dedicated command’s `panelId` to that same document ID (a valid slug). Beam mounts it directly in the window through `init`. Leave `panelId` off the inline command so it stays in the launcher with or without an argument. Implement `exportState` and `restoreState` to move an inline conversation through the **Open in** action once streaming stops. Return `setupRequired: true` with an empty status message to display the setup prompt and a shortcut to plugin settings. An existing panel receives `panel_open` with a serialized `snapshot` for a transfer or without one for a direct launch. Await pending saves on `panel_close`. Keep session tabs in the chat view.
-- **Chat sessions** are optional on hosts advertising `chatSessions`. Supply `sessions.activeId`, an array of `sessions.items` with distinct IDs, titles, update times in Unix milliseconds and an `open`, `closed` or `archived` state. Keep the active item open. Set `updatedAt` to zero for empty drafts. The host renders open tabs and a history menu. Its `select`, `close`, `archive`, `restore` and `delete` actions pass the session ID as `itemId`. Provide an optional `sessions.rename` action to enable Rename in the history menu. It receives `itemId` and a trimmed title of up to 100 characters as the string `payload`. Use an action confirmation for permanent deletion. The plugin owns persistence through `ctx.storage`. Beam keeps unsent drafts in memory for open tabs.
+- **Chat sessions** are optional. Supply `sessions.activeId`, an array of `sessions.items` with distinct IDs, titles, update times in Unix milliseconds and an `open`, `closed` or `archived` state. Keep the active item open. Set `updatedAt` to zero for empty drafts. The host renders open tabs and a history menu. Its `select`, `close`, `archive`, `restore` and `delete` actions pass the session ID as `itemId`. Provide an optional `sessions.rename` action to enable Rename in the history menu. It receives `itemId` and a trimmed title of up to 100 characters as the string `payload`. Use an action confirmation for permanent deletion. The plugin owns persistence through `ctx.storage`. Beam keeps unsent drafts in memory for open tabs.
 - **Transform** takes `value` and a `result` with a text, Markdown or code body. Echo `transform_change.value` into state. Run or Command/Ctrl+Enter sends `transform_submit` with the current input. Set `debounceMs` for automatic submission and `layout: "split"` for side-by-side panes. Cancel obsolete work when input changes.
 - **Grid** takes 1–12 `columns` and `sections` of list items. Handle `search_change` as in a list. Items support `emoji`, six-digit hex `swatch`, a leading icon or `imageFileId` from the managed file picker. Beam generates thumbnails from static PNG, JPEG or WebP files up to 512 KiB and 2048 × 2048 pixels.
 - **Calendar** takes a local `date` in YYYY-MM-DD format and `events` with list item fields, a date and an optional display time. Convert timestamps into the desired timezone before rendering. Handle `date_change.value` to update the selected date. With `calendarRead`, use `files:pick` and `calendar:read` to import a managed .ics file up to 2 MiB. The worker parses its contents. Beam does not request system calendar access.
@@ -444,7 +439,7 @@ With `viewStatus`, set `status.kind` to `loading`, `error`, `empty` or `progress
 
 Forms support `time` and `datetime` with `timeFields`. Use local HTML input values. With `choiceFields`, use `checkbox` with string values `"true"` or `"false"`, `slider` with numeric bounds and a string value, or select styles `radio` and `combobox`.
 
-For nested screens, keep `createNavigation(root)` in command state. Call `push(next)` when opening a screen, render `current` and supply the stack’s `key` as `navigationKey` and its `canGoBack` getter as `canGoBack`. Declare `false` at the root so Beam can leave directly. Declare `true` when the worker handles a nested Back, including in a Settings view. On `pop`, call the stack’s `pop()` and call `ctx.popToRoot()` if it returns false. Hosts advertising `navigation` remember the selected item and scroll offset for recent keys.
+For nested screens, keep `createNavigation(root)` in command state. Call `push(next)` when opening a screen and render `current`. Supply `navigationKey: navigation.key` and `canGoBack: navigation.canGoBack`. Beam remembers selection and scroll position by key. A nested screen receives `pop` when the user goes back. Call `navigation.pop()` to unwind one screen. At the root, a missing or false `canGoBack` returns control to the host. The same rule applies to embedded Settings views.
 
 ### HTTP and connections
 
@@ -470,9 +465,9 @@ For static domains, users can save a bearer token in Settings. Set `authenticate
 - Declare `notes:folder`. Call `ctx.notes.search(query, true)` to scan or refresh. A null response means no grant. Offer a button that calls `ctx.notes.choose()`, then search again. Reuse the index with `search(query)` while typing. Refresh on `notes_change` and offer a manual refresh if `watching` is false.
 - Use `read(id)` to obtain a body and revision. Pass that revision to `save(id, revision, body)`, `rename(id, revision, title)` or `trash(id, revision)`. Retain drafts on error and confirm destructive actions. Use `create(results.notebook, folder, title, body)` with a folder from the latest results. Use `open(id)` for an external editor or `open(id, true)` to reveal the file.
 
-With the `noteMetadata` capability, search items include `tags` and an optional `metadataError`. The results also include all available tags for suggestions. Search terms beginning with `#` match tags. Use `readDocument(id)` for a Markdown body, original YAML header, tags and revision. Use `createDocument(input, header?)` or `updateDocument(id, revision, input)` with `{ notebook, folder, title, body, tags }`. Both return the resulting file ID. Retain the extension in the title when updating. Pass the header when copying a document to keep unrelated YAML. Use `createFolder(notebook, parent, name)` to create a single child under an existing relative folder and refresh before using its returned path. The empty parent string denotes the root.
+Search items include `tags` and an optional `metadataError`. The results also include all available tags for suggestions. Search terms beginning with `#` match tags. Use `readDocument(id)` for a Markdown body, original YAML header, tags and revision. Use `createDocument(input, header?)` or `updateDocument(id, revision, input)` with `{ notebook, folder, title, body, tags }`. Both return the resulting file ID. Retain the extension in the title when updating. Pass the header when copying a document to keep unrelated YAML. Use `createFolder(notebook, parent, name)` to create a single child under an existing relative folder and refresh before using its returned path. The empty parent string denotes the root.
 
-With the `tags` capability, use a form field such as `{ kind: "tags", id: "labels", label: "Labels", value: "one,two,", suggestions: ["three"] }`. Each comma completes a chip. Use `parseTags(value)` to include any pending input on save. Document destinations and tag inputs support `autoFocus`. Detail views can set `metadataStyle: "inline"` for compact, wrapping metadata.
+Use a form field such as `{ kind: "tags", id: "labels", label: "Labels", value: "one,two,", suggestions: ["three"] }`. Each comma completes a chip. Use `parseTags(value)` to include any pending input on save. Document destinations and tag inputs support `autoFocus`. Detail views can set `metadataStyle: "inline"` for compact, wrapping metadata.
 
 Keep note search inside the plugin. A command can use `ctx.argument` as the initial query for `ctx.notes.search`. Connecting a folder grants the plugin access to its Markdown files. Beam’s file search follows the user’s Search Scope independently.
 
@@ -484,7 +479,7 @@ Keep note search inside the plugin. A command can use `ctx.argument` as the init
 
 ### Color fields
 
-When `ctx.capabilities.includes("colorField")`, a form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch, channel-colored sliders and editable RGB numbers. Changes arrive through `form_change` as six-digit hex colors.
+A form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch, channel-colored sliders and editable RGB numbers. Changes arrive through `form_change` as six-digit hex colors.
 
 ## Declaring agent tools
 

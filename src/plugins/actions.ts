@@ -14,21 +14,31 @@ export function hasSelectableRows(view: PluginView) {
   return view.kind === "list" || view.kind === "grid" || view.kind === "table" || view.kind === "calendar";
 }
 
-export function resolveActions(view: PluginView, item?: ListItem): ViewAction[] {
+export function resolveActions(view: PluginView | null, item?: ListItem, batch?: ViewAction[]): {
+  activePrimaryAction?: ViewAction;
+  availableActions: ViewAction[];
+  footerAction?: ActionItem;
+  iconAction?: ActionItem;
+} {
+  if (batch) return { availableActions: batch, activePrimaryAction: batch.find(entry => entry.action.style !== "destructive") };
+  if (!view) return { availableActions: [] };
   const row = hasSelectableRows(view) ? item : undefined;
-  const rowActions = row?.actions ?? [];
-  const primary = primaryAction(view, row);
-  const globalActions = (view.actions ?? []).filter((action) =>
-    !rowActions.some((local) => local.id === action.id) && !(view.kind === "form" && action.id === view.submitActionId));
-  const actions: ViewAction[] = [
-    ...rowActions.map((action) => ({ action, itemId: row?.id })),
-    ...globalActions.map((action) => ({ action, itemId: row?.id })),
-  ];
-
-  if (primary && !actions.some(({ action }) => action.id === primary.action.id)) {
-    actions.unshift(primary);
+  const activePrimaryAction = primaryAction(view, row);
+  const byId = new Map<string, ViewAction>();
+  // Local actions take precedence when a view and a row declare the same ID.
+  for (const action of [...(row?.actions ?? []), ...(view.actions ?? [])]) {
+    if (view.kind === "form" && action.id === view.submitActionId) continue;
+    if (!byId.has(action.id)) byId.set(action.id, { action, itemId: row?.id });
   }
-  return actions.sort((left, right) => (left.action.group ?? 0) - (right.action.group ?? 0));
+  const availableActions = [...byId.values()];
+  if (activePrimaryAction && !byId.has(activePrimaryAction.action.id)) {
+    availableActions.unshift(activePrimaryAction);
+    byId.set(activePrimaryAction.action.id, activePrimaryAction);
+  }
+  availableActions.sort((left, right) => (left.action.group ?? 0) - (right.action.group ?? 0));
+  const [footerAction, iconAction] = view.kind === "form"
+    ? view.footerActionIds?.map(id => id ? byId.get(id)?.action : undefined) ?? [] : [];
+  return { activePrimaryAction, availableActions, footerAction, iconAction };
 }
 
 export function primaryAction(view: PluginView, item?: ListItem): ViewAction | undefined {

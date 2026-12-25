@@ -465,7 +465,7 @@ export interface ViewLayout<Control = ViewControl> {
   status?: ViewStatus;
   /** Stable identity for focus, selection and scroll restoration. */
   navigationKey?: string;
-  /** True for a nested screen, false for a root. Inline views that omit this handle pop in the worker. */
+  /** Set true to handle pop in the worker. Omitted or false means a root screen. */
   canGoBack?: boolean;
   /** Automatic height limit in logical pixels, including header and footer. Enables vertical resizing. */
   preferredHeight?: number;
@@ -625,7 +625,7 @@ export type HostToWorkerMessage =
       preferences: Record<string, string>;
     }
   | { type: "checkpoint"; id: number; exportState: boolean }
-  | { type: "event"; event: PluginEvent; eventId?: number }
+  | { type: "event"; event: PluginEvent; eventId: number }
   | { type: "http_chunk"; requestId: string; text: string }
   | { type: "rpc_result"; id: number; ok: true; value: unknown }
   | { type: "rpc_result"; id: number; ok: false; error: string };
@@ -635,7 +635,7 @@ export type { RpcMethod } from "./protocol.js";
 
 export type WorkerToHostMessage =
   | { type: "checkpoint"; id: number; snapshot?: string; error?: string }
-  | { type: "ready"; protocolVersion?: 1; capabilities?: string[]; acknowledgesEvents?: true }
+  | { type: "ready"; protocolVersion: 1; acknowledgesEvents: true }
   | { type: "render"; view: PluginView; eventId?: number }
   | { type: "error"; message: string; eventId?: number }
   | { type: "rpc"; id: number; method: RpcMethod; params?: unknown };

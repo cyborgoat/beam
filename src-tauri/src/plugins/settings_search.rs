@@ -13,7 +13,7 @@ const PAGES: &[Destination] = &[
         key: "settings",
         name: "Settings",
         subtitle: "General, shortcuts, startup and help",
-        keywords: "general hotkeys shortcuts startup login tutorial help terminal autostart search ranking history privacy learn from opened items remember search preferences",
+        keywords: "general hotkeys shortcuts startup login tutorial help terminal autostart search ranking history privacy learn from opened items remember search preferences reset erase data",
         section: PreferencesSection::Hotkeys,
     },
     Destination {
@@ -53,20 +53,55 @@ const PAGES: &[Destination] = &[
     },
 ];
 
-pub(super) fn title(id: &str) -> Option<&'static str> {
-    let key = id.strip_prefix("beam.core/")?;
-    PAGES.iter().find(|page| page.key == key).map(|page| page.name)
+impl Destination {
+    fn row(&self) -> CommandRow {
+        let mut row = Core.row(self.key, self.name, self.subtitle, "Open");
+        row.icon = self.key.into();
+        row
+    }
 }
 
-pub(super) fn section(id: &str) -> Option<PreferencesSection> {
-    let key = id.strip_prefix("beam.core/")?;
-    if let Some(plugin) = key.strip_prefix("configure/") {
-        return Some(PreferencesSection::Plugin(plugin.into()));
+const CONFIGURE: &str = "configure/";
+
+fn configure_key(id: &str) -> String {
+    format!("{CONFIGURE}{id}")
+}
+
+pub(crate) fn configure_command_id(id: &str) -> String {
+    command_id(Core.id(), &configure_key(id))
+}
+
+fn configure_row(plugin: &DynamicPlugin, config: &Config) -> CommandRow {
+    let mut row = Core.row(
+        &configure_key(plugin.id()),
+        &format!("{} Settings", plugin.name()),
+        if config.enabled(plugin) {
+            "Configure plugin"
+        } else {
+            "Plugin disabled · Open settings"
+        },
+        "Open",
+    );
+    row.icon = plugin.icon().into();
+    row.icon_plugin = Some(plugin.id().into());
+    row
+}
+
+pub(super) fn favorite(key: &str, config: &Config) -> Option<CommandRow> {
+    if let Some(id) = key.strip_prefix(CONFIGURE) {
+        return Some(configure_row(config.plugin(id)?, config));
+    }
+    PAGES.iter().find(|p| p.key == key).map(Destination::row)
+}
+
+pub(super) fn section(key: &str, config: &Config) -> Option<PreferencesSection> {
+    if let Some(id) = key.strip_prefix(CONFIGURE) {
+        return Some(PreferencesSection::Plugin(config.plugin(id)?.id().into()));
     }
     PAGES
         .iter()
-        .find(|page| page.key == key)
-        .map(|page| page.section.clone())
+        .find(|p| p.key == key)
+        .map(|p| p.section.clone())
 }
 
 pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
@@ -75,7 +110,7 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
     let mut add_page = |page: &Destination, keyword_match: bool| {
         let tier = crate::core::title::Title::new(page.name).classify(title_query);
         if keyword_match || tier.is_some_and(|tier| tier >= MatchTier::Typo) {
-            let mut row = Core.row(page.key, page.name, page.subtitle, "Open");
+            let mut row = page.row();
             row.match_tier = tier.unwrap_or(MatchTier::Path);
             rows.push(row);
         }
@@ -118,22 +153,12 @@ pub(super) fn search(query: &str, config: &Config, rows: &mut Vec<CommandRow>) {
     // Explicit configuration queries work even for disabled plugins. Bare command names
     // stay available to apps and plugin commands in normal searches.
     if !configure { return; }
-    for plugin in &config.plugins {
+    for plugin in config.plugins.iter() {
         if terms
             .iter()
             .all(|term| matches_terms(term, plugin.name()) || matches_terms(term, plugin.id()))
         {
-            let mut row = Core.row(
-                &format!("configure/{}", plugin.id()),
-                &format!("{} Settings", plugin.name()),
-                if config.enabled(plugin) {
-                    "Configure plugin"
-                } else {
-                    "Plugin disabled · Open settings"
-                },
-                "Open",
-            );
-            row.icon = plugin.icon().into();
+            let mut row = configure_row(plugin, config);
             row.match_tier = crate::core::title::Title::new(&row.name)
                 .classify(title_query).unwrap_or(MatchTier::Path);
             rows.push(row);
@@ -180,12 +205,10 @@ mod tests {
             );
         }
         assert!(matches!(
-            section("beam.core/plugins"),
+            section("plugins", &Config::default()),
             Some(PreferencesSection::BrowsePlugins)
         ));
-        assert!(
-            matches!(section("beam.core/configure/fixture"),Some(PreferencesSection::Plugin(id)) if id=="fixture")
-        );
+        assert!(section("configure/missing", &Config::default()).is_none());
         assert_eq!(results("plugins", SearchScope::Apps), ["beam.core/plugins"]);
         assert!(results("plugins", SearchScope::Files).is_empty());
         assert!(results("ray", SearchScope::All).is_empty());

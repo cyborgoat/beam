@@ -16,7 +16,7 @@ import { NewProfile } from "./plugins/NewProfile";
 import { ConnectionProfiles } from "./plugins/ConnectionProfiles";
 import { BaseUrl, Setting } from "./plugins/PreferenceFields";
 import { permissionName, PluginAccess, Permissions } from "./plugins/PluginAccess";
-import { ArrowUpRight, ChevronLeft, Search, Settings2, Undo2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, Search, Settings2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
   type CatalogPlugin_Serialize,
@@ -33,11 +33,7 @@ import { AI_CHAT_ID } from "./ai/access";
 import { AgentSettings, AgentTools } from "./ai/AgentSettings";
 
 function sourceLabel(module: ModuleInfo): string {
-  if (module.source === "bundled") return "Bundled Plugin";
-  if (module.source === "user") {
-    return module.overriding_bundled ? "Override" : "Installed Plugin";
-  }
-  return "Built-in";
+  return module.source === "user" ? "Installed Plugin" : "Built-in";
 }
 
 type Entry = CatalogPlugin_Serialize;
@@ -60,7 +56,6 @@ const defaultRegistry = "https://beam.x21labs.com/plugins/catalog.json";
 
 const managementActions = [
   { id: "reset", label: "Reset to Defaults", Icon: RotateCcw },
-  { id: "restore", label: "Restore Bundled", Icon: Undo2 },
   { id: "uninstall", label: "Uninstall", Icon: Trash2 },
 ] as const;
 
@@ -76,9 +71,7 @@ async function openSettingsAction(state: State, plugin: ModuleInfo) {
 }
 
 function actionsForPlugin(plugin: ModuleInfo) {
-  return managementActions.filter(({ id }) =>
-    id === "reset" || (plugin.source !== "builtin" && (id === "uninstall" || plugin.overriding_bundled))
-  );
+  return managementActions.filter(({ id }) => id === "reset" || plugin.source === "user");
 }
 
 function ManagementDialog({ state, target, action, close, trigger, done }: {
@@ -93,25 +86,23 @@ function ManagementDialog({ state, target, action, close, trigger, done }: {
   const [pending, setPending] = useState(false);
   const { id, name } = target;
   const reset = action === "reset";
-  const restore = action === "restore";
   const busy = pending || state.busy;
   async function confirm() {
     if (busy) return;
     setPending(true);
     const success = reset ? await state.update({ kind: "reset", id })
-      : await state.uninstallPlugin(id, !restore && purge, !restore);
+      : await state.uninstallPlugin(id, purge);
     setPending(false);
     if (success) {
       close();
-      done(reset ? name + " defaults restored." : restore ? "Bundled " + name + " restored." : name + " uninstalled.");
+      done(reset ? name + " defaults restored." : name + " uninstalled.");
     }
   }
   return <ConfirmDialog
-    title={reset ? `Reset ${name} to defaults?` : restore ? `Restore bundled ${name}?` : `Uninstall ${name}?`}
+    title={reset ? `Reset ${name} to defaults?` : `Uninstall ${name}?`}
     description={reset ? "This enables the plugin and restores its original settings and command aliases. Saved data and files are kept."
-      : restore ? "Remove the override and keep your saved data."
       : "Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently."}
-    confirmLabel={reset ? "Reset to Defaults" : restore ? "Restore Bundled" : "Uninstall"}
+    confirmLabel={reset ? "Reset to Defaults" : "Uninstall"}
     busy={busy} error={state.error} returnFocus={trigger} onCancel={() => { close(); state.setError(""); }}
     onConfirm={() => void confirm()}>
     {action === "uninstall" && <div className="plugin-purge-option"><span>Also delete saved data</span>
@@ -141,7 +132,7 @@ function InstalledRow({ item, state, update, open, ask }: {
     <button className="manager-summary" data-plugin-row={item.id} onClick={() => open(false)} title={item.description}>
       <PluginIcon icon={item.icon} pluginId={item.id} />
       <span><strong>{item.name}</strong>{" "}
-        {builtIn ? <Badge>Built-in</Badge> : item.version && <small>v{item.version}{update && " → v" + update.version}</small>}
+        {builtIn ? <Badge>Built-in</Badge> : <small>v{item.version}{update && " → v" + update.version}</small>}
         {item.permissions.includes("search:live") && <small> · Live search {item.live_access ? "allowed" : "off"}</small>}
         {update && <PermissionChanges local={item} entry={update}/>}
       </span>
@@ -415,7 +406,7 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
           return <div className="manager-row registry-row" key={entry.id}>
             <button className="manager-summary" data-plugin-row={entry.id} onClick={() => open(entry)}>
               <PluginIcon icon={entry.icon} pluginId={entry.id} />
-              <span><strong>{entry.name}</strong> <small>{action === "Update" && local?.version && "v" + local.version + " → "}v{entry.version}</small>
+              <span><strong>{entry.name}</strong> <small>{action === "Update" && local && "v" + local.version + " → "}v{entry.version}</small>
                 {local && action === "Update" && <PermissionChanges local={local} entry={entry}/>}
                 <small className="manager-description" title={entry.description}>{entry.description}</small></span>
             </button>
@@ -527,7 +518,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
           <h1>{name}</h1>
           {module && <Badge accent={module.enabled}>{sourceLabel(module)}</Badge>}
           {module && !module.enabled && <span>Disabled</span>}
-          {version && <span>v{version}</span>}
+          <span>v{version}</span>
         </div>
         <p>{description}</p>
         {module && canInstall && <PermissionChanges local={module} entry={entry}/>}

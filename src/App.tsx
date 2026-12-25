@@ -1,10 +1,12 @@
+import { Notice, PluginLoading, useToast } from "./ui/feedback";
 import { useWidgetActions } from "./widgets/useWidgetActions";
 import { isLiveRow, useLiveSearch } from "./plugins/liveSearch";
 import { flushSync } from "react-dom";
 import { resultName, ResultTitle, ResultIcon } from "./Result";
 import { useLauncherLock } from "./useLauncherLock";
 import { useLauncherSize } from "./useLauncherSize";
-import { previewShortcut } from "./shortcuts";
+import { previewShortcut, runBoundAction } from "./shortcuts";
+import { canPreview, launcherActions, rowId } from "./launcherActions";
 import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
 import { createLauncherReset, oneShotArgument, PendingOpen } from "./launcherActivation";
 import { AskAIButton, askShortcut } from "./ai/AskAIButton";
@@ -12,17 +14,15 @@ import { AI_CHAT_ID } from "./ai/access";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { FilePreview } from "./FilePreview";
 import { displayParent, displayPath } from "./displayPath";
-import { ActionPanel, type ActionPanelEntry } from "./ActionPanel";
+import { ActionPanel } from "./ActionPanel";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  Eye, Pin, PinOff, ArrowDown, ArrowUp, ArrowUpRight, Check, CircleAlert, Copy,
-  CornerDownLeft, FileText, FolderOpen, FolderPlus, Globe,
-  LoaderCircle, Settings, SlidersHorizontal, Terminal, X,
+  Pin, ArrowDown, ArrowUp, CircleAlert, CornerDownLeft, FolderPlus, LoaderCircle, X,
 } from "lucide-react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  commands,
+  commands, WEB_COMMAND_ID,
   type CommandRow,
   type Favorites,
   type FileCategory,
@@ -62,25 +62,12 @@ const categoryShortLabels: Record<FileCategory, string> = {
   archive: "Archive",
   other: "File",
 };
-const revealLabel = mac ? "Reveal in Finder" : "Reveal in File Explorer";
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
 type Search = { term: string; scope: SearchScope };
 
-function rowId(item: Row) {
-  return "path" in item ? item.path : item.id;
-}
-
 function isWebSearchItem(item?: Row) {
   return item && "kind" in item && item.kind === "web";
-}
-
-function canPreview(item?: Row): item is SearchItem {
-  return !!item && "path" in item && item.category !== "app" && item.category !== "folder";
-}
-
-function canOpenInTerminal(item: Row) {
-  return "path" in item && item.category !== "app";
 }
 
 export function App({
@@ -114,7 +101,7 @@ export function App({
   const [hidden, setHidden] = useState(false);
   const [summonTick, setSummonTick] = useState(0);
   const [webStuck, setWebStuck] = useState(false);
-  const [toast, setToast] = useState("");
+  const { feedback, showToast, clearToast } = useToast(1600);
   const [error, setError] = useState("");
 
   const launcher = useRef<HTMLElement>(null);
@@ -125,7 +112,6 @@ export function App({
   const guardHandoff = useRef<((open: () => void) => void) | null>(null);
   const [pendingOpen] = useState(() => new PendingOpen<Search>());
   const readySignaled = useRef(false);
-  const toastTimer = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const showTutorial = !tutorialCompleted;
   const activePlugin = viewStack[viewStack.length - 1];
@@ -165,16 +151,10 @@ export function App({
   const selectedId = selected && rowId(selected);
   const openLabel = selected && "actions" in selected ? selected.actions[0]?.label : "Open";
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(""), 1600);
-  }, []);
-
   // Search clears on hide even while a plugin is still available for a quick return.
   const clearSearch = useCallback(() => {
     pendingOpen.cancel();
-    window.clearTimeout(toastTimer.current);
+    clearToast();
     setQuery("");
     setScope("all");
     setResponse(undefined);
@@ -183,11 +163,8 @@ export function App({
     setPrompt(undefined);
     setArgument("");
     setPreview(undefined);
-    setToast("");
     setError("");
-  }, [pendingOpen]);
-
-  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  }, [pendingOpen, clearToast]);
 
   useEffect(() => {
     if (!native) return;
@@ -457,7 +434,7 @@ export function App({
   }
 
   function searchWeb() {
-    return runCommand({ id: "beam.core/web", version: 0 }, "run");
+    return runCommand({ id: WEB_COMMAND_ID, version: 0 }, "run");
   }
 
   async function execute(action: ItemAction, item = selected) {
@@ -514,7 +491,7 @@ export function App({
     const id = rowId(item);
     const pinned = !favoriteIds.has(id);
     try {
-      await commands.setFavorite(id, "path" in item ? null : item.name, pinned);
+      await commands.setFavorite(id, pinned);
       setRevision(value => value + 1);
       showToast(pinned ? "Pinned to Favorites" : "Unpinned");
     } catch (reason) { setError(errorMessage(reason)); }
@@ -522,121 +499,22 @@ export function App({
 
   const actionPlugin = actionItem && "plugin" in actionItem && actionItem.plugin !== "core" ? actionItem : undefined;
   const widgetActions = useWidgetActions(actionPlugin?.plugin, actionPlugin?.version, closeMenu, showToast);
-  const allActions: ActionPanelEntry[] = useMemo(() => {
-    if (!actionItem) return [];
-    const searchScopeAction: ActionPanelEntry = {
-      id: "scope",
-      label: "Search Scope…",
-      group: 2,
-      icon: SlidersHorizontal,
-      run: openFolders,
-    };
-    if (isWebSearchItem(actionItem)) {
-      return [
-        {
-          id: "open",
-          label: webItem?.actions[0].label ?? "Search Web",
-          group: 0,
-          shortcut: ["↵"],
-          icon: Globe,
-          run: () => void searchWeb(),
-        },
-        {
-          id: "copy-query",
-          label: "Copy Query",
-          group: 1,
-          icon: Copy,
-          run: () => void copyText(searchTerm, "Copied query"),
-        },
-        searchScopeAction,
-      ];
-    }
-    const isLocal = "path" in actionItem;
-    const actions: ActionPanelEntry[] = isLocal ? [{
-      id: "open",
-      label: "Open",
-      group: 0,
-      shortcut: ["↵"],
-      icon: ArrowUpRight,
-      run: () => void execute("open", actionItem),
-    }] : actionItem.actions.map((action, index) => ({
-      id: action.id,
-      label: action.label,
-      group: 0,
-      shortcut: index === 0 ? ["↵"] : undefined,
-      icon: ArrowUpRight,
-      run: () => void runCommand(actionItem, action.id),
-    }));
-    const primaryWidgetAction = widgetActions.find(action => !isLocal && action.id === actionItem.id);
-    if (primaryWidgetAction) actions[0] = { ...primaryWidgetAction, group: 0, shortcut: ["↵"] };
-    if (canPreview(actionItem)) {
-      actions.push({ id: "preview", label: "Preview", group: 0, keybinding: previewShortcut, icon: Eye,
-        run: () => { closeMenu(); setPreview(actionItem); } });
-    }
-    if (isLocal || actionItem.kind === "command") {
-      const pinned = favoriteIds.has(rowId(actionItem));
-      actions.push({ id: "pin", label: pinned ? "Unpin from Favorites" : "Pin to Favorites", group: 0,
-        icon: pinned ? PinOff : Pin, run: () => void toggleFavorite(actionItem) });
-    }
-    if (isLocal) {
-      actions.push({
-        id: "reveal",
-        label: revealLabel,
-        group: 0,
-        keybinding: launcherShortcuts.reveal,
-        icon: FolderOpen,
-        run: () => void execute("reveal", actionItem),
-      });
-    }
-    if (canOpenInTerminal(actionItem)) {
-      actions.push({
-        id: "open-in-terminal",
-        label: "Open in Terminal",
-        group: 0,
-        keybinding: launcherShortcuts.open_in_terminal,
-        icon: Terminal,
-        run: () => void execute("open_in_terminal", actionItem),
-      });
-    }
-    const pluginCommand = !isLocal && actionItem.kind === "command" && actionItem.plugin !== "core";
-    if (hasQuery && !pluginCommand) actions.push({
-      id: "search-web",
-      label: "Search Web",
-      group: 0,
-      keybinding: launcherShortcuts.search_web,
-      icon: Globe,
-      run: () => void searchWeb(),
-    });
-    if (isLocal) {
-      actions.push({
-        id: "copy-path",
-        label: "Copy Path",
-        group: 1,
-        keybinding: launcherShortcuts.copy_path,
-        icon: Copy,
-        run: () => void copyText(actionItem.path, "Copied path"),
-      });
-    }
-    if (!pluginCommand) actions.push({
-      id: "copy-name",
-      label: "Copy Name",
-      group: 1,
-      icon: FileText,
-      run: () => void copyText(actionItem.name, "Copied name"),
-    }, searchScopeAction);
-    if (!isLocal && actionItem.plugin !== "core") {
-      actions.push(...widgetActions.filter(action => action !== primaryWidgetAction));
-      actions.push({
-        id: "configure", label: "Configure Plugin…", group: 2, icon: Settings,
-        run: () => {
-          closeMenu();
-          void commands.openPreferences({ plugin: actionItem.plugin }).then(clearSearch)
-            .catch((reason) => setError(errorMessage(reason)));
-        },
-      });
-    }
-    return actions;
-  }, [actionItem, widgetActions, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults, favoriteIds]);
+  function previewItem(item: SearchItem) {
+    closeMenu();
+    setPreview(item);
+  }
+
+  const allActions = launcherActions({
+    item: awaitingResults ? undefined : actionItem ?? selected,
+    query: searchTerm, shortcuts: launcherShortcuts, favorites: favoriteIds, widgets: widgetActions,
+    open: execute, run: runCommand, preview: previewItem, pin: toggleFavorite, copy: copyText,
+    web: searchWeb, scope: openFolders,
+    configure(plugin) {
+      closeMenu();
+      void commands.openPreferences({ plugin }).then(clearSearch)
+        .catch(reason => setError(errorMessage(reason)));
+    },
+  });
 
   function handleKey(event: LauncherKey) {
     if (ignoreKey(event) || activePlugin || preview) return;
@@ -663,30 +541,7 @@ export function App({
       return;
     }
 
-    if (matchesShortcut(event, launcherShortcuts.search_web) && hasQuery) {
-      event.preventDefault();
-      if (!event.repeat) void searchWeb();
-      return;
-    }
-
-    if (!awaitingResults && selected && canOpenInTerminal(selected) && matchesShortcut(event, launcherShortcuts.open_in_terminal)) {
-      event.preventDefault();
-      if (!event.repeat) void execute("open_in_terminal", selected);
-      return;
-    }
-
-    if (!awaitingResults && selected && "path" in selected) {
-      if (matchesShortcut(event, launcherShortcuts.reveal)) {
-        event.preventDefault();
-        void execute("reveal", selected);
-        return;
-      }
-      if (matchesShortcut(event, launcherShortcuts.copy_path)) {
-        event.preventDefault();
-        void copyText(selected.path, "Copied path");
-        return;
-      }
-    }
+    if (!actionItem && (inSearch || !matchesShortcut(event, previewShortcut)) && runBoundAction(event, allActions)) return;
 
     if (event.key === "Escape") {
       event.preventDefault();
@@ -708,10 +563,10 @@ export function App({
       return;
     }
 
-    if (event.key === " " && (selection || event.shiftKey) && !event.metaKey && !event.ctrlKey && !event.altKey
+    if (event.key === " " && selection && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
         && !awaitingResults && canPreview(selected)) {
       event.preventDefault();
-      if (!event.repeat) setPreview(selected);
+      if (!event.repeat) previewItem(selected);
       return;
     }
     const nav = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n") ? 1
@@ -736,15 +591,14 @@ export function App({
     : "No local results";
   const showAddFolder = native && !resultsPending && index.roots.length === 0;
   const displayError = error || index.error;
-  const notice = displayError && <div className="notice" role="alert">{displayError}</div>;
-  const feedback = toast && <span className="launcher-toast" role="status"><Check size={12} aria-hidden="true" /> {toast}</span>;
+  const notice = displayError && <Notice>{displayError}</Notice>;
   let optionCursor = 0;
 
   return (
     <main ref={launcher} className="launcher" onKeyDown={handleKey} onContextMenu={(event) => event.preventDefault()}>
       <div className={"launcher-shell" + (showTutorial && !activePlugin ? " has-tutorial" : "")}>
         {activePlugin ? (
-          <Suspense fallback={<div className="empty-state ext-loading" role="status">Loading {activePlugin.title}…</div>}>
+          <Suspense fallback={<PluginLoading title={activePlugin.title} />}>
             <PluginView
               key={activePlugin.pluginId + "/" + activePlugin.commandId + ":" + viewStack.length}
               guardHandoff={guardHandoff}
@@ -926,7 +780,7 @@ export function App({
                     <kbd><ArrowUp size={11} /></kbd>
                     <kbd><ArrowDown size={11} /></kbd>
                     <span>Navigate</span>
-                    {canPreview(selected) && <button onClick={() => setPreview(selected)} disabled={awaitingResults}><kbd>{selection ? "Space" : "⇧ Space"}</kbd> Preview</button>}
+                    {canPreview(selected) && <button onClick={() => previewItem(selected)} disabled={awaitingResults}><kbd>{selection ? "Space" : "⇧ Space"}</kbd> Preview</button>}
                   </div>
                   <div className="footer-actions">
                     <button className="open-button" disabled={!selected || awaitingResults || !openLabel} onClick={openSelection}>

@@ -1,8 +1,9 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { commands, type LauncherShortcuts, type Preferences } from "./bindings";
+import { commands, MAC_LAUNCHER_SHORTCUTS, WINDOWS_LAUNCHER_SHORTCUTS, type LauncherShortcuts, type Preferences } from "./bindings";
 import { mac } from "./shortcuts";
+import { resetStorage } from "./preferences/resetStorage";
 
 export { mac, formatShortcutParts, formatShortcut, isEmptyBackspace, matchesShortcut } from "./shortcuts";
 
@@ -10,13 +11,7 @@ export const DEFAULT_OPACITY = 95;
 export const MIN_OPACITY = 35;
 export const MAX_OPACITY = 100;
 
-export const defaultLauncherShortcuts: LauncherShortcuts = {
-  search_web: mac ? "super+Enter" : "control+Enter",
-  actions: mac ? "super+KeyK" : "control+KeyK",
-  reveal: mac ? "shift+super+KeyR" : "control+shift+KeyR",
-  copy_path: mac ? "shift+super+KeyC" : "control+shift+KeyC",
-  open_in_terminal: mac ? "shift+super+KeyT" : "control+shift+KeyT",
-};
+export const defaultLauncherShortcuts: LauncherShortcuts = mac ? MAC_LAUNCHER_SHORTCUTS : WINDOWS_LAUNCHER_SHORTCUTS;
 
 export function applyUiOpacity(value: number) {
   const clamped = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, Math.round(value)));
@@ -50,6 +45,13 @@ export function usePreferences() {
       }
       stop = unsubscribe;
       const initial = await commands.preferences();
+      if (active && initial.reset_ui) {
+        resetStorage(localStorage);
+        resetStorage(sessionStorage);
+        // Drop in-memory icon, lock and layout caches as well.
+        window.location.reload();
+        return;
+      }
       if (active && !eventReceived) setSettings(initial);
     }).catch((reason: unknown) => {
       if (active) setError(errorMessage(reason));

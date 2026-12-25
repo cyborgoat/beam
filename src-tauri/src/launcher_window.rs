@@ -331,7 +331,12 @@ pub(crate) fn show_launcher(app: &AppHandle, toggle: bool) {
     let _ = app.run_on_main_thread(move || present_launcher(&app_handle, &window, toggle));
 }
 
-pub(crate) fn setup(app: &AppHandle) {
+pub(crate) fn setup(app: &AppHandle, reset: bool) {
+    if reset {
+        app.state::<NativeState>()
+            .pending_initial_show
+            .store(true, Ordering::Release);
+    }
     #[cfg(target_os = "macos")]
     if let Some(window) = app.get_webview_window("main") {
         configure_macos_launcher_window(&window);

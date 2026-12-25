@@ -8,6 +8,7 @@ mod launcher;
 mod launcher_window;
 mod plugins;
 mod preferences;
+mod reset;
 mod search_folders;
 mod shortcut_capture;
 mod terminal;
@@ -29,7 +30,6 @@ use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
 
 use crate::{
     core::search::{in_scope, SearchFilters, SearchScope},
-    db::Database,
     index::{Index, IndexStatus},
     preferences::PreferenceState,
     watch::FileWatch,
@@ -199,6 +199,7 @@ pub fn run() {
             preferences::set_launcher_shortcut,
             preferences::set_launcher_action_shortcut,
             preferences::reset_all_shortcuts,
+            reset::reset_beam,
             preferences::set_shortcut_recording,
             preferences::complete_tutorial,
             preferences::restart_tutorial,
@@ -264,6 +265,15 @@ pub fn run() {
     #[cfg(debug_assertions)]
     if std::env::args().any(|arg| arg == "--export-bindings") {
         bindings
+            .constant("WEB_COMMAND_ID", plugins::command_id("core", "web"))
+            .constant(
+                "MAC_LAUNCHER_SHORTCUTS",
+                preferences::launcher_defaults(true),
+            )
+            .constant(
+                "WINDOWS_LAUNCHER_SHORTCUTS",
+                preferences::launcher_defaults(false),
+            )
             .export(
                 specta_typescript::Typescript::default(),
                 concat!(env!("CARGO_MANIFEST_DIR"), "/../src/bindings.ts"),
@@ -321,11 +331,11 @@ pub fn run() {
             }
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
-            let mut db = Database::open(&data.join("beam.sqlite"))?;
+            let (mut db, reset) = reset::open(app.handle(), &data)?;
             if !db.defaults_seeded()? {
                 db.replace_roots(&search_folders::defaults(app.handle()))?;
             }
-            app.manage(PreferenceState::load(app.handle(), &db)?);
+            app.manage(PreferenceState::load(app.handle(), &db, reset)?);
             let plugin_paths = plugins::dynamic::PluginPaths::from_app(app.handle())?;
             let watch_plugins_dir = plugin_paths.user_dir.clone();
             let registry = plugins::Registry::with_paths(&db, plugin_paths)?;
@@ -333,7 +343,7 @@ pub fn run() {
             app.manage(plugins::dynamic::Notebooks::default());
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
-            launcher_window::setup(app.handle());
+            launcher_window::setup(app.handle(), reset);
             tray::setup(app.handle())?;
             plugins::dynamic::widgets::sync(app.handle());
             plugins::dynamic::reminders::start(app.handle());

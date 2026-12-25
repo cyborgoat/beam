@@ -56,6 +56,24 @@ pnpm --filter @x21labs/beam-plugin-sdk test
 
 Use `pnpm tauri build` to create an installer for the host platform. See the [release process](releases.md) for version and packaging details.
 
+## Local performance checks
+
+Run the ignored native benchmarks on an idle machine. They use synthetic profiles and indexes. The command test reports the median and 95th percentile over 30 samples after three warmups. Its startup interval covers opening SQLite, loading the registry, creating the index and ranking the first command. Command lookup timings exclude the database read and UI rendering. The mixed pins test measures just the SQLite query and decoding for 50 file pins and 50 command pins.
+
+```sh
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib latency -- --ignored --nocapture --test-threads 1
+```
+
+For the UI check, build with `pnpm build` and use a local Chrome installation. Install Playwright Core in a temporary directory or set `NODE_PATH` to an existing installation’s `node_modules`.
+
+```sh
+bench_dir=$(mktemp -d)
+npm install --prefix "$bench_dir" --no-save playwright-core@1.66.1
+NODE_PATH="$bench_dir/node_modules" node scripts/benchmark-ui.mjs
+```
+
+The [UI benchmark](../scripts/benchmark-ui.mjs) uses disposable browser contexts, synthetic native responses and real workers. It measures navigation to the first synthetic result, JavaScript heap after garbage collection, active workers and registered callbacks. Set `BEAM_BENCH_CYCLES=100` for a longer session. It checks that closing a plugin returns workers and callbacks to baseline and that idle widgets release their workers. Compare runs on the same machine. These measurements exclude native process memory and OS launch time. Neither benchmark runs in GitHub Actions.
+
 ## Work on the website
 
 ```sh

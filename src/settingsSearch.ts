@@ -67,6 +67,7 @@ export function searchSettings(query: string, mac: boolean) {
   const showOpenAtLogin = general("Startup", "open at login", "launch at login", "autostart", "login", "start at login");
   const showTerminal = general("Startup", ...terminalKeywords);
   const showStartup = showOpenAtLogin || showTerminal;
+  const showReset = general("reset beam", "reset settings", "factory reset", "erase all data", "delete all data", "start over");
   const showTutorial = general("Help", "tutorial", "first-run", "guide", "walkthrough", "show tutorial");
 
   const visibleThemes = themes.filter(({ label, description }) =>
@@ -85,7 +86,7 @@ export function searchSettings(query: string, mac: boolean) {
   const showResultTypes = visibleFilters.length > 0 || showCustomExt || showAllFiles;
 
   const sections = {
-    hotkeys: showHotkeys || showRanking || showStartup || showTutorial,
+    hotkeys: showHotkeys || showRanking || showStartup || showTutorial || showReset,
     appearance: visibleThemes.length > 0 || showOpacity,
     indexing: showOverview || showResultTypes || showFolders,
     browse_plugins: matchesSearch(query, "browse plugins", "catalog", "registry", "package", "install from file",
@@ -96,7 +97,7 @@ export function searchSettings(query: string, mac: boolean) {
 
   return {
     sections, launcherHotkeyItems, showOpenBeam, visibleLauncherHotkeys, showHotkeys, showRanking,
-    showOpenAtLogin, showTerminal, showStartup, showTutorial, visibleThemes, showOpacity,
+    showOpenAtLogin, showTerminal, showStartup, showTutorial, showReset, visibleThemes, showOpacity,
     indexing: { showOverview, visibleFilters, showCustomExt, showAllFiles, showFolders, showResultTypes },
   };
 }

@@ -8,8 +8,7 @@ type BackState = {
   dirty?: boolean;
 };
 
-// One gesture affects only the topmost layer. The SDK lets inline views
-// handle pop themselves when they omit canGoBack.
+// One gesture affects only the topmost layer. Only nested views handle pop.
 export function backStep(state: BackState) {
   if (state.overlay) return "dismiss";
   if (state.selected) return "deselect";
@@ -17,8 +16,7 @@ export function backStep(state: BackState) {
   if (state.query) return "clear";
   if (state.presentation === "tab" && !state.canGoBack) return "stay";
   if (state.dirty) return "confirm";
-  if (state.canGoBack ?? (!state.presentation || state.presentation === "inline")) return "pop";
-  return "exit";
+  return state.canGoBack ? "pop" : "exit";
 }
 
 export function moveSelection(index: number, count: number, direction: number, columns = 1) {

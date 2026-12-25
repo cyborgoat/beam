@@ -274,14 +274,8 @@ fn enabled_network_plugin<'a>(
     session: u32,
 ) -> Result<&'a DynamicPlugin, String> {
     config
-        .plugins
-        .iter()
-        .find(|p| {
-            p.manifest.id == id
-                && p.fingerprint == session
-                && config.enabled(*p)
-                && p.has_permission(PluginPermission::Network)
-        })
+        .session(id, session)
+        .filter(|p| p.has_permission(PluginPermission::Network))
         .ok_or_else(|| "Network permission missing or session expired.".into())
 }
 
@@ -614,7 +608,7 @@ fn register_request(key: &RequestKey, domain: String) -> Result<oneshot::Receive
 
 static REQUESTS: LazyLock<Mutex<Requests>> = LazyLock::new(Default::default);
 
-fn disconnect(id: &str, domain: &str) -> Result<(), String> {
+pub(in crate::plugins) fn disconnect(id: &str, domain: &str) -> Result<(), String> {
     grant(id, domain, "remove", "")?;
     // Dropping the sender also interrupts an active request.
     REQUESTS
@@ -841,7 +835,7 @@ mod tests {
         use crate::plugins::{apply_change, PluginChange};
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
@@ -911,15 +905,9 @@ mod tests {
         plugin.manifest.preferences[0].default = "http://server.example/chat".into();
         assert!(validate_network(&plugin.manifest).is_err());
         plugin.manifest.preferences[0].default = url.into();
-        let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
-            user_dir: dir.path().join("user"),
-            data_dir: dir.path().join("data"),
-        };
         let db = crate::db::Database::open(&dir.path().join("test.sqlite")).unwrap();
-        let registry = Registry::with_paths(&db, paths).unwrap();
         let config =
-            Config::from_snapshot(&db.0, &registry.modules, vec![plugin.clone()], vec![]).unwrap();
+            Config::from_snapshot(&db.0, vec![plugin.clone()], vec![]).unwrap();
         let mut request = HttpRequest {
             profile_id: None,
             method: "POST".into(),

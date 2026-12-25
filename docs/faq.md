@@ -80,6 +80,10 @@ Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it uncon
 
 Beam AI is built in. Choose additional plugins under **Settings → Plugins → Registry**. Upgrading keeps the plugins you already have.
 
+## Can I start over without losing plugin data?
+
+Yes. Choose **Settings → General → Reset Settings…** to keep installed plugins, their settings and data. **Erase All Data…** also removes local plugin data and saved connections. Both restart Beam. See [Reset Beam](configuration.md#reset-beam) for the full list.
+
 ## Can plugins read my searches?
 
 Only plugins with **Allow live search** enabled receive what you type in the main launcher in **All**. Check each plugin’s Settings tab to turn access off. See [Live search](plugins.md#live-search).

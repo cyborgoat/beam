@@ -71,7 +71,7 @@ pub async fn plugin_showcase(app: AppHandle, plugin_id: String) -> Option<Plugin
     let registry = app.state::<Registry>();
     let (root, commands) = {
         let config = registry.config.read().unwrap();
-        let plugin = config.plugins.iter().find(|p| p.manifest.id == plugin_id)?;
+        let plugin = config.plugin(&plugin_id)?;
         if plugin.manifest.showcase.as_deref() != Some("showcase.json") {
             return None;
         }

@@ -83,7 +83,6 @@ pub fn uninstall_plugin(
     app: AppHandle,
     plugin_id: String,
     purge_data: bool,
-    hide_bundled: bool,
 ) -> Result<PluginSettings, String> {
     if !valid_slug(&plugin_id) {
         return Err("Invalid plugin id.".into());
@@ -94,15 +93,11 @@ pub fn uninstall_plugin(
     let registry = app.state::<Registry>();
     let index = app.state::<Index>();
     let mut db = index.db.lock().unwrap();
-    let result = remove_plugin(&registry, &mut db, &plugin_id, purge_data, hide_bundled);
+    let result = remove_plugin(&registry, &mut db, &plugin_id, purge_data);
     drop(db);
     if result.is_ok() {
         refresh_grants(&app, &plugin_id);
-        registry.notify(
-            &app,
-            &plugin_id,
-            if hide_bundled { "removed" } else { "restored" },
-        );
+        registry.notify(&app, &plugin_id, "removed");
     }
     result
 }
@@ -155,18 +150,11 @@ pub(super) fn remove_plugin(
     db: &mut crate::db::Database,
     id: &str,
     purge: bool,
-    hide: bool,
 ) -> Result<PluginSettings, String> {
-    let paths = registry.paths();
-    let user = paths.user_dir.join(id).is_dir();
-    let bundled = paths.bundled_dir.join(id).join("manifest.json").is_file();
-    if !user && !bundled {
+    if !registry.paths().user_dir.join(id).is_dir() {
         return Err("Plugin is no longer installed.".into());
     }
-    if !hide && (!user || !bundled || purge) {
-        return Err("Only a bundled override can be restored.".into());
-    }
-    transition(registry, db, id, None, purge, hide)
+    transition(registry, db, id, None, purge)
 }
 
 // The caller holds the database mutex through staging, validation and publication.
@@ -177,15 +165,12 @@ fn transition(
     id: &str,
     install: Option<(&Path, &str, &str)>,
     purge: bool,
-    hide: bool,
 ) -> Result<PluginSettings, String> {
     let paths = registry.paths();
     let old_domains = {
         let config = registry.config.read().unwrap();
         config
-            .plugins
-            .iter()
-            .find(|p| p.manifest.id == id)
+            .plugin(id)
             .map(|p| match config.options.profiles.get(id) {
                 Some(profiles) => profiles.iter().map(|p| p.slot()).collect(),
                 None => p.network_targets(&config),
@@ -238,7 +223,7 @@ fn transition(
                 rusqlite::params![id, source, version],
             )
             .map_err(crate::error_message)?;
-        } else if purge || !hide {
+        } else {
             tx.execute("DELETE FROM plugin_installs WHERE id=?1", [id])
                 .map_err(crate::error_message)?;
         }
@@ -251,17 +236,11 @@ fn transition(
         if purge {
             crate::db::Database::purge_plugin_rows(&tx, id).map_err(crate::error_message)?;
         }
-        if hide {
-            db.mark_plugin_uninstalled(id)
-        } else {
-            db.clear_plugin_uninstalled(id)
-        }
-        .map_err(crate::error_message)?;
-        let mut next = Config::load(&tx, &registry.modules, paths).map_err(crate::error_message)?;
+        let mut next = Config::load(&tx, paths).map_err(crate::error_message)?;
         // A new bundle invalidates every key for this installation.
         next.options.mark_profile_keys(&tx, id, false, false)?;
-        let active = next.plugins.iter().find(|p| p.manifest.id == id);
-        if active.is_some() == hide
+        let active = next.plugin(id);
+        if active.is_some() != install.is_some()
             || install.is_some() && !active.is_some_and(|p| p.source == PluginSource::User)
         {
             return Err("Could not activate the requested plugin state.".to_owned());
@@ -352,7 +331,6 @@ fn activate(
         &mut db,
         id,
         Some((package.path(), source, &manifest.version)),
-        false,
         false,
     )?;
     drop(db);
@@ -649,7 +627,7 @@ mod tests {
         use base64::{engine::general_purpose::STANDARD, Engine};
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
@@ -677,7 +655,6 @@ mod tests {
                 "fixture",
                 Some((&staged, "file", "1.0.0")),
                 false,
-                false,
             )
             .unwrap();
             let config = registry.config.read().unwrap();
@@ -693,12 +670,12 @@ mod tests {
         use crate::plugins::{apply_change, PluginChange};
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
         let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
-        fs::create_dir_all(&paths.bundled_dir).unwrap();
+        fs::create_dir_all(&paths.builtin_dir).unwrap();
         fs::create_dir_all(&paths.user_dir).unwrap();
         let registry = Registry::with_paths(&db, paths.clone()).unwrap();
         let manifest = serde_json::json!({
@@ -724,12 +701,11 @@ mod tests {
             "fixture",
             Some((&first, "registry", "1.0.0")),
             false,
-            false,
         )
         .unwrap();
         let settings = registry.settings(&registry.config.read().unwrap());
         let info = &settings.modules[0];
-        assert!(!info.live_access && info.source == PluginSource::User && !info.overriding_bundled);
+        assert!(!info.live_access && info.source == PluginSource::User);
         assert_eq!(info.dynamic_commands[0].options.alias, "docs");
         let grant = |enabled| PluginChange::LiveAccess {
             id: "fixture".into(),
@@ -749,7 +725,6 @@ mod tests {
             "fixture",
             Some((&update, "registry", "1.1.0")),
             false,
-            false,
         )
         .unwrap();
         assert_eq!(
@@ -761,7 +736,7 @@ mod tests {
             Some("registry")
         );
         assert!(!registry.reload_plugins(&db).unwrap().modules[0].live_access);
-        remove_plugin(&registry, &mut db, "fixture", false, true).unwrap();
+        remove_plugin(&registry, &mut db, "fixture", false).unwrap();
         assert!(!registry.is_plugin_installed("fixture"));
         let registry = Registry::with_paths(&db, paths).unwrap();
         assert!(!registry.is_plugin_installed("fixture"));
@@ -771,7 +746,6 @@ mod tests {
             &mut db,
             "fixture",
             Some((&reinstall, "file", "1.1.0")),
-            false,
             false,
         )
         .unwrap();
@@ -783,7 +757,7 @@ mod tests {
     fn failed_update_and_interrupted_swap_restore_previous_install() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
-            bundled_dir: dir.path().join("bundled"),
+            builtin_dir: dir.path().join("resources"),
             user_dir: dir.path().join("user"),
             data_dir: dir.path().join("data"),
         };
@@ -811,7 +785,6 @@ mod tests {
             &mut db,
             "fixture",
             Some((&staged, "file", "1.0.0")),
-            false,
             false,
         )
         .err()

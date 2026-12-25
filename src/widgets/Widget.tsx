@@ -7,14 +7,14 @@ import { commands, type WidgetInput_Serialize as Input } from "../bindings";
 import { runWidget } from "./worker";
 import "./widget.css";
 
-type Card = { input: Input; view?: WidgetView };
+type Card = { input: Input; view?: WidgetView; generation: number };
 
 export default function Widget() {
   const [card, setCard] = useState<Card>();
   const [error, setError] = useState("");
   const [pending, confirm] = useState<WidgetRow>();
   const [saving, setSaving] = useState("");
-  const busy = useRef(false);
+  const completion = useRef<AbortController | null>(null);
   const [changing, setChanging] = useState(false);
   const [revision, refresh] = useState(0);
   const reload = () => refresh(n => n + 1);
@@ -46,65 +46,73 @@ export default function Widget() {
       moved = window.setTimeout(() => void commands.widgetPosition(false).catch(() => setError("Couldn’t save position")), 250);
     });
     const stop = listen("beam://widget-refresh", reload);
-    void stop.then(reload);
+    void stop.then(reload, () => setError("Couldn’t watch widget changes"));
     return () => {
       window.clearTimeout(moved);
       window.clearInterval(clock);
-      for (const listener of [position, stop]) void listener.then(off => off());
+      for (const listener of [position, stop]) void listener.then(off => off(), () => {});
     };
   }, []);
 
   useEffect(() => {
     if (!revision) return;
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     let timer: number;
     confirm(undefined);
     async function update() {
       const input = await commands.widgetInput();
-      if (!active) return;
+      if (signal.aborted) return;
       let view: WidgetView;
       try {
-        view = await runWidget(input);
+        view = await runWidget(input, signal);
       } catch {
-        if (!active) return;
-        setCard({ input });
+        if (signal.aborted) return;
+        setCard({ input, generation: revision });
         setError("Couldn’t load widget");
         return;
       }
-      if (!active) return;
-      setCard({ input, view });
+      if (signal.aborted) return;
+      setCard({ input, view, generation: revision });
       setError(message => message === "Couldn’t load widget" ? "" : message);
       if (view.refreshAt) timer = window.setTimeout(reload, Math.min(86400000, Math.max(60000, view.refreshAt - Date.now())));
     }
     void update().catch(() => {
-      if (active) { setCard(undefined); setError("Couldn’t load widget"); }
+      if (!signal.aborted) { setCard(undefined); setError("Couldn’t load widget"); }
     });
-    return () => { active = false; window.clearTimeout(timer); };
+    return () => {
+      controller.abort();
+      completion.current?.abort();
+      window.clearTimeout(timer);
+    };
   }, [revision]);
 
   async function open(link: WidgetLink) {
-    if (!card || busy.current) return;
+    if (!card || completion.current) return;
     setError("");
     try { await commands.widgetOpen(card.input.revision, link.commandId, link.argument ?? null); }
     catch { setError("Couldn’t open command"); }
   }
 
   async function complete(row: WidgetRow, confirmed = false) {
-    if (!card || busy.current) return;
+    if (!card || completion.current) return;
     if (row.complete?.confirm && !confirmed) return confirm(row);
     const { input } = card;
-    busy.current = true;
+    const controller = new AbortController();
+    completion.current = controller;
     setSaving(row.id);
     setError("");
     confirm(undefined);
     try {
-      const after = await runWidget(input, row.id);
+      const after = await runWidget(input, controller.signal, row.id);
+      if (controller.signal.aborted) return;
       await commands.widgetCommit(input.revision, input.record, after);
     } catch {
+      if (controller.signal.aborted) return;
       setError("Couldn’t save. Try again.");
       reload();
     } finally {
-      busy.current = false;
+      completion.current = null;
       setSaving("");
     }
   }
@@ -112,7 +120,7 @@ export default function Widget() {
   const { input, view } = card ?? {};
   const pinLabel = input?.pinned ? "Unpin from top" : "Always on top";
   async function change(action: "hide" | "pin" | "unpin") {
-    if (!input || busy.current || changing) return;
+    if (!input || completion.current || changing) return;
     setChanging(true);
     try {
       await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
@@ -120,7 +128,10 @@ export default function Widget() {
     finally { setChanging(false); }
   }
 
-  return <main className="desktop-widget" data-small={input?.small || undefined} onMouseDown={e => {
+  // Keep the last card visible during refresh, without accepting stale actions.
+  const refreshing = !!card && card.generation !== revision;
+  return <main className="desktop-widget" inert={refreshing} aria-busy={refreshing}
+    data-small={input?.small || undefined} onMouseDown={e => {
     if (!(e.target as Element).closest("[data-tauri-drag-region]")) e.preventDefault();
   }}>
     <header data-tauri-drag-region>

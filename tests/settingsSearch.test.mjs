@@ -27,3 +27,14 @@ test("Settings preserves partial matches, shared terms and empty results", () =>
   assert.ok(shared.sections.hotkeys && shared.sections.indexing);
   assert.ok(!Object.values(searchSettings("no such setting", true).sections).some(Boolean));
 });
+
+test("reset settings are searchable and browser cleanup leaves unrelated keys alone", async () => {
+  for (const query of ["erase all data", "factory reset", "reset settings"]) {
+    const match = searchSettings(query, true);
+    assert.ok(match.sections.hotkeys && match.showReset);
+  }
+  const { resetStorage } = await import("../src/preferences/resetStorage.ts");
+  const keys = ["beam.pluginHeight.fixture", "beam.searchSequence", "other", "mention:fixture:read", "beam.askWidth"];
+  resetStorage({ length: keys.length, key: index => keys[index], removeItem: key => keys.splice(keys.indexOf(key), 1) });
+  assert.deepEqual(keys, ["other"]);
+});

@@ -56,12 +56,12 @@ function scopedProviders(providers: Provider[], side?: SideContext) {
 }
 
 async function discoverTools(
-  tools: Map<string, Tool>, providers: Provider[], signal: AbortSignal, profile: string, bootstrap: string,
+  tools: Map<string, Tool>, providers: Provider[], signal: AbortSignal, profile: string,
 ) {
   for (const provider of providers.filter((p) => p.tools)) {
     signal.throwIfAborted();
     try {
-      const server = await connection(provider, { signal, profile, bootstrap });
+      const server = await connection(provider, { signal, profile });
       for (const spec of server.tools) {
         const name = provider.id + "__" + spec.name;
         if (
@@ -87,7 +87,7 @@ export type MentionOption = {
 };
 
 // List metadata only. These temporary workers never receive a tools/call request.
-export async function mentionCatalog(bootstrap: string, signal: AbortSignal, side?: SideContext) {
+export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
   const status = await agentRequest("status");
   if (!status.enabled) return [];
   const controller = new AbortController();
@@ -96,7 +96,7 @@ export async function mentionCatalog(bootstrap: string, signal: AbortSignal, sid
   signal.addEventListener("abort", cancel, { once: true });
   try {
     const tools = new Map<string, Tool>();
-    await discoverTools(tools, scopedProviders(status.providers, side), controller.signal, status.profile, bootstrap);
+    await discoverTools(tools, scopedProviders(status.providers, side), controller.signal, status.profile);
     const groups = new Map<string, MentionOption[]>();
     for (const { spec, provider } of tools.values()) {
       const { id: pluginId, name: plugin } = provider;
@@ -169,7 +169,7 @@ export class Broker {
     this.controller.abort();
   }
 
-  attach(port: MessagePort, bootstrap: string, side?: SideContext, report?: (run?: ToolRun) => void, chatId = "") {
+  attach(port: MessagePort, side?: SideContext, report?: (run?: ToolRun) => void, chatId = "") {
     const controller = new AbortController();
     const signal = controller.signal;
     const tools = new Map<string, Tool>();
@@ -196,11 +196,14 @@ export class Broker {
       }
     }
     const close = () => {
+      if (signal.aborted) return;
       update();
       controller.abort();
       this.controller.signal.removeEventListener("abort", close);
+      port.onmessage = port.onmessageerror = null;
       port.close();
     };
+    port.onmessageerror = close;
     if (this.controller.signal.aborted) return close();
     this.controller.signal.addEventListener("abort", close, { once: true });
     const discover = async () => {
@@ -209,7 +212,7 @@ export class Broker {
       status.providers = scopedProviders(status.providers, side);
       const current = side && status.providers.find(p => p.id === side.pluginId);
       const definitions = [];
-      await discoverTools(tools, status.providers, signal, status.profile, bootstrap);
+      await discoverTools(tools, status.providers, signal, status.profile);
       for (const [name, { spec }] of tools) {
         definitions.push({
           type: "function",

@@ -188,19 +188,11 @@ fn pending(app: &AppHandle) -> Result<Vec<Alert>, String> {
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
     due(&db, Local::now(), |id, cmd| {
-        let p = config.plugins.iter().find(|p| {
-            p.id() == id && config.enabled(*p) && p.has_permission(PluginPermission::Reminders)
-        })?;
-        if !p
-            .manifest
-            .commands
-            .iter()
-            .any(|c| c.id == cmd && c.accepts_argument && c.panel_id.is_none())
-            || config
-                .options
-                .commands
-                .get(&format!("beam.{id}/{cmd}"))
-                .is_some_and(|c| !c.enabled)
+        let p = config.enabled_plugin(id)?;
+        if !p.has_permission(PluginPermission::Reminders)
+            || !p
+                .enabled_command(cmd, &config)
+                .is_some_and(|c| c.accepts_argument && c.panel_id.is_none())
         {
             return None;
         }

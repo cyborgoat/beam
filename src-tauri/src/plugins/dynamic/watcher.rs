@@ -66,7 +66,7 @@ impl PluginWatch {
                     let (plugins, errors) =
                         discover_changed(registry.paths(), changed.as_ref(), &old.plugins);
                     let Ok(mut next) =
-                        Config::from_snapshot(&db.0, &registry.modules, plugins, errors)
+                        Config::from_snapshot(&db.0, plugins, errors)
                     else {
                         continue;
                     };
@@ -74,9 +74,7 @@ impl PluginWatch {
                     for plugin in old.plugins.iter().chain(next.plugins.iter()) {
                         let id = &plugin.manifest.id;
                         let identity = |c: &Config| {
-                            c.plugins
-                                .iter()
-                                .find(|p| &p.manifest.id == id)
+                            c.plugin(id)
                                 .map(|p| (p.source, p.fingerprint))
                         };
                         if identity(&old) != identity(&next) {

@@ -50,11 +50,12 @@ export function Switch(props: Omit<SwitchPrimitive.Root.Props, "className" | "ch
   );
 }
 
-export function Select({ id, label, options, value, disabled, onChange, renderOption }: {
+export function Select({ id, label, options, value, disabled, onChange, renderOption, optionDisabled }: {
   id?: string;
   label: string;
   options: string[];
   renderOption?: (value: string) => ReactNode;
+  optionDisabled?: (value: string) => boolean;
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
@@ -71,7 +72,7 @@ export function Select({ id, label, options, value, disabled, onChange, renderOp
           <SelectPrimitive.Popup data-slot="select-content" className="ui-select-content">
             <SelectPrimitive.List>
               {options.map((option) => (
-                <SelectPrimitive.Item key={option} value={option} data-slot="select-item" className="ui-select-item">
+                <SelectPrimitive.Item key={option} value={option} disabled={optionDisabled?.(option)} data-slot="select-item" className="ui-select-item">
                   <SelectPrimitive.ItemText>{renderOption ? renderOption(option) : option}</SelectPrimitive.ItemText>
                   <SelectPrimitive.ItemIndicator><Check size={13} aria-hidden="true" /></SelectPrimitive.ItemIndicator>
                 </SelectPrimitive.Item>
@@ -101,17 +102,18 @@ export function ConfirmDialog({ neutral, confirmDisabled, title, description, co
   busy?: boolean;
   error?: string;
   children?: ReactNode;
-  initialFocus?: RefObject<HTMLElement | null>;
+  initialFocus?: RefObject<HTMLElement | null> | "cancel";
   returnFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const confirm = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   return (
     <AlertDialog.Root open onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop data-slot="alert-dialog-overlay" className="ui-dialog-overlay" />
-        <AlertDialog.Popup data-slot="alert-dialog-content" className="ui-dialog" initialFocus={initialFocus ?? confirm}
+        <AlertDialog.Popup data-slot="alert-dialog-content" className="ui-dialog" initialFocus={initialFocus === "cancel" ? cancel : initialFocus ?? confirm}
           finalFocus={returnFocus} aria-busy={busy}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing ||
@@ -131,7 +133,7 @@ export function ConfirmDialog({ neutral, confirmDisabled, title, description, co
           {children}
           {error && <Alert>{error}</Alert>}
           <div data-slot="alert-dialog-footer" className="ui-dialog-footer">
-            <AlertDialog.Close render={<Button disabled={busy} />}>Cancel</AlertDialog.Close>
+            <AlertDialog.Close ref={cancel} render={<Button disabled={busy} />}>Cancel</AlertDialog.Close>
             <Button ref={confirm} variant={neutral ? "default" : "destructive"} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
           </div>
         </AlertDialog.Popup>

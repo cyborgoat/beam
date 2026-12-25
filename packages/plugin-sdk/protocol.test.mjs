@@ -54,7 +54,17 @@ test("checklists require unique stable IDs and boolean completion", () => {
   assert.equal(accepts([row, row]), false);
   assert.equal(accepts([{ ...row, completed: "false" }]), false);
 });
-test("legacy and rich details use v1", () => {
+test("command workers require v1 and event acknowledgements", () => {
+  const ready = { type: "ready", protocolVersion: 1, acknowledgesEvents: true };
+  assert.ok(validMessage(ready));
+  assert.equal(validMessage({ ...ready, protocolVersion: 2 }), false);
+  assert.equal(validMessage({ ...ready, protocolVersion: undefined }), false);
+  assert.equal(validMessage({ ...ready, acknowledgesEvents: false }), false);
+  assert.equal(validMessage({ type: "ready", protocolVersion: 1, capabilities: ["eventAck"] }), false);
+  assert.equal(validMessage({ type: "error", message: "Test", eventId: 0 }), false);
+});
+
+test("plain and rich details use v1", () => {
   const detail = { kind: "detail", title: "Doc", metadata: [], body: "Hello" };
   assert.ok(render(detail));
   assert.ok(render({ ...detail, bodyFormat: "code", language: "ts", lineNumbers: true }));

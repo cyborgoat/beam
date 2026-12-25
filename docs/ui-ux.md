@@ -59,6 +59,8 @@ Use self-hosted Geist Sans (`geist`) with light weights and Lucide icons. Round 
 
 ### Actions
 
+Use the same [launcher actions](../src/launcherActions.ts) for the panel and direct shortcuts. Resolve the open panel’s target before the selected result. Ignore repeated action keys and preserve text editing in the filter. While a new query is pending, allow explicit web search and withhold actions on stale rows.
+
 Anchor this non-modal menu above the footer in search and plugins. Show the item name, grouped icons and keycaps, and a live **Search for actions…** filter. Keep the highlighted action visible. Enter runs it. Reindexing away the target closes the menu.
 
 - Files and folders offer Open, Reveal, Open in Terminal, Copy Path, Copy Name and Search Scope. Shift+Space previews a file. Plain Space types in the filter.
@@ -80,6 +82,10 @@ Open from the tray or menu bar. Show the Dock or taskbar entry while open, then 
 Use each destination’s icon. In [Search Scope](configuration.md#choose-folders-and-file-types), show each folder once in a scrollable list. Keep names visible and use the result path treatment. Mark nested folders, link disabled media types to Result Types and control **Apps · Automatic** through **Applications**.
 
 Add and edit share a native picker, path validation, Save and Cancel. Remove immediately. Confirm reset to the [initial folders](file-search.md#add-a-search-folder), retaining presets, custom extensions and Search all file types. Windows **Browse Roaming** selects an app subfolder.
+
+### Reset Beam
+
+Place the two reset choices at the end of General. Describe what each keeps before the user confirms. Focus Cancel for a settings reset. For a full erase, focus the confirmation field and enable **Erase and Restart** only for an exact `ERASE`. Escape returns focus to the initiating button. Cancelling an editor save prompt cancels the reset.
 
 ### Tutorial
 
@@ -197,7 +203,7 @@ Check for Updates refreshes the registry. Update All includes filtered-out eligi
 
 Registry and website updates require a newer version. Same-version local reinstalls refresh artwork. Install automatically after validation. Failure preserves the installed copy and other transfers. Offer **Retry Failed** for available updates, or identify a single plugin and version with Retry and Dismiss.
 
-Confirm reset before enabling and restoring settings and aliases. Keep data and files. Uninstall preserves data by default with optional deletion. Confirm completion in the open overview and offer Install for catalog items. Restore Bundled removes the override but keeps data. Built-ins stay installed.
+Confirm reset before enabling and restoring settings and aliases. Keep data and files. Uninstall preserves data by default with optional deletion. Confirm completion in the open overview and offer Install for catalog items. Beam AI stays installed and has no uninstall action.
 
 ### Connections
 

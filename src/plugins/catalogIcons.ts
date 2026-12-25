@@ -32,7 +32,7 @@ async function refreshInstalled() {
 }
 
 void listen<PluginNotification>("beam://plugins-changed", ({ payload }) => {
-  if (["installed", "removed", "restored", "changed"].includes(payload.kind)) void refreshInstalled();
+  if (["installed", "removed", "changed"].includes(payload.kind)) void refreshInstalled();
 }).then(refreshInstalled, refreshInstalled);
 
 export function cacheCatalogIcons(entries: Artwork[]) {
@@ -60,7 +60,7 @@ export function useCatalogIcon(id: string | undefined, icon: string) {
   return useSyncExternalStore(subscribe, () => {
     if (!id) return undefined;
     const local = installed.get(id);
-    if (local?.icon === icon) return local.iconWebp;
+    if (local && local.icon === icon) return local.iconWebp;
     return icons.find(row => row?.id === id && row.icon === icon)?.iconWebp;
   });
 }

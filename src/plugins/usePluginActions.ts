@@ -3,7 +3,7 @@ import type { ActionItem, ListItem, PluginView } from "@beam/plugin-sdk";
 import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
 import { commands } from "../bindings";
 import { errorMessage } from "../preferences-client";
-import { primaryAction, resolveActions, type ViewAction } from "./actions";
+import { resolveActions, type ViewAction } from "./actions";
 import type { PluginSession } from "./runtime";
 import type { ActivePluginTarget } from "./usePluginSession";
 
@@ -91,11 +91,6 @@ export function usePluginActions({ view, target, detached, sessionRef, contentRe
     searchInputRef.current?.focus({ preventScroll: true });
   }, [batch, beforeAction, confirm, runAction, view, searchInputRef]);
 
-  const activePrimaryAction = batch ? batch.find(entry => entry.action.style !== "destructive") :
-    view ? primaryAction(view, selectedItem) : undefined;
-  const availableActions = useMemo(() => batch ?? (view ? resolveActions(view, selectedItem) : []), [batch, view, selectedItem]);
-
-  const [footerAction, iconAction] = view?.kind === "form"
-    ? view.footerActionIds?.map(id => view.actions?.find(action => action.id === id)) ?? [] : [];
-  return { sampler, runAction, dispatchAction, activePrimaryAction, availableActions, footerAction, iconAction };
+  const resolved = useMemo(() => resolveActions(view, selectedItem, batch), [view, selectedItem, batch]);
+  return { sampler, runAction, dispatchAction, ...resolved };
 }

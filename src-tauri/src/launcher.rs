@@ -1,7 +1,6 @@
 use std::{fs::File, io::Read, path::Path};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use rusqlite::params;
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager};
@@ -10,7 +9,7 @@ use crate::{
     core::search::{in_scope, prepare, FileCategory, ItemKind, MatchTier, SearchItem},
     error_message,
     index::Index,
-    plugins::{LauncherResponse, Registry},
+    plugins::{LauncherResponse, Registry, COMMAND_NAMESPACE},
 };
 
 #[derive(Serialize, Type)]
@@ -24,29 +23,12 @@ pub struct Favorites {
 pub async fn favorites(app: AppHandle) -> Result<Favorites, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let index = app.state::<Index>();
-        let mut ids = Vec::new();
-        let mut commands = Vec::new();
-        let mut records = Vec::new();
-        {
-            let db = index.db.lock().unwrap();
-            let mut statement =
-                db.0.prepare("SELECT id, command_name FROM favorites ORDER BY rowid DESC")
-                    .map_err(error_message)?;
-            let pins = statement
-                .query_map([], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
-                })
-                .map_err(error_message)?;
-            for pin in pins {
-                let (id, name) = pin.map_err(error_message)?;
-                if let Some(name) = name {
-                    commands.push((id.clone(), name));
-                } else if let Some(item) = db.item(&id).map_err(error_message)? {
-                    records.push(item);
-                }
-                ids.push(id);
-            }
-        }
+        let (ids, records) = index
+            .db
+            .lock()
+            .unwrap()
+            .favorite_items()
+            .map_err(error_message)?;
         let filters = index.filters.read().unwrap().clone();
         let roots = index.roots.read().unwrap().clone();
         let items = prepare(records)
@@ -61,7 +43,7 @@ pub async fn favorites(app: AppHandle) -> Result<Favorites, String> {
             .collect();
         let results = app
             .state::<Registry>()
-            .favorites(commands, items)
+            .favorites(&ids, items)
             .in_pin_order(&ids);
         Ok(Favorites { ids, results })
     })
@@ -71,12 +53,7 @@ pub async fn favorites(app: AppHandle) -> Result<Favorites, String> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn set_favorite(
-    app: AppHandle,
-    id: String,
-    command_name: Option<String>,
-    pinned: bool,
-) -> Result<(), String> {
+pub fn set_favorite(app: AppHandle, id: String, pinned: bool) -> Result<(), String> {
     let index = app.state::<Index>();
     let db = index.db.lock().unwrap();
     if !pinned {
@@ -84,8 +61,8 @@ pub fn set_favorite(
             .map_err(error_message)?;
         return Ok(());
     }
-    if let Some(name) = &command_name {
-        if !id.starts_with("beam.") || name.is_empty() || name.chars().count() > 256 {
+    if id.starts_with(COMMAND_NAMESPACE) {
+        if !app.state::<Registry>().can_pin(&id) {
             return Err("This command cannot be pinned.".into());
         }
     } else if !db
@@ -95,11 +72,8 @@ pub fn set_favorite(
     {
         return Err("This item is no longer indexed.".into());
     }
-    db.0.execute(
-        "INSERT OR REPLACE INTO favorites VALUES (?1, ?2)",
-        params![id, command_name],
-    )
-    .map_err(error_message)?;
+    db.0.execute("INSERT OR REPLACE INTO favorites (id) VALUES (?1)", [id])
+        .map_err(error_message)?;
     Ok(())
 }
 

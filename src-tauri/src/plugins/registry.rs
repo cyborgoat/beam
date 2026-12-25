@@ -1,44 +1,36 @@
 use super::*;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
+
 #[derive(Default)]
 pub(super) struct Config {
     pub(super) options: Options,
-    pub(super) alias_groups: std::collections::HashMap<String, dynamic::AliasGroup>,
+    pub(super) alias_groups: HashMap<String, dynamic::AliasGroup>,
     pub(super) revision: u32,
-    pub(super) disabled: Vec<String>,
+    pub(super) disabled: HashSet<String>,
     pub(super) items: dynamic::ItemSets,
-    pub(super) live: std::collections::HashSet<String>,
-    pub(super) plugins: Vec<DynamicPlugin>,
+    pub(super) live: HashSet<String>,
+    pub(super) plugins: Arc<[DynamicPlugin]>,
+    by_id: HashMap<String, usize>,
     pub(super) plugin_errors: Vec<PluginLoadError>,
 }
 impl Config {
-    pub(super) fn load(
-        db: &rusqlite::Connection,
-        modules: &[Box<dyn Plugin>],
-        paths: &PluginPaths,
-    ) -> rusqlite::Result<Self> {
+    pub(super) fn load(db: &rusqlite::Connection, paths: &PluginPaths) -> rusqlite::Result<Self> {
         let (plugins, errors) = dynamic::discover_plugins(paths);
-        Self::from_snapshot(db, modules, plugins, errors)
+        Self::from_snapshot(db, plugins, errors)
     }
 
     pub(super) fn from_snapshot(
         db: &rusqlite::Connection,
-        modules: &[Box<dyn Plugin>],
-        mut plugins: Vec<DynamicPlugin>,
+        plugins: impl Into<Arc<[DynamicPlugin]>>,
         plugin_errors: Vec<PluginLoadError>,
     ) -> rusqlite::Result<Self> {
-        let mut uninstalled = db.prepare("SELECT id FROM uninstalled_plugins")?;
-        let uninstalled: std::collections::HashSet<String> = uninstalled
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        plugins.retain(|plugin| plugin.source == PluginSource::Builtin || !uninstalled.contains(&plugin.manifest.id));
-        let all_plugins: Vec<&dyn Plugin> = modules
-            .iter()
-            .map(|m| m.as_ref())
-            .chain(plugins.iter().map(|p| p as &dyn Plugin))
-            .collect();
+        let plugins = plugins.into();
         let alias_groups = dynamic::AliasGroup::load(db, &plugins)?;
-        let mut options = Options::load(db, all_plugins, &alias_groups)?;
-        for plugin in &plugins {
+        let mut options = Options::load(db, &plugins, &alias_groups)?;
+        for plugin in plugins.iter() {
             if let Some(key) = plugin
                 .manifest
                 .network_profiles
@@ -62,12 +54,37 @@ impl Config {
             options,
             alias_groups,
             revision: 0,
+            by_id: plugins
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (p.id().to_owned(), i))
+                .collect(),
             plugins,
             plugin_errors,
         })
     }
-    pub(super) fn enabled(&self, module: &dyn Plugin) -> bool {
-        !module.optional() || !self.disabled.iter().any(|id| id == module.id())
+    pub(super) fn plugin(&self, id: &str) -> Option<&DynamicPlugin> {
+        self.by_id.get(id).map(|&index| &self.plugins[index])
+    }
+
+    fn favorite(&self, plugin_id: &str, key: &str) -> Option<CommandRow> {
+        if plugin_id == Core.id() {
+            return settings_search::favorite(key, self);
+        }
+        self.enabled_plugin(plugin_id)?.favorite(key, self)
+    }
+
+    pub(super) fn enabled(&self, plugin: &DynamicPlugin) -> bool {
+        !self.disabled.contains(plugin.id())
+    }
+
+    pub(super) fn enabled_plugin(&self, id: &str) -> Option<&DynamicPlugin> {
+        self.plugin(id).filter(|p| self.enabled(p))
+    }
+
+    pub(super) fn session(&self, id: &str, revision: u32) -> Option<&DynamicPlugin> {
+        self.enabled_plugin(id)
+            .filter(|p| p.fingerprint == revision)
     }
 }
 
@@ -79,7 +96,6 @@ pub struct PluginNotification {
 }
 
 pub struct Registry {
-    pub(super) modules: Vec<Box<dyn Plugin>>,
     pub(super) paths: PluginPaths,
     pub(super) config: RwLock<Config>,
 }
@@ -89,7 +105,7 @@ impl Registry {
         Self::with_paths(
             db,
             PluginPaths {
-                bundled_dir: Default::default(),
+                builtin_dir: Default::default(),
                 user_dir: Default::default(),
                 data_dir: Default::default(),
             },
@@ -99,11 +115,9 @@ impl Registry {
     pub fn with_paths(db: &Database, paths: PluginPaths) -> rusqlite::Result<Self> {
         dynamic::recover_operations(db, &paths)
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
-        let modules: Vec<Box<dyn Plugin>> = vec![Box::new(Core)];
         let registry = Self {
-            config: RwLock::new(Config::load(&db.0, &modules, &paths)?),
+            config: RwLock::new(Config::load(&db.0, &paths)?),
             paths,
-            modules,
         };
         registry.check_discovery(&db.0, &mut registry.config.write().unwrap(), &[])?;
         Ok(registry)
@@ -111,7 +125,7 @@ impl Registry {
 
     pub(super) fn notify(&self, app: &AppHandle, id: &str, kind: &str) {
         let config = self.config.read().unwrap();
-        let kind = if config.disabled.iter().any(|item| item == id) && kind == "preferences" {
+        let kind = if config.disabled.contains(id) && kind == "preferences" {
             "disabled"
         } else {
             kind
@@ -132,64 +146,51 @@ impl Registry {
     }
 
     pub fn is_plugin_installed(&self, plugin_id: &str) -> bool {
-        self.config
-            .read()
-            .unwrap()
-            .plugins
-            .iter()
-            .any(|plugin| plugin.manifest.id == plugin_id)
+        self.config.read().unwrap().plugin(plugin_id).is_some()
     }
 
     #[cfg(test)]
     pub fn reload_plugins(&self, db: &Database) -> Result<PluginSettings, String> {
-        let mut next =
-            Config::load(&db.0, &self.modules, &self.paths).map_err(crate::error_message)?;
+        let mut next = Config::load(&db.0, &self.paths).map_err(crate::error_message)?;
         let mut config = self.config.write().unwrap();
-        self.check_discovery(&db.0, &mut next, &config.plugins).map_err(crate::error_message)?;
+        self.check_discovery(&db.0, &mut next, &config.plugins)
+            .map_err(crate::error_message)?;
         let settings = self.settings(&next);
         next.revision = config.revision.wrapping_add(1);
         *config = next;
         Ok(settings)
     }
 
+    pub(crate) fn can_pin(&self, id: &str) -> bool {
+        let Some((plugin, key)) = split_command_id(id) else {
+            return false;
+        };
+        let config = self.config.read().unwrap();
+        config.favorite(plugin, key).is_some()
+            || config.live.contains(plugin)
+                && config.enabled_plugin(plugin).is_some()
+                && config
+                    .items
+                    .get(plugin)
+                    .into_iter()
+                    .flatten()
+                    .any(|i| i.enabled && i.id == key)
+    }
+
     pub(crate) fn favorites(
         &self,
-        pins: Vec<(String, String)>,
+        pins: &[String],
         items: Vec<crate::core::search::SearchItem>,
     ) -> SearchCandidates {
-        let mut commands = Vec::new();
-        for (id, saved_name) in pins {
-            // Plugin updates can rename a command while preserving its stable ID.
-            // Search by the current title so normal availability checks still apply.
-            let name = id
-                .strip_prefix("beam.")
-                .and_then(|key| key.split_once('/'))
-                .and_then(|(plugin_id, command_id)| {
-                    let config = self.config.read().unwrap();
-                    let plugin = config.plugins.iter().find(|p| p.id() == plugin_id)?;
-                    plugin.manifest.commands.iter().find(|c| c.id == command_id)
-                        .map(|command| command.name.clone())
-                        .or_else(|| plugin.widget_command(command_id).map(|(name, _)| name))
-                })
-                .or_else(|| settings_search::title(&id).map(str::to_owned))
-                .unwrap_or(saved_name);
-            let results = self.search(
-                &name,
-                SearchScope::All,
-                SearchResponse {
-                    query_id: 0,
-                    items: vec![],
-                },
-            );
-            if let Some(mut row) = results
-                .commands
-                .into_iter()
-                .find(|r| r.id == id && r.kind == RowKind::Command && r.name == name)
-            {
-                row.exact = false;
-                commands.push(row);
-            }
-        }
+        // One consistent snapshot, including renamed commands and widget controls.
+        let config = self.config.read().unwrap();
+        let commands = pins
+            .iter()
+            .filter_map(|id| {
+                let (plugin, key) = split_command_id(id)?;
+                config.favorite(plugin, key)
+            })
+            .collect();
         SearchCandidates {
             indexed: SearchResponse { query_id: 0, items },
             commands,
@@ -205,94 +206,81 @@ impl Registry {
         let config = self.config.read().unwrap();
         let mut commands = Vec::new();
         if !query.is_empty() {
-            for module in &self.modules {
-                if config.enabled(module.as_ref()) {
-                    module.search(query, scope, &config, &mut commands)
-                }
-            }
-            for plugin in &config.plugins {
+            Core.search(query, scope, &config, &mut commands);
+            for plugin in config.plugins.iter() {
                 if config.enabled(plugin) {
                     plugin.search(query, scope, &config, &mut commands);
                 }
             }
         }
         // Keep plugin entries ahead of ordinary commands before applying the result cap.
-        commands.sort_by_key(|row| (
-            !row.exact,
-            row.alias_hint.is_none(),
-            row.plugin_match != Some(PluginMatch::Entry),
-            std::cmp::Reverse(row.match_tier),
-        ));
+        commands.sort_by_key(|row| {
+            (
+                !row.exact,
+                row.alias_hint.is_none(),
+                row.plugin_match != Some(PluginMatch::Entry),
+                std::cmp::Reverse(row.match_tier),
+            )
+        });
         SearchCandidates { indexed, commands }
     }
     pub(super) fn resolve(&self, request: &Invocation) -> Result<Effect, String> {
         let config = self.config.read().unwrap();
-        let stale = "Command changed or unavailable. Reopen it to try again.";
         if request.query.trim().is_empty() || request.query.chars().count() > 256 {
             return Err("Invalid query".into());
         }
-        let module: &dyn Plugin = self
-            .modules
-            .iter()
-            .map(|m| m.as_ref())
-            .chain(config.plugins.iter().map(|p| p as &dyn Plugin))
-            .find(|m| request.id.starts_with(&format!("beam.{}/", m.id())) && config.enabled(*m))
-            .ok_or(stale)?;
-        let mut rows = Vec::new();
-        module.search(&request.query, request.scope, &config, &mut rows);
-        if !rows.iter().any(|row| {
-            row.id == request.id
-                && row.version == request.version
-                && row.actions.iter().any(|action| action.id == request.action)
-        }) {
-            return Err(stale.into());
+        let (plugin, key) = split_command_id(&request.id).ok_or(STALE_COMMAND)?;
+        if request.action != "run" {
+            return Err(STALE_COMMAND.into());
         }
-        module.run(&config, request)
+        let module: &dyn Plugin = if plugin == Core.id() {
+            &Core
+        } else {
+            config.enabled_plugin(plugin).ok_or(STALE_COMMAND)?
+        };
+        module.resolve(key, &config, request)
     }
-    pub(super) fn module_info(
-        module: &dyn Plugin,
-        config: &Config,
-        source: PluginSource,
-        version: Option<String>,
-        overriding_bundled: bool,
-        permissions: Vec<String>,
-    ) -> ModuleInfo {
-        let plugin = config.plugins.iter().find(|p| p.id() == module.id());
+
+    fn module_info(module: &DynamicPlugin, config: &Config) -> ModuleInfo {
+        let manifest = &module.manifest;
         ModuleInfo {
-            widgets: plugin.map(|p| p.manifest.widgets.clone()).unwrap_or_default(),
-            keywords: plugin
-                .into_iter()
-                .flat_map(|p| p.manifest.commands.iter())
+            widgets: manifest.widgets.clone(),
+            keywords: manifest
+                .commands
+                .iter()
                 .flat_map(|c| c.keywords.iter().chain([&c.subtitle]).cloned())
                 .filter(|term| !term.is_empty())
                 .collect(),
-            network_domains: plugin
-                .map(|p| p.network_targets(config))
-                .unwrap_or_default(),
-            settings_view: plugin.and_then(|p| p.manifest.settings_view.clone()),
+            network_domains: module.network_targets(config),
+            settings_view: manifest.settings_view.clone(),
             live_access: config.live.contains(module.id()),
-            dynamic_commands: config.items.get(module.id()).into_iter().flatten()
-                .map(|item| item.command(module.id())).collect(),
-            settings_action: plugin.and_then(|p| p.manifest.settings_action.clone()),
-            oauth: plugin.and_then(|p| p.manifest.oauth.clone()),
-            plugin_revision: plugin.map_or(0, |p| p.fingerprint),
+            dynamic_commands: config
+                .items
+                .get(module.id())
+                .into_iter()
+                .flatten()
+                .map(|item| item.command(module.id()))
+                .collect(),
+            settings_action: manifest.settings_action.clone(),
+            oauth: manifest.oauth.clone(),
+            plugin_revision: module.fingerprint,
             search_example: module.search_example(config),
             alias_group: config.alias_groups.get(module.id()).cloned(),
             id: module.id().into(),
             name: module.name().into(),
             enabled: config.enabled(module),
             icon: module.icon().into(),
-            description: module.description().into(),
-            source,
-            version,
-            overriding_bundled,
-            permissions,
+            description: manifest.description.clone(),
+            source: module.source,
+            version: manifest.version.clone(),
+            permissions: manifest
+                .permissions
+                .iter()
+                .map(|p| p.as_str().to_owned())
+                .collect(),
             fields: config
                 .options
-                .profile_field(
-                    module.id(),
-                    plugin.and_then(|p| p.manifest.network_profiles.as_ref()),
-                )
+                .profile_field(module.id(), manifest.network_profiles.as_ref())
                 .into_iter()
                 .chain(module.fields().into_iter().map(|mut field| {
                     field.value = config.options.get(module.id(), &field.key).to_owned();
@@ -315,38 +303,12 @@ impl Registry {
         }
     }
     pub(super) fn settings(&self, config: &Config) -> PluginSettings {
-        let mut modules: Vec<ModuleInfo> = self
-            .modules
-            .iter()
-            .filter(|m| m.optional())
-            .map(|m| {
-                Self::module_info(
-                    m.as_ref(),
-                    config,
-                    PluginSource::Builtin,
-                    None,
-                    false,
-                    Vec::new(),
-                )
-            })
-            .collect();
-        for plugin in &config.plugins {
-            modules.push(Self::module_info(
-                plugin,
-                config,
-                plugin.source,
-                Some(plugin.manifest.version.clone()),
-                plugin.overriding_bundled,
-                plugin
-                    .manifest
-                    .permissions
-                    .iter()
-                    .map(|p| p.as_str().to_owned())
-                    .collect(),
-            ));
-        }
         PluginSettings {
-            modules,
+            modules: config
+                .plugins
+                .iter()
+                .map(|plugin| Self::module_info(plugin, config))
+                .collect(),
             plugin_errors: config.plugin_errors.clone(),
             plugins_dir: self.paths.user_dir.to_string_lossy().into_owned(),
         }

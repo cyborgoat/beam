@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import type { ArrowUpRight } from "lucide-react";
-import { actionKeys, canRunActionShortcut, isEmptyBackspace, matchesShortcut, previewShortcut } from "./shortcuts";
+import { actionKeys, canRunActionShortcut, isEmptyBackspace, matchesShortcut, previewShortcut, runBoundAction } from "./shortcuts";
 
 export interface ActionPanelEntry {
   id: string;
@@ -80,15 +80,8 @@ export function ActionPanel({
       return;
     }
     const modified = event.ctrlKey || event.metaKey || event.altKey;
-    if (matchesShortcut(event, previewShortcut) || canRunActionShortcut(event, inputRef.current)) {
-      const action = actions.find(({ keybinding }) => matchesShortcut(event, keybinding));
-      if (action) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) action.run();
-        return;
-      }
-    }
+    if ((matchesShortcut(event, previewShortcut) || canRunActionShortcut(event, inputRef.current))
+        && runBoundAction(event, actions)) return;
     if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
       event.preventDefault();
       event.stopPropagation();

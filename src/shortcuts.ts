@@ -72,6 +72,18 @@ export function canRunActionShortcut(
   return !filter || !(shiftKey ? /^[vz]$/i.test(key) : /^[acvxyz]$/i.test(key));
 }
 
+type ActionKey = Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "metaKey" | "code" | "key" |
+  "repeat" | "preventDefault" | "stopPropagation">;
+
+export function runBoundAction(event: ActionKey, actions: readonly { keybinding?: string; run: () => void }[]) {
+  const action = actions.find(({ keybinding }) => matchesShortcut(event, keybinding));
+  if (!action) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) action.run();
+  return true;
+}
+
 export function matchesShortcut(
   event: {
     ctrlKey: boolean;

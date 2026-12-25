@@ -23,7 +23,9 @@ Use `defineWidget` to offer opt-in [desktop cards](https://github.com/x21labs/be
 
 For AI tools that propose changes, use `toolReview` and `reviewField` to provide a structured local preview and a readable text fallback. See [Presenting a proposed change](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#presenting-a-proposed-change).
 
-Set `canGoBack: false` on root views. For nested views, return `canGoBack: navigation.canGoBack` and `navigationKey: navigation.key` from a `createNavigation(root)` stack. Handle `pop` by unwinding one screen. Beam advertises this support through the `canGoBack` capability.
+Omit `canGoBack` on root views. Beam handles Escape and Back at the root. For nested views, return `canGoBack: navigation.canGoBack` and `navigationKey: navigation.key` from a `createNavigation(root)` stack. Handle `pop` by unwinding one screen.
+
+The SDK manages the protocol version 1 handshake and event acknowledgements. Use `render` to return a view. Use `init` and `onEvent` for host operations.
 
 Beam supports Chat, Transform, Grid, Calendar and Table views, shared controls, navigation and cancellable HTTP. Keep manifest `apiVersion` at `1`. Check the [capabilities and connection requirements](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#workspace-views-and-controls) before using these features.
 

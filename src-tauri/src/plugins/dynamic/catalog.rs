@@ -18,7 +18,7 @@ fn version_action(local: Option<&str>, available: &str) -> Option<CatalogAction>
 }
 
 pub(super) fn catalog_action(config: &Config, id: &str, available: &str) -> Option<CatalogAction> {
-    let local = config.plugins.iter().find(|p| p.manifest.id == id);
+    let local = config.plugin(id);
     version_action(local.map(|p| p.manifest.version.as_str()), available)
 }
 
