@@ -4,6 +4,16 @@ on:
   push:
     branches: ['main']
     tags: ['site-v*']
+    paths:
+      - 'apps/website/**'
+      - '!apps/website/lib/release.ts'
+      - 'docs/**'
+      - '!docs/releases.md'
+      - '!docs/website.md'
+      - 'packages/plugin-gallery/**'
+      - 'scripts/*.mjs'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
   workflow_run:
     workflows: ['Build and release Beam']
     types: [completed]

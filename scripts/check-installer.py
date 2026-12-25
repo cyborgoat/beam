@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -30,7 +31,11 @@ def install(archive, target, folder):
         return exe, location / "resources/plugins"
 
     mount = folder / "volume"
-    app = folder / "Beam.app"
+    # macOS temporary paths can begin with /var, a symlink that Tauri rejects
+    # when resolving resources. Launch from a real Applications directory.
+    app = Path.home().resolve() / "Applications/Beam.app"
+    app.parent.mkdir(exist_ok=True)
+    check(not app.exists(), "Refusing to overwrite an installed Beam")
     subprocess.run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, archive], check=True)
     try:
         subprocess.run(["ditto", mount / "Beam.app", app], check=True)
@@ -100,7 +105,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("archive", type=Path)
     parser.add_argument("target", choices=["macos-arm64", "macos-x64", "windows-x64"])
-    parser.add_argument("--inspect-only", action="store_true")
     args = parser.parse_args()
     check(os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("BEAM_RUNNER") == "github-hosted",
           "Installer checks require a disposable GitHub-hosted runner")
@@ -108,10 +112,11 @@ def main():
     profile = parent / "com.x21labs.beam"
     check(not profile.exists(), "Refusing to use an existing Beam profile")
     with tempfile.TemporaryDirectory() as folder:
-        exe, resources = install(args.archive.resolve(), args.target, Path(folder))
+        exe, resources = install(args.archive.resolve(), args.target, Path(folder).resolve())
         workers = inspect(resources)
         print(f"Verified {args.target} architecture and {len(workers)} pinned packages")
-        if not args.inspect_only:
+        # The Intel runner also cross-builds the Apple silicon DMG.
+        if args.target != "macos-arm64" or platform.machine() == "arm64":
             launch(exe, profile, workers)
             time.sleep(3)
             launch(exe, profile, workers)

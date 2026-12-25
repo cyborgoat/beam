@@ -62,7 +62,7 @@ Static builds require `BEAM_PLUGINS_DIR`. CI supplies it automatically. With the
 
 ## Publish the website
 
-Pushing or merging a PR into `main` on `x21labs/beam` automatically builds, stages the latest release installers, and deploys the website to Cloudflare Pages via [.github/workflows/website.yml](../.github/workflows/website.yml) (workflow jobs are guarded to `x21labs/beam` so forks do not run deployments). Completing the `Build and release Beam` desktop workflow also triggers a website redeploy automatically so new releases are mirrored to the CDN right away. Versioned `site-v*` tags and manual `workflow_dispatch` runs are also supported.
+A push to `main` on `x21labs/beam` that changes site content, shared gallery code, documentation or build inputs automatically builds, stages the latest release installers, and deploys the website to Cloudflare Pages via [.github/workflows/website.yml](../.github/workflows/website.yml) (workflow jobs are guarded to `x21labs/beam` so forks do not run deployments). Completing the `Build and release Beam` desktop workflow also triggers a website redeploy automatically so new releases are mirrored to the CDN right away. Versioned `site-v*` tags and manual `workflow_dispatch` runs are also supported.
 
 ```sh
 git tag -a site-v0.2.0 -m "Beam website v0.2.0"

@@ -17,9 +17,9 @@ git tag -a v0.1.21 -m "Beam v0.1.21"
 git push upstream v0.1.21
 ```
 
-The release workflow runs SDK, worker and host tests and exercises the plugin lifecycle on macOS. It checks all three installers for the expected architecture, built-in worker and pinned archive hashes. On disposable Apple silicon and Windows runners, it starts the installed application twice and compares the installed workers, versions, sources and live search grants with the release lockfile. A failure stops publication.
+The three build jobs validate the release version and pinned archives, then inspect the packaged architecture, built-in worker and archive checksums. The Windows and Intel Mac jobs also verify fresh installation, live search grants and restart on their own disposable runners. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
 
-[Additional installer checks](../.github/workflows/installer-smoke.yml) run independently after publication. They cover Intel startup and a Windows keyboard walkthrough with a synthetic plugin. The website deployment compares the published catalog, download manifest and all three installers with the staged files.
+[Verify Beam](../.github/workflows/verify.yml) runs the full suites on pull requests or manual dispatch, including plugin updates, rollback, removal and reinstall. The website deployment compares the published catalog, download manifest and all three installers with the staged files.
 
 The release job publishes after the required checks pass. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
 
