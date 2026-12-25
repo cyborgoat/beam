@@ -110,11 +110,9 @@ If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from
 - [Combine filters](docs/file-search.md#filter-your-results) to narrow a search. Try `type:image modified:today`.
 - [Preview a file](docs/file-search.md#preview-a-file) with **Shift+Space**. Press **Esc** to return or **Enter** to open it.
 
-## Included plugins
-
-[Beam AI](#beam-ai) is built in. Release installers also include a set of standard plugins that work offline on first launch. Under **Settings → Plugins → Installed**, you can manage live search access, install updates or uninstall these plugins. App upgrades respect your choices.
-
 ## Downloadable plugins
+
+[Beam AI](#beam-ai) is built in. New installations start with no downloaded plugins. Upgrading Beam keeps your existing plugins and their data.
 
 Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases, filter by permission and review new access before updating. Use **Installed** to manage commands and **Check for Updates** to find newer versions.
 

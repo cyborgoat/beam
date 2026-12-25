@@ -1,6 +1,6 @@
 # Plugins and commands
 
-Beam includes [Beam AI](ai-chat.md) and preinstalls a set of standard plugins. You can update, uninstall and reinstall the standard plugins. Upgrading Beam keeps your installed versions and respects removals. Install additional commands from the [plugin directory](https://beam.x21labs.com/plugins) or from a package you trust.
+Beam includes [Beam AI](ai-chat.md). Choose any additional plugins from the [plugin directory](https://beam.x21labs.com/plugins) or a package you trust. App upgrades keep your existing plugins and data.
 
 ## Install a plugin
 
@@ -43,7 +43,7 @@ Use **Hide Widgets** in the Beam menu bar or system tray to hide all cards for t
 
 ## Live search
 
-**Allow live search** lets a plugin read everything you type in the main launcher search box in **All**. That can include private text. Verified plugins included with Beam may start with this permission enabled. Other installations require your consent.
+**Allow live search** lets a plugin read everything you type in the main launcher search box in **All**. That can include private text. New installations require your consent before a plugin can receive queries.
 
 Open the plugin’s **Settings** tab to grant or revoke access. Recheck this permission after an update changes the worker code or after a local reinstall. When access is off, you can still open ordinary commands explicitly.
 

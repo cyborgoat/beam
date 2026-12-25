@@ -965,7 +965,6 @@ pub fn run() {
             let plugin_paths = plugins::dynamic::PluginPaths::from_app(app.handle())?;
             let watch_plugins_dir = plugin_paths.user_dir.clone();
             let registry = plugins::Registry::with_paths(&db, plugin_paths)?;
-            plugins::dynamic::install_defaults(&registry, &mut db)?;
             app.manage(registry);
             app.manage(plugins::dynamic::Notebooks::default());
             app.manage(Index::new(db)?);

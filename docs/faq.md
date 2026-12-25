@@ -76,6 +76,10 @@ Search for part of the file name without filters. Check that its folder and file
 
 Yes. Disable [Beam AI](ai-chat.md) in **Settings → Beam AI** or leave it unconfigured. Beam needs a connection profile, base URL and model before it can send a chat.
 
+## Which plugins come with Beam?
+
+Beam AI is built in. Choose additional plugins under **Settings → Plugins → Registry**. Upgrading keeps the plugins you already have.
+
 ## Can plugins read my searches?
 
 Only plugins with **Allow live search** enabled receive what you type in the main launcher in **All**. Check each plugin’s Settings tab to turn access off. See [Live search](plugins.md#live-search).

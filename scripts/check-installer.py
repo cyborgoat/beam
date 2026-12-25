@@ -1,6 +1,5 @@
 """Exercise the packaged application on a fresh hosted runner only."""
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -10,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from zipfile import ZipFile
 
 
 def check(condition, message):
@@ -50,21 +48,11 @@ def install(archive, target, folder):
 def inspect(resources):
     ai = resources / "ai-chat"
     check((ai / json.loads((ai / "manifest.json").read_bytes())["entry"]).stat().st_size, "Missing Beam AI")
-    pins = json.loads(Path("default-plugins.lock.json").read_bytes())
-    check({p.stem for p in resources.glob("*.beam-plugin")} == {p["id"] for p in pins}, "Unexpected defaults")
-    workers = {}
-    for pin in pins:
-        name = pin["id"]
-        package = resources / (name + ".beam-plugin")
-        check(hashlib.sha256(package.read_bytes()).hexdigest() == pin["sha256"], f"Invalid archive for {name}")
-        with ZipFile(package) as archive:
-            manifest = json.loads(archive.read("manifest.json"))
-            check(manifest["id"] == name and manifest["version"] == pin["version"], f"Invalid manifest for {name}")
-            workers[name] = (manifest, hashlib.sha256(archive.read(manifest["entry"])).hexdigest())
-    return workers
+    check(not any(resources.rglob("*.beam-plugin")), "Unexpected plugin archive")
+    check({p.parent for p in resources.rglob("manifest.json")} == {ai}, "Unexpected bundled worker")
 
 
-def snapshot(profile, workers):
+def snapshot(profile):
     db = profile / "beam.sqlite"
     connection = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
     try:
@@ -72,16 +60,12 @@ def snapshot(profile, workers):
         grants = dict(connection.execute("SELECT plugin, digest FROM plugin_search_access"))
     finally:
         connection.close()
-    expected = {(name, m["version"], "release") for name, (m, _) in workers.items()}
-    check(installs == expected, f"Unexpected install records {installs}")
-    expected_grants = {name: digest for name, (m, digest) in workers.items() if "search:live" in m.get("permissions", [])}
-    check(grants == expected_grants, "Live search grants differ from release workers")
-    for name, (manifest, digest) in workers.items():
-        worker = profile / "plugins" / name / manifest["entry"]
-        check(hashlib.sha256(worker.read_bytes()).hexdigest() == digest, f"Installed worker differs for {name}")
+    check(not installs, f"Unexpected install records {installs}")
+    check(not grants, "Unexpected live search grants on a fresh profile")
+    check(not any((profile / "plugins").glob("*/manifest.json")), "Unexpected installed worker")
 
 
-def launch(exe, profile, workers):
+def launch(exe, profile):
     process = subprocess.Popen([exe])
     try:
         deadline = time.monotonic() + 60
@@ -89,7 +73,7 @@ def launch(exe, profile, workers):
         while True:
             check(process.poll() is None, f"Beam exited with {process.returncode}")
             try:
-                snapshot(profile, workers)
+                snapshot(profile)
                 return
             except (OSError, sqlite3.Error, RuntimeError):
                 if time.monotonic() >= deadline:
@@ -113,13 +97,13 @@ def main():
     check(not profile.exists(), "Refusing to use an existing Beam profile")
     with tempfile.TemporaryDirectory() as folder:
         exe, resources = install(args.archive.resolve(), args.target, Path(folder).resolve())
-        workers = inspect(resources)
-        print(f"Verified {args.target} architecture and {len(workers)} pinned packages")
+        inspect(resources)
+        print(f"Verified {args.target} architecture and built-in Beam AI resources")
         # The Intel runner also cross-builds the Apple silicon DMG.
         if args.target != "macos-arm64" or platform.machine() == "arm64":
-            launch(exe, profile, workers)
+            launch(exe, profile)
             time.sleep(3)
-            launch(exe, profile, workers)
+            launch(exe, profile)
             print("Verified first launch and restart")
 
 

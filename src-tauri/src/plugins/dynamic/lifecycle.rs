@@ -1,6 +1,3 @@
-mod defaults;
-pub(crate) use defaults::install_defaults;
-
 use super::*;
 use tauri::ipc::Channel;
 use tokio::{sync::Semaphore, task::JoinSet};
@@ -248,8 +245,6 @@ fn transition(
         if install.is_none_or(|(_, source, _)| source == "file") {
             tx.execute("DELETE FROM plugin_search_access WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
-        }
-        if install.is_none() || install.is_some_and(|(_, source, _)| source == "file") {
             tx.execute("DELETE FROM desktop_widgets WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
         }
@@ -280,12 +275,6 @@ fn transition(
         } else {
             tx.execute("DELETE FROM note_grants WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
-        }
-        if install.is_some_and(|(_, source, _)| source == "release") {
-            if let Some(plugin) = active.filter(|p| p.search_digest.is_some()) {
-                set_live_access(&tx, plugin, true)?;
-                next.live.insert(id.to_owned());
-            }
         }
         let settings = registry.settings(&next);
         settings.alias_owners()?;
@@ -613,7 +602,6 @@ fn request_install(app_handle: AppHandle, plugin_id: String, registry: Result<ta
 #[cfg(test)]
 mod tests {
     use super::super::tests::write_sample_plugin;
-    use super::defaults::{install_default, DefaultPackage};
     use super::*;
     use crate::db::Database;
 
@@ -701,9 +689,8 @@ mod tests {
     }
 
     #[test]
-    fn release_packages_install_once_and_grants_follow_worker_code() {
+    fn live_search_requires_consent_and_grants_follow_worker_code() {
         use crate::plugins::{apply_change, PluginChange};
-        use std::io::Write;
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
             bundled_dir: dir.path().join("bundled"),
@@ -714,55 +701,48 @@ mod tests {
         fs::create_dir_all(&paths.bundled_dir).unwrap();
         fs::create_dir_all(&paths.user_dir).unwrap();
         let registry = Registry::with_paths(&db, paths.clone()).unwrap();
-        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         let manifest = serde_json::json!({
             "apiVersion":1,"id":"fixture","name":"Fixture","version":"1.0.0","entry":"dist/index.js",
             "commands":[{"id":"open","name":"Open"}],"permissions":["search:live","storage"],
             "settingsView":"edit","initialItems":[{"id":"1","name":"Docs","alias":"docs","enabled":true,
                 "data":"payload","icon":"link","version":0}]
         });
-        for (file, bytes) in [
-            ("manifest.json", manifest.to_string()),
-            ("dist/index.js", "// fixture".into()),
-        ] {
-            zip.start_file(file, zip::write::SimpleFileOptions::default())
-                .unwrap();
-            zip.write_all(bytes.as_bytes()).unwrap();
-        }
-        let bytes = zip.finish().unwrap().into_inner();
-        fs::write(paths.bundled_dir.join("fixture.beam-plugin"), &bytes).unwrap();
-        let mut pin = DefaultPackage {
-            id: "fixture".into(),
-            version: "1.0.0".into(),
-            sha256: "wrong".into(),
+        let stage = |version: &str, code: &str| {
+            let folder = dir.path().join("stage");
+            fs::create_dir_all(folder.join("dist")).unwrap();
+            let mut next = manifest.clone();
+            next["version"] = version.into();
+            fs::write(folder.join("manifest.json"), next.to_string()).unwrap();
+            fs::write(folder.join("dist/index.js"), code).unwrap();
+            folder
         };
-        assert!(install_default(&registry, &mut db, &pin).is_err());
-        pin.sha256 = search_identity(&bytes);
-        install_default(&registry, &mut db, &pin).unwrap();
+        assert!(!registry.is_plugin_installed("fixture"));
+        let first = stage("1.0.0", "// fixture");
+        transition(
+            &registry,
+            &mut db,
+            "fixture",
+            Some((&first, "registry", "1.0.0")),
+            false,
+            false,
+        )
+        .unwrap();
         let settings = registry.settings(&registry.config.read().unwrap());
         let info = &settings.modules[0];
-        assert!(info.live_access && info.source == PluginSource::User && !info.overriding_bundled);
+        assert!(!info.live_access && info.source == PluginSource::User && !info.overriding_bundled);
         assert_eq!(info.dynamic_commands[0].options.alias, "docs");
         let grant = |enabled| PluginChange::LiveAccess {
             id: "fixture".into(),
             revision: info.plugin_revision,
             enabled,
         };
+        apply_change(&registry, &mut db, grant(true)).unwrap();
+        assert!(registry.reload_plugins(&db).unwrap().modules[0].live_access);
         apply_change(&registry, &mut db, grant(false)).unwrap();
-        install_default(&registry, &mut db, &pin).unwrap();
         assert!(registry.config.read().unwrap().live.is_empty());
         apply_change(&registry, &mut db, grant(true)).unwrap();
         db.plugin_kv_set("fixture", "value", "preserved").unwrap();
-        let stage = |version: &str| {
-            let folder = dir.path().join("stage");
-            fs::create_dir_all(folder.join("dist")).unwrap();
-            let mut next = manifest.clone();
-            next["version"] = version.into();
-            fs::write(folder.join("manifest.json"), next.to_string()).unwrap();
-            fs::write(folder.join("dist/index.js"), "// changed").unwrap();
-            folder
-        };
-        let update = stage("1.1.0");
+        let update = stage("1.1.0", "// changed");
         transition(
             &registry,
             &mut db,
@@ -772,7 +752,6 @@ mod tests {
             false,
         )
         .unwrap();
-        install_default(&registry, &mut db, &pin).unwrap();
         assert_eq!(
             db.plugin_kv_get("fixture", "value").unwrap().as_deref(),
             Some("preserved")
@@ -783,12 +762,10 @@ mod tests {
         );
         assert!(!registry.reload_plugins(&db).unwrap().modules[0].live_access);
         remove_plugin(&registry, &mut db, "fixture", false, true).unwrap();
-        install_default(&registry, &mut db, &pin).unwrap();
         assert!(!registry.is_plugin_installed("fixture"));
         let registry = Registry::with_paths(&db, paths).unwrap();
-        install_default(&registry, &mut db, &pin).unwrap();
         assert!(!registry.is_plugin_installed("fixture"));
-        let reinstall = stage("1.1.0");
+        let reinstall = stage("1.1.0", "// changed");
         transition(
             &registry,
             &mut db,

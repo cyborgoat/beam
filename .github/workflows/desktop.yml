@@ -74,12 +74,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify pinned plugin archives
-        run: node scripts/default-plugins.mjs default-plugins
       - name: Build installer
         shell: bash
         env:
-          BEAM_DEFAULT_PLUGINS_DIR: default-plugins
           APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
           # Apply Finder window size, icon positions, and background on CI.
           # Without this, tauri-bundler skips the AppleScript layout pass when CI=true.

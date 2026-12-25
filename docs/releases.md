@@ -17,7 +17,7 @@ git tag -a v0.1.22 -m "Beam v0.1.22"
 git push upstream v0.1.22
 ```
 
-The three build jobs validate the release version and pinned archives, then inspect the packaged architecture, built-in worker and archive checksums. The Windows and Intel Mac jobs also verify fresh installation, live search grants and restart on their own disposable runners. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
+The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
 
 [Verify Beam](../.github/workflows/verify.yml) runs the full suites on pull requests or manual dispatch, including plugin updates, rollback, removal and reinstall. The website deployment compares the published catalog, download manifest and all three installers with the staged files.
 
@@ -45,6 +45,7 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ### Beam 0.1.22
 
+- Beam AI is built in. Fresh installs start without downloaded plugins. Choose plugins under **Settings → Plugins → Registry**. Upgrading keeps your existing plugins and data.
 - Add desktop widgets from a supported plugin’s Settings tab. Choose Small or Medium, drag a card by its header, and hide or show all cards from Beam’s menu bar or system tray.
 - Use widget actions directly on the desktop. Beam checks for newer changes before saving an edit and keeps reminders in sync.
 - Plugin editors can display a status badge beside the title and put frequently used actions in the footer. Check for plugin updates under **Settings → Plugins** to get the new controls.
@@ -87,9 +88,7 @@ See [GitHub Releases](https://github.com/x21labs/beam/releases) for the full rel
 
 ## Plugin distribution
 
-Beam AI remains a reserved app resource. The release workflow downloads the archives in `default-plugins.lock.json` once, verifies their IDs, versions and SHA-256 digests, and passes the same files to every installer job. Publish the plugin archives before tagging the desktop. Copy each selected catalog entry’s `id`, `version`, `downloadUrl` and `sha256` into the lockfile. Removing an entry affects future installations only.
-
-Local builds skip these packages by default. Set `BEAM_DEFAULT_PLUGINS_DIR` to the directory containing `<id>/<id>.beam-plugin` for each pinned package to exercise the offline installation path. Use an absolute path with Tauri.
+Desktop installers include Beam AI. Local builds and release builds use the same resources. Downloadable plugins ship through the registry independently of the desktop release.
 
 For changes to downloadable archives, bump the matching versions in `manifest.json` and `package.json` in [beam-plugins](https://github.com/x21labs/beam-plugins). Verify the exported catalog and versioned `.beam-plugin` archive before merging. Documentation-only edits outside the archive need no version bump. Changes under `plugins/` on the upstream `main` branch automatically trigger the [website workflow](website.md#plugin-pages). Check the website run for the final deployment result.
 

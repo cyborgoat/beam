@@ -92,7 +92,7 @@ The [query parser](../src-tauri/src/core/filters.rs) separates extension, type, 
 
 The [registry](../src-tauri/src/plugins/registry.rs) owns the in-process core commands plus **dynamic plugins** discovered from disk. The launcher combines indexed items with built-in and plugin commands. Indexed items keep their existing native validation. The registry rechecks scope, enablement, command identity, version, and action before dispatch. Configuration changes commit to SQLite and replace the in-memory snapshot before `beam://plugins-changed` refreshes the launcher.
 
-Release builds package pinned archives alongside app resources. After recovery, the installer checks each archive against the compiled lockfile and activates it through the normal transactional install path. Existing and removed installs are skipped. The only privileged worker is Beam AI.
+Desktop builds package Beam AI. At startup Beam recovers interrupted plugin operations and loads existing installations. The only privileged worker is Beam AI.
 
 ## Beam AI
 
