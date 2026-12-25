@@ -2121,7 +2121,6 @@ kbd {
 .grant-token small { width: 100%; }
 
 .plugin-row:has(> .ui-switch) { grid-template-columns: minmax(0, 1fr) auto; }
-.plugin-row.widget-size { grid-template-columns: minmax(0, 1fr) minmax(90px, 128px) auto; }
 .plugin-row[data-endpoint] { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 10px; }
 .plugin-row[data-endpoint] .ui-input { width: 100%; }
 .plugin-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }

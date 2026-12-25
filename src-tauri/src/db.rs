@@ -131,6 +131,18 @@ impl Database {
              );
              INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'system', NULL);",
         ))?;
+        for column in ["hidden", "pinned"] {
+            let exists: bool = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('desktop_widgets') WHERE name=?1)",
+                [column], |row| row.get(0),
+            )?;
+            if !exists {
+                connection.execute(
+                    &format!("ALTER TABLE desktop_widgets ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"),
+                    [],
+                )?;
+            }
+        }
         drop_obsolete_preferences(&connection)?;
         ranking::initialize(&connection)?;
         Ok(Self(connection))

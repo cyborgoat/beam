@@ -584,16 +584,14 @@ fn setup_launcher(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     app.manage(updates::UpdateCheck::new(check_for_updates));
+    app.manage(plugins::dynamic::widgets::TrayItem(widgets));
 
     let mut tray = TrayIconBuilder::new()
         .menu(&menu)
         .show_menu_on_left_click(true)
         .tooltip("Beam")
         .on_menu_event(move |app, event| match event.id.as_ref() {
-            "widgets" => {
-                let hidden = plugins::dynamic::widgets::toggle(app);
-                let _ = widgets.set_text(if hidden { "Show Widgets" } else { "Hide Widgets" });
-            }
+            "widgets" => plugins::dynamic::widgets::toggle(app),
             "show" => show_launcher(app, false),
             "check_for_updates" => {
                 let app = app.clone();
@@ -851,6 +849,8 @@ pub fn run() {
             plugins::dynamic::plugin_search_items,
             plugins::update_plugins,
             plugins::dynamic::widgets::desktop_widgets,
+            plugins::dynamic::widgets::toggle_widgets,
+            plugins::dynamic::widgets::widget_controls,
             plugins::dynamic::widgets::configure_widget,
             plugins::dynamic::widgets::widget_position,
             plugins::dynamic::widgets::widget_input,

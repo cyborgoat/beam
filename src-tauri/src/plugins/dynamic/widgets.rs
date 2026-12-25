@@ -22,6 +22,69 @@ pub struct WidgetSpec {
     storage_key: String,
 }
 
+impl WidgetSpec {
+    fn commands(&self) -> [(String, String, WidgetChange); 2] {
+        [
+            (
+                format!("widget/{}/visibility", self.id),
+                format!("Toggle {} Widget", self.title),
+                WidgetChange::ToggleVisibility,
+            ),
+            (
+                format!("widget/{}/pin", self.id),
+                "Toggle Always on Top".into(),
+                WidgetChange::TogglePin,
+            ),
+        ]
+    }
+}
+
+impl DynamicPlugin {
+    pub(super) fn search_widgets(&self, query: &str, rows: &mut Vec<CommandRow>) {
+        for w in &self.manifest.widgets {
+            for (key, title, change) in w.commands() {
+                let keywords = if matches!(change, WidgetChange::TogglePin) {
+                    "pin unpin"
+                } else {
+                    "show hide"
+                };
+                let text =
+                    format!("{} {} widget {title} {keywords}", self.name(), w.title).to_lowercase();
+                let tier = crate::core::title::Title::new(&title).classify(query);
+                if tier.is_none() && !query.split_whitespace().all(|word| text.contains(word)) {
+                    continue;
+                }
+                let subtitle = format!("{} · {} Widget", self.name(), w.title);
+                let mut row = self.row(&key, &title, &subtitle, "Toggle");
+                row.source = self.source;
+                row.plugin_match = Some(PluginMatch::Command);
+                row.version = self.fingerprint;
+                row.match_tier = tier.unwrap_or(crate::core::search::MatchTier::Path);
+                rows.push(row);
+            }
+        }
+    }
+
+    pub(in crate::plugins) fn widget_command(&self, key: &str) -> Option<(String, Effect)> {
+        for w in &self.manifest.widgets {
+            for (id, name, change) in w.commands() {
+                if key == id {
+                    return Some((
+                        name,
+                        Effect::Widget {
+                            plugin: self.id().into(),
+                            widget: w.id.clone(),
+                            revision: self.fingerprint,
+                            change,
+                        },
+                    ));
+                }
+            }
+        }
+        None
+    }
+}
+
 pub(super) fn validate(manifest: &PluginManifest) -> Result<(), String> {
     let mut ids = HashSet::new();
     let label = |value: &str, max| {
@@ -55,6 +118,8 @@ pub struct Placement {
     plugin: String,
     widget: String,
     small: bool,
+    hidden: bool,
+    pinned: bool,
     x: Option<i32>,
     y: Option<i32>,
 }
@@ -66,8 +131,9 @@ impl Placement {
 }
 
 fn saved(db: &Database) -> rusqlite::Result<Vec<Placement>> {
-    let mut stmt =
-        db.0.prepare("SELECT plugin,widget,small,x,y FROM desktop_widgets ORDER BY rowid")?;
+    let mut stmt = db.0.prepare(
+        "SELECT plugin,widget,small,x,y,hidden,pinned FROM desktop_widgets ORDER BY rowid",
+    )?;
     let rows = stmt.query_map([], |row| {
         Ok(Placement {
             plugin: row.get(0)?,
@@ -75,6 +141,8 @@ fn saved(db: &Database) -> rusqlite::Result<Vec<Placement>> {
             small: row.get(2)?,
             x: row.get(3)?,
             y: row.get(4)?,
+            hidden: row.get(5)?,
+            pinned: row.get(6)?,
         })
     })?;
     rows.collect()
@@ -91,15 +159,161 @@ fn provider<'a>(config: &'a Config, p: &Placement) -> Option<(&'a DynamicPlugin,
     ))
 }
 
+#[derive(Serialize, Type)]
+pub struct DesktopWidgets {
+    placements: Vec<Placement>,
+    hidden: bool,
+}
+
 #[tauri::command]
 #[specta::specta]
-pub fn desktop_widgets(window: WebviewWindow) -> Result<Vec<Placement>, String> {
+pub fn desktop_widgets(window: WebviewWindow) -> Result<DesktopWidgets, String> {
     if window.label() != crate::preferences::WINDOW_LABEL {
         return Err("Open Settings to manage widgets.".into());
     }
     let index = window.state::<Index>();
     let db = index.db.lock().unwrap();
-    saved(&db).map_err(error_message)
+    Ok(DesktopWidgets {
+        placements: saved(&db).map_err(error_message)?,
+        hidden: HIDDEN.load(Ordering::Relaxed),
+    })
+}
+
+fn action_window(window: &WebviewWindow) -> bool {
+    window.label() == "main" || window.label().starts_with(crate::editor_windows::PREFIX)
+}
+
+#[derive(Serialize, Type)]
+pub struct WidgetControl {
+    id: String,
+    title: String,
+    visible: bool,
+    pinned: bool,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn widget_controls(
+    window: WebviewWindow,
+    plugin: String,
+    revision: u32,
+) -> Result<Vec<WidgetControl>, String> {
+    if !action_window(&window) {
+        return Err("Invalid widget action.".into());
+    }
+    let registry = window.state::<Registry>();
+    let specs = {
+        let config = registry.config.read().unwrap();
+        let Some(owner) = config
+            .plugins
+            .iter()
+            .find(|p| p.id() == plugin && p.fingerprint == revision && config.enabled(*p))
+        else {
+            return Ok(vec![]);
+        };
+        owner.manifest.widgets.clone()
+    };
+    if specs.is_empty() {
+        return Ok(vec![]);
+    }
+    let placements = saved(&window.state::<Index>().db.lock().unwrap()).map_err(error_message)?;
+    let hidden = HIDDEN.load(Ordering::Relaxed);
+    Ok(specs
+        .into_iter()
+        .map(|w| {
+            let p = placements
+                .iter()
+                .find(|p| p.plugin == plugin && p.widget == w.id);
+            WidgetControl {
+                id: w.id,
+                title: w.title,
+                visible: !hidden && p.is_some_and(|p| !p.hidden),
+                pinned: p.is_some_and(|p| p.pinned),
+            }
+        })
+        .collect())
+}
+
+#[derive(Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum WidgetChange {
+    Show,
+    Hide,
+    Pin,
+    Unpin,
+    Small,
+    Medium,
+    Reset,
+    Remove,
+    ToggleVisibility,
+    TogglePin,
+}
+
+impl Placement {
+    fn update(&mut self, change: WidgetChange, suspended: bool) -> bool {
+        use WidgetChange::*;
+        let visible = !self.hidden && !suspended;
+        let change = match change {
+            ToggleVisibility if visible => Hide,
+            ToggleVisibility => Show,
+            TogglePin if visible && self.pinned => Unpin,
+            TogglePin => Pin,
+            other => other,
+        };
+        match change {
+            Show | Pin => {
+                self.hidden = false;
+                self.pinned |= matches!(change, Pin);
+            }
+            Hide => self.hidden = true,
+            Unpin => self.pinned = false,
+            Small | Medium => self.small = matches!(change, Small),
+            Reset => {
+                self.x = None;
+                self.y = None;
+            }
+            Remove | ToggleVisibility | TogglePin => unreachable!(),
+        }
+        matches!(change, Show | Pin)
+    }
+}
+
+// Returns whether an explicit show should also lift the session-wide tray override.
+fn save_change(
+    db: &Database,
+    mut p: Placement,
+    change: WidgetChange,
+    suspended: bool,
+) -> Result<bool, String> {
+    use WidgetChange::*;
+    if let Some(current) = saved(db)
+        .map_err(error_message)?
+        .into_iter()
+        .find(|row| row.plugin == p.plugin && row.widget == p.widget)
+    {
+        p.x = p.x.or(current.x);
+        p.y = p.y.or(current.y);
+        p.small = current.small;
+        p.hidden = current.hidden;
+        p.pinned = current.pinned;
+    } else if !matches!(change, Show | Pin | ToggleVisibility | TogglePin) {
+        return Err("Widget no longer enabled.".into());
+    }
+    if matches!(change, Remove) {
+        db.0.execute(
+            "DELETE FROM desktop_widgets WHERE plugin=?1 AND widget=?2",
+            params![p.plugin, p.widget],
+        )
+        .map_err(error_message)?;
+        return Ok(false);
+    }
+    let reveal = p.update(change, suspended);
+    db.0.execute(
+        "INSERT INTO desktop_widgets(plugin,widget,small,x,y,hidden,pinned) VALUES (?1,?2,?3,?4,?5,?6,?7)
+         ON CONFLICT(plugin,widget) DO UPDATE SET small=?3,x=?4,y=?5,hidden=?6,pinned=?7",
+        params![p.plugin, p.widget, p.small, p.x, p.y, p.hidden, p.pinned],
+    ).map_err(error_message)?;
+    Ok(reveal)
 }
 
 #[tauri::command]
@@ -109,52 +323,62 @@ pub async fn configure_widget(
     plugin: String,
     widget: String,
     revision: u32,
-    enabled: bool,
-    small: bool,
-    reset: bool,
+    change: WidgetChange,
 ) -> Result<(), String> {
-    let p = Placement {
+    use WidgetChange::*;
+    let allowed = if window.label() == crate::preferences::WINDOW_LABEL {
+        true
+    } else if action_window(&window) {
+        matches!(change, Show | Hide | Pin | Unpin)
+    } else {
+        window.label() == format!("{PREFIX}{plugin}:{widget}")
+            && matches!(change, Hide | Pin | Unpin)
+    };
+    if !allowed {
+        return Err("Invalid widget action.".into());
+    }
+    apply(window.app_handle(), plugin, widget, revision, change)
+}
+
+pub(crate) fn apply(
+    app: &AppHandle,
+    plugin: String,
+    widget: String,
+    revision: u32,
+    change: WidgetChange,
+) -> Result<(), String> {
+    let mut p = Placement {
         plugin,
         widget,
-        small,
+        small: false,
+        hidden: true,
+        pinned: false,
         x: None,
         y: None,
     };
-    if window.label() != crate::preferences::WINDOW_LABEL
-        && (window.label() != p.label() || enabled)
-    {
-        return Err("Open Settings to manage widgets.".into());
-    }
-    let app = window.app_handle();
+    // Capture the last drag even if the window's debounced save has not run yet.
+    let label = p.label();
+    let position = app
+        .get_webview_window(&label)
+        .and_then(|w| w.outer_position().ok());
     {
         let index = app.state::<Index>();
         let db = index.db.lock().unwrap();
         let registry = app.state::<Registry>();
         let config = registry.config.read().unwrap();
-        if enabled {
-            if !provider(&config, &p).is_some_and(|(plugin, _)| plugin.fingerprint == revision) {
-                return Err("Widget changed or unavailable.".into());
-            }
-            db.0.execute(
-                "INSERT INTO desktop_widgets(plugin,widget,small) VALUES (?1,?2,?3)
-                ON CONFLICT(plugin,widget) DO UPDATE SET small=?3,
-                x=CASE WHEN ?4 THEN NULL ELSE x END, y=CASE WHEN ?4 THEN NULL ELSE y END",
-                params![p.plugin, p.widget, small, reset],
-            )
-        } else {
-            db.0.execute(
-                "DELETE FROM desktop_widgets WHERE plugin=?1 AND widget=?2",
-                params![p.plugin, p.widget],
-            )
+        if !provider(&config, &p).is_some_and(|(plugin, _)| plugin.fingerprint == revision) {
+            return Err("Widget changed or unavailable.".into());
         }
-        .map_err(error_message)?;
+        if let Some(pos) = position {
+            p.x = Some(pos.x);
+            p.y = Some(pos.y);
+        }
+        if save_change(&db, p, change, HIDDEN.load(Ordering::Relaxed))? {
+            HIDDEN.store(false, Ordering::Relaxed);
+        }
     }
-    let _ = app.emit_to(
-        crate::preferences::WINDOW_LABEL,
-        "beam://widgets-changed",
-        (),
-    );
-    reconcile(app)
+    notify(app);
+    reconcile(app, Some(&label))
 }
 
 pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
@@ -177,6 +401,7 @@ pub struct WidgetInput {
     pub spec: WidgetSpec,
     pub revision: u32,
     pub small: bool,
+    pub pinned: bool,
     pub code: String,
     pub record: Option<String>,
     pub preferences: HashMap<String, String>,
@@ -186,7 +411,7 @@ fn placement(window: &WebviewWindow, db: &Database) -> Result<Placement, String>
     saved(db)
         .map_err(error_message)?
         .into_iter()
-        .find(|p| p.label() == window.label() && !HIDDEN.load(Ordering::Relaxed))
+        .find(|p| p.label() == window.label() && !p.hidden && !HIDDEN.load(Ordering::Relaxed))
         .ok_or_else(|| "Widget no longer enabled.".into())
 }
 
@@ -214,6 +439,7 @@ pub async fn widget_input(window: WebviewWindow) -> Result<WidgetInput, String> 
     Ok(WidgetInput {
         spec: spec.clone(),
         small: p.small,
+        pinned: p.pinned,
         revision: plugin.fingerprint,
         code: plugin.read_bundle_code()?,
         record: db
@@ -310,6 +536,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn placement_migration_visibility_and_pin_are_independent() {
+        use WidgetChange::*;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db");
+        rusqlite::Connection::open(&path).unwrap().execute_batch(
+            "CREATE TABLE desktop_widgets(plugin TEXT, widget TEXT, small INTEGER, x INTEGER, y INTEGER, PRIMARY KEY(plugin,widget));
+             INSERT INTO desktop_widgets VALUES ('fixture','one',1,10,20);"
+        ).unwrap();
+        let db = Database::open(&path).unwrap();
+        let card = |id: &str| Placement {
+            plugin: "fixture".into(),
+            widget: id.into(),
+            small: false,
+            x: None,
+            y: None,
+            pinned: false,
+            hidden: true,
+        };
+        let old = saved(&db).unwrap().remove(0);
+        assert!(!old.hidden && !old.pinned);
+        assert!(save_change(&db, card("one"), TogglePin, false).unwrap());
+        assert!(!save_change(&db, card("one"), Hide, false).unwrap());
+        assert!(save_change(&db, card("two"), TogglePin, false).unwrap());
+        let db = Database::open(&path).unwrap();
+        let rows = saved(&db).unwrap();
+        assert!(rows[0].hidden && rows[0].pinned && rows[0].small);
+        assert_eq!(rows[0].x.zip(rows[0].y), Some((10, 20)));
+        assert!(rows[1].pinned && !rows[1].hidden && !rows[1].small);
+        assert!(save_change(&db, card("one"), ToggleVisibility, false).unwrap());
+        assert!(save_change(&db, card("two"), TogglePin, true).unwrap());
+        assert!(saved(&db).unwrap().iter().all(|p| !p.hidden && p.pinned));
+        assert!(!save_change(&db, card("one"), TogglePin, false).unwrap());
+        assert!(!save_change(&db, card("one"), Reset, false).unwrap());
+        let one = saved(&db).unwrap().remove(0);
+        assert!(one.small && !one.pinned && !one.hidden && one.x.is_none() && one.y.is_none());
+        save_change(&db, card("one"), Remove, false).unwrap();
+        assert_eq!(saved(&db).unwrap()[0].widget, "two");
+    }
+
+    #[test]
     fn widget_edits_are_scoped_versioned_and_opt_in() {
         let root = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
@@ -322,14 +588,17 @@ mod tests {
         let file = dir.join("manifest.json");
         let mut manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-        manifest["widgets"] = json!([{"id":"card","title":"Overview","description":"Latest items","storageKey":"items"}]);
+        manifest["widgets"] = json!([
+            {"id":"card","title":"Overview","description":"Latest items","storageKey":"items"},
+            {"id":"second","title":"Details","description":"Details","storageKey":"items"}
+        ]);
         fs::write(file, manifest.to_string()).unwrap();
         let path = root.path().join("db");
         let mut db = Database::open(&path).unwrap();
         let registry = Registry::with_paths(&db, paths).unwrap();
         assert!(saved(&db).unwrap().is_empty());
         db.0.execute(
-            "INSERT INTO desktop_widgets VALUES ('fixture','card',1,-120,60)",
+            "INSERT INTO desktop_widgets(plugin,widget,small,x,y) VALUES ('fixture','card',1,-120,60)",
             [],
         )
         .unwrap();
@@ -339,6 +608,36 @@ mod tests {
             .unwrap()
             .0
             .fingerprint;
+        let request = Invocation {
+            id: "beam.fixture/widget/second/pin".into(),
+            action: "run".into(),
+            query: "pin details".into(),
+            scope: SearchScope::All,
+            argument: None,
+            version: revision,
+        };
+        assert!(matches!(registry.resolve(&request), Ok(Effect::Widget {
+            widget, change: WidgetChange::TogglePin, ..
+        }) if widget == "second"));
+        let show = Invocation {
+            id: "beam.fixture/widget/card/visibility".into(),
+            action: "run".into(),
+            query: "Toggle Overview Widget".into(),
+            scope: SearchScope::All,
+            argument: None,
+            version: revision,
+        };
+        assert!(matches!(registry.resolve(&show), Ok(Effect::Widget {
+            widget, change: WidgetChange::ToggleVisibility, ..
+        }) if widget == "card"));
+        let favorites = registry.favorites(vec![(show.id.clone(), "Old name".into())], vec![]);
+        assert_eq!(favorites.commands[0].name, "Toggle Overview Widget");
+        assert!(registry
+            .resolve(&Invocation {
+                version: revision.wrapping_add(1),
+                ..show
+            })
+            .is_err());
         assert_eq!(
             commit(&db, &registry, &p, revision, None, "one").unwrap(),
             "items"
@@ -360,6 +659,7 @@ mod tests {
             .disabled
             .push("fixture".into());
         assert!(provider(&registry.config.read().unwrap(), &p).is_none());
+        assert!(registry.resolve(&request).is_err());
         registry.config.write().unwrap().disabled.clear();
         fs::write(dir.join("dist/index.js"), "// replacement").unwrap();
         assert!(commit(&db, &registry, &p, revision, Some("one".into()), "lost").is_err());

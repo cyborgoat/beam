@@ -3,13 +3,14 @@ import { searchFolderRows } from "./displayPath";
 import beamIcon from "../src-tauri/icons/128x128@2x.png";
 import { localCommands } from "./plugins/aliases";
 import { AI_CHAT_ID } from "./ai/access";
+import { WidgetSettings, widgetMatches } from "./widgets/WidgetSettings";
 import { PluginBrowser } from "./PluginSettings";
 import { usePlugins } from "./plugins/usePlugins";
 import { PluginIcon } from "./PluginIcon";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
-  Check, CircleAlert, Info, FolderOpen, LoaderCircle, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
+  Check, CircleAlert, Info, FolderOpen, LayoutGrid, LoaderCircle, Monitor, Plus, Puzzle, RefreshCw, RotateCcw, Search, Settings2, X,
 } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -44,6 +45,7 @@ const sections = [
   { value: "appearance", label: "Appearance", icon: Monitor },
   { value: "indexing", label: "Search Scope", icon: FolderOpen },
   { value: "browse_plugins", label: "Plugins", icon: Puzzle },
+  { value: "widgets", label: "Widgets", icon: LayoutGrid },
   { value: "about", label: "About", icon: Info },
 ] as const;
 
@@ -91,6 +93,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [section, setSection] = useState<PreferencesSection>(settings.section);
   const [toolsVisit, setToolsVisit] = useState(0);
   const moduleId = section === "ai_tools" ? AI_CHAT_ID : typeof section === "object" ? section.plugin : undefined;
+  const [widgetBranches, setWidgetBranches] = useState<Record<string, boolean>>({});
   const [navQuery, setNavQuery] = useState("");
   const [recordingTarget, setRecordingTarget] = useState<RecordingTarget | null>(null);
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
@@ -119,7 +122,9 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     launcherHotkeyItems, showOpenBeam, visibleLauncherHotkeys, showHotkeys, showRanking,
     showOpenAtLogin, showTerminal, showStartup, showTutorial, visibleThemes, showOpacity,
   } = matches;
-  const visibleSections = useMemo(() => sections.filter(entry => matches.sections[entry.value]), [matches]);
+  const visibleSections = useMemo(() => sections.filter(entry => matches.sections[entry.value] ||
+    (entry.value === "widgets" && plugins.settings?.modules.some(module => widgetMatches(module, navQuery)))),
+    [matches, plugins.settings, navQuery]);
 
   const visibleModules = useMemo(() => plugins.settings?.modules.filter((module) =>
     matchesSearch(navQuery, "plugins", module.name, module.description,
@@ -784,6 +789,12 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               selectSection("browse_plugins", moduleId);
             }} />
         )}
+        {sectionVisible && section === "widgets" && (plugins.settings ?
+          <WidgetSettings modules={plugins.settings.modules} busy={plugins.busy} query={navQuery}
+            expanded={widgetBranches} setExpanded={setWidgetBranches}
+            browse={() => { setNavQuery(""); selectSection("browse_plugins"); }}
+            configure={plugin => { setNavQuery(""); selectSection({ plugin }); }}/>
+          : <p role="status">{plugins.error || "Loading widgets…"}</p>)}
         {sectionVisible && section === "indexing" && <IndexingPreferences matches={matches.indexing} clearSearch={() => setNavQuery("")} />}
         {sectionVisible && section === "about" && (
           <section className="about-beam" aria-label="About Beam">

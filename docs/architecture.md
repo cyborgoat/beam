@@ -43,7 +43,7 @@ The [launcher transition](../src/useLauncherSurfaceTransition.ts) measures the d
 
 ### Desktop widgets
 
-The host validates each manifest declaration and stores enabled cards in SQLite with a size and optional physical coordinates. The desktop window manager reconciles these placements against enabled providers on startup, registry changes, resume and tray actions. It creates non-focusing, bottom-level Tauri windows on macOS and Windows and constrains saved positions to the available work area.
+The host derives the Widgets settings tree, launcher commands and contextual Actions from validated manifest declarations. SQLite stores each configured card’s size, optional physical coordinates, visibility and pin state. A session-wide tray override temporarily hides cards without changing saved visibility. The desktop window manager reconciles these placements against enabled providers on startup, registry changes, resume and tray actions. It creates non-focusing Tauri windows behind normal windows or above them when pinned on macOS and Windows and constrains saved positions to the available work area.
 
 A window label identifies one plugin and card. Each render or completion starts a short-lived sandboxed worker with one storage record and a limited preference snapshot. The host renders validated card data. Storage writes invalidate matching cards. Completions recheck installation, worker identity and the previous record before updating storage and reminders together. Open commands receive the existing data-change event. See the [widget contract](plugin-developer-guide.md#desktop-widgets).
 

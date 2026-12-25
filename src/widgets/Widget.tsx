@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowUpRight, Check, Plus, RotateCw, X } from "lucide-react";
+import { ArrowUpRight, Check, Minus, Pin, Plus, RotateCw } from "lucide-react";
 import type { WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
 import { commands, type WidgetInput_Serialize as Input } from "../bindings";
 import { runWidget } from "./worker";
 import "./widget.css";
 
-type Card = { input: Input; view: WidgetView };
+type Card = { input: Input; view?: WidgetView };
 
 export default function Widget() {
   const [card, setCard] = useState<Card>();
@@ -15,6 +15,7 @@ export default function Widget() {
   const [pending, confirm] = useState<WidgetRow>();
   const [saving, setSaving] = useState("");
   const busy = useRef(false);
+  const [changing, setChanging] = useState(false);
   const [revision, refresh] = useState(0);
   const reload = () => refresh(n => n + 1);
 
@@ -61,7 +62,15 @@ export default function Widget() {
     async function update() {
       const input = await commands.widgetInput();
       if (!active) return;
-      const view = await runWidget(input);
+      let view: WidgetView;
+      try {
+        view = await runWidget(input);
+      } catch {
+        if (!active) return;
+        setCard({ input });
+        setError("Couldn’t load widget");
+        return;
+      }
       if (!active) return;
       setCard({ input, view });
       setError(message => message === "Couldn’t load widget" ? "" : message);
@@ -101,15 +110,28 @@ export default function Widget() {
   }
 
   const { input, view } = card ?? {};
+  const pinLabel = input?.pinned ? "Unpin from top" : "Always on top";
+  async function change(action: "hide" | "pin" | "unpin") {
+    if (!input || busy.current || changing) return;
+    setChanging(true);
+    try {
+      await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
+    } catch { setError("Couldn’t update widget"); }
+    finally { setChanging(false); }
+  }
+
   return <main className="desktop-widget" data-small={input?.small || undefined} onMouseDown={e => {
     if (!(e.target as Element).closest("[data-tauri-drag-region]")) e.preventDefault();
   }}>
     <header data-tauri-drag-region>
       <strong>{input?.spec.title ?? "Widget"}</strong>
       <span>{view?.summary}</span>
-      {input && <button className="widget-remove" aria-label="Remove widget" title="Remove widget"
-        onClick={() => void commands.configureWidget(input.plugin, input.spec.id, input.revision, false, false, false)
-          .catch(() => setError("Couldn’t remove widget"))}><X size={14}/></button>}
+      {input && <>
+        <button aria-label={pinLabel} title={pinLabel} aria-pressed={input.pinned} disabled={changing || !!saving}
+          onClick={() => void change(input.pinned ? "unpin" : "pin")}><Pin size={14}/></button>
+        <button aria-label="Hide widget" title="Hide widget" disabled={changing || !!saving}
+          onClick={() => void change("hide")}><Minus size={16}/></button>
+      </>}
     </header>
     {pending ? <section className="widget-confirm">
       <span>{pending.complete?.confirm}</span>

@@ -90,6 +90,7 @@ export function searchSettings(query: string, mac: boolean) {
     indexing: showOverview || showResultTypes || showFolders,
     browse_plugins: matchesSearch(query, "browse plugins", "catalog", "registry", "package", "install from file",
       "install plugin", "marketplace", "add plugin", "check for updates", "update all"),
+    widgets: matchesSearch(query, "desktop widgets", "always on top", "pin", "hide all", "show all", "reset position", "widget size"),
     about: matchesSearch(query, "about beam", "version", "check for updates", "github", "x21labs", "cyborgoat", "credits"),
   };
 

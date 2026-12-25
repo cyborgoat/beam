@@ -42,8 +42,10 @@ export const commands = {
 	liveSearchAction: (pluginId: string, id: string, revision: number, generation: number, action: LiveAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Outcome_Serialize>("live_search_action", { pluginId, id, revision, generation, action }, options),
 	pluginSearchItems: (pluginId: string, session: number, change: string, options?: InvokeOptions) => __TAURI_INVOKE<DynamicItem[]>("plugin_search_items", { pluginId, session, change }, options),
 	updatePlugins: (change: PluginChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
-	desktopWidgets: (options?: InvokeOptions) => __TAURI_INVOKE<Placement_Serialize[]>("desktop_widgets", undefined, options),
-	configureWidget: (plugin: string, widget: string, revision: number, enabled: boolean, small: boolean, reset: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_widget", { plugin, widget, revision, enabled, small, reset }, options),
+	desktopWidgets: (options?: InvokeOptions) => __TAURI_INVOKE<DesktopWidgets_Serialize>("desktop_widgets", undefined, options),
+	toggleWidgets: (options?: InvokeOptions) => __TAURI_INVOKE<null>("toggle_widgets", undefined, options),
+	widgetControls: (plugin: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<WidgetControl[]>("widget_controls", { plugin, revision }, options),
+	configureWidget: (plugin: string, widget: string, revision: number, change: WidgetChange, options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_widget", { plugin, widget, revision, change }, options),
 	widgetPosition: (restore: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_position", { restore }, options),
 	widgetInput: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetInput_Serialize>("widget_input", undefined, options),
 	widgetCommit: (revision: number, before: string | null, after: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_commit", { revision, before, after }, options),
@@ -224,6 +226,18 @@ export type ConnectionCheck = {
 };
 
 export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" } | { kind: "endpoint" } | { kind: "proxy" } | { kind: "profiles"; options: ProfileSummary[]; id: string; api_key_label: string; summary_preference: string; endpoint_suffix: string };
+
+export type DesktopWidgets = DesktopWidgets_Serialize | DesktopWidgets_Deserialize;
+
+export type DesktopWidgets_Deserialize = {
+	placements: Placement_Deserialize[],
+	hidden: boolean,
+};
+
+export type DesktopWidgets_Serialize = {
+	placements: Placement_Serialize[],
+	hidden: boolean,
+};
 
 export type DynamicItem = {
 	id: string,
@@ -506,6 +520,8 @@ export type Placement_Deserialize = {
 	plugin: string,
 	widget: string,
 	small: boolean,
+	hidden: boolean,
+	pinned: boolean,
 	x?: number | null,
 	y?: number | null,
 };
@@ -514,6 +530,8 @@ export type Placement_Serialize = {
 	plugin: string,
 	widget: string,
 	small: boolean,
+	hidden: boolean,
+	pinned: boolean,
 	x: number | null,
 	y: number | null,
 };
@@ -687,7 +705,7 @@ export type PluginWindowSpec = {
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 
-export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse_plugins" | "ai_tools" | "about" | { plugin: string };
+export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse_plugins" | "widgets" | "ai_tools" | "about" | { plugin: string };
 
 export type Preferences_Deserialize = {
 	version: string,
@@ -792,6 +810,15 @@ export type UsageExample_Serialize = {
 	description: string,
 };
 
+export type WidgetChange = "show" | "hide" | "pin" | "unpin" | "small" | "medium" | "reset" | "remove" | "toggle_visibility" | "toggle_pin";
+
+export type WidgetControl = {
+	id: string,
+	title: string,
+	visible: boolean,
+	pinned: boolean,
+};
+
 export type WidgetInput = WidgetInput_Serialize | WidgetInput_Deserialize;
 
 export type WidgetInput_Deserialize = {
@@ -799,6 +826,7 @@ export type WidgetInput_Deserialize = {
 	spec: WidgetSpec,
 	revision: number,
 	small: boolean,
+	pinned: boolean,
 	code: string,
 	record?: string | null,
 	preferences: { [key in string]: string },
@@ -809,6 +837,7 @@ export type WidgetInput_Serialize = {
 	spec: WidgetSpec,
 	revision: number,
 	small: boolean,
+	pinned: boolean,
 	code: string,
 	record: string | null,
 	preferences: { [key in string]: string },

@@ -38,6 +38,13 @@ const PAGES: &[Destination] = &[
         section: PreferencesSection::BrowsePlugins,
     },
     Destination {
+        key: "widgets",
+        name: "Widgets",
+        subtitle: "Manage desktop widgets",
+        keywords: "widgets desktop manage visibility",
+        section: PreferencesSection::Widgets,
+    },
+    Destination {
         key: "about",
         name: "About",
         subtitle: "Version, app updates and credits",
@@ -157,6 +164,8 @@ mod tests {
             ("dark mode", "appearance"),
             ("search scope", "scope"),
             ("plugins", "plugins"),
+            ("widget settings", "widgets"),
+            ("widgets", "widgets"),
             ("install plugin", "plugins"),
             ("update all", "plugins"),
             ("plugin updates", "plugins"),

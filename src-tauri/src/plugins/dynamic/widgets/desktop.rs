@@ -5,23 +5,47 @@ const MEDIUM: (f64, f64) = (324., 258.);
 const SMALL: (f64, f64) = (266., 178.);
 static SYNC: Mutex<()> = Mutex::new(());
 
-pub fn toggle(app: &AppHandle) -> bool {
-    let hidden = !HIDDEN.fetch_xor(true, Ordering::Relaxed);
+pub struct TrayItem(pub tauri::menu::MenuItem<tauri::Wry>);
+
+pub(super) fn notify(app: &AppHandle) {
+    let hidden = HIDDEN.load(Ordering::Relaxed);
+    if let Some(item) = app.try_state::<TrayItem>() {
+        let _ = item.0.set_text(if hidden {
+            "Show Widgets"
+        } else {
+            "Hide Widgets"
+        });
+    }
+    let _ = app.emit("beam://widgets-changed", ());
+}
+
+pub fn toggle(app: &AppHandle) {
+    HIDDEN.fetch_xor(true, Ordering::Relaxed);
+    notify(app);
     sync(app);
-    hidden
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn toggle_widgets(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != crate::preferences::WINDOW_LABEL {
+        return Err("Open Settings to manage widgets.".into());
+    }
+    toggle(window.app_handle());
+    Ok(())
 }
 
 // Never wait on a UI operation while holding the index or registry locks.
 pub fn sync(app: &AppHandle) {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(error) = reconcile(&handle) {
+        if let Err(error) = reconcile(&handle, None) {
             eprintln!("Desktop widget error: {error}");
         }
     });
 }
 
-pub(super) fn reconcile(app: &AppHandle) -> Result<(), String> {
+pub(super) fn reconcile(app: &AppHandle, changed: Option<&str>) -> Result<(), String> {
     let _guard = SYNC.lock().unwrap();
     let mut placements = saved(&app.state::<Index>().db.lock().unwrap()).map_err(error_message)?;
     {
@@ -31,18 +55,30 @@ pub(super) fn reconcile(app: &AppHandle) -> Result<(), String> {
     }
     let hidden = HIDDEN.load(Ordering::Relaxed);
     for (label, window) in app.webview_windows() {
-        if label.starts_with(PREFIX) && (hidden || !placements.iter().any(|p| p.label() == label)) {
+        if label.starts_with(PREFIX)
+            && (hidden || !placements.iter().any(|p| !p.hidden && p.label() == label))
+        {
             window.destroy().map_err(error_message)?;
         }
     }
     if hidden {
         return Ok(());
     }
-    for (slot, p) in placements.iter().enumerate() {
+    for (slot, p) in placements.iter().enumerate().filter(|(_, p)| !p.hidden) {
         let label = p.label();
         let (width, height) = if p.small { SMALL } else { MEDIUM };
         let window = match app.get_webview_window(&label) {
+            // Editing a sibling must not rerun a worker or dismiss its confirmation.
+            Some(_) if changed.is_some_and(|target| target != label) => continue,
             Some(w) => {
+                // Clear the old level first. On macOS clearing either flag sets normal level.
+                if p.pinned {
+                    w.set_always_on_bottom(false).map_err(error_message)?;
+                    w.set_always_on_top(true).map_err(error_message)?;
+                } else {
+                    w.set_always_on_top(false).map_err(error_message)?;
+                    w.set_always_on_bottom(true).map_err(error_message)?;
+                }
                 w.set_size(tauri::LogicalSize::new(width, height))
                     .map_err(error_message)?;
                 w
@@ -58,7 +94,8 @@ pub(super) fn reconcile(app: &AppHandle) -> Result<(), String> {
                 .transparent(true)
                 .resizable(false)
                 .skip_taskbar(true)
-                .always_on_bottom(true)
+                .always_on_bottom(!p.pinned)
+                .always_on_top(p.pinned)
                 .inner_size(width, height)
                 .disable_drag_drop_handler()
                 .build()
@@ -138,7 +175,7 @@ pub async fn widget_position(window: WebviewWindow, restore: bool) -> Result<(),
         .unwrap()
         .0
         .execute(
-            "UPDATE desktop_widgets SET x=?3,y=?4 WHERE plugin=?1 AND widget=?2",
+            "UPDATE desktop_widgets SET x=?3,y=?4 WHERE plugin=?1 AND widget=?2 AND hidden=0",
             params![plugin, widget, pos.x, pos.y],
         )
         .map_err(error_message)?;

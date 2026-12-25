@@ -1,5 +1,5 @@
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
-import { FolderOpen, Globe, Info, Monitor, Puzzle, Settings, Settings2 } from "lucide-react";
+import { FolderOpen, Globe, Info, LayoutGrid, Monitor, Puzzle, Settings, Settings2 } from "lucide-react";
 import { Fragment, useState } from "react";
 import type { CommandRow, LauncherItem as Row } from "./bindings";
 import { PluginIcon } from "./PluginIcon";
@@ -28,6 +28,7 @@ function coreResultGlyph(item: CommandRow) {
     case "beam.core/appearance": return Monitor;
     case "beam.core/scope": return FolderOpen;
     case "beam.core/plugins": return Puzzle;
+    case "beam.core/widgets": return LayoutGrid;
     case "beam.core/about": return Info;
     default: return Settings;
   }

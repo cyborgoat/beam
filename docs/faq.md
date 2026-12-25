@@ -14,7 +14,7 @@ Beam is under development. Apple hasn’t notarized the Mac app, and the Windows
 
 ## Where is my desktop widget?
 
-Cards live behind app windows while Beam runs. Reveal the desktop, check **Show Widgets** in Beam’s menu if available, and make sure the plugin is enabled. Use **Reset Position** in the plugin’s [Desktop Widgets settings](plugins.md#desktop-widgets) if the card was on another monitor.
+Open [Settings → Widgets](plugins.md#desktop-widgets) and expand the plugin. If widgets are temporarily hidden, choose **Show All**. Make sure the plugin and widget are on. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. Expand the widget and choose **Reset Position** if it was on another monitor.
 
 ## Do reminders work with Beam hidden?
 

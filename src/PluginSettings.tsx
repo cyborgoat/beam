@@ -28,7 +28,6 @@ import { errorMessage } from "./preferences-client";
 import { cacheCatalogIcons } from "./plugins/catalogIcons";
 import { PluginIcon } from "./PluginIcon";
 import { Alert, Badge, Button, MenuItem, OverflowMenu, ConfirmDialog, Input, Select, Switch } from "./ui/controls";
-import { WidgetSettings } from "./widgets/WidgetSettings";
 import { TestConnection } from "./ai/TestConnection";
 import { AI_CHAT_ID } from "./ai/access";
 import { AgentSettings, AgentTools } from "./ai/AgentSettings";
@@ -594,7 +593,6 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || creating || !!conflict}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
-      {module.widgets.length > 0 && <WidgetSettings module={module} busy={busy}/>}
       {module.permissions.includes("search:live") && <section className="plugin-section">
         <div className="preference-card"><div className="plugin-row">
           <span>Allow live search</span>

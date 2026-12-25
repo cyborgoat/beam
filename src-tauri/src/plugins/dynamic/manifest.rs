@@ -415,6 +415,9 @@ impl Plugin for DynamicPlugin {
             row.match_tier = tier.unwrap_or(crate::core::search::MatchTier::Path);
             rows.push(row);
         }
+        if group.is_none() {
+            self.search_widgets(&normalized, rows);
+        }
     }
 
     fn run(&self, config: &Config, request: &Invocation) -> Result<Effect, String> {
@@ -424,6 +427,10 @@ impl Plugin for DynamicPlugin {
         else {
             return Err("Unknown plugin command".into());
         };
+        if cmd_key.starts_with("widget/") {
+            return self.widget_command(cmd_key).map(|(_, effect)| effect)
+                .ok_or_else(|| "Widget unavailable.".into());
+        }
         let cmd = self
             .manifest
             .commands

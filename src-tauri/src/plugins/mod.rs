@@ -111,6 +111,12 @@ pub enum Outcome {
     },
 }
 enum Effect {
+    Widget {
+        plugin: String,
+        widget: String,
+        revision: u32,
+        change: dynamic::widgets::WidgetChange,
+    },
     OpenPanel {
         plugin_id: String,
         command_id: String,
@@ -231,6 +237,9 @@ pub use registry::{PluginNotification, Registry};
 #[specta::specta]
 pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome, String> {
     match app.state::<Registry>().resolve(&request)? {
+        Effect::Widget { plugin, widget, revision, change } => {
+            dynamic::widgets::apply(&app, plugin, widget, revision, change)?;
+        }
         Effect::OpenPanel {
             plugin_id,
             command_id,

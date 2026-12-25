@@ -10,6 +10,7 @@ import { ExternalLink, Check, History as HistoryIcon, MessageSquareText, Chevron
 import { Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LauncherLock } from "../useLauncherLock";
 import { PendingOpen } from "../launcherActivation";
+import { useWidgetActions } from "../widgets/useWidgetActions";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
 import type { Drafts } from "../ai/chatDraft";
 import { backStep, moveSelection, ownsEscape } from "./navigation";
@@ -235,6 +236,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const hasPairedControls = !!paired;
   const previousSummon = useRef(summonTick);
   // The active layer owns focus. Do not refocus the editor on every worker render.
+  const restoreWidgetFocus = useRef(false);
   const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
   useLayoutEffect(() => {
     const resuming = previousSummon.current !== summonTick;
@@ -254,6 +256,13 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       restorePosition(contentRef.current, tab.position);
       tab.position = undefined;
       return;
+    }
+    if (!overlay && restoreWidgetFocus.current) {
+      restoreWidgetFocus.current = false;
+      if (lastField.current instanceof HTMLElement && lastField.current.isConnected) {
+        lastField.current.focus({ preventScroll: true });
+        return;
+      }
     }
     if (overlay === "filter") filterInputRef.current?.focus();
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
@@ -579,6 +588,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   }, [target.pluginId, setError]);
 
   const chatSessions = chat && !setupRequired ? view.sessions : undefined;
+  const widgetActions = useWidgetActions(actionsOpen && bundle?.has_widgets ? target.pluginId : undefined,
+    bundle?.revision, () => { restoreWidgetFocus.current = true; closeActions(); }, showToast);
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
     if (target.pluginId === AI_CHAT_ID && chat && !setupRequired) {
       return beamChatActions({ sessions: chatSessions, drafts, dispatch, setMenu: setActionMenu,
@@ -591,6 +602,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       id: "__beam_chat_history", label: "Chat History", group: 0, icon: HistoryIcon,
       run: () => setActionMenu("history"),
     });
+    entries.push(...widgetActions);
     if (canAsk) entries.push({
       id: "__beam_ask_ai", label: sideOpen ? "Collapse Quick AI" : "Quick AI",
       group: 98, icon: MessageSquareText, keybinding: askShortcut,
@@ -608,7 +620,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       run: configurePlugin,
     });
     return entries;
-  }, [availableActions, chat, setupRequired, chatSessions, drafts, dispatch, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
+  }, [availableActions, widgetActions, chat, setupRequired, chatSessions, drafts, dispatch, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
 
   function toggleFilter(id: string, button: HTMLButtonElement) {
     filterTriggerRef.current = button;

@@ -35,11 +35,13 @@ Enabled commands and saved plugin items share aliases. If Beam reports a conflic
 
 ## Desktop widgets
 
-In **Settings → Plugins → Installed**, open a plugin’s **Settings** tab. If it offers **Desktop Widgets**, switch on a card and choose **Small** or **Medium**. Cards start off. Anyone who can see your desktop can read a visible card.
+Open **Settings → Widgets** or search Beam for **Widgets**. Expand an installed plugin to see its widgets. Turn one on to show it on the desktop. Expand the widget to choose **Small** or **Medium**, reset its position or remove its saved placement. Removing a widget preserves the plugin’s data.
 
-Drag the header to move a card. Beam remembers its position and size. Choose **Reset Position** in the same settings to bring it back to your primary display. Hover over a card and click **×** to remove it without deleting the plugin’s data.
+Drag the header to move a widget. Click the pin to keep it above other apps on this desktop. Click **Hide** to put it away until you show it again. Beam remembers visibility, size, position and pinning across restarts. Anyone who can see your screen can read a visible widget.
 
-Use **Hide Widgets** in the Beam menu bar or system tray to hide all cards for this session. Choose **Show Widgets** to bring them back. Disabling a plugin suspends its cards. Uninstalling it removes their placements.
+Search for the widget’s name or **Toggle Always on Top**. You can also use **Actions** (⌘K on macOS or Ctrl+K on Windows by default) in the plugin or on its launcher results. Pinning a hidden widget shows it immediately.
+
+**Hide All** in Widgets settings and **Hide Widgets** in the tray temporarily hide the same set of widgets for this session. **Show All**, **Show Widgets** or showing a single widget restores the previously visible widgets. Individually hidden widgets stay hidden until you explicitly show them. Disabling a plugin suspends its widgets. Uninstalling it removes their placements.
 
 ## Live search
 

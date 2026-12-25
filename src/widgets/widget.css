@@ -18,7 +18,7 @@
   align-items: center;
   gap: 8px;
 }
-.desktop-widget header { position: relative; height: 24px; cursor: grab; flex: none; }
+.desktop-widget header { height: 24px; cursor: grab; flex: none; }
 .desktop-widget header > :is(strong,span) { pointer-events: none; }
 .desktop-widget strong, .widget-title, .desktop-widget header span, .widget-item small {
   overflow: hidden;
@@ -29,9 +29,18 @@
 .desktop-widget strong { font-size: 16px; font-weight: 600; letter-spacing: -.35px; }
 .desktop-widget header span { margin-left: auto; font-size: 12px; color: var(--muted); }
 .desktop-widget button { display: flex; align-items: center; padding: 0; gap: 4px; }
-.widget-remove { position: absolute; right: 0; opacity: 0; justify-content: center; width: 22px; height: 22px; border-radius: 50%; }
-.desktop-widget:hover .widget-remove, .widget-remove:focus-visible { opacity: 1; background: var(--border-subtle); }
-.desktop-widget:hover header span { padding-right: 28px; }
+.desktop-widget header button {
+  flex: none;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.desktop-widget header button + button { margin-left: -6px; }
+.desktop-widget header button:hover { background: var(--border-subtle); }
+.desktop-widget header button[aria-pressed=true] { color: var(--accent); }
+.desktop-widget header button[aria-pressed=true] svg { fill: currentColor; }
 .desktop-widget progress { width: 100%; height: 4px; flex: none; }
 .widget-content { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .widget-content p { margin: auto 0; text-align: center; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }

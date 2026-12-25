@@ -159,7 +159,7 @@ Keep primary submission on the right. A form can replace the command badge with 
 
 ### Desktop widgets
 
-A plugin’s Settings tab lists its optional desktop cards. Small cards measure 266 × 178 logical pixels and show up to three rows. Medium cards measure 324 × 258 and show up to five. Use the header for dragging, the hover control for removal and the footer for command links. Row completion stays on the desktop, with an inline confirmation when requested. Only opening a command should summon the launcher.
+Settings → Widgets groups cards under expandable plugin rows with an enabled count. Keep the visibility switch and pin accessible on each widget row. Expand a widget for its description, size, reset and removal controls. Search opens matching branches. Small cards measure 266 × 178 logical pixels and show up to three rows. Medium cards measure 324 × 258 and show up to five. Use the header for dragging, the pin and minus buttons for layering and hiding and the footer for command links. Row completion stays on the desktop, with an inline confirmation when requested. Only opening a command should summon the launcher.
 
 ### Reminders and checklists
 

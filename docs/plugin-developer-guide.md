@@ -124,7 +124,7 @@ Declare up to eight optional cards with unique IDs in the manifest. Each needs t
 }
 ```
 
-Register the same ID at module scope alongside your commands.
+Beam automatically lists each declaration under **Settings → Widgets** and supplies visibility and pin commands in search and Actions. Use distinct titles for sibling widgets. Window controls stay in the host. Register the same ID at module scope alongside your commands.
 
 ```ts
 import { defineWidget } from "@x21labs/beam-plugin-sdk";

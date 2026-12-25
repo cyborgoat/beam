@@ -1,3 +1,4 @@
+import { useWidgetActions } from "./widgets/useWidgetActions";
 import { isLiveRow, useLiveSearch } from "./plugins/liveSearch";
 import { flushSync } from "react-dom";
 import { resultName, ResultTitle, ResultIcon } from "./Result";
@@ -164,11 +165,11 @@ export function App({
   const selectedId = selected && rowId(selected);
   const openLabel = selected && "actions" in selected ? selected.actions[0]?.label : "Open";
 
-  function showToast(message: string) {
+  const showToast = useCallback((message: string) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 1600);
-  }
+  }, []);
 
   // Search clears on hide even while a plugin is still available for a quick return.
   const clearSearch = useCallback(() => {
@@ -519,6 +520,8 @@ export function App({
     } catch (reason) { setError(errorMessage(reason)); }
   }
 
+  const actionPlugin = actionItem && "plugin" in actionItem && actionItem.plugin !== "core" ? actionItem : undefined;
+  const widgetActions = useWidgetActions(actionPlugin?.plugin, actionPlugin?.version, closeMenu, showToast);
   const allActions: ActionPanelEntry[] = useMemo(() => {
     if (!actionItem) return [];
     const searchScopeAction: ActionPanelEntry = {
@@ -564,6 +567,8 @@ export function App({
       icon: ArrowUpRight,
       run: () => void runCommand(actionItem, action.id),
     }));
+    const primaryWidgetAction = widgetActions.find(action => !isLocal && action.id === actionItem.id);
+    if (primaryWidgetAction) actions[0] = { ...primaryWidgetAction, group: 0, shortcut: ["↵"] };
     if (canPreview(actionItem)) {
       actions.push({ id: "preview", label: "Preview", group: 0, keybinding: previewShortcut, icon: Eye,
         run: () => { closeMenu(); setPreview(actionItem); } });
@@ -620,6 +625,7 @@ export function App({
       run: () => void copyText(actionItem.name, "Copied name"),
     }, searchScopeAction);
     if (!isLocal && actionItem.plugin !== "core") {
+      actions.push(...widgetActions.filter(action => action !== primaryWidgetAction));
       actions.push({
         id: "configure", label: "Configure Plugin…", group: 2, icon: Settings,
         run: () => {
@@ -630,7 +636,7 @@ export function App({
       });
     }
     return actions;
-  }, [actionItem, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults, favoriteIds]);
+  }, [actionItem, widgetActions, searchTerm, launcherShortcuts, webItem, activeScope, awaitingResults, favoriteIds]);
 
   function handleKey(event: LauncherKey) {
     if (ignoreKey(event) || activePlugin || preview) return;

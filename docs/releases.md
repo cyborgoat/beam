@@ -27,7 +27,7 @@ macOS builds are signed ad hoc and are not notarized. Windows installers are uns
 
 ## Desktop widget smoke check
 
-For changes to desktop widgets, check both macOS and Windows with an opted-in test plugin. Verify that clicking a row leaves the current app focused, opening a command summons Beam, a moved card returns after relaunch and disabling or uninstalling the plugin closes it. Check tray visibility and recovery after disconnecting a display.
+For changes to desktop widgets, check both macOS and Windows with an opted-in test plugin. Verify that clicking a row leaves the current app focused, opening a command summons Beam, a moved card returns after relaunch and disabling or uninstalling the plugin closes it. Use a plugin with multiple widgets to check independent visibility and pinning across restarts, both launcher commands and contextual Actions. Check that Hide All matches the tray and that showing one restores only the previously visible set plus the requested widget. Verify recovery after disconnecting a display.
 
 ## macOS DMG window
 
