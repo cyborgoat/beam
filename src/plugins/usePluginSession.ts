@@ -88,7 +88,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
     }
     return () => {
       for (const stop of listeners) void stop.then(off => off(), () => {});
-      if (sideContext) void session.closeSideChat();
+      if (sideContext || (pluginId === AI_CHAT_ID && !tab)) void session.finishChat();
       else session.terminate();
       sessionRef.current = null;
     };

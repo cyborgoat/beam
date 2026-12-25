@@ -82,6 +82,7 @@ pub async fn plugin_showcase(app: AppHandle, plugin_id: String) -> Option<Plugin
             .iter()
             .map(|cmd| CatalogCommand {
                 id: cmd.id.clone(),
+                keywords: cmd.keywords.clone(),
                 shortcuts: group.map(|g| g.shortcuts(&cmd.id)).unwrap_or_default(),
                 name: cmd.name.clone(),
                 alias: cmd.alias.clone(),

@@ -6,31 +6,25 @@ import { displayPath } from "../displayPath";
 import { errorMessage } from "../preferences-client";
 import { Alert, Button, Input } from "../ui/controls";
 
-function permissionLabel(permission: string): string {
-  switch (permission) {
-    case "network":
-      return "Connect to the configured endpoint or approved domains";
-    case "calendar:read":
-      return "Read attached iCalendar files";
-    case "notes:folder":
-      return "Create subfolders and read, edit, move and trash Markdown files in a folder you choose";
-    case "reminders":
-      return "Show scheduled desktop reminders while Beam is running";
-    case "storage":
-      return "Save data locally";
-    case "files:pick":
-      return "Pick files";
-    case "files:open":
-      return "Open files and show thumbnails";
-    case "search:live":
-      return "Read text typed in launcher search when allowed";
-    case "clipboard":
-      return "Copy text to the clipboard";
-    case "open_url":
-      return "Open URLs";
-    default:
-      return permission;
-  }
+const permissionsInfo: Record<string, [string, string]> = {
+  network: ["Network", "Connect to the configured endpoint or approved domains"],
+  "calendar:read": ["Calendar", "Read attached iCalendar files"],
+  "notes:folder": ["Notes folder", "Create subfolders and read, edit, move and trash Markdown files in a folder you choose"],
+  reminders: ["Reminders", "Show scheduled desktop reminders while Beam is running"],
+  storage: ["Local storage", "Save data locally"],
+  "files:pick": ["File picker", "Pick files"],
+  "files:open": ["Open files", "Open files and show thumbnails"],
+  "search:live": ["Live search", "Read text typed in launcher search when allowed"],
+  clipboard: ["Clipboard", "Copy text to the clipboard"],
+  open_url: ["Open URLs", "Open URLs"],
+};
+
+export function permissionName(permission: string) {
+  return permissionsInfo[permission]?.[0] ?? permission;
+}
+
+function permissionLabel(permission: string) {
+  return permissionsInfo[permission]?.[1] ?? permission;
 }
 
 export function Permissions({ permissions, update }: { permissions: string[]; update?: string[] }) {

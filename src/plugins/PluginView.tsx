@@ -1,3 +1,4 @@
+import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
 import { watchChanges, type DataChange } from "../ai/dataChanges";
 import { SideChat } from "../ai/SideChat";
@@ -5,12 +6,13 @@ import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
 import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ActionItem, type FilterOption, type ListItem } from "@beam/plugin-sdk";
-import { Lock, LockOpen, ExternalLink, Check, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, RotateCw, Settings, X } from "lucide-react";
-import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ExternalLink, Check, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, LoaderCircle, Settings, X } from "lucide-react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LauncherLock } from "../useLauncherLock";
 import { PendingOpen } from "../launcherActivation";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
 import type { Drafts } from "../ai/chatDraft";
+import { backStep, moveSelection, ownsEscape } from "./navigation";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
@@ -57,55 +59,6 @@ type Props = {
   hidden?: boolean;
 };
 
-function WindowLock({ keepVisible, toggle }: LauncherLock) {
-  const Icon = keepVisible ? Lock : LockOpen;
-  return <button type="button" className="icon-button ext-window-lock"
-    aria-label="Keep plugin window on screen" aria-pressed={keepVisible}
-    title={keepVisible ? "Hide when unfocused" : "Keep on screen"}
-    onMouseDown={event => event.preventDefault()} onClick={toggle}>
-    <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-  </button>;
-}
-
-function PluginRecovery({ target, message, back, retry, windowLock }: {
-  windowLock?: LauncherLock;
-  target: ActivePluginTarget;
-  message: string;
-  back: () => void;
-  retry: () => void;
-}) {
-  const [error, setError] = useState("");
-  return <section className="ext-render-error" role="alert" onKeyDown={event => {
-    if (event.key === "Escape") { event.stopPropagation(); back(); }
-  }}>
-    <strong data-tauri-drag-region={windowLock && "deep"}>{target.title} couldn’t continue</strong>
-    <p>{message}</p>
-    {error && <p>{error}</p>}
-    <div>
-      <Button autoFocus onClick={back}>Back to Search</Button>
-      <Button onClick={retry}><RotateCw size={12}/> Restart Plugin</Button>
-      <Button variant="ghost" onClick={() => void commands.openPreferences({ plugin: target.pluginId })
-        .catch(reason => setError(errorMessage(reason)))}><Settings size={12}/> Plugin Settings</Button>
-    </div>
-    {windowLock && <WindowLock {...windowLock} />}
-  </section>;
-}
-
-class PluginRenderBoundary extends Component<{
-  children: ReactNode;
-  fallback: ReactNode;
-}, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
-
 export default function PluginView(props: Props) {
   const [retry, setRetry] = useState(0);
   const [expired, setExpired] = useState(0);
@@ -140,7 +93,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
   const [filterQuery, setFilterQuery] = useState("");
   const [filterActiveIndex, setFilterActiveIndex] = useState(0);
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
-  const [confirmation, setConfirmation] = useState<(ViewAction & { generation: number }) | null>(null);
+  const [confirmation, setConfirmation] = useState<(ViewAction & { generation: number; leaving?: boolean }) | null>(null);
   const [pendingOpen] = useState(() => new PendingOpen<number>());
   const [searchEdit, setSearchEdit] = useState<{ eventId: number; value: string; choice?: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -306,7 +259,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
   }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, lastField, focusTarget, overlay, filterId]);
   useFocusRecovery(
-    active && !moving && (overlay === "filter" || (!overlay && (!tab || view?.kind !== "form"))),
+    active && !moving && (overlay === "filter" || !overlay),
     () => overlay === "filter" ? filterInputRef.current : focusTarget(),
     overlay === "filter" ? handleFilterKeyDown : handleKeyDown,
     view?.kind === "form" ? "escape" : "all",
@@ -524,10 +477,6 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         .catch(reason => setError(errorMessage(reason)));
       return;
     }
-    if (confirmed && action.id === "discard" && formDirty()) {
-      sessionRef.current?.dispatch({ type: "pop" });
-      return;
-    }
     if (view?.kind === "form" && action.id === view.submitActionId) {
       // Footer actions and keyboard shortcuts bypass the browser's submit validation.
       const incomplete = contentRef.current?.querySelector<HTMLInputElement>('.ext-form input[type="datetime-local"]:invalid');
@@ -547,7 +496,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     if (searchable?.controls?.some(c => c.kind === "action" && c.action.id === action.id)) {
       trackListChange(eventId);
     }
-  }, [sampler, sample, sessionRef, view, searchValue, searchable, target.pluginId, setError, formDirty]);
+  }, [sampler, sample, sessionRef, view, searchValue, searchable, target.pluginId, setError]);
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
@@ -709,14 +658,36 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     }
   }
 
-  function navigateBack() {
+  function navigateBack(discard = false) {
+    if (!active || moving || (pendingConfirmation && !discard) || pendingHandoff) return;
     pendingOpen.cancel();
-    if (formDirty()) {
-      dispatchAction({id:"discard", label:"Discard changes", style:"destructive", confirmation:{
-        title:"Discard changes?", description:"Your unsaved edits will be lost.", confirmLabel:"Discard"
-      }});
-    } else if (view) sessionRef.current?.dispatch({ type: "pop" });
-    else onPop();
+    const step = backStep({
+      overlay: filterOpen || !!actionMenu, selected: !!selectedIds, side: sideOpen,
+      query: searchValue, presentation: tab?.presentation, canGoBack: view ? view.canGoBack : false,
+      dirty: !discard && formDirty(),
+    });
+    switch (step) {
+      case "dismiss": setFilterId(undefined); setActionMenu(null); return;
+      case "deselect": setMulti(undefined); return;
+      case "collapse": toggleSide(); return;
+      case "clear": changeSearch(""); searchInputRef.current?.focus(); return;
+      case "stay": return;
+      case "confirm":
+        setConfirmation({ generation, leaving: true, action: {
+          id: "discard", label: "Discard changes", style: "destructive", confirmation: {
+            title: "Discard changes?", description: "Your unsaved edits will be lost.", confirmLabel: "Discard",
+          },
+        } });
+        return;
+      case "pop": sessionRef.current?.dispatch({ type: "pop" }); return;
+      case "exit":
+        if (discard && view?.recovery) {
+          const current = sessionRef.current;
+          void current?.discardRecovery().then(() => {
+            if (current === sessionRef.current) onPop();
+          }).catch(reason => setError(errorMessage(reason)));
+        } else onPop();
+    }
   }
 
   function handleKeyDown(event: LauncherKey) {
@@ -727,8 +698,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       return;
     }
 
-    if (event.target instanceof Element && event.target.closest(".ui-dialog, .ext-chat-popover, .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true]")) return;
-    if (canAsk && (matchesShortcut(event, askShortcut) || (sideOpen && !overlay && !selectedIds && event.key === "Escape"))) {
+    if (ownsEscape(event.target)) return;
+    if (canAsk && matchesShortcut(event, askShortcut)) {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) toggleSide();
@@ -743,27 +714,13 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
     }
 
     const backspace = !actionsOpen && !hasEditor &&
+      (event.target === searchInputRef.current || !(event.target instanceof Element &&
+        event.target.closest("input, textarea, select, [contenteditable]"))) &&
       isEmptyBackspace(event, filterOpen ? filterQuery : searchValue);
     if (event.key === "Escape" || backspace) {
       event.preventDefault();
-      // Keep the opening Escape from also dismissing the new discard dialog.
       event.stopPropagation();
-      if (event.repeat) return;
-      if (filterOpen || actionMenu) {
-        setFilterId(undefined);
-        setActionMenu(null);
-      } else if (selectedIds) {
-        setMulti(undefined);
-      } else if (tab?.presentation === "picker") {
-        onPop();
-      } else if (tab && (panel || (view?.kind === "form" && view.editor))) {
-        return;
-      } else if (searchable && searchValue.length > 0) {
-        changeSearch("");
-        searchInputRef.current?.focus();
-      } else {
-        navigateBack();
-      }
+      if (!event.repeat) navigateBack();
       return;
     }
 
@@ -822,7 +779,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       if (nav) {
         event.preventDefault();
         const step = view.kind === "grid" ? view.columns : 1;
-        const index = (selectedIndex + nav * step % flatListItems.length + flatListItems.length) % flatListItems.length;
+        const index = moveSelection(selectedIndex, flatListItems.length, nav, step);
         if (batchActions?.length && event.shiftKey && (selectedIndex + nav < 0 || selectedIndex + nav >= flatListItems.length)) return;
         selectItem(flatListItems[index].id, event.shiftKey ? event : undefined);
         return;
@@ -862,7 +819,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
       className="icon-button ext-back-button"
       aria-label="Back"
       title={hasEditor || searchValue ? "Back (Esc)" : "Back (Esc or Backspace)"}
-      onClick={navigateBack}
+      onClick={() => navigateBack()}
     >
       <ChevronLeft size={18} />
     </button>
@@ -1231,7 +1188,8 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             onCancel={() => setConfirmation(null)}
             onConfirm={() => {
               setConfirmation(null);
-              runAction(pendingConfirmation, true);
+              if (pendingConfirmation.leaving) navigateBack(true);
+              else runAction(pendingConfirmation, true);
             }}>
             {reviewIds && <div className="ext-batch-review">
               {flatListItems.filter(row => reviewIds.has(row.id)).map(row =>

@@ -1,3 +1,5 @@
+import { AI_CHAT_ID } from "../ai/access";
+import { TestConnection } from "../ai/TestConnection";
 import { useState } from "react";
 import type { Control, Field, ModuleInfo } from "../bindings";
 import { Alert, Button, Input, Select, Switch } from "../ui/controls";
@@ -87,6 +89,8 @@ export function NewProfile({ state, module, profile, onClose }: {
       <h2 className="preferences-section-label">HTTP requests</h2>
       <div className="preference-card">{fields.filter(f => f.key.startsWith("network.")).map(renderField)}</div>
     </section>
+    {module.id === AI_CHAT_ID && <TestConnection endpoint={target || undefined} proxy={draft["network.proxy"]}
+      timeout={draft["network.timeout"]} proxyUrl={draft["network.proxyUrl"]} disabled={disabled}/>}
     {state.error && <Alert>{state.error}</Alert>}
     <div className="grant-actions profile-save">
       {!first && <Button type="button" variant="ghost" disabled={disabled} onClick={() => onClose(false)}>Cancel</Button>}

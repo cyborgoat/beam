@@ -57,7 +57,7 @@ Ask Beam AI to plan tomorrow’s work. In this [14-second demo](https://beam.x21
   </a>
 </p>
 
-Connect an OpenAI-compatible model in **Settings → Beam AI**. Type a question in the launcher and press **Tab** to review it before sending. You can attach text files. Their contents stay in the conversation and go to your provider again on follow-ups.
+Connect an OpenAI-compatible model in **Settings → Beam AI**. Use **Test Connection** to check the endpoint before sending a message. Type a question in the launcher and press **Tab** to review it before sending. You can attach text files. Their contents stay in the conversation and go to your provider again on follow-ups.
 
 To work with plugins, enable **Allow agent tool calls** under **Settings → Beam AI → Tools** and choose the integrations to share. Use `@` to mention an action or `@current` in a supported plugin’s Quick AI panel to reference a saved item. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
 
@@ -115,7 +115,7 @@ If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from
 
 ## Downloadable plugins
 
-Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Review permissions before installing. Use **Installed** to manage commands and **Check for Updates** to find newer versions.
+Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases, filter by permission and review new access before updating. Use **Installed** to manage commands and **Check for Updates** to find newer versions.
 
 See [Plugins and commands](docs/plugins.md) for local installs, aliases, editor windows and troubleshooting. To build your own, follow [Build your first plugin](docs/build-a-plugin.md).
 

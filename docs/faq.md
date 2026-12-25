@@ -44,6 +44,10 @@ Click the padlock beside **Actions** to keep the window on screen. Click it agai
 
 Choose **Pop Out** in a supported plugin. Beam opens a separate window that stays visible while you search or switch applications. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
 
+## Why does Beam AI report HTTP 301?
+
+The server redirected the request. Enter its final Base URL in **Settings → Beam AI**. Check the scheme and API path, then choose **Test Connection**. Beam keeps redirects disabled. An authentication error during this test means the server responded to the anonymous request. Send a message to verify the key and model.
+
 ## Does Beam work offline?
 
 Yes. You can launch apps, search local files, preview documents and run local plugin commands offline. Web searches, hosted models, plugin downloads and update checks need an internet connection.

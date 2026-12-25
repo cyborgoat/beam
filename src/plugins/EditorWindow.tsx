@@ -259,8 +259,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const match = (keys: string) => matchesShortcut(event, keys);
     let run: () => void;
     if (active.meta?.panel && !match("mod+KeyW")) return;
-    if (picker && event.key === "Escape") run = () => this.remove(picker);
-    else if (match("mod+KeyW")) run = () => void this.close(picker ?? active);
+    if (match("mod+KeyW")) run = () => void this.close(picker ?? active);
     else if (match("mod+KeyT") || match("mod+KeyN")) run = () => this.add("tab");
     else if (match("control+Tab") || match("control+shift+Tab")) {
       run = () => this.activate(tabs[(tabs.indexOf(active) + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);

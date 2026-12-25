@@ -117,6 +117,8 @@ Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics
 
 ## Plugins
 
+Escape and Back dismiss one layer per press. Close overlays, clear a multi-selection, collapse side chat, then clear any plugin search before leaving a screen. Confirm before leaving an edited form. At the root, the launcher restores search focus, embedded Settings returns to the plugin row and a standalone editor keeps its tab open. In a list, use ↑ and ↓ to select and Enter to run the primary action. Grid navigation wraps within the same column.
+
 ### Window and focus
 
 `OpenView` replaces root search. Drag the title or unused header or footer space to move the window. Keep inputs, controls and the center resize grip independent. **Pop Out** releases the original editor only after a [successful transfer](architecture.md#standalone-plugin-windows). Grow to the height limit, then scroll above the fixed footer. Drag the grip or use arrows when focused. Double-click or Enter restores automatic height. Remember height and padlock state per plugin.

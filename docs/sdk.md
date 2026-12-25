@@ -23,6 +23,7 @@ definePlugin({
         return {
           kind: "detail",
           title: "Counter",
+          canGoBack: false,
           metadata: [{ label: "Count", value: String(count) }],
           primaryAction: increment,
           actions: [increment],

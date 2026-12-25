@@ -257,6 +257,7 @@ function view(v: unknown): boolean {
     !optional(v.recovery, r => !v.sensitiveSession && object(r) && typeof r.key === "string" &&
       /^draft:[a-zA-Z0-9._:-]{1,122}$/.test(r.key) && typeof r.value === "string" &&
       (!Array.isArray(v.fields) || !v.fields.some(f => f?.masked))) ||
+    !optional(v.canGoBack, flag => typeof flag === "boolean") ||
     !optional(v.sensitiveSession, s => typeof s === "boolean") ||
     !optional(v.preferredHeight, validHeight) ||
     !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&

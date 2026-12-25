@@ -92,6 +92,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       setupRequired,
       badge: setupRequired ? undefined : { label: ctx.preferences.model },
       navigationKey: sessions.activeId,
+      canGoBack: false,
       branchDraft: sessions.current.branchDraft,
       retryId: sessions.current.retryId,
       remainingBytes: busy ? undefined : remainingBytes(messages),

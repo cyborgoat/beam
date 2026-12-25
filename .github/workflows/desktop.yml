@@ -25,6 +25,10 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @x21labs/beam-plugin-sdk build
+      - run: pnpm --filter @x21labs/beam-plugin-sdk test
+      - run: pnpm --filter @beam/ai-chat test
+      - run: node --test tests/*.test.mjs apps/website/scripts/catalog.test.mjs
       - run: node scripts/default-plugins.mjs default-plugins
       - uses: actions/upload-artifact@v7
         with:
@@ -109,13 +113,10 @@ jobs:
           TAURI_BUNDLER_DMG_IGNORE_CI: ${{ runner.os == 'macOS' && 'true' || '' }}
         run: pnpm tauri build --ci --target "$RUST_TARGET" --bundles "$BUNDLE" -- --locked
 
-      - name: Check macOS executable architecture
-        if: runner.os == 'macOS'
+      - name: Check plugin install, update, removal and recovery
+        if: matrix.platform == 'macos-x64'
         shell: bash
-        run: |
-          expected="${RUST_TARGET%%-*}"
-          if [[ "$expected" == aarch64 ]]; then expected=arm64; fi
-          lipo "src-tauri/target/$RUST_TARGET/release/beam" -verify_arch "$expected"
+        run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml --target "$RUST_TARGET" --lib plugins::dynamic::lifecycle
 
       - name: Stage installer
         shell: bash
@@ -130,22 +131,56 @@ jobs:
           mkdir -p release-files
           cp "${installers[0]}" "release-files/Beam-$version-$PLATFORM.$EXTENSION"
 
+      - uses: actions/setup-python@v6
+        if: matrix.platform != 'macos-arm64'
+        with:
+          python-version: '3.12'
+      - name: Verify installed resources and architecture
+        if: matrix.platform != 'macos-arm64'
+        shell: bash
+        env:
+          BEAM_RUNNER: ${{ runner.environment }}
+        run: python scripts/check-installer.py release-files/* "$PLATFORM" ${{ matrix.platform == 'macos-x64' && '--inspect-only' || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: beam-${{ matrix.platform }}
           path: release-files/
           if-no-files-found: error
 
+  smoke:
+    name: Verify Apple silicon first launch and restart
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: beam-macos-arm64
+          path: release-files
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify installed resources and startup
+        env:
+          BEAM_RUNNER: ${{ runner.environment }}
+        run: python scripts/check-installer.py release-files/*.dmg macos-arm64
+
   publish:
     if: github.repository == 'x21labs/beam'
     name: Publish GitHub Release
-    needs: build
+    needs: [build, smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
 
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: beam-*
@@ -186,7 +221,14 @@ jobs:
             fi
             gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
           else
+            awk -v heading="### Beam $version" '
+              $0 == heading { show = 1; next }
+              /^##/ && show { exit }
+              show { print }
+            ' docs/releases.md > "$RUNNER_TEMP/notes.md"
+            notes=(--generate-notes)
+            if [[ -s "$RUNNER_TEMP/notes.md" ]]; then notes=(--notes-file "$RUNNER_TEMP/notes.md"); fi
             gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag --draft \
-              --title "Beam $RELEASE_TAG" --generate-notes
+              --title "Beam $RELEASE_TAG" "${notes[@]}"
           fi
           gh release edit "$RELEASE_TAG" --draft=false

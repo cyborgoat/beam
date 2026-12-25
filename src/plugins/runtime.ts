@@ -248,7 +248,7 @@ export class PluginSession {
   }
 
   // Cancel unapproved actions immediately, then flush the inline history record.
-  async closeSideChat() {
+  async finishChat() {
     this.broker?.dispose();
     if (!this.rendered) return this.terminate();
     this.dispatch({ type: "panel_close" });
@@ -332,7 +332,7 @@ export class PluginSession {
           "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus", "timeFields", "choiceFields",
           "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery", "batchActions",
           ...(!this.tab ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
-          "navigation", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
+          "navigation", "canGoBack", "http", "networkEndpoint", "chatActivity", "chatSessions", "calendarRead", "managedImages", ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : [])],
         commandId: this.commandId,
         argument: typeof this.argument === "function" ? this.argument() : this.argument,
         preferences: this.bundle ? workerPreferences(this.bundle) : {},

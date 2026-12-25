@@ -41,6 +41,7 @@ export function createNavigation<T>(root: T) {
   let next = 0;
   const stack = [{ key: "0", state: root }];
   return {
+    get canGoBack() { return stack.length > 1; },
     get current() { return stack[stack.length - 1].state; },
     get key() { return stack[stack.length - 1].key; },
     push(state: T) { stack.push({ key: String(++next), state }); },

@@ -1,16 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { ActionItem, PluginEvent, PluginView } from "@beam/plugin-sdk";
 import type { ModuleInfo } from "../bindings";
 import { Alert, Button, ConfirmDialog, Input } from "../ui/controls";
+import { backStep, moveSelection, ownsEscape } from "./navigation";
+import { primaryAction } from "./actions";
+import { isEmptyBackspace } from "../shortcuts";
+import { ignoreKey } from "../useLauncherFocus";
 import { PluginSession } from "./runtime";
 import { FormBody } from "./views/FormView";
 import { ListBody } from "./views/ListView";
 import "./views.css";
 
-export function SettingsView({ module, notify }: { module: ModuleInfo; notify: (message: string) => void }) {
+export function SettingsView({ module, notify, exit, backRef }: { exit: () => void; backRef: Ref<() => void>; module: ModuleInfo; notify: (message: string) => void }) {
   const { id, settings_view: command, plugin_revision: revision } = module;
   const session = useRef<PluginSession | null>(null);
   const first = useRef<HTMLInputElement>(null);
+  const filter = useRef<HTMLInputElement>(null);
+  const container = useRef<HTMLElement>(null);
+  const leave = useRef(exit);
+  leave.current = exit;
   const toast = useRef(notify);
   toast.current = notify;
   const [view, render] = useState<PluginView>();
@@ -19,6 +27,7 @@ export function SettingsView({ module, notify }: { module: ModuleInfo; notify: (
   const [search, setSearch] = useState<{ value: string; event: number }>();
   const [selection, select] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [discard, setDiscard] = useState(false);
   const [pending, confirm] = useState<{ action: ActionItem; itemId?: string }>();
 
   useEffect(() => {
@@ -30,7 +39,7 @@ export function SettingsView({ module, notify }: { module: ModuleInfo; notify: (
       },
       onLoading() { render(undefined); },
       onLoaded() {},
-      onPop() { worker.dispatch({ type: "pop" }); },
+      onPop() { leave.current(); },
       onToast(message) { toast.current(message); },
       onError(message) { fail(message); },
     }, undefined, undefined, true);
@@ -55,7 +64,42 @@ export function SettingsView({ module, notify }: { module: ModuleInfo; notify: (
   const submit = () => {
     if (view?.kind === "form") send({ type: "form_submit", actionId: view.submitActionId });
   };
-  return <section className="plugin-section embedded-plugin">
+  const query = view?.kind === "list" ? search && search.event > ack ? search.value : view.searchValue ?? "" : "";
+  function changeSearch(value: string) {
+    const event = send({ type: "search_change", value });
+    if (event) setSearch({ value, event });
+  }
+  function goBack(confirmed = false) {
+    if (pending || (discard && !confirmed)) return;
+    const step = backStep({ presentation: "settings", query, canGoBack: view?.canGoBack,
+      dirty: !confirmed && view?.kind === "form" &&
+        (view.dirty || !!container.current?.querySelector(".ext-form[data-edited]")) });
+    if (step === "clear") { changeSearch(""); filter.current?.focus(); }
+    else if (step === "confirm") setDiscard(true);
+    else if (step === "pop") send({ type: "pop" });
+    else if (step === "exit") exit();
+  }
+  useImperativeHandle(backRef, () => () => goBack());
+  const previous = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (!view) return;
+    const screen = view.kind + "/" + (view.navigationKey ?? "");
+    if (previous.current && previous.current !== screen) {
+      (view.kind === "form" ? first.current : filter.current)?.focus();
+    }
+    previous.current = screen;
+  }, [view]);
+  return <section ref={container} className="plugin-section embedded-plugin" onKeyDown={event => {
+    if (ignoreKey(event) || pending || discard || ownsEscape(event.target)) return;
+    if (event.key === "Escape" || (event.target === filter.current && isEmptyBackspace(event, query))) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) goBack();
+    }
+  }}>
+    {discard && <ConfirmDialog title="Discard changes?" description="Your unsaved edits will be lost."
+      confirmLabel="Discard" onCancel={() => setDiscard(false)}
+      onConfirm={() => { setDiscard(false); goBack(true); }} />}
     {error && <Alert>{error}</Alert>}
     {view && (view.kind !== "list" || view.title !== view.sections[0]?.title) && <h2 className="preferences-section-label">{view.title}</h2>}
     {view?.kind === "form" ? <div className="preference-card">
@@ -68,19 +112,18 @@ export function SettingsView({ module, notify }: { module: ModuleInfo; notify: (
     </div> : view?.kind === "list" ? <div className="preference-card">
       <div className="embedded-actions">
         {view.searchPlaceholder && <Input aria-label={view.searchPlaceholder} placeholder={view.searchPlaceholder}
-          value={search && search.event > ack ? search.value : view.searchValue ?? ""}
-          onChange={e => {
-            const value = e.target.value;
-            const event = send({ type: "search_change", value });
-            if (event) setSearch({ value, event });
-          }}
+          ref={filter} value={query} onChange={e => changeSearch(e.target.value)}
           onKeyDown={e => {
+            if (ignoreKey(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              select(items[index + (e.key === "ArrowDown" ? 1 : -1)]?.id ?? selected?.id ?? "");
-            } else if (e.key === "Enter" && selected?.actions?.[0]) {
-              e.preventDefault();
-              run(selected.actions[0], selected.id);
+              select(items[moveSelection(index, items.length, e.key === "ArrowDown" ? 1 : -1)]?.id ?? "");
+            } else if (e.key === "Enter" && !e.repeat) {
+              const primary = primaryAction(view, selected);
+              if (primary) {
+                e.preventDefault();
+                run(primary.action, primary.itemId);
+              }
             }
           }}/>}
         {actions(view.headerActions)}

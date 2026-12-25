@@ -11,6 +11,14 @@ Beam includes [Beam AI](ai-chat.md) and preinstalls a set of standard plugins. Y
 
 For a local build, choose **Install from File…** and select the generated `.beam-plugin` archive. To build one yourself, follow [Build your first plugin](build-a-plugin.md).
 
+## Browse by access or status
+
+In **Settings → Plugins**, search for a name, command, shortcut or keyword. Installed and Registry keep separate searches and filters. Use **Updates** to see available versions. **Update All** still includes updates hidden by your filters.
+
+The permission filter shows what a plugin requests. Choose **Live access** under Installed to see grants. Open the plugin menu to turn off live search, or review and enable it in the plugin’s settings. New permissions appear next to updates.
+
+Press ↓ in the search field to focus the first match or Enter to open it. Escape or Back returns to the previous plugin view. A nonempty plugin filter clears first. Leaving the detail page restores focus to the plugin row.
+
 ## Find a command
 
 In **All**, type a plugin’s full name or an alternate name to see its main command as **Best Match**. The row shows the plugin name and **Plugin** on the right. Press Enter to open it. You can also search for the main command by its own title.

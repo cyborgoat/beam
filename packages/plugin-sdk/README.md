@@ -21,6 +21,8 @@ Import `definePlugin`, `defineCommand` and view types from `@x21labs/beam-plugin
 
 For AI tools that propose changes, use `toolReview` and `reviewField` to provide a structured local preview and a readable text fallback. See [Presenting a proposed change](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#presenting-a-proposed-change).
 
+Set `canGoBack: false` on root views. For nested views, return `canGoBack: navigation.canGoBack` and `navigationKey: navigation.key` from a `createNavigation(root)` stack. Handle `pop` by unwinding one screen. Beam advertises this support through the `canGoBack` capability.
+
 Beam supports Chat, Transform, Grid, Calendar and Table views, shared controls, navigation and cancellable HTTP. Keep manifest `apiVersion` at `1`. Check the [capabilities and connection requirements](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#workspace-views-and-controls) before using these features.
 
 Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/main/examples/views) to explore List, Form and Detail in one installable plugin. The [examples index](https://github.com/x21labs/beam-plugins/tree/main/examples) covers persistence, confirmations, rich text and error handling. See [beam-plugins](https://github.com/x21labs/beam-plugins) for screenshots and catalog submission instructions.

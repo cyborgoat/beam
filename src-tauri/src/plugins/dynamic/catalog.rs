@@ -43,6 +43,8 @@ pub const PLUGIN_CATALOG_URL: &str = "https://beam.x21labs.com/plugins/catalog.j
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub struct CatalogCommand {
     #[serde(default)]
+    pub keywords: Vec<String>,
+    #[serde(default)]
     pub id: String,
     #[serde(default)]
     pub shortcuts: Vec<String>,

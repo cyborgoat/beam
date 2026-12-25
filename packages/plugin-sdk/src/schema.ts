@@ -460,6 +460,8 @@ export interface ViewLayout<Control = ViewControl> {
   status?: ViewStatus;
   /** Stable identity for focus, selection and scroll restoration. */
   navigationKey?: string;
+  /** True for a nested screen, false for a root. Inline views that omit this handle pop in the worker. */
+  canGoBack?: boolean;
   /** Automatic height limit in logical pixels, including header and footer. Enables vertical resizing. */
   preferredHeight?: number;
 }

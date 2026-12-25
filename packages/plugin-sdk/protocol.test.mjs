@@ -247,3 +247,10 @@ test("list and calendar batch actions validate completion filters and destructiv
     assert.ok(!render({ ...view, batchActions: [{ ...action, completed: 1, confirmation }] }));
   }
 });
+
+test("navigation state is optional and strictly boolean", () => {
+  for (const canGoBack of [true, false, undefined, "false", 1]) {
+    const view = { kind: "list", sections: [], canGoBack };
+    assert.equal(validMessage({ type: "render", view }), canGoBack === undefined || typeof canGoBack === "boolean");
+  }
+});

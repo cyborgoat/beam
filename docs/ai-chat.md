@@ -2,6 +2,12 @@
 
 Choose **Quick AI** in the launcher or a plugin to open Beam AI inline. Open **Beam AI** directly for a separate window with tabs. All three views share model profiles and conversation history. Beam AI starts enabled and makes no model requests until you configure a connection and send a message.
 
+## Test a connection
+
+On a new or saved profile, choose **Test Connection** to send an empty POST to the displayed endpoint with your timeout and proxy settings. Beam shows the HTTP status and elapsed time. Cancel a slow test with **Cancel test**. The test omits the API key, model, chat history and attachments. A server may reject the empty request with 400, 401, 403 or 422 and still be reachable. Send a message to verify credentials and model support.
+
+For redirects such as 301 or 308, enter the final Base URL. For a 404, check the API path. Check your proxy settings for 407 and wait before retrying a 429.
+
 ## Connect a model
 
 1. Open **Settings → Beam AI**. Give the connection a name. Use **Add Profile** to set up another connection.

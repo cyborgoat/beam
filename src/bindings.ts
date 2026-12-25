@@ -44,6 +44,7 @@ export const commands = {
 	updatePlugins: (change: PluginChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PluginSettings_Serialize>("update_plugins", { change }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	openPluginSettingsAction: (pluginId: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plugin_settings_action", { pluginId, revision }, options),
+	testAiConnection: (requestId: string, endpoint: string, timeout: string, proxyMode: string, proxyUrl: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionCheck>("test_ai_connection", { requestId, endpoint, timeout, proxyMode, proxyUrl }, options),
 	pluginHttp: (pluginId: string, session: number, requestId: string, request: HttpRequest_Deserialize, onChunk: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_http", { pluginId, session, requestId, request, onChunk }, options),
 	pluginCancelHttp: (pluginId: string, session: number, requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("plugin_cancel_http", { pluginId, session, requestId }, options),
 	pluginNetworkGrant: (pluginId: string, session: number, domain: string, profileId: string, operation: string, token: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("plugin_network_grant", { pluginId, session, domain, profileId, operation, token }, options),
@@ -110,6 +111,7 @@ export type CatalogAction = "Install" | "Update";
 export type CatalogCommand = CatalogCommand_Serialize | CatalogCommand_Deserialize;
 
 export type CatalogCommand_Deserialize = {
+	keywords?: string[],
 	id?: string,
 	shortcuts?: string[],
 	name: string,
@@ -118,6 +120,7 @@ export type CatalogCommand_Deserialize = {
 };
 
 export type CatalogCommand_Serialize = {
+	keywords: string[],
 	id: string,
 	shortcuts: string[],
 	name: string,
@@ -207,6 +210,11 @@ export type CommandSetting = {
 	id: string,
 	name: string,
 	options: CommandOptions,
+};
+
+export type ConnectionCheck = {
+	status: number,
+	elapsed_ms: number,
 };
 
 export type Control = { kind: "toggle" } | { kind: "select"; options: string[] } | { kind: "number"; min: number; max: number } | { kind: "text" } | { kind: "endpoint" } | { kind: "proxy" } | { kind: "profiles"; options: ProfileSummary[]; id: string; api_key_label: string; summary_preference: string; endpoint_suffix: string };
@@ -405,6 +413,7 @@ export type MediaFolders_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
+	keywords: string[],
 	settings_view?: string | null,
 	live_access: boolean,
 	dynamic_commands: CommandSetting[],
@@ -428,6 +437,7 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
+	keywords: string[],
 	settings_view: string | null,
 	live_access: boolean,
 	dynamic_commands: CommandSetting[],

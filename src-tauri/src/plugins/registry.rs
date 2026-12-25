@@ -257,6 +257,12 @@ impl Registry {
     ) -> ModuleInfo {
         let plugin = config.plugins.iter().find(|p| p.id() == module.id());
         ModuleInfo {
+            keywords: plugin
+                .into_iter()
+                .flat_map(|p| p.manifest.commands.iter())
+                .flat_map(|c| c.keywords.iter().chain([&c.subtitle]).cloned())
+                .filter(|term| !term.is_empty())
+                .collect(),
             network_domains: plugin
                 .map(|p| p.network_targets(config))
                 .unwrap_or_default(),

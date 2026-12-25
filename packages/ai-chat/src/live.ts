@@ -2,6 +2,7 @@ import type { Agent, Call, Result } from "./agent.ts";
 import { createUIMessageStream, type ChatTransport, type UIMessage } from "ai";
 import { createParser } from "eventsource-parser";
 import type { CommandContext } from "@x21labs/beam-plugin-sdk";
+import { connectionMessage, statusMessage } from "./diagnostics.ts";
 import { contextOf, textOf } from "./chat.ts";
 
 type Connection = { endpoint: string; model: string };
@@ -13,13 +14,6 @@ type Delta = {
 };
 
 class ChatError extends Error {}
-
-function statusError(status: number) {
-  if (status === 401 || status === 403) return "Check the LLM API Key in Beam AI settings.";
-  if (status === 404) return "Check the Base URL and model name in Beam AI settings.";
-  if (status === 429) return "The server is rate limiting requests. Try again later.";
-  return "The model server returned HTTP " + status + ". Check the endpoint and model.";
-}
 
 // Resolve only this turn's selections against the fresh, permission-filtered
 // definitions. Neither pasted @text nor attachment contents select tools.
@@ -202,22 +196,7 @@ export function liveTransport(
                 });
               } catch (error) {
                 if (abortSignal?.aborted) return;
-                if (/allow this|connect an account|permission missing/i.test(String(error))) {
-                  throw new ChatError(
-                    "Check the Base URL and LLM API Key in Beam AI settings or update Beam.",
-                  );
-                }
-                if (/proxy/i.test(String(error)))
-                  throw new ChatError("Check the proxy URL in Beam AI settings.");
-                if (/timed out/i.test(String(error)))
-                  throw new ChatError(
-                    "Request timed out. Check the model server and HTTP timeout in Beam AI settings.",
-                  );
-                if (/credential store/i.test(String(error)))
-                  throw new ChatError(
-                    "Unlock the system credential store and allow Beam access to the saved API key.",
-                  );
-                throw new ChatError("Connection failed. Check the endpoint, proxy and model server.");
+                throw new ChatError(connectionMessage(error));
               }
               if (abortSignal?.aborted) return;
               if (
@@ -233,7 +212,7 @@ export function liveTransport(
                 continue;
               }
               if (response.status < 200 || response.status >= 300)
-                throw new ChatError(statusError(response.status));
+                throw new ChatError(`HTTP ${response.status}. ${statusMessage(response.status)}`);
               if (response.body.trimStart().startsWith("{")) {
                 const choice = JSON.parse(response.body).choices?.[0];
                 if (choice?.message) {

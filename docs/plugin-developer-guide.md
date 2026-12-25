@@ -407,7 +407,7 @@ With `viewStatus`, set `status.kind` to `loading`, `error`, `empty` or `progress
 
 Forms support `time` and `datetime` with `timeFields`. Use local HTML input values. With `choiceFields`, use `checkbox` with string values `"true"` or `"false"`, `slider` with numeric bounds and a string value, or select styles `radio` and `combobox`.
 
-For nested screens, keep `createNavigation(root)` in command state. Call `push(next)` when opening a screen, render `current` and supply the stack’s `key` as `navigationKey`. On `pop`, call the stack’s `pop()` and call `ctx.popToRoot()` if it returns false. Hosts advertising `navigation` remember the selected item and scroll offset for recent keys.
+For nested screens, keep `createNavigation(root)` in command state. Call `push(next)` when opening a screen, render `current` and supply the stack’s `key` as `navigationKey` and its `canGoBack` getter as `canGoBack`. Declare `false` at the root so Beam can leave directly. Declare `true` when the worker handles a nested Back, including in a Settings view. On `pop`, call the stack’s `pop()` and call `ctx.popToRoot()` if it returns false. Hosts advertising `navigation` remember the selected item and scroll offset for recent keys.
 
 ### HTTP and connections
 

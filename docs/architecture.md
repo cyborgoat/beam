@@ -171,7 +171,9 @@ Rust checks revision and permission per request. Disable redirects, bound UTF-8 
 - **Profiles** live in SQLite. A blank default permits zero profiles and no destination. Activate the first saved profile. Settings sorts independently, edits by ID and reads only the declared inactive summary. The original profile uses base preference keys, others separate namespaces. Workers see declared preferences and opaque profile ID only. Emit `preferences_change` even for equal values on switch.
 - **Keys** bind to exact endpoint, profile and bundle in the OS credential store. SQLite records presence only. Skip lookup for keyless profiles and require matching credentials otherwise.
 
-For nested screens the SDK keeps navigation state in the worker. The shell tracks selection and scroll position by navigation key. Tables paginate locally and the image renderer requests managed thumbnails as they become visible.
+The Settings window can issue a cancellable empty POST for Beam AI through the same endpoint validation, timeout, redirect and proxy rules. It bypasses credential lookup and discards response bodies. Only status, elapsed time or a sanitized transport category reaches the UI.
+
+For nested screens the SDK keeps navigation state in the worker. Workers report `canGoBack` and `navigationKey`. Launcher and Settings use the same back-step decision in `src/plugins/navigation.ts`. The shell tracks selection and scroll position by navigation key. Tables paginate locally and the image renderer requests managed thumbnails as they become visible.
 
 ### Document editing limits
 

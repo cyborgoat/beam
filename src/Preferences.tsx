@@ -86,6 +86,7 @@ interface RecordingSession {
 
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const plugins = usePlugins();
+  const [focusPlugin, setFocusPlugin] = useState<string>();
   const [browseVisit, setBrowseVisit] = useState(0);
   const [section, setSection] = useState<PreferencesSection>(settings.section);
   const [toolsVisit, setToolsVisit] = useState(0);
@@ -273,7 +274,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
     }
   }
 
-  function selectSection(next: PreferencesSection) {
+  function selectSection(next: PreferencesSection, returnTo?: string) {
+    setFocusPlugin(returnTo);
     void finishRecording();
     setError("");
     if (next === "browse_plugins") setBrowseVisit(value => value + 1);
@@ -777,9 +779,9 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
         {(section === "browse_plugins" || moduleId) && (sectionVisible || !navQuery.trim()) && (
           <PluginBrowser showToast={showToast} key={section === "ai_tools" ? "tools:" + toolsVisit : moduleId ?? "browse:" + browseVisit}
             openTools={section === "ai_tools"} state={plugins} module={activeModule}
-            browse={section === "browse_plugins"} onBrowse={() => {
+            focusId={focusPlugin} browse={section === "browse_plugins"} onBrowse={() => {
               setNavQuery("");
-              selectSection("browse_plugins");
+              selectSection("browse_plugins", moduleId);
             }} />
         )}
         {sectionVisible && section === "indexing" && <IndexingPreferences matches={matches.indexing} clearSearch={() => setNavQuery("")} />}

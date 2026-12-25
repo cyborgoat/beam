@@ -106,7 +106,7 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
   useEffect(() => { onBusy(working); }, [onBusy, working]);
   useEffect(() => {
     if (!tab) return;
-    tab.finishSideChat = () => sessionRef.current?.closeSideChat();
+    tab.finishSideChat = () => sessionRef.current?.finishChat();
     return () => { delete tab.finishSideChat; };
   }, [tab, sessionRef]);
   useEffect(() => {

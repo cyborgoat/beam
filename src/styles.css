@@ -3336,6 +3336,10 @@ button.ext-leading:hover { background: var(--raised); }
 .manager-search { position: relative; margin-left: auto; min-width: 0; width: 204px; }
 .manager-search svg { position: absolute; left: 9px; top: 8px; pointer-events: none; color: var(--muted); }
 .manager-search .ui-input { width: 100%; height: 30px; padding-left: 29px; }
+.manager-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.manager-filters .ui-select-trigger { height: 28px; font-size: 12px; }
+.manager-summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manager-row .permission-changes, .permission-changes { display: block; color: var(--accent); white-space: normal; overflow-wrap: anywhere; }
 .manager-list { overflow: hidden; }
 .download-status {
   position: sticky;
@@ -3388,7 +3392,6 @@ button.ext-leading:hover { background: var(--raised); }
 .manager-row .icon-button { color: var(--muted); }
 .manager-row .plugin-update { min-height: 24px; color: var(--accent); font-size: 11px; }
 .registry-row { min-height: 58px; padding-right: 14px; }
-.registry-row .manager-summary > span:last-child { min-width: 0; }
 .registry-row strong { display: inline-block; vertical-align: middle; max-width: 75%; }
 .registry-row .manager-description { display: block; margin-top: 2px; font-size: 12px; }
 .registry-row > small { flex-shrink: 0; }
@@ -3574,3 +3577,5 @@ button.ext-leading:hover { background: var(--raised); }
   user-select: none;
 }
 .ext-split .ext-accessories .ext-chip:last-child:not(:first-child) { flex: none; }
+
+.connection-target { overflow-wrap: anywhere; }

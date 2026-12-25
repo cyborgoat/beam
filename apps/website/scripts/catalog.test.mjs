@@ -19,9 +19,10 @@ function archive(patch = {}, extra = {}) {
 
 test("catalog groups shortcuts by their destination command", async () => {
   const { entry } = await inspectArchive(archive({
-    commands: [{ id: "add", name: "Add" }, { id: "view", name: "Records" }],
+    commands: [{ id: "add", name: "Add", keywords: ["create"] }, { id: "view", name: "Records" }],
     aliasGroup: { alias: "rec", subcommands: { add: ["new"], view: ["all", "browse"] } },
   }), "fixture");
+  assert.deepEqual(entry.commands.map(command => command.keywords), [["create"], []]);
   assert.ok(entry.commands.every(command => !command.alias));
   assert.deepEqual(entry.commands.map(command => command.shortcuts), [["rec new"], ["rec all", "rec browse"]]);
 });

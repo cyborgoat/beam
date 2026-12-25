@@ -1,6 +1,6 @@
 # Releases
 
-Pushing a version tag such as `v0.1.20` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.21` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -10,14 +10,18 @@ Pushing a version tag such as `v0.1.20` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.20`, the tag is `v0.1.20`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.21`, the tag is `v0.1.21`.
 
 ```sh
-git tag -a v0.1.20 -m "Beam v0.1.20"
-git push upstream v0.1.20
+git tag -a v0.1.21 -m "Beam v0.1.21"
+git push upstream v0.1.21
 ```
 
-The workflow publishes after all three installers build and upload successfully. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
+The release workflow runs SDK, worker and host tests and exercises the plugin lifecycle on macOS. It checks all three installers for the expected architecture, built-in worker and pinned archive hashes. On disposable Apple silicon and Windows runners, it starts the installed application twice and compares the installed workers, versions, sources and live search grants with the release lockfile. A failure stops publication.
+
+[Additional installer checks](../.github/workflows/installer-smoke.yml) run independently after publication. They cover Intel startup and a Windows keyboard walkthrough with a synthetic plugin. The website deployment compares the published catalog, download manifest and all three installers with the staged files.
+
+The release job publishes after the required checks pass. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
 
 macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. When signing changes, update the website notice, FAQ and [installation guide](https://beam.x21labs.com/docs/install). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
 
@@ -34,6 +38,13 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+### Beam 0.1.21
+
+- Escape and Back now handle one layer at a time. Close a menu, clear a filter or step out of a nested view and return to the launcher with keyboard focus restored.
+- Use **Test Connection** on new or saved Beam AI profiles to check the endpoint without sending a key or a prompt. Redirect, proxy, timeout and server errors include suggested next steps.
+- Find plugins by command, alias or keyword. Filter by status and permission, review version and permission changes before updating, and turn off live search from the Installed menu.
+- Existing installations can use **Settings → Plugins → Check for Updates** to get the latest navigation support. Review live search access after updating a worker.
 
 ### Beam 0.1.20
 
