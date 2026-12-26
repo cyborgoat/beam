@@ -248,7 +248,7 @@ pub(super) fn reflow(
 ) -> Result<(), String> {
     let desk = Desktop::capture(app, pending)?;
     if let Some(label) = pending {
-        if snap::attach_on_enable(app, &desk, label)? {
+        if snap::attach_nearest(app, &desk, label)? {
             return Ok(());
         }
     }

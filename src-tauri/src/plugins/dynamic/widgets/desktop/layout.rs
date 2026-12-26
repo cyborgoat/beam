@@ -217,7 +217,7 @@ impl Join {
 
 pub(super) enum SnapMode {
     Drag(Option<Join>),
-    Enable,
+    Nearest,
 }
 
 // The moving line may attach only to a compatible endpoint. Never rotate or
@@ -302,7 +302,7 @@ pub(super) fn nearest(
                         z.y - a.y,
                     )
                 };
-                // When enabling a card, search for free ends across the
+                // An explicit connection searches for free ends across the
                 // display. A manual drag only engages close to an endpoint.
                 let locked = matches!(mode, SnapMode::Drag(Some(j)) if j.peer == peer && j.before == before && j.edge == edge);
                 if matches!(mode, SnapMode::Drag(_)) {

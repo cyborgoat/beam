@@ -18,7 +18,7 @@ Open [Settings → Widgets](plugins.md#desktop-widgets) and expand the plugin. I
 
 ## How do I stack widgets?
 
-When you turn on a widget, Beam restores its place in a saved group or connects it to the nearest widget or group with room on that display. To stack widgets manually, drag one above or below another and release when both glow. Drag either header to move the stack. You can also form horizontal rows. To separate a widget, click its chain button or hold Option on Mac or Alt on Windows while starting a drag. Hiding a widget temporarily closes the gap and preserves its place.
+When you turn on a widget, Beam restores its place in a saved group or connects it to the nearest widget or group with room on that display. Click a broken chain to connect to the nearest available widget. To choose the stack yourself, drag one widget above or below another and release when both glow. Drag either header to move the stack. You can also form horizontal rows. To separate a widget, click its chain button or hold Option on Mac or Alt on Windows while starting a drag. Hiding a widget temporarily closes the gap and preserves its place.
 
 ## Do reminders work with Beam hidden?
 

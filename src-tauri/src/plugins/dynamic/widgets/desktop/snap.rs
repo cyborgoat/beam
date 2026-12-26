@@ -228,11 +228,7 @@ pub(super) fn drag(
     commit_line(window.app_handle(), desk, moving, peers, last, held)
 }
 
-pub(super) fn attach_on_enable(
-    app: &AppHandle,
-    desk: &Desktop,
-    label: &str,
-) -> Result<bool, String> {
+pub(super) fn attach_nearest(app: &AppHandle, desk: &Desktop, label: &str) -> Result<bool, String> {
     let Some(card) = desk.cards.get(label) else {
         return Ok(false);
     };
@@ -247,7 +243,7 @@ pub(super) fn attach_on_enable(
         &peers,
         &desk.cards,
         card.screen,
-        SnapMode::Enable,
+        SnapMode::Nearest,
     ) else {
         return Ok(false);
     };
@@ -329,7 +325,7 @@ mod tests {
                 SnapMode::Drag(None)
             )
             .is_none());
-            let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Enable).unwrap();
+            let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Nearest).unwrap();
             join.apply(&mut tiles);
             assert_eq!(tiles[0].1.point(), Point::new(1100, y));
             peers = dropped(moving, peers, &tiles, &cards, Some(join));
@@ -339,6 +335,22 @@ mod tests {
             }
         }
         assert_eq!(peers[0].members, ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn nearest_connection_prefers_the_closest_open_end_regardless_of_peer_order() {
+        let cards = Cards::from([
+            ("far".into(), card(50, 100, true)),
+            ("near".into(), card(1050, 100, true)),
+            ("free".into(), card(930, 540, false)),
+        ]);
+        let moving = Group::single("free", cards["free"]);
+        let tiles = moving.tiles(&cards, SCREEN.scale);
+        for ids in [["far", "near"], ["near", "far"]] {
+            let peers = ids.map(|id| Group::single(id, cards[id]));
+            let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Nearest).unwrap();
+            assert!(peers[join.peer].contains("near"));
+        }
     }
 
     #[test]
@@ -357,9 +369,9 @@ mod tests {
         let moving = Group::single("b", a);
         let tiles = moving.tiles(&cards, 1.);
         let peers = [Group::single("a", a)];
-        assert!(nearest(&moving, &tiles, &[], &cards, tight, SnapMode::Enable).is_none());
-        assert!(nearest(&moving, &tiles, &peers, &cards, tight, SnapMode::Enable).is_none());
-        assert!(nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Enable).is_none());
+        assert!(nearest(&moving, &tiles, &[], &cards, tight, SnapMode::Nearest).is_none());
+        assert!(nearest(&moving, &tiles, &peers, &cards, tight, SnapMode::Nearest).is_none());
+        assert!(nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Nearest).is_none());
     }
 
     #[test]

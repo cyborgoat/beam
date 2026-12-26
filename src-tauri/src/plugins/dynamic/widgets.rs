@@ -317,6 +317,8 @@ impl Placement {
         // Only explicit off-to-on actions should connect a standalone widget.
         if !visible && matches!(change, Show | Pin) {
             PlacementEffect::Enable
+        } else if visible && matches!(change, Pin | Unpin) {
+            PlacementEffect::Layer
         } else {
             PlacementEffect::Update
         }
@@ -326,6 +328,7 @@ impl Placement {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum PlacementEffect {
     Enable,
+    Layer,
     Update,
 }
 
@@ -622,10 +625,21 @@ mod tests {
             save_change(&db, first, Show, false).unwrap(),
             PlacementEffect::Enable
         );
+        // Clicking the header pin twice must leave the original card visible in place.
+        for change in [Pin, Unpin] {
+            assert_eq!(
+                save_change(&db, card("one"), change, false).unwrap(),
+                PlacementEffect::Layer
+            );
+            let row = saved(&db).unwrap().remove(0);
+            assert!(!row.hidden);
+            assert_eq!(row.pinned, matches!(change, Pin));
+            assert_eq!(row.x.zip(row.y), Some((10, 20)));
+        }
         save_change(&db, card("one"), Small, false).unwrap();
         assert_eq!(
             save_change(&db, card("one"), TogglePin, false).unwrap(),
-            PlacementEffect::Update
+            PlacementEffect::Layer
         );
         assert_eq!(
             save_change(&db, card("one"), Hide, false).unwrap(),
@@ -651,7 +665,7 @@ mod tests {
         assert!(saved(&db).unwrap().iter().all(|p| !p.hidden && p.pinned));
         assert_eq!(
             save_change(&db, card("one"), TogglePin, false).unwrap(),
-            PlacementEffect::Update
+            PlacementEffect::Layer
         );
         assert_eq!(
             save_change(&db, card("one"), Reset, false).unwrap(),

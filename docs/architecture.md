@@ -43,7 +43,7 @@ Opening Quick AI transfers the search text into the composer. The destination ow
 
 ### Desktop widgets
 
-Rust tracks each header drag from the initial pointer offset. It previews a complete row or column on one display, maintaining an 8-point gap. Snapping engages within 16 points and releases beyond 22. Compatible groups join at their ends. The host sends preview and membership events directly to widget windows so a layout change preserves scroll and pending confirmations.
+Rust tracks each header drag from the initial pointer offset. It previews a complete row or column on one display, maintaining an 8-point gap. Snapping engages within 16 points and releases beyond 22. Compatible groups join at their ends. The chain button and automatic attachment use the same nearest free endpoint calculation. Preview, membership and pin updates go directly to widget windows to preserve scroll and pending confirmations. On macOS, a pin change sets the window level directly and keeps the widget stationary during Show Desktop.
 
 SQLite stores each group’s anchor, direction and aligned edge, with an ordered membership table referencing widget placements. Moving or detaching commits membership and positions together on release. Hidden or temporarily unavailable members retain their order without taking space. Removing a placement cascades to membership and dissolves groups with fewer than two members. An explicit show or pin that makes a card visible triggers layout before the window appears. Saved members return in order. Standalone cards use the nearest compatible free endpoint on the same display without the drag distance limit. Startup, Show All and changes to already visible cards preserve independent placement.
 

@@ -28,7 +28,9 @@ export default function Widget() {
   const [changing, setChanging] = useState(false);
   const dragging = useRef(false);
   const collapsedPress = useRef<{ x: number; y: number; independent: boolean } | null>(null);
-  const [grouped, setGrouped] = useState<boolean>();
+  const [grouped, setGrouped] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [noTarget, setNoTarget] = useState(false);
   const [snapping, setSnapping] = useState(false);
   const [revision, refresh] = useState(0);
   const reload = () => refresh(n => n + 1);
@@ -57,6 +59,7 @@ export default function Widget() {
       listen("beam://widget-refresh", reload),
       listen<boolean>("beam://widget-snap", event => setSnapping(event.payload)),
       listen<boolean>("beam://widget-grouped", event => setGrouped(event.payload)),
+      listen<boolean>("beam://widget-pinned", event => setPinned(event.payload)),
     ];
     void Promise.all(subscriptions).then(reload, () => setError("Couldn’t watch widget changes"));
     return () => {
@@ -64,6 +67,12 @@ export default function Widget() {
       for (const stop of subscriptions) void stop.then(off => off(), () => {});
     };
   }, []);
+
+  useEffect(() => {
+    if (!noTarget) return;
+    const timer = window.setTimeout(() => setNoTarget(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [noTarget]);
 
   useEffect(() => {
     if (!revision) return;
@@ -74,6 +83,8 @@ export default function Widget() {
     async function update() {
       const input = await commands.widgetInput();
       if (signal.aborted) return;
+      setGrouped(input.grouped);
+      setPinned(input.pinned);
       let view: WidgetView;
       try {
         view = await runWidget(input, signal);
@@ -151,13 +162,19 @@ export default function Widget() {
 
   const { input, view } = card ?? {};
   const title = input?.spec.title ?? "Widget";
-  const pinLabel = input?.pinned ? "Unpin from top" : "Always on top";
-  async function change(action: "hide" | "pin" | "unpin" | "detach" | "collapse" | "expand") {
+  const pinLabel = pinned ? "Unpin from top" : "Always on top";
+  const groupLabel = grouped ? "Detach widget" : "Connect to nearest widget";
+  async function change(action: "hide" | "pin" | "unpin" | "group" | "collapse" | "expand") {
     if (completion.current || changing) return;
     setChanging(true);
+    setNoTarget(false);
     try {
       if (action === "collapse" || action === "expand") await commands.widgetCollapse(action === "collapse");
-      else if (action === "detach") await commands.widgetDetach();
+      else if (action === "group") {
+        const connected = await commands.widgetSetGrouped(!grouped);
+        setGrouped(connected);
+        setNoTarget(!grouped && !connected);
+      }
       else if (input) await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
     } catch { setError("Couldn’t update widget"); }
     finally { setChanging(false); }
@@ -204,19 +221,20 @@ export default function Widget() {
       <strong>{title}</strong>
       <span>{view?.summary}</span>
       {input && <>
-        {(grouped ?? input.grouped) && <button className="widget-detach" aria-label="Detach widget"
-          title={`Detach widget · ${mac ? "Option" : "Alt"}-drag the header to move independently`}
-          disabled={changing || !!saving} onClick={() => void change("detach")}>
-          <Link2 size={15}/><Unlink size={14}/>
-        </button>}
-        <button aria-label={pinLabel} title={pinLabel} aria-pressed={input.pinned} disabled={refreshing || changing || !!saving}
-          onClick={() => void change(input.pinned ? "unpin" : "pin")}><Pin size={14}/></button>
+        <button className="widget-group-toggle" aria-label={groupLabel} aria-pressed={grouped}
+          title={grouped ? `${groupLabel} · ${mac ? "Option" : "Alt"}-drag the header to move independently` : groupLabel}
+          disabled={changing || !!saving} onClick={() => void change("group")}>
+          {grouped ? <Link2 size={16}/> : <Unlink size={14}/>}
+        </button>
+        <button aria-label={pinLabel} title={pinLabel} aria-pressed={pinned} disabled={refreshing || changing || !!saving}
+          onClick={() => void change(pinned ? "unpin" : "pin")}><Pin size={14}/></button>
         <button aria-label="Collapse widget" title="Collapse widget" disabled={changing || !!saving}
           onClick={() => void change("collapse")}><Minimize2 size={14}/></button>
         <button aria-label="Hide widget" title="Hide widget" disabled={refreshing || changing || !!saving}
           onClick={() => void change("hide")}><EyeOff size={14}/></button>
       </>}
     </header>
+    {noTarget && !grouped && <div className="widget-notice" role="status">No available widget to connect to</div>}
     {pending && <section className="widget-confirm" inert={refreshing}>
       <span>{pending.complete?.confirm}</span>
       <div><button onClick={() => confirm(undefined)}>Cancel</button>

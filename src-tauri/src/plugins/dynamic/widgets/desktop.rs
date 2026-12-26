@@ -21,11 +21,11 @@ fn expanded_size(small: bool) -> (f64, f64) {
 // These windows aren't user-resizable. The native size owns the temporary
 // state so a newly opened window always uses the saved card size.
 fn collapsed(window: &WebviewWindow) -> tauri::Result<bool> {
-    Ok(window
+    let width = window
         .inner_size()?
         .to_logical::<f64>(window.scale_factor()?)
-        .width
-        < 100.)
+        .width;
+    Ok(width < (COLLAPSED.0 + SMALL.0) / 2.)
 }
 
 pub struct TrayItem(pub tauri::menu::MenuItem<tauri::Wry>);
@@ -92,6 +92,18 @@ pub(super) fn reconcile(
     if hidden {
         return Ok(());
     }
+    // Pinning a visible card changes its layer without moving or resizing it
+    // or touching the rest of the group. Recreate a missing window below.
+    if let Some((label, PlacementEffect::Layer)) = change {
+        if let Some(p) = placements.iter().find(|p| !p.hidden && p.label() == label) {
+            if let Some(window) = app.get_webview_window(label) {
+                present(&window, p.pinned).map_err(error_message)?;
+                return window
+                    .emit_to(label, "beam://widget-pinned", p.pinned)
+                    .map_err(error_message);
+            }
+        }
+    }
     for (slot, p) in placements.iter().enumerate().filter(|(_, p)| !p.hidden) {
         let label = p.label();
         let (width, height) = expanded_size(p.small);
@@ -99,14 +111,6 @@ pub(super) fn reconcile(
             // Editing a sibling must not rerun a worker or dismiss its confirmation.
             Some(_) if changed.is_some_and(|target| target != label) => continue,
             Some(w) => {
-                // Clear the old level first. On macOS clearing either flag sets normal level.
-                if p.pinned {
-                    w.set_always_on_bottom(false).map_err(error_message)?;
-                    w.set_always_on_top(true).map_err(error_message)?;
-                } else {
-                    w.set_always_on_top(false).map_err(error_message)?;
-                    w.set_always_on_bottom(true).map_err(error_message)?;
-                }
                 if !collapsed(&w).map_err(error_message)? {
                     w.set_size(tauri::LogicalSize::new(width, height))
                         .map_err(error_message)?;
@@ -124,8 +128,6 @@ pub(super) fn reconcile(
                 .transparent(true)
                 .resizable(false)
                 .skip_taskbar(true)
-                .always_on_bottom(!p.pinned)
-                .always_on_top(p.pinned)
                 .inner_size(width, height)
                 .disable_drag_drop_handler()
                 .build()
@@ -134,20 +136,60 @@ pub(super) fn reconcile(
         position(&window, p, slot).map_err(error_message)?;
         if change == Some((label.as_str(), PlacementEffect::Enable)) {
             // Choose the final position before the first paint to avoid a jump.
-            pending = Some(window);
+            pending = Some((window, p.pinned));
         } else {
-            show(&window)?;
+            show(&window, p.pinned)?;
         }
     }
-    let result = groups::reflow(app, changed, pending.as_ref().map(|w| w.label()));
-    if let Some(window) = pending {
-        show(&window)?;
+    let result = groups::reflow(app, changed, pending.as_ref().map(|(w, _)| w.label()));
+    if let Some((window, pinned)) = pending {
+        show(&window, pinned)?;
     }
     result
 }
 
-fn show(window: &WebviewWindow) -> Result<(), String> {
-    window.show().map_err(error_message)?;
+#[cfg(target_os = "macos")]
+fn present(window: &WebviewWindow, pinned: bool) -> tauri::Result<()> {
+    use objc2_app_kit::{
+        NSFloatingWindowLevel, NSNormalWindowLevel, NSWindow,
+        NSWindowCollectionBehavior as Behavior,
+    };
+    let widget = window.clone();
+    window.run_on_main_thread(move || {
+        let Ok(ptr) = widget.ns_window() else { return };
+        // SAFETY: Tauri owns the window, and we use its AppKit handle only
+        // inside this main-thread callback.
+        let native = unsafe { &*(ptr as *const NSWindow) };
+        // Keep Show Desktop from sweeping the widget away like a document.
+        // Never pass through the normal app window level or request key focus.
+        native.setCollectionBehavior(
+            Behavior::Stationary | Behavior::IgnoresCycle | Behavior::FullScreenNone,
+        );
+        native.setCanHide(false);
+        native.setHidesOnDeactivate(false);
+        native.setLevel(if pinned {
+            NSFloatingWindowLevel
+        } else {
+            NSNormalWindowLevel - 1
+        });
+        native.orderFrontRegardless();
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn present(window: &WebviewWindow, pinned: bool) -> tauri::Result<()> {
+    if pinned {
+        window.set_always_on_bottom(false)?;
+        window.set_always_on_top(true)?;
+    } else {
+        window.set_always_on_top(false)?;
+        window.set_always_on_bottom(true)?;
+    }
+    window.show()
+}
+
+fn show(window: &WebviewWindow, pinned: bool) -> Result<(), String> {
+    present(window, pinned).map_err(error_message)?;
     let _ = window.emit_to(window.label(), "beam://widget-refresh", ());
     Ok(())
 }
@@ -253,7 +295,12 @@ pub async fn widget_restore(window: WebviewWindow) -> Result<(), String> {
 
 // Serialize native movement with window creation/destruction, without holding
 // a database lock across UI calls or blocking Tauri's async executor.
-async fn gesture(window: WebviewWindow, drag: Option<(f64, f64, bool)>) -> Result<(), String> {
+async fn gesture<T: Send + 'static>(
+    window: WebviewWindow,
+    action: impl FnOnce(&WebviewWindow, &groups::Desktop, layout::Card) -> Result<T, String>
+        + Send
+        + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = SYNC.lock().unwrap();
         let app = window.app_handle();
@@ -263,11 +310,7 @@ async fn gesture(window: WebviewWindow, drag: Option<(f64, f64, bool)>) -> Resul
             .get(window.label())
             .copied()
             .ok_or("Invalid widget.")?;
-        let result = if let Some((x, y, independent)) = drag {
-            snap::drag(&window, &desk, x, y, independent)
-        } else {
-            desk.detach(app, window.label(), card)
-        };
+        let result = action(&window, &desk, card);
         if result.is_err() {
             // Discard a partial preview if a window or its placement changed mid-drag.
             sync(app);
@@ -280,8 +323,21 @@ async fn gesture(window: WebviewWindow, drag: Option<(f64, f64, bool)>) -> Resul
 
 #[tauri::command]
 #[specta::specta]
-pub async fn widget_detach(window: WebviewWindow) -> Result<(), String> {
-    gesture(window, None).await
+pub async fn widget_set_grouped(window: WebviewWindow, grouped: bool) -> Result<bool, String> {
+    gesture(window, move |window, desk, card| {
+        let label = window.label();
+        // A drag from a different header may already have fulfilled the request.
+        if desk.groups.iter().any(|g| g.contains(label)) == grouped {
+            return Ok(grouped);
+        }
+        if grouped {
+            snap::attach_nearest(window.app_handle(), desk, label)
+        } else {
+            desk.detach(window.app_handle(), label, card)?;
+            Ok(false)
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -292,5 +348,8 @@ pub async fn widget_drag(
     offset_y: f64,
     independent: bool,
 ) -> Result<(), String> {
-    gesture(window, Some((offset_x, offset_y, independent))).await
+    gesture(window, move |window, desk, _| {
+        snap::drag(window, desk, offset_x, offset_y, independent)
+    })
+    .await
 }
