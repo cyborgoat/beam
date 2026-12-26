@@ -1,5 +1,5 @@
 import { registerSearch, type SearchHandler, type SearchItem } from "./search.js";
-import { registerTools, type ToolDefinition } from "./tools.js";
+import { registerTools, type ToolDefinition, type MentionItems } from "./tools.js";
 import { notesApi } from "./library.js";
 import { rpcTimeoutMs, type RpcParams, type RpcResult } from "./protocol.js";
 import type {
@@ -106,6 +106,7 @@ export interface CommandHandler<State> {
 export interface PluginDefinition extends Pick<ViewLayout, "preferredHeight"> {
   onSearch?: SearchHandler;
   tools?: Record<string, ToolDefinition>;
+  mentionItems?: MentionItems;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   commands: Record<string, CommandHandler<any>>;
 }
@@ -121,7 +122,7 @@ interface WorkerScope {
 
 export function definePlugin(definition: PluginDefinition): void {
   if (definition.onSearch) registerSearch(definition.onSearch);
-  if (definition.tools) registerTools(definition.tools);
+  if (definition.tools) registerTools(definition.tools, definition.mentionItems);
   const scope = globalThis as unknown as WorkerScope;
   let nextRpcId = 1;
   let nextRequest = 0;

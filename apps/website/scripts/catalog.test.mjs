@@ -34,6 +34,17 @@ test("catalog distinguishes AI tools from commands and uses fresh versioned path
   assert.equal((await inspectArchive(archive(), "fixture")).entry.tools, false);
 });
 
+test("a display-name archive retains the stable plugin ID and mirrors locally", async () => {
+  const bytes = archive({ name: "Records" });
+  const { entry } = await inspectArchive(bytes, "records");
+  assert.equal(entry.id, "fixture");
+  assert.equal(new URL(entry.downloadUrl).pathname, "/plugins/fixture/v1.0.0/records.beam-plugin");
+  const mirror = await publishedPlugins(tmpdir(), async url => url === entry.downloadUrl
+    ? new Response(bytes) : Response.json({ plugins: [entry] }));
+  assert.equal(mirror.plugins[0].entry.downloadUrl, entry.downloadUrl);
+  await assert.rejects(inspectArchive(bytes, "Records"), /Mismatched plugin folder/);
+});
+
 test("publish widget descriptions and saved command support without internal storage keys", async () => {
   const { entry } = await inspectArchive(archive({
     permissions: ["storage"],

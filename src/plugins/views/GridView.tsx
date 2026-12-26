@@ -34,7 +34,7 @@ export default function GridBody({ view, selectedIndex, select, run, thumbnail }
       <strong className="ext-section-label">{section.title}</strong>
       {section.items.map(item => {
         const index = cursor++;
-        return <button key={item.id} id={"beam-ext-option-" + index} aria-current={selectedIndex === index}
+        return <button key={item.id} data-list-id={item.id} id={"beam-ext-option-" + index} aria-current={selectedIndex === index}
           tabIndex={-1} title={item.title} onClick={() => {
             if (!view.compact) return select(item.id);
             const action = item.openAction ?? item.primaryAction ?? item.actions?.[0];

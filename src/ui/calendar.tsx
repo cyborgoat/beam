@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from "react";
-import { DayButton, DayPicker, type DayButtonProps } from "react-day-picker";
+import { DayButton, DayPicker, MonthCaption, type DayButtonProps, type MonthCaptionProps } from "react-day-picker";
 import "react-day-picker/style.css";
 import "./calendar.css";
 import { Button } from "./controls";
@@ -9,9 +9,20 @@ export function civilDate(date: Date) {
     String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 }
 
-const Counts = createContext<Map<string, number> | undefined>(undefined);
+const CalendarContext = createContext<{
+  counts?: Map<string, number>; onChange: (date: string) => void;
+} | null>(null);
+
+function CalendarCaption({ children, ...props }: MonthCaptionProps) {
+  const calendar = useContext(CalendarContext);
+  return <MonthCaption {...props}>
+    {children}
+    <Button variant="ghost" onClick={() => calendar?.onChange(civilDate(new Date()))}>Today</Button>
+  </MonthCaption>;
+}
+
 function CountedDay(props: DayButtonProps) {
-  const count = useContext(Counts)?.get(civilDate(props.day.date));
+  const count = useContext(CalendarContext)?.counts?.get(civilDate(props.day.date));
   if (!count) return <DayButton {...props} />;
   const label = count === 1 ? "1 item" : `${count} items`;
   return <DayButton {...props} aria-label={`${props["aria-label"]}, ${label}`}
@@ -27,14 +38,13 @@ export function Calendar({ value, marked, counts, onChange }: {
   return <div className="ui-calendar" data-counts={!!counts || undefined}
     data-keyboard={keyboard || undefined} onKeyDownCapture={() => setKeyboard(true)}
     onPointerMove={() => setKeyboard(false)} onPointerDown={() => setKeyboard(false)}>
-    <Counts.Provider value={counts}>
-      <DayPicker mode="single" required showOutsideDays fixedWeeks autoFocus
+    <CalendarContext.Provider value={{ counts, onChange }}>
+      <DayPicker mode="single" required showOutsideDays fixedWeeks autoFocus navLayout="after"
         month={selected} selected={selected} onSelect={day => onChange(civilDate(day))}
         onMonthChange={month => onChange(civilDate(month))}
-        components={counts ? { DayButton: CountedDay } : undefined}
+        components={{ MonthCaption: CalendarCaption, DayButton: counts ? CountedDay : DayButton }}
         modifiers={{ marked: date => marked.has(civilDate(date)) }}
         modifiersClassNames={{ marked: "ui-marked" }} />
-    </Counts.Provider>
-    <Button variant="ghost" onClick={() => onChange(civilDate(new Date()))}>Today</Button>
+    </CalendarContext.Provider>
   </div>;
 }

@@ -1,7 +1,9 @@
 .ui-calendar {
-  flex: none;
+  min-height: 0;
   overflow-y: auto;
-  padding: 8px 16px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 8px 14px;
   text-align: center;
   border-right: 1px solid var(--divider);
 }
@@ -17,10 +19,24 @@
   --rdp-nav_button-height: 29px;
   font-size: 13px;
 }
-.ui-calendar .rdp-caption_label { font-size: 14px; }
+.ui-calendar .rdp-month_caption {
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 6px calc(2 * var(--rdp-nav_button-width) + 4px);
+}
+.ui-calendar .rdp-caption_label { font-size: 14px; font-weight: 600; }
+.ui-calendar .rdp-month_caption .ui-button {
+  min-height: 24px;
+  padding: 2px 7px;
+  color: var(--accent);
+  border-radius: var(--radius-small);
+}
+.ui-calendar .rdp-nav button { border-radius: var(--radius-small); }
+.ui-calendar .rdp-nav button:hover { background: var(--selected); }
+.ui-calendar .rdp-chevron { width: 18px; height: 18px; }
 .ui-calendar .rdp-day_button:hover { background: var(--selected); }
 .ui-calendar .rdp-selected .rdp-day_button { color: var(--accent); background: var(--selected); font-size: 13px; }
-.ui-calendar[data-counts] .rdp-root { --rdp-day-width: 38px; --rdp-day_button-width: 36px; --rdp-day-height: 34px; --rdp-day_button-height: 32px; margin-bottom: 6px; }
+.ui-calendar[data-counts] .rdp-root { --rdp-day-width: 38px; --rdp-day_button-width: 36px; --rdp-day-height: 34px; --rdp-day_button-height: 32px; }
 .ui-calendar[data-counts] .rdp-day_button { position: relative; padding-bottom: 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ui-calendar[data-counts] .rdp-selected .rdp-day_button { outline-width: 1px; }
 .ui-calendar .ui-marked { position: relative; }

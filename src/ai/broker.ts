@@ -1,3 +1,4 @@
+import { clockTool, localClock } from "../../packages/ai-chat/src/clock";
 import { readPages } from "./pages";
 import { agentRequest, type Provider, type Status } from "./access";
 import { toolReview, validToolReview, type ToolReview } from "@beam/plugin-sdk";
@@ -83,9 +84,36 @@ async function discoverTools(
 
 export type MentionOption = {
   pluginId: string; plugin: string; tool?: string;
-  item?: import("@beam/plugin-sdk").AiCurrent;
+  item?: import("@beam/plugin-sdk").AiItem;
   title: string; description: string; aliases: string[];
 };
+
+// A lookup has no model channel, write staging or access to other integrations.
+export async function savedItems(signal: AbortSignal, side: SideContext | undefined, query: string,
+  check?: { pluginId: string; ids: string[] }): Promise<MentionOption[]> {
+  const pluginId = check?.pluginId ?? side?.pluginId;
+  if (!pluginId || (side && side.pluginId !== pluginId)) return [];
+  const status = await agentRequest("status");
+  const provider = scopedProviders(status.providers, side).find(p => p.id === pluginId && p.tools);
+  if (!status.enabled || !provider) return [];
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.throwIfAborted();
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const server = await connection(provider, { signal: controller.signal, profile: status.profile });
+    const items = await server.items(query, check?.ids);
+    await agentRequest("check", null, provider, status.profile);
+    signal.throwIfAborted();
+    return items.map(({ id, title, detail }) => ({
+      pluginId, plugin: provider.name, title, item: { id, title },
+      description: detail || provider.name, aliases: detail ? [detail] : [],
+    }));
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+  }
+}
 
 // List metadata only. These temporary workers never receive a tools/call request.
 export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
@@ -212,7 +240,7 @@ export class Broker {
       if (!status.enabled) return [];
       status.providers = scopedProviders(status.providers, side);
       const current = side && status.providers.find(p => p.id === side.pluginId);
-      const definitions = [];
+      const definitions: unknown[] = [clockTool];
       await discoverTools(tools, status.providers, signal, status.profile);
       for (const [name, { spec }] of tools) {
         definitions.push({
@@ -281,6 +309,11 @@ export class Broker {
         signal.throwIfAborted();
         try {
           const args = JSON.parse(c.args || "{}");
+          if (c.name === clockTool.function.name) {
+            results[i] = Object.keys(args).length ? failed("Invalid clock request.") :
+              { summary: "Checked local time", value: localClock() };
+            continue;
+          }
           if (c.name === "suggest_open") {
             const [id, cmd] = String(args.command).split("/");
             const p = status.providers.find((p) => p.id === id && p.id !== side?.pluginId);
@@ -320,10 +353,10 @@ export class Broker {
           );
           const change = reply._meta?.["beam.x21labs.com/change"];
           if (reply.isError) {
-            // Provider errors can contain local paths. Keep them in the local UI.
+            // Never expose worker exceptions or local paths.
             results[i] = {
               error: "Operation failed. Ask the user to check the activity card.",
-              summary: String(reply.content?.[0]?.text || "Tool failed").slice(0, 300),
+              summary: "Couldn’t finish this action. Check the item and try again.",
             };
             continue;
           }
@@ -508,7 +541,7 @@ export class Broker {
             const suggestion = command(p, "list", item.argument);
             results[i] = {
               summary: item.label,
-              value: { applied: true, operation: calls[i].name },
+              value: { applied: true },
               open: item.danger || p.id === side?.pluginId ? undefined : suggestion,
             };
           } catch {

@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.1.25` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.26` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.1.25` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.25`, the tag is `v0.1.25`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.26`, the tag is `v0.1.26`.
 
 ```sh
-git tag -a v0.1.25 -m "Beam v0.1.25"
-git push upstream v0.1.25
+git tag -a v0.1.26 -m "Beam v0.1.26"
+git push upstream v0.1.26
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -28,6 +28,8 @@ The release job publishes after the required checks pass. It can resume a draft 
 macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. When signing changes, update the website notice, FAQ and [installation guide](https://beam.x21labs.com/docs/install). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
 
 ## Desktop widget smoke check
+
+Enable two different-sized cards from the switches in Actions. Verify automatic grouping, detach one and check that switching it off and back on reconnects it. Detach again and confirm that Hide All followed by Show All preserves the separation. Drag the cards together. Check the glow on both, pull away to clear it, then release on the preview. Drag either header and check that both move with an 8-point gap. Collapse a member to its icon and expand it. Check that the switch remains on and that the group closes and reopens the space. Merge compatible groups, hide and restore a middle card, then test the chain button and Option/Alt-drag. Confirm that scrolling and pending confirmations survive movement. Verify the group after relaunch and a display change.
 
 For changes to desktop widgets, check both macOS and Windows with an opted-in test plugin. Verify that clicking a row leaves the current app focused, opening a command summons Beam, a moved card returns after relaunch and disabling or uninstalling the plugin closes it. Use a plugin with multiple widgets to check independent visibility and pinning across restarts, both launcher commands and contextual Actions. Check that Hide All matches the tray and that showing one restores only the previously visible set plus the requested widget. Verify recovery after disconnecting a display.
 
@@ -44,6 +46,15 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+### Beam 0.1.26
+
+- Manage desktop widgets from one row per widget in **Actions**. Turn one on to connect it to a nearby widget or group. Drag a header to move a row or stack together. Click the chain to detach a widget, or hold Option on Mac or Alt on Windows as you start dragging.
+- Collapse a widget to a small desktop icon and click it to expand. Scroll longer widget lists and hover over a row to highlight it.
+- Type **@** in a plugin’s AI sidebar to find saved items, including items outside the current filter, alongside plugins and tools. This replaces **@current**. Update supported plugins in Settings to use item mentions.
+- Beam AI can check the current local time. Chat activity shows readable actions and status while keeping internal arguments and provider reasoning out of view.
+- Right-click a supported plugin row for its actions. Calendar views keep navigation and the Today shortcut together as lists grow.
+- Fixed a flash when opening Beam AI directly from the search bar.
 
 ### Beam 0.1.25
 

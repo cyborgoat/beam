@@ -152,7 +152,7 @@ pub(super) fn validate(manifest: &PluginManifest) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, PartialEq, Serialize, Type)]
 pub struct Placement {
     plugin: String,
     widget: String,
@@ -290,7 +290,7 @@ pub enum WidgetChange {
 }
 
 impl Placement {
-    fn update(&mut self, change: WidgetChange, suspended: bool) -> bool {
+    fn update(&mut self, change: WidgetChange, suspended: bool) -> PlacementEffect {
         use WidgetChange::*;
         let visible = !self.hidden && !suspended;
         let change = match change {
@@ -314,23 +314,33 @@ impl Placement {
             }
             Remove | ToggleVisibility | TogglePin => unreachable!(),
         }
-        matches!(change, Show | Pin)
+        // Only explicit off-to-on actions should connect a standalone widget.
+        if !visible && matches!(change, Show | Pin) {
+            PlacementEffect::Enable
+        } else {
+            PlacementEffect::Update
+        }
     }
 }
 
-// Returns whether an explicit show should also lift the session-wide tray override.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PlacementEffect {
+    Enable,
+    Update,
+}
+
 fn save_change(
     db: &Database,
     mut p: Placement,
     change: WidgetChange,
     suspended: bool,
-) -> Result<bool, String> {
+) -> Result<PlacementEffect, String> {
     use WidgetChange::*;
-    if let Some(current) = saved(db)
+    let current = saved(db)
         .map_err(error_message)?
         .into_iter()
-        .find(|row| row.plugin == p.plugin && row.widget == p.widget)
-    {
+        .find(|row| row.plugin == p.plugin && row.widget == p.widget);
+    if let Some(current) = current {
         p.x = p.x.or(current.x);
         p.y = p.y.or(current.y);
         p.small = current.small;
@@ -345,15 +355,24 @@ fn save_change(
             params![p.plugin, p.widget],
         )
         .map_err(error_message)?;
-        return Ok(false);
+        return Ok(PlacementEffect::Update);
     }
-    let reveal = p.update(change, suspended);
-    db.0.execute(
+    let effect = p.update(change, suspended);
+    let tx = db.0.unchecked_transaction().map_err(error_message)?;
+    if matches!(change, Reset) {
+        tx.execute(
+            "DELETE FROM widget_group_members WHERE plugin=?1 AND widget=?2",
+            params![p.plugin, p.widget],
+        )
+        .map_err(error_message)?;
+    }
+    tx.execute(
         "INSERT INTO widget_placements(plugin,widget,small,x,y,hidden,pinned) VALUES (?1,?2,?3,?4,?5,?6,?7)
          ON CONFLICT(plugin,widget) DO UPDATE SET small=?3,x=?4,y=?5,hidden=?6,pinned=?7",
         params![p.plugin, p.widget, p.small, p.x, p.y, p.hidden, p.pinned],
     ).map_err(error_message)?;
-    Ok(reveal)
+    tx.commit().map_err(error_message)?;
+    Ok(effect)
 }
 
 #[tauri::command]
@@ -396,12 +415,12 @@ pub(crate) fn apply(
         x: None,
         y: None,
     };
-    // Capture the last drag even if the window's debounced save has not run yet.
+    // Preserve the live position when changing size, pinning or hiding a card.
     let label = p.label();
     let position = app
         .get_webview_window(&label)
         .and_then(|w| w.outer_position().ok());
-    {
+    let effect = {
         let index = app.state::<Index>();
         let db = index.db.lock().unwrap();
         let registry = app.state::<Registry>();
@@ -413,12 +432,13 @@ pub(crate) fn apply(
             p.x = Some(pos.x);
             p.y = Some(pos.y);
         }
-        if save_change(&db, p, change, HIDDEN.load(Ordering::Relaxed))? {
-            HIDDEN.store(false, Ordering::Relaxed);
-        }
+        save_change(&db, p, change, HIDDEN.load(Ordering::Relaxed))?
+    };
+    if effect == PlacementEffect::Enable {
+        HIDDEN.store(false, Ordering::Relaxed);
     }
     notify(app);
-    reconcile(app, Some(&label))
+    reconcile(app, Some((&label, effect)))
 }
 
 pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
@@ -438,10 +458,12 @@ pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
 #[derive(Serialize, Type)]
 pub struct WidgetInput {
     pub plugin: String,
+    pub icon: String,
     pub spec: WidgetSpec,
     pub revision: u32,
     pub small: bool,
     pub pinned: bool,
+    pub grouped: bool,
     pub code: String,
     pub record: Option<String>,
     pub preferences: HashMap<String, String>,
@@ -477,7 +499,16 @@ pub async fn widget_input(window: WebviewWindow) -> Result<WidgetInput, String> 
         })
         .collect();
     Ok(WidgetInput {
+        icon: plugin.icon().into(),
         spec: spec.clone(),
+        grouped: db
+            .0
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM widget_group_members WHERE plugin=?1 AND widget=?2)",
+                params![p.plugin, p.widget],
+                |row| row.get(0),
+            )
+            .map_err(error_message)?,
         small: p.small,
         pinned: p.pinned,
         revision: plugin.fingerprint,
@@ -589,25 +620,62 @@ mod tests {
         let mut first = card("one");
         first.x = Some(10);
         first.y = Some(20);
-        assert!(save_change(&db, first, Show, false).unwrap());
+        assert_eq!(
+            save_change(&db, first, Show, false).unwrap(),
+            PlacementEffect::Enable
+        );
         save_change(&db, card("one"), Small, false).unwrap();
-        assert!(save_change(&db, card("one"), TogglePin, false).unwrap());
-        assert!(!save_change(&db, card("one"), Hide, false).unwrap());
-        assert!(save_change(&db, card("two"), TogglePin, false).unwrap());
+        assert_eq!(
+            save_change(&db, card("one"), TogglePin, false).unwrap(),
+            PlacementEffect::Update
+        );
+        assert_eq!(
+            save_change(&db, card("one"), Hide, false).unwrap(),
+            PlacementEffect::Update
+        );
+        assert_eq!(
+            save_change(&db, card("two"), TogglePin, false).unwrap(),
+            PlacementEffect::Enable
+        );
         let db = Database::open(&path).unwrap();
         let rows = saved(&db).unwrap();
         assert!(rows[0].hidden && rows[0].pinned && rows[0].small);
         assert_eq!(rows[0].x.zip(rows[0].y), Some((10, 20)));
         assert!(rows[1].pinned && !rows[1].hidden && !rows[1].small);
-        assert!(save_change(&db, card("one"), ToggleVisibility, false).unwrap());
-        assert!(save_change(&db, card("two"), TogglePin, true).unwrap());
+        assert_eq!(
+            save_change(&db, card("one"), ToggleVisibility, false).unwrap(),
+            PlacementEffect::Enable
+        );
+        assert_eq!(
+            save_change(&db, card("two"), TogglePin, true).unwrap(),
+            PlacementEffect::Enable
+        );
         assert!(saved(&db).unwrap().iter().all(|p| !p.hidden && p.pinned));
-        assert!(!save_change(&db, card("one"), TogglePin, false).unwrap());
-        assert!(!save_change(&db, card("one"), Reset, false).unwrap());
+        assert_eq!(
+            save_change(&db, card("one"), TogglePin, false).unwrap(),
+            PlacementEffect::Update
+        );
+        assert_eq!(
+            save_change(&db, card("one"), Reset, false).unwrap(),
+            PlacementEffect::Update
+        );
         let one = saved(&db).unwrap().remove(0);
         assert!(one.small && !one.pinned && !one.hidden && one.x.is_none() && one.y.is_none());
+        assert_eq!(
+            save_change(&db, one, Show, false).unwrap(),
+            PlacementEffect::Update
+        );
+        save_change(&db, card("one"), Hide, false).unwrap();
+        assert_eq!(
+            save_change(&db, card("one"), Show, false).unwrap(),
+            PlacementEffect::Enable
+        );
         save_change(&db, card("one"), Remove, false).unwrap();
         assert_eq!(saved(&db).unwrap()[0].widget, "two");
+        assert_eq!(
+            save_change(&db, card("one"), ToggleVisibility, false).unwrap(),
+            PlacementEffect::Enable
+        );
     }
 
     #[test]

@@ -24,6 +24,7 @@ export interface WidgetView {
   /** Fraction from 0 to 1. */
   progress?: number;
   rows?: WidgetRow[];
+  hasMore?: boolean;
   primary?: WidgetLink;
   secondary?: WidgetLink;
   /** Local calendar changes should be computed by the plugin. */
@@ -33,6 +34,8 @@ export interface WidgetContext {
   record: string | null;
   preferences: Readonly<Record<string, string>>;
   size: "small" | "medium";
+  /** Absent on hosts that only show a fixed number of rows. */
+  page?: { offset: number; limit: number };
 }
 export interface WidgetDefinition {
   render(context: WidgetContext): WidgetView;

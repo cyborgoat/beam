@@ -25,7 +25,7 @@ Use the profile selector to switch models. Each profile has its own connection s
 
 ## Follow a reply
 
-Beam shows what it’s doing from the moment you send a message. If the model shares thinking or calls tools, **Activity** opens automatically. The current step shimmers as Beam works. Expand individual steps to inspect details, or collapse **Activity** to see just the current step.
+Beam shows progress as it works. **Activity** opens for tool calls and shows action summaries and status. Raw arguments and model reasoning stay hidden. Collapse **Activity** to see just the current step.
 
 When Beam needs your approval, the animation and tool timer pause while you review the proposed changes. The answer appears below **Activity** as the model writes it. When the reply finishes, **Activity** collapses. Reopen the summary above the answer to inspect the steps, or choose **Copy Response** at the bottom left of the answer.
 
@@ -52,7 +52,7 @@ Cancel to leave the pending proposal unapplied.
 
 ## Mention an integration
 
-Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Use the arrow keys and Enter or Tab to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
+Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Inside a supported plugin, you can also search saved items. Suggestions stay local. Moving the selection leaves your reference intact. If the item changes or disappears, choose it again or remove the mention. Use the arrow keys and Enter or Tab to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
 
 - **Plugin mention** lets the model choose an action. **Action mention** suggests a specific step. The model can still look up a record or use other enabled tools. Mentions never grant access or approve changes.
 - Edit a mention to turn it into text. Immediately after it, press Backspace once to select and again to remove.
@@ -89,7 +89,7 @@ In a plugin with AI tools, select **Quick AI** in the toolbar or Actions menu, o
 | Context | What the model receives |
 | --- | --- |
 | Enabled integration | Plugin name, ID and view type. Automatic context excludes the search query, selection and unsaved drafts. |
-| `@current` | The selected item’s saved title and ID when you send. If selection changes, remove the mention or reselect the original. |
+| Saved item | Type `@` and choose an item by title, even outside the current filter. The model receives the title and a temporary reference when you send. |
 | Tools | Enabled integrations can read saved data. Use **Tools** to limit this conversation to a subset. |
 
 In **…**, choose **New Chat**, **Chat History** or **Open in Separate Window**. Finish or stop the reply before transferring the conversation and draft. History shows recent and archived chats for the current profile. A chat’s menu lets you rename, archive, restore or confirm local deletion. Each chat retains its unsent draft during the session.
@@ -106,7 +106,7 @@ Undo is available only in this chat session. Closing or transferring the chat, c
 
 ## What your provider receives
 
-When you send a message, your configured provider receives conversation text. This includes the names and text of attached files, even with tools off. Beam keeps a snapshot in this profile’s local chat history and sends it again on follow-ups, including after reopening a chat. Changing or removing the original file leaves the snapshot intact. Beam does not send the local path. Check attachments for secrets before sending. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
+When you send a message, your configured provider receives conversation text and the local date, time, time zone and UTC offset. With tools enabled, Beam can check the clock again before scheduling relative reminders. This includes the names and text of attached files, even with tools off. Beam keeps a snapshot in this profile’s local chat history and sends it again on follow-ups, including after reopening a chat. Changing or removing the original file leaves the snapshot intact. Beam does not send the local path. Check attachments for secrets before sending. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
 
 Your original message includes pasted URLs even if you skip a page or Beam cannot read it. Avoid URLs containing secrets. Your provider receives extracted text, link labels, destination hostnames and source details for readable pages, including approved browser pages. Follow-ups send the saved snapshots again. Removing browser access leaves existing chat history intact.
 

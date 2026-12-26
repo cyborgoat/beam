@@ -1,5 +1,6 @@
 import type { ChatContext, CommandContext } from "@x21labs/beam-plugin-sdk";
 import type { ChatTransport, UIMessage } from "ai";
+import { restoreMessages } from "./privacy.ts";
 import { connect } from "./agent.ts";
 import { Conversation, contextOf, textOf } from "./chat.ts";
 
@@ -150,7 +151,8 @@ export class Sessions {
     for (const key of pending) {
       const record = await this.storage.getJson<QuickChat>(key);
       if (!record || key !== prefix + record.item.id) continue;
-      const { item, messages } = record;
+      const { item } = record;
+      const messages = restoreMessages(record.messages);
       const existing = this.items.find(other => other.id === item.id);
       // A previous history import may predate the launcher's final exchange.
       if (existing && (existing.updatedAt > item.updatedAt || this.conversations.get(item.id)?.busy)) {
@@ -260,7 +262,7 @@ export class Sessions {
       const messages = quick && quick.item.id === item.id && quick.item.updatedAt >= item.updatedAt
         ? quick.messages : await this.storage.getJson<UIMessage[]>(this.key + ":" + item.id);
       if (!messages) throw new Error("Could not load the saved conversation.");
-      this.conversation(item).messages.push(...messages);
+      this.conversation(item).messages.push(...restoreMessages(messages));
     }
     item.state = "open";
     this.activeId = item.id;

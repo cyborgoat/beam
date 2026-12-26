@@ -92,7 +92,12 @@ export class Conversation {
     this.retryId = undefined;
     const previous = retry && this.messages.at(-1)?.role === "assistant" ? this.messages.pop() : undefined;
     const activity = previous?.parts.filter(p => p.type === "dynamic-tool") ?? [];
-    const urls = selectedLink ? [selectedLink] : !retry && this.readPages ? pageUrls(text) : [];
+    // A URL in a saved item's title is not a user request to visit that page.
+    let linkText = text;
+    for (const { start, end } of [...(context?.mentions ?? [])].reverse()) {
+      linkText = linkText.slice(0, start) + " " + linkText.slice(end);
+    }
+    const urls = selectedLink ? [selectedLink] : !retry && this.readPages ? pageUrls(linkText) : [];
     // An edited branch may have removed or replaced links.
     const saved = this.branchPages;
     this.branchPages = undefined;
@@ -156,7 +161,7 @@ export class Conversation {
           !message.parts.some(
             (part) =>
               part.type === "dynamic-tool" ||
-              ((part.type === "text" || part.type === "reasoning") && part.text),
+              (part.type === "text" && part.text) || (part.type === "reasoning" && part.state === "streaming"),
           )
         )
           continue;

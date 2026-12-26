@@ -5,7 +5,7 @@ export type ChatDraft = ChatContext & { text: string };
 export type Drafts = Map<string, ChatDraft>;
 
 export function mentionQuery(text: string, caret: number) {
-  const match = text.slice(0, caret).match(/(?:^|\s)@([^\s@]*(?: [^\s@]+){0,4} ?)$/u);
+  const match = text.slice(0, caret).match(/(?:^|\s)@([^\s@]*(?: [^\s@]+)* ?)$/u);
   return match ? { start: caret - match[1].length - 1, end: caret, query: match[1] } : undefined;
 }
 
@@ -28,7 +28,7 @@ export function changeText(draft: ChatDraft, text: string): ChatDraft {
 
 export function insertMention(draft: ChatDraft, range: { start: number; end: number }, option: MentionOption) {
   const { pluginId, tool, title } = option;
-  const token = option.item ? "@current" : "@" + title;
+  const token = "@" + (option.item?.title ?? title);
   const start = range.start;
   const end = start + token.length;
   const tail = draft.text.slice(range.end);
@@ -44,6 +44,7 @@ export function unavailable(mentions: ChatMention[] | undefined, options: Mentio
 const usageKey = (o: Pick<ChatMention, "pluginId" | "tool">) => "mention:" + o.pluginId + ":" + (o.tool ?? "");
 export function recordUsage(mentions: ChatMention[]) {
   for (const m of mentions) {
+    if (m.item) continue;
     const key = usageKey(m);
     try { localStorage.setItem(key, String(Math.min(999, Number(localStorage.getItem(key)) + 1))); }
     catch { /* Storage is optional. */ }

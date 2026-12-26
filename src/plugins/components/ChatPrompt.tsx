@@ -1,6 +1,6 @@
 import { ArrowUp, Paperclip, Square } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ChatView, ChatTextFile } from "@beam/plugin-sdk";
+import type { ChatMention, ChatView, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "../../ai/broker";
 import { changeText, fileAccept, insertMention, mentionQuery, readTextFiles, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
 import { ignoreKey } from "../../useLauncherFocus";
@@ -9,9 +9,8 @@ import { InlineAction } from "./InlineAction";
 import { FileChips, FilePreview, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
 import type { Dispatch, Run } from "./ViewTools";
 
-export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, drafts, initialDraft, ai, onDirty }: {
+export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDraft, ai, onDirty }: {
   onDirty: (id?: string) => void;
-  composerRef?: (node: HTMLFormElement | null) => void;
   view: ChatView; run: Run; dispatch: Dispatch; lockButton?: ReactNode;
   drafts: Drafts; initialDraft?: ChatDraft; ai?: AiComposer;
 }) {
@@ -28,11 +27,16 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
   const listId = useId();
   const { stopAction } = view;
   const { text, textFiles = [], mentions = [] } = draft;
-  const catalog = useMentionCatalog(ai, id, !!range || !!mentions.length);
-  const options = range && catalog.options ? searchOptions(catalog.options, range.query, ai?.pluginId) : [];
+  const catalog = useMentionCatalog(ai, id, !!range || !!mentions.length, range?.query);
+  const options = range && catalog.options ? searchOptions([...catalog.rows, ...catalog.options], range.query, ai?.pluginId) : [];
   const index = Math.min(active, Math.max(0, options.length - 1));
-  const missing = catalog.options && unavailable(mentions, catalog.options);
-  const blocked = !!missing || (!!mentions.length && !catalog.options) || reading;
+  const [stale, setStale] = useState<ChatMention>();
+  const [checking, setChecking] = useState(false);
+  const validation = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => validation.current?.abort(), [id, ai?.excluded]);
+  const missing = (stale && mentions.includes(stale) ? stale : undefined) ??
+    (catalog.options && unavailable(mentions.filter(m => !m.item), catalog.options));
+  const blocked = checking || !!missing || (!!mentions.length && !catalog.options) || reading;
   const [dragging, setDragging] = useState(false);
   const canAttach = !!ai;
   const dirty = !!(text || textFiles.length || reading);
@@ -53,11 +57,13 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
       else drafts.delete(id);
     }
     setError("");
+    validation.current?.abort();
+    setStale(undefined);
     setDraft(next);
   }
 
   async function attach(files: File[]) {
-    if (!files.length || reading) return;
+    if (!files.length || reading || checking) return;
     setReading(true);
     setRange(undefined);
     try {
@@ -109,8 +115,8 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
     });
   }
 
-  const status = catalog.error ? "Couldn’t load tools." : !catalog.options ? "Finding tools…"
-    : !catalog.options.length ? "No enabled integrations. Check Tools." : "No matching tools";
+  const status = catalog.searching ? "Finding items…" : catalog.itemError ? "Couldn’t load items." : catalog.error ? "Couldn’t load tools." : !catalog.options ? "Finding tools…"
+    : !catalog.options.length ? "No enabled integrations. Check Tools." : "No matching items or tools";
   return <>
     {dragging && <div className="ext-file-drop">Drop text files here</div>}
     {preview && <FilePreview file={preview} close={() => setPreview(undefined)} />}
@@ -121,15 +127,15 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
       <small>Sent to your model and saved with this chat.</small>
     </div>}
     {(error || missing) && <div role="alert" className="ext-file-error">
-      {missing ? <>{missing.item ? "The selected item changed. Select it again" : text.slice(missing.start, missing.end) + " is unavailable. Check Tools"} or{" "}
+      {missing ? <>{missing.item ? "This saved item changed or is unavailable. Select it again" : text.slice(missing.start, missing.end) + " is unavailable. Check Tools"} or{" "}
         <button type="button" className="text-button" onClick={() =>
           edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>remove mention</button>.</> : error}
     </div>}
     <div className="ext-compose-row">
       {range && <MentionMenu id={listId} rows={options} active={index} choose={choose} status={status} />}
       {view.attachAction && <InlineAction action={{ ...view.attachAction, icon: view.attachAction.icon ?? "paperclip" }} run={run} />}
-      <form ref={composerRef} className="ext-prompt" data-dirty={!!(text || textFiles.length) || undefined}
-        data-reading={reading || undefined} onSubmit={event => {
+      <form className="ext-prompt" data-dirty={!!(text || textFiles.length) || undefined}
+        data-reading={reading || undefined} onSubmit={async event => {
           event.preventDefault();
           if (!text.trim() || stopAction || blocked) return;
           const context = ai && (mentions.length || textFiles.length) ? { mentions, textFiles } : undefined;
@@ -137,6 +143,29 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
               new TextEncoder().encode(JSON.stringify({ text, context })).length > view.remainingBytes) {
             setError("This message is too large for the remaining chat. Remove files or start a new chat.");
             return;
+          }
+          const saved = mentions.filter(m => m.item);
+          if (saved.length) {
+            const controller = validation.current = new AbortController();
+            setChecking(true);
+            setError("");
+            try {
+              const groups = [...new Set(saved.map(m => m.pluginId))];
+              for (const pluginId of groups) {
+                const refs = saved.filter(m => m.pluginId === pluginId);
+                const rows = await ai?.session.current?.savedItems(id, controller.signal, "", {
+                  pluginId, ids: refs.map(m => m.item!.id),
+                });
+                if (controller.signal.aborted) return;
+                const invalid = unavailable(refs, rows ?? []);
+                if (invalid) { setStale(invalid); return; }
+              }
+            } catch {
+              if (!controller.signal.aborted) setError("Couldn’t verify saved items. Try again.");
+              return;
+            } finally {
+              setChecking(false);
+            }
           }
           recordUsage(mentions);
           dispatch({ type: "chat_submit", value: text, ...(context && { context }) });
@@ -150,13 +179,13 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
             event.target.value = "";
           }} />
           <button type="button" className="icon-button ext-attach" title="Attach text files" aria-label="Attach text files"
-            disabled={reading} onClick={() => picker.current?.click()}><Paperclip size={16}/></button>
+            disabled={reading || checking} onClick={() => picker.current?.click()}><Paperclip size={16}/></button>
         </>}
         <div className="ext-message-input">
           {!!mentions.length && <div className="ext-mention-mirror" dir="auto" aria-hidden ref={mirror}>
             <MentionText text={text} mentions={mentions} />
           </div>}
-          <textarea ref={input} data-session-id={id} autoFocus dir="auto" aria-label="Message" placeholder={ai?.placeholder ?? view.placeholder ?? "Message…"}
+          <textarea ref={input} readOnly={checking} data-session-id={id} autoFocus dir="auto" aria-label="Message" placeholder={ai?.placeholder ?? view.placeholder ?? "Message…"}
             aria-autocomplete={ai ? "list" : undefined} aria-controls={range ? listId : undefined}
             aria-activedescendant={options.length ? listId + "-" + index : undefined}
             rows={Math.min(5, text.split("\n").length)} value={text}
@@ -175,7 +204,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
               setActive(0);
             }}
             onKeyDown={e => {
-              if (ignoreKey(e)) return;
+              if (ignoreKey(e) || checking) return;
               const field = e.currentTarget;
               if (e.key === "Backspace" && !e.altKey && !e.metaKey && !e.ctrlKey && field.selectionStart === field.selectionEnd) {
                 const token = mentions.find(m => m.end === field.selectionEnd);
@@ -185,6 +214,7 @@ export function ChatPrompt({ composerRef, view, run, dispatch, lockButton, draft
                   return;
                 }
               }
+              if (catalog.searching && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); return; }
               if (range && (e.key === "Escape" || (options.length && ["ArrowUp", "ArrowDown", "Enter", "Tab"].includes(e.key) && !e.shiftKey))) {
                 e.preventDefault();
                 e.stopPropagation();

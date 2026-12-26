@@ -7,7 +7,6 @@ import { useLauncherLock } from "./useLauncherLock";
 import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut, runBoundAction } from "./shortcuts";
 import { canPreview, launcherActions, rowId } from "./launcherActions";
-import { useLauncherSurfaceTransition } from "./useLauncherSurfaceTransition";
 import { createLauncherReset, oneShotArgument, PendingOpen } from "./launcherActivation";
 import { AskAIButton, askShortcut } from "./ai/AskAIButton";
 import { AI_CHAT_ID } from "./ai/access";
@@ -105,7 +104,6 @@ export function App({
   const [error, setError] = useState("");
 
   const launcher = useRef<HTMLElement>(null);
-  const transition = useLauncherSurfaceTransition(launcher);
   const resultsListRef = useRef<HTMLUListElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionPending = useRef(false);
@@ -337,7 +335,6 @@ export function App({
   }
 
   function popPluginView() {
-    transition.capture("composer");
     setViewStack((stack) => stack.slice(0, -1));
     setActionRowId(null);
     setError("");
@@ -354,7 +351,6 @@ export function App({
 
   function openQuickAI() {
     if (!native || prompt || actionPending.current) return;
-    transition.capture("search");
     clearSearch();
     setViewStack([{
       pluginId: AI_CHAT_ID, commandId: "chat", title: "Beam AI", icon: "message-circle",
@@ -410,7 +406,6 @@ export function App({
         if (outcome.value.hide) await commands.hideWindow();
         else showToast("Copied");
       } else if (outcome.kind === "open_view") {
-        transition.capture("search");
         const quickAI = outcome.value.plugin_id === AI_CHAT_ID;
         clearSearch();
         setViewStack((stack) => [
@@ -498,7 +493,7 @@ export function App({
   }
 
   const actionPlugin = actionItem && "plugin" in actionItem && actionItem.plugin !== "core" ? actionItem : undefined;
-  const widgetActions = useWidgetActions(actionPlugin?.plugin, actionPlugin?.version, closeMenu, showToast);
+  const widgetActions = useWidgetActions(actionPlugin?.plugin, actionPlugin?.version, showToast);
   function previewItem(item: SearchItem) {
     closeMenu();
     setPreview(item);
@@ -603,7 +598,6 @@ export function App({
               key={activePlugin.pluginId + "/" + activePlugin.commandId + ":" + viewStack.length}
               guardHandoff={guardHandoff}
               onSideChat={setSideChat}
-              composerRef={transition.composerRef}
               target={activePlugin}
               revision={pluginRevisions[activePlugin.pluginId] ?? 0}
               summonTick={summonTick}
@@ -618,7 +612,7 @@ export function App({
           <FilePreview file={preview} back={backToSearch} open={() => void execute("open", preview)} />
         ) : (
           <>
-        <div className="search-field" ref={transition.searchRef}>
+        <div className="search-field">
           <span className="search-logo" aria-hidden="true">
             <span className="search-logo-glyph" />
           </span>

@@ -1,0 +1,400 @@
+use super::layout::*;
+use super::*;
+
+pub(super) fn read(db: &Database) -> rusqlite::Result<Vec<Group>> {
+    let mut stmt = db.0.prepare(
+        "SELECT g.id,g.vertical,g.far_edge,g.x,g.y,m.plugin,m.widget
+         FROM widget_groups g JOIN widget_group_members m ON g.id=m.group_id
+         ORDER BY g.id,m.ordinal",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut groups = Vec::new();
+    let mut previous = None;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        if previous != Some(id) {
+            groups.push(Group {
+                edge: Edge {
+                    vertical: row.get(1)?,
+                    far: row.get(2)?,
+                },
+                anchor: Point::new(row.get(3)?, row.get(4)?),
+                members: Vec::new(),
+            });
+            previous = Some(id);
+        }
+        groups.last_mut().unwrap().members.push(format!(
+            "{PREFIX}{}:{}",
+            row.get::<_, String>(5)?,
+            row.get::<_, String>(6)?
+        ));
+    }
+    Ok(groups)
+}
+
+fn key(label: &str) -> (&str, &str) {
+    // Labels come exclusively from saved placements.
+    label[PREFIX.len()..].split_once(':').unwrap()
+}
+
+// Membership, order and individual fallback positions must survive a restart together.
+pub(super) fn write(
+    db: &Database,
+    before: &[Group],
+    after: &[Group],
+    tiles: &Tiles,
+) -> rusqlite::Result<()> {
+    let tx = db.0.unchecked_transaction()?;
+    for group in before.iter().filter(|g| !after.contains(g)) {
+        let (plugin, widget) = key(&group.members[0]);
+        tx.execute(
+            "DELETE FROM widget_groups WHERE id=(
+                SELECT group_id FROM widget_group_members WHERE plugin=?1 AND widget=?2
+             )",
+            params![plugin, widget],
+        )?;
+    }
+    for group in after
+        .iter()
+        .filter(|g| g.members.len() > 1 && !before.contains(g))
+    {
+        tx.execute(
+            "INSERT INTO widget_groups(vertical,far_edge,x,y) VALUES (?1,?2,?3,?4)",
+            params![
+                group.edge.vertical,
+                group.edge.far,
+                group.anchor.x,
+                group.anchor.y
+            ],
+        )?;
+        let id = tx.last_insert_rowid();
+        for (ordinal, label) in group.members.iter().enumerate() {
+            let (plugin, widget) = key(label);
+            tx.execute(
+                "INSERT INTO widget_group_members(plugin,widget,ordinal,group_id) VALUES (?1,?2,?3,?4)",
+                params![plugin,widget,ordinal as i64,id],
+            )?;
+        }
+    }
+    for (label, rect) in tiles {
+        let (plugin, widget) = key(label);
+        tx.execute(
+            "UPDATE widget_placements SET x=?3,y=?4 WHERE plugin=?1 AND widget=?2 AND hidden=0",
+            params![plugin, widget, rect.x, rect.y],
+        )?;
+    }
+    tx.commit()
+}
+
+pub(super) struct Desktop {
+    placements: Vec<Placement>,
+    pub groups: Vec<Group>,
+    pub cards: Cards,
+    windows: HashMap<String, WebviewWindow>,
+}
+
+impl Desktop {
+    pub fn capture(app: &AppHandle, pending: Option<&str>) -> Result<Self, String> {
+        let (placements, groups) = {
+            let index = app.state::<Index>();
+            let db = index.db.lock().unwrap();
+            (
+                saved(&db).map_err(error_message)?,
+                read(&db).map_err(error_message)?,
+            )
+        };
+        let mut cards = Cards::new();
+        let mut windows = HashMap::new();
+        for p in placements.iter().filter(|p| !p.hidden) {
+            let label = p.label();
+            let Some(w) = app.get_webview_window(&label) else {
+                continue;
+            };
+            if Some(label.as_str()) != pending && !w.is_visible().map_err(error_message)? {
+                continue;
+            }
+            let Some(monitor) = w
+                .current_monitor()
+                .map_err(error_message)?
+                .or(w.primary_monitor().map_err(error_message)?)
+            else {
+                continue;
+            };
+            let rect = Rect::new(
+                w.outer_position().map_err(error_message)?,
+                w.outer_size().map_err(error_message)?,
+            );
+            cards.insert(
+                label.clone(),
+                Card {
+                    rect,
+                    size: if collapsed(&w).map_err(error_message)? {
+                        ICON
+                    } else {
+                        expanded_size(p.small)
+                    },
+                    screen: Screen::new(&monitor),
+                },
+            );
+            windows.insert(label, w);
+        }
+        Ok(Self {
+            placements,
+            groups,
+            cards,
+            windows,
+        })
+    }
+
+    pub fn preview(&self, labels: &[String], active: bool) {
+        for label in labels {
+            if let Some(w) = self.windows.get(label) {
+                let _ = w.emit_to(label, "beam://widget-snap", active);
+            }
+        }
+    }
+
+    pub fn place(&self, tiles: &Tiles, scale: f64) -> Result<(), String> {
+        for (label, rect) in tiles {
+            let w = &self.windows[label];
+            #[cfg(target_os = "macos")]
+            let point = rect.point().to_logical::<f64>(scale);
+            #[cfg(not(target_os = "macos"))]
+            let point = {
+                let _ = scale;
+                rect.point()
+            };
+            w.set_position(point).map_err(error_message)?;
+        }
+        Ok(())
+    }
+
+    pub fn commit(&self, app: &AppHandle, groups: &[Group], tiles: &Tiles) -> Result<(), String> {
+        {
+            let index = app.state::<Index>();
+            let db = index.db.lock().unwrap();
+            if saved(&db).map_err(error_message)? != self.placements
+                || read(&db).map_err(error_message)? != self.groups
+            {
+                return Err("Widget layout changed.".into());
+            }
+            write(&db, &self.groups, groups, tiles).map_err(error_message)?;
+        }
+        for (id, w) in &self.windows {
+            let grouped = groups.iter().any(|g| g.contains(id));
+            let _ = w.emit_to(id, "beam://widget-grouped", grouped);
+        }
+        Ok(())
+    }
+
+    fn obstacles(
+        &self,
+        screen: Screen,
+        updates: &Tiles,
+        exclude: impl Fn(&str) -> bool,
+    ) -> Vec<Rect> {
+        self.cards
+            .iter()
+            .filter(|(id, c)| !exclude(id) && c.screen.area == screen.area)
+            .map(|(id, c)| {
+                updates
+                    .iter()
+                    .find(|(k, _)| k == id)
+                    .map_or(c.rect, |(_, r)| *r)
+            })
+            .collect()
+    }
+
+    // Detaching through the header and pulling a single member out share this
+    // path. Compact the original line first, then find room for the freed card.
+    pub fn detach(&self, app: &AppHandle, label: &str, drop: Card) -> Result<(), String> {
+        let mut groups = self.groups.clone();
+        let Some(i) = groups.iter().position(|g| g.contains(label)) else {
+            return Ok(());
+        };
+        let group = &mut groups[i];
+        group.members.retain(|id| id != label);
+        let mut tiles = Vec::new();
+        if let Some(first) = group.members.iter().find_map(|id| self.cards.get(id)) {
+            let screen = first.screen;
+            // Detaching an end shouldn't swap a pair of widgets. Keep the
+            // remaining leading card in place and only close interior gaps.
+            group.anchor = group.edge.anchor(first.rect);
+            let mut rest = group.tiles(&self.cards, screen.scale);
+            if fit(&mut rest, screen.area) {
+                group.anchor = group.edge.anchor(rest[0].1);
+                self.place(&rest, screen.scale)?;
+                tiles = rest;
+            }
+        }
+        let obstacles = self.obstacles(drop.screen, &tiles, |id| id == label);
+        let rect = drop
+            .rect
+            .vacant(drop.screen.area, &obstacles, gap(drop.screen.scale));
+        let detached = vec![(label.to_string(), rect)];
+        self.place(&detached, drop.screen.scale)?;
+        tiles.extend(detached);
+        groups.retain(|g| g.members.len() > 1);
+        self.commit(app, &groups, &tiles)
+    }
+}
+
+// Reflow visible members after a size, visibility, provider or monitor change.
+// Window movement and header changes never need to restart a plugin worker.
+pub(super) fn reflow(
+    app: &AppHandle,
+    changed: Option<&str>,
+    pending: Option<&str>,
+) -> Result<(), String> {
+    let desk = Desktop::capture(app, pending)?;
+    if let Some(label) = pending {
+        if snap::attach_on_enable(app, &desk, label)? {
+            return Ok(());
+        }
+    }
+    let screens = app.available_monitors().map_err(error_message)?;
+    let primary = app.primary_monitor().map_err(error_message)?;
+    let mut updates = Vec::new();
+    let mut groups = desk.groups.clone();
+    for group in &mut groups {
+        let Some(m) = screens
+            .iter()
+            .find(|m| Screen::new(m).area.contains(group.anchor))
+            .or(primary.as_ref())
+        else {
+            continue;
+        };
+        let screen = Screen::new(m);
+        let mut tiles = group.tiles(&desk.cards, screen.scale);
+        if tiles.is_empty() {
+            continue;
+        }
+        let mut obstacles = desk.obstacles(screen, &updates, |id| {
+            group.contains(id) || Some(id) == changed
+        });
+        if fit(&mut tiles, screen.area) {
+            // A resize or a returning member may need more space than before.
+            let b = bounds(&tiles);
+            if tiles
+                .iter()
+                .any(|(_, r)| obstacles.iter().any(|o| o.overlaps(*r)))
+            {
+                let room = b.vacant(screen.area, &obstacles, gap(screen.scale));
+                shift(&mut tiles, room.x - b.x, room.y - b.y);
+            }
+            group.anchor = group.edge.anchor(tiles[0].1);
+        } else {
+            // A smaller replacement display might not fit the saved line.
+            // Keep each header reachable and preserve the line for restoration.
+            for (_, rect) in &mut tiles {
+                *rect = rect.vacant(screen.area, &obstacles, gap(screen.scale));
+                obstacles.push(*rect);
+            }
+        }
+        tiles.retain(|(id, r)| desk.cards[id].rect.point() != r.point());
+        desk.place(&tiles, screen.scale)?;
+        updates.extend(tiles);
+    }
+    if let Some(id) = changed {
+        if let Some(card) = desk
+            .cards
+            .get(id)
+            .filter(|_| !groups.iter().any(|g| g.contains(id)))
+        {
+            let obstacles = desk.obstacles(card.screen, &updates, |k| k == id);
+            let rect = card
+                .rect
+                .vacant(card.screen.area, &obstacles, gap(card.screen.scale));
+            if rect != card.rect {
+                let tile = vec![(id.to_owned(), rect)];
+                desk.place(&tile, card.screen.scale)?;
+                updates.extend(tile);
+            }
+        }
+    }
+    desk.commit(app, &groups, &updates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn groups_survive_reopen_and_visibility_changes_and_dissolve_on_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        let db = Database::open(&path).unwrap();
+        db.0.execute_batch("INSERT INTO widget_placements(plugin,widget,small) VALUES ('one','a',1),('two','b',1),('two','c',1);").unwrap();
+        assert!(read(&db).unwrap().is_empty());
+        let group = Group {
+            members: vec![
+                "widget-one:a".into(),
+                "widget-two:b".into(),
+                "widget-two:c".into(),
+            ],
+            edge: Edge {
+                vertical: true,
+                far: true,
+            },
+            anchor: Point::new(500, 50),
+        };
+        let original = vec![group.clone()];
+        let mut cards = Cards::new();
+        for id in &group.members {
+            let area = Rect {
+                x: 0,
+                y: 0,
+                w: 1600,
+                h: 1000,
+            };
+            cards.insert(
+                id.clone(),
+                Card {
+                    size: SMALL,
+                    rect: area,
+                    screen: Screen { area, scale: 1. },
+                },
+            );
+        }
+        write(&db, &[], &original, &group.tiles(&cards, 1.)).unwrap();
+        let mut rows = saved(&db).unwrap();
+        assert_eq!(rows[1].y, Some(236));
+        save_change(&db, rows.remove(1), WidgetChange::Hide, false).unwrap();
+        drop(db);
+        let db = Database::open(&path).unwrap();
+        assert_eq!(read(&db).unwrap(), original);
+        let mut changed = group.clone();
+        changed.anchor.x = 680;
+        write(
+            &db,
+            &original,
+            &[changed.clone()],
+            &changed.tiles(&cards, 1.),
+        )
+        .unwrap();
+        let updated = read(&db).unwrap();
+        assert_eq!(updated, vec![changed.clone()]);
+        changed.members.push("widget-unknown:stale".into());
+        assert!(write(&db, &updated, &[changed], &vec![]).is_err());
+        assert_eq!(read(&db).unwrap(), updated);
+        save_change(
+            &db,
+            saved(&db).unwrap().remove(1),
+            WidgetChange::Reset,
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            read(&db).unwrap()[0].members,
+            ["widget-one:a", "widget-two:c"]
+        );
+        db.0.execute("DELETE FROM widget_placements WHERE plugin='two'", [])
+            .unwrap();
+        assert!(read(&db).unwrap().is_empty());
+        assert_eq!(
+            db.0.query_row("SELECT count(*) FROM widget_groups", [], |r| r
+                .get::<_, i32>(0))
+                .unwrap(),
+            0
+        );
+    }
+}

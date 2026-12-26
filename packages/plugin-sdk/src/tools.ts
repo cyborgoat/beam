@@ -54,7 +54,11 @@ export function checkArguments(
   }
 }
 
-export function registerTools(tools: Record<string, ToolDefinition>) {
+export type MentionItem = { id: string; title: string; detail?: string };
+export type MentionItems = (request: { query: string; ids?: string[] }, ctx: ToolContext) =>
+  Promise<MentionItem[]> | MentionItem[];
+
+export function registerTools(tools: Record<string, ToolDefinition>, mentionItems?: MentionItems) {
   let active: MessagePort | undefined;
   if (typeof globalThis.addEventListener !== "function") return () => {};
   globalThis.addEventListener("message", (event: MessageEvent) => {
@@ -96,8 +100,16 @@ export function registerTools(tools: Record<string, ToolDefinition>) {
             "io.modelcontextprotocol/serverInfo": { name: event.data.name, version: event.data.version },
           },
           supportedVersions: [version],
-          capabilities: { tools: { listChanged: true } },
+          capabilities: { tools: { listChanged: true }, ...(mentionItems && { mentionItems: true }) },
         });
+      if (method === "beam/mentionItems" && mentionItems) {
+        try {
+          const items = await mentionItems({ query: params.query, ids: params.ids }, ctx);
+          return done({ items });
+        } catch {
+          return fail(-32603, "Items unavailable");
+        }
+      }
       if (method === "tools/list")
         return done({
           tools: Object.entries(tools).map(([name, t]) => ({

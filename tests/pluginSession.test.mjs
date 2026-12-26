@@ -323,6 +323,9 @@ test("side chat discovers third-party tools and only narrows global access", asy
         assert.equal(runs[0].count, 2);
         assert.ok(Number.isFinite(runs[0].startedAt));
         assert.equal(runs[1], undefined);
+        const [clock] = await request({ type: "execute", calls: [{ id: "clock", name: "get_current_time", args: "{}" }] });
+        assert.match(clock.value.time, /^\d{2}:\d{2}:\d{2}$/);
+        assert.equal(clock.value.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
       }
       return result;
     } finally {
@@ -332,7 +335,7 @@ test("side chat discovers third-party tools and only narrows global access", asy
   const catalog = await list();
   assert.deepEqual(loaded, ["board", "mail"]);
   assert.deepEqual(catalog.activePlugin, { id: "board", name: "BOARD", view: "table" });
-  assert.deepEqual(catalog.definitions.map(d => d.function.name), ["board__find", "mail__find", "suggest_open"]);
+  assert.deepEqual(catalog.definitions.map(d => d.function.name), ["get_current_time", "board__find", "mail__find", "suggest_open"]);
   assert.doesNotMatch(JSON.stringify(catalog.definitions), /(board|manual|muted|disabled)\/show/);
   const suggestions = () => mentionCatalog(new AbortController().signal,
     { pluginId: "mail", view: "list", excluded: new Set(["muted"]) });
@@ -457,6 +460,27 @@ test("widget cleanup handles cancellation, deadlines, unreadable replies and fai
   globalThis.Worker = class { constructor() { throw Error("startup failed"); } };
   await assert.rejects(runWidget(input, new AbortController().signal), /startup failed/);
   assert.equal(revoke.mock.callCount(), 5);
+});
+
+test("widget actions share a row and remain individually searchable", async t => {
+  const server = await fixture(t);
+  const { panelRows } = await server.ssrLoadModule("/src/ActionPanel.tsx");
+  const actions = ["Overview", "Activity"].flatMap((title, i) => {
+    const widget = { title, visibility_id: "visible" + i, pin_id: "pin" + i };
+    return [
+      { widget, id: widget.visibility_id, label: (i ? "Show " : "Hide ") + title + " Widget" },
+      { widget, id: widget.pin_id, label: "Pin " + title + " Widget on Top" },
+    ];
+  });
+  for (const query of ["", "widgets"]) {
+    assert.deepEqual(panelRows(actions, query).map(row => [row.id, row.pin.id]),
+      [["visible0", "pin0"], ["visible1", "pin1"]]);
+  }
+  assert.equal(panelRows(actions, "overview")[0].pin, actions[1]);
+  assert.deepEqual(panelRows(actions, "pin"), [actions[1], actions[3]]);
+  assert.deepEqual(panelRows(actions, "hide"), [actions[0]]);
+  assert.deepEqual(panelRows(actions, "show"), [actions[2]]);
+  assert.deepEqual(panelRows(actions.slice(1), "")[0], actions[1]);
 });
 
 test("launcher shortcuts and Actions use the same result and respect pending searches", async t => {

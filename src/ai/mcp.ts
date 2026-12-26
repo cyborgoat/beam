@@ -1,7 +1,7 @@
 import { SandboxWorker } from "../plugins/sandbox";
 import { commands } from "../bindings";
 import { agentRequest, type Provider } from "./access";
-import { checkArguments, type ToolDefinition, type ToolField, type ToolResult } from "@beam/plugin-sdk";
+import { checkArguments, type MentionItem, type ToolDefinition, type ToolField, type ToolResult } from "@beam/plugin-sdk";
 
 export type Spec = {
   name: string;
@@ -12,7 +12,8 @@ export type Spec = {
 };
 type Reply = {
   supportedVersions?: string[];
-  capabilities?: { tools?: object };
+  capabilities?: { tools?: object; mentionItems?: boolean };
+  items?: MentionItem[];
   tools: Spec[];
   isError?: boolean;
   content?: { text: string }[];
@@ -65,7 +66,7 @@ export async function connection(provider: Provider, scope: Scope) {
     { type: "beam.mcp", name: id, version: bundle.version, preferences: bundle.preferences },
     [port2],
   );
-  async function read(req: Read, overlay: Overlay) {
+  async function read(req: Read, overlay: Overlay, methodRefresh: boolean) {
     await agentRequest("check", null, provider, profile);
     signal.throwIfAborted();
     if (req.kind === "get" && typeof req.key === "string") {
@@ -76,7 +77,7 @@ export async function connection(provider: Provider, scope: Scope) {
     if (req.kind === "inspect_folder") return agentRequest("folder", req, provider, profile);
     if (req.kind === "search" && typeof req.query === "string" && req.query.length <= 512)
       return JSON.parse(
-        await commands.pluginNotes(id, revision, { kind: "search", query: req.query, refresh: true }),
+        await commands.pluginNotes(id, revision, { kind: "search", query: req.query, refresh: methodRefresh }),
       );
     if (req.kind === "read_document" && typeof req.id === "string")
       return JSON.parse(await commands.pluginNotes(id, revision, { kind: "read_document", id: req.id }));
@@ -101,9 +102,9 @@ export async function connection(provider: Provider, scope: Scope) {
         } else resolve(result);
       }
       port1.onmessage = async ({ data }) => {
-        if (data?.read && method === "tools/call" && ++reads <= 32) {
+        if (data?.read && (method === "tools/call" || method === "beam/mentionItems") && ++reads <= 32) {
           try {
-            const value = await read(data.read, overlay);
+            const value = await read(data.read, overlay, method === "tools/call" || data.read.refresh === true);
             if (pending === finish) port1.postMessage({ seq: data.seq, value });
           } catch (e) {
             if (pending === finish) port1.postMessage({ seq: data.seq, error: String(e) });
@@ -141,6 +142,19 @@ export async function connection(provider: Provider, scope: Scope) {
   }
   return {
     tools,
+    async items(query: string, ids?: string[]) {
+      if (info.capabilities?.mentionItems !== true) return [];
+      const { items } = await rpc("beam/mentionItems", { query: query.slice(0, 512), ids });
+      if (!Array.isArray(items) || items.length > (ids?.length ?? 40)) throw Error("Invalid matches");
+      const seen = new Set<string>();
+      const valid = (s: unknown, max: number) => typeof s === "string" && s.trim() && s.length <= max && !/[\r\n\0]/.test(s);
+      return items.filter(item => {
+        if (!item || !valid(item.id, 256) || !valid(item.title, 512) || seen.has(item.id) ||
+            (item.detail !== undefined && !valid(item.detail, 256))) return false;
+        seen.add(item.id);
+        return true;
+      });
+    },
     async call(tool: Spec, args: unknown, overlay: Overlay) {
       checkArguments(tool.inputSchema, args);
       return rpc("tools/call", { name: tool.name, arguments: args }, overlay);

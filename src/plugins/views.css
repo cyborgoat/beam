@@ -599,7 +599,14 @@
 .ext-grid button span:last-child { width: 100%; min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .ext-grid button:hover, .ext-table tbody tr:hover { background: var(--raised); }
 .ext-grid button[aria-current=true], .ext-table tr[aria-current=true] { background: var(--selected); }
-.ext-calendar > .ext-scroll { min-width: 0; }
+.ext-calendar {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.ext-calendar > .ext-scroll { overscroll-behavior: contain; }
+.ext-calendar .ext-list { overflow: visible; }
 .ext-table.ext-scroll { overflow: auto; }
 .ext-table table { width: 100%; border-spacing: 0; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ext-table :is(td,th) { padding: 7px 14px; border-bottom: 1px solid var(--divider); white-space: nowrap; }

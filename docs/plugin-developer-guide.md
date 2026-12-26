@@ -143,7 +143,7 @@ defineWidget("overview", {
 });
 ```
 
-The synchronous handler receives the raw record or `null`, `size` (`small` or `medium`) and the plugin’s toggle, select and number preferences. Return plain text, progress from 0 to 1, or rows with unique IDs and titles. Limit rows to three for Small and five for Medium. An optional `summary` appears in the header. Row `open` and footer `primary` and `secondary` links use a label, an enabled command ID from the same plugin and an optional argument accepted by that command.
+The synchronous handler receives the raw record or `null`, `size` (`small` or `medium`) and the plugin’s toggle, select and number preferences. Return plain text, progress from 0 to 1, or rows with unique IDs and titles. When `context.page` is present, return up to `page.limit` rows starting at `page.offset` in stable order and set `hasMore` when another page exists. Beam scrolls rows and loads more near the bottom. For older hosts, omit new fields and limit rows to three for Small and five for Medium. An optional `summary` appears in the header. Row `open` and footer `primary` and `secondary` links use a label, an enabled command ID from the same plugin and an optional argument accepted by that command.
 
 To offer completion, set a row’s `complete` to `{ label: "Complete" }` with optional `confirm` text. Implement `complete(context, rowId)` to return a replacement string for the same key. Revalidate the row and preserve other data. Beam rejects stale writes. Handle `agent_data_change` in open commands to reload saved data while preserving unsaved edits.
 
@@ -487,6 +487,10 @@ Keep note search inside the plugin. A command can use `ctx.argument` as the init
 - With `trackSelection`, set `trackSelection: true` on a list to receive `selection_change` without displaying a split preview.
 - With `formOutputs`, supply `FormView.outputs` as rows with `label`, `value`, optional `highlighted` and optional `action`. Each action renders its icon or label and dispatches the usual action event.
 
+### Item context menus
+
+Beam uses the row’s primary, additional, open and trailing actions on lists, calendars, grids and tables. Give each action a unique ID. Groups, keyboard shortcuts, destructive styling and confirmation apply to the menu too. View-wide actions remain in Actions. Right-clicking a selected group offers its batch actions.
+
 ### Color fields
 
 A form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336699" }`. Supply six hexadecimal digits prefixed with `#`. Beam renders a swatch, channel-colored sliders and editable RGB numbers. Changes arrive through `form_change` as six-digit hex colors.
@@ -495,7 +499,9 @@ A form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336
 
 Beam adds **Quick AI** and **⌘J / Ctrl+J** to plugin views that declare tools, including detached editors. The host owns the side chat, model connection, approvals and history. Picker views are excluded. No extra command or keyboard handler is needed.
 
-The chat composer discovers plugins and actions through `tools/list`. Give each tool an optional `title` for the inline mention and `aliases` for additional search terms. The SDK emits the title and `_meta["beam.x21labs.com/aliases"]`. Beam falls back to the tool name and keeps the original MCP identifier for execution. Opening the picker may briefly start a tool worker without calling an action.
+The chat composer discovers plugins and actions through `tools/list`. Give each tool an optional `title` for the inline mention and `aliases` for additional search terms. The SDK emits the title and `_meta["beam.x21labs.com/aliases"]`. Beam falls back to the tool name and keeps the original MCP identifier for execution. Tool discovery does not execute actions.
+
+For saved item mentions, pass an optional asynchronous `mentionItems({ query, ids }, ctx)` to `definePlugin` alongside `tools`. Search saved data across filters and return up to 40 matches as `{ id, title, detail? }`. Use the same string IDs your tools return as `id` and accept as the `id` argument. Beam converts them to temporary references for the model. When `ids` is supplied, return those records by ID regardless of query or ranking so Beam can verify the selection. Omit missing items. This local lookup has read-only access. Keep secrets, drafts and document bodies out of suggestions.
 
 After a successful tool write, Beam sends an optional `{ type: "agent_data_change" }` event to open views of the affected plugin. Each successful write triggers a refresh immediately. For notes, the optional `documents` map links previous document IDs to their current IDs, or `null` after removal. A folder operation can affect several IDs. In `onEvent`, reload the saved data from your own storage, preserve search and selection where possible, and check for conflicts before replacing a draft. The event has no model or conversation data.
 

@@ -14,7 +14,11 @@ Beam is under development. Apple hasn’t notarized the Mac app, and the Windows
 
 ## Where is my desktop widget?
 
-Open [Settings → Widgets](plugins.md#desktop-widgets) and expand the plugin. If widgets are temporarily hidden, choose **Show All**. Make sure the plugin and widget are on. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. Expand the widget and choose **Reset Position** if it was on another monitor.
+Open [Settings → Widgets](plugins.md#desktop-widgets) and expand the plugin. If widgets are temporarily hidden, choose **Show All**. Make sure the plugin and widget are on. If you see a small icon with the widget’s initial, click it to expand the card. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. Expand the widget and choose **Reset Position** if it was on another monitor.
+
+## How do I stack widgets?
+
+When you turn on a widget, Beam restores its place in a saved group or connects it to the nearest widget or group with room on that display. To stack widgets manually, drag one above or below another and release when both glow. Drag either header to move the stack. You can also form horizontal rows. To separate a widget, click its chain button or hold Option on Mac or Alt on Windows while starting a drag. Hiding a widget temporarily closes the gap and preserves its place.
 
 ## Do reminders work with Beam hidden?
 
@@ -112,6 +116,6 @@ Open **… → Chat History → Archived** under the same Beam AI profile and ch
 
 Your provider receives conversation text and attached filenames and contents, including on follow-ups. Enabled tools also share definitions, command names and potentially private results without another prompt. Edits still require review. [Check what your provider receives](ai-chat.md#what-your-provider-receives) before sharing sensitive data.
 
-**Tools** in the launcher or Beam AI window applies across chats and profiles. The [plugin side panel](ai-chat.md#quick-ai-inside-a-plugin) can narrow access per chat. It excludes unsaved work and sends a saved item’s title and ID only with `@current`.
+**Tools** in the launcher or Beam AI window applies across chats and profiles. The [plugin side panel](ai-chat.md#quick-ai-inside-a-plugin) can narrow access per chat. Type `@` in the panel to search saved items in supported plugins. Selecting an item shares its title and a temporary reference when you send. Unsaved edits stay in the editor.
 
 [Clearing local history](ai-chat.md#turn-off-access-or-clear-history) keeps your connections. It cannot erase provider copies.

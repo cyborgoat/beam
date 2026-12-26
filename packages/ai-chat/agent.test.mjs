@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Conversation, textOf } from "./src/chat.ts";
+import { restoreMessages, References } from "./src/privacy.ts";
+import { localClock } from "./src/clock.ts";
 import { liveTransport } from "./src/live.ts";
 
 const cfg = { model: "fixture", endpoint: "https://example.invalid/chat/completions" };
@@ -46,7 +48,7 @@ test("agent preserves provider IDs, returns approved results once and saves only
         if (!step++) {
           const body =
             [
-              { id: "id-1", index: 0, function: { name: "test__", arguments: '{"id":' } },
+              { id: "id-1", index: 0, function: { name: "test__", arguments: '{"query":' } },
               { index: 0, function: { name: "read", arguments: '"opaque"}' } },
             ]
               .map(
@@ -69,7 +71,7 @@ test("agent preserves provider IDs, returns approved results once and saves only
           closed = true;
         },
         execute: async (calls) => {
-          assert.deepEqual(calls, [{ id: "id-1", name: "test__read", args: '{"id":"opaque"}' }]);
+          assert.deepEqual(calls, [{ id: "id-1", name: "test__read", args: '{"query":"opaque"}' }]);
           return [{ summary: "Read once", value: { body: "private" } }];
         },
       }),
@@ -105,7 +107,8 @@ test("an unsupported model gets one clean chat fallback", async () => {
   );
   await chat.send("Hello");
   assert.equal(chat.error, undefined);
-  assert.deepEqual(seen[1].messages, [{ role: "user", content: "Hello" }]);
+  assert.match(seen[1].messages[0].content, /Local clock/);
+  assert.deepEqual(seen[1].messages.slice(1), [{ role: "user", content: "Hello" }]);
   assert.equal(seen[1].tools, undefined);
 });
 
@@ -165,8 +168,8 @@ test("retry after a write only retries the answer, without forwarding local summ
     execute: async () => { calls++; return [{ summary: "Local title", value: { applied: true } }]; },
     close() {},
   })), () => {});
-  await chat.send("@current edit", { mentions: [{start:0, end:8, pluginId:"board", item:{id:"42",title:"Item"}}] });
-  assert.match(requests[0].messages.at(-1).content, /"id":"42"/);
+  await chat.send("@Item edit", { mentions: [{start:0, end:5, pluginId:"board", item:{id:"42",title:"Item"}}] });
+  assert.match(requests[0].messages.at(-1).content, /"id":"beam_ref_1"/);
   assert.equal(chat.retryId, "user-0");
   await chat.retry(chat.retryId);
   assert.equal(calls, 1);
@@ -175,4 +178,60 @@ test("retry after a write only retries the answer, without forwarding local summ
   assert.equal(chat.messages.length, 2);
   assert.equal(textOf(chat.messages[1]), "Finished.");
   assert.equal(chat.messages[1].parts[0].type, "dynamic-tool");
+});
+
+test("local clock and temporary references survive tool execution without leaking in split deltas", async () => {
+  const requests = [];
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    if (requests.length === 1) return reply({ tool_calls: [
+      { id: "call_abc", function: { name: "board__read", arguments: '{"id":"beam_ref_1"}' } },
+    ] });
+    for (const content of ["<thi", "nk>private scratch</think>See beam_", "ref_1, board__", "read, call_abc."]) {
+      options.onChunk("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n");
+    }
+    options.onChunk("data: [DONE]\n\n");
+    return { status: 200, body: "" };
+  }, cfg, () => ({
+    list: async () => [{ function: { name: "board__read" } }],
+    execute: async ([call]) => {
+      assert.equal(JSON.parse(call.args).id, "opaque-771");
+      return [{ summary: "Read", value: { id: "opaque-771", title: "Report" } }];
+    }, close() {},
+  })), () => {});
+  await chat.send("@Report", { mentions: [{start:0,end:7,pluginId:"board",item:{id:"opaque-771",title:"Report"}}] });
+  assert.equal(chat.error, undefined);
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].messages[0].content, /"time":"\d\d:\d\d:\d\d".*"timeZone":.*"utcOffset":/);
+  assert.doesNotMatch(JSON.stringify(requests), /opaque-771/);
+  assert.equal(textOf(chat.messages[1]), "See Report, the action, the action.");
+});
+
+test("clock reports local midnight and the date on both sides of a day boundary", () => {
+  const time = new Date(2026, 11, 31, 23, 59, 59);
+  assert.equal(localClock(time).time, "23:59:59");
+  time.setSeconds(60);
+  assert.equal(localClock(time).date, "2027-01-01");
+  assert.equal(localClock(time).time, "00:00:00");
+});
+
+test("result handles are scoped and restored activity never replays private fields", () => {
+  const refs = new References();
+  const data = JSON.parse(refs.result("board", [{id:"opaque-771",title:"Report"}]));
+  const args = JSON.stringify({id:data[0].id});
+  assert.throws(() => refs.resolve({ name:"other__read", args }));
+  assert.equal(JSON.parse(refs.resolve({ name:"board__read", args }).args).id, "opaque-771");
+  const [prompt, answer] = restoreMessages([
+    { role:"user", parts:[{type:"text",text:"opaque-771"}] },
+    { role:"assistant", parts:[
+      {type:"reasoning",text:"private"},
+      {type:"dynamic-tool",toolName:"board__read",toolCallId:"call_123",input:{id:"opaque-771"},
+        state:"output-error",errorText:"private"},
+      {type:"text",text:"See opaque-771 and __beam_ref_1__."},
+    ] },
+  ]);
+  assert.equal(textOf(prompt), "opaque-771");
+  assert.doesNotMatch(textOf(answer), /opaque|beam_ref/);
+  assert.doesNotMatch(JSON.stringify(answer), /private|opaque/);
 });

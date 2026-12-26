@@ -25,6 +25,8 @@ In **All**, type a plugin’s full name or an alternate name to see its main com
 
 Other commands show their plugin’s name on the right. When a shortcut hint occupies that space, the plugin name appears beside the title. Plugins with several commands can leave the main command unset.
 
+Right-click an item in a list, calendar, grid or table to see its actions. In a list that supports multiple selection, right-click a selected item to act on the group.
+
 ## Customize command aliases
 
 Open the installed plugin’s **Commands** tab and give a command an alias. A plugin with grouped commands has one main alias. Type it in Beam to see the available subcommands.
@@ -37,9 +39,21 @@ Plugins can register saved items as commands. You can find them by name, assign 
 
 Open **Settings → Widgets** or search Beam for **Widgets**. Expand an installed plugin to see its widgets. Turn one on to show it on the desktop. Expand the widget to choose **Small** or **Medium**, reset its position or remove its saved placement. Removing a widget preserves the plugin’s data.
 
-Drag the header to move a widget. Click the pin to keep it above other apps on this desktop. Click **Hide** to put it away until you show it again. Beam remembers visibility, size, position and pinning across restarts. Anyone who can see your screen can read a visible widget.
+Scroll inside a widget to see more rows. Hover over a row to highlight it. Use its title to open it or its check button to complete it when available.
 
-Search for the widget’s name or **Toggle Always on Top**. You can also use **Actions** (⌘K on macOS or Ctrl+K on Windows by default) in the plugin or on its launcher results. Pinning a hidden widget shows it immediately.
+When you turn on a widget, Beam restores its place in a saved group. A new or previously detached widget connects to the nearest widget, row or stack with room on that display. If nothing fits, it stays separate.
+
+To group widgets manually, drag a header above, below or beside another widget and release when both glow. Drag any header to move the whole row or stack. Add another widget at either end, or bring the ends of two compatible groups together. Beam remembers groups across restarts.
+
+Click the chain button to **Detach widget**. To pull a single widget out in one motion, hold **Option** on macOS or **Alt** on Windows as you start dragging its header. This skips snapping for that drag. The remaining widgets close the gap.
+
+Hiding one member closes the gap until it returns. **Reset Position** detaches the widget, and **Remove** forgets its placement. Each widget keeps its own pin setting.
+
+To free up space temporarily, click **Collapse to icon** in the header. Drag the icon to move it or click it to expand. A collapsed widget stays on, keeps its pin setting and takes up one small slot in its group. Reopening a hidden widget or restarting Beam restores the full card.
+
+Click the pin to keep a widget above other apps on this desktop. Click **Hide** to put it away until you show it again. Beam remembers visibility, size, position and pinning across restarts. Anyone who can see your screen can read a visible widget.
+
+Search for the widget’s name or **Toggle Always on Top**. Open **Actions** (⌘K on macOS or Ctrl+K on Windows) in the plugin or on a launcher result. Under **Widgets**, click the name or switch to show or hide a widget. The pin keeps it above other apps and also shows it if hidden. The menu stays open so you can adjust several widgets. With the search field empty, use ↑ and ↓ to choose a row, ← and → to choose the switch or pin, and Enter to toggle it.
 
 **Hide All** in Widgets settings and **Hide Widgets** in the tray temporarily hide the same set of widgets for this session. **Show All**, **Show Widgets** or showing a single widget restores the previously visible widgets. Individually hidden widgets stay hidden until you explicitly show them. Disabling a plugin suspends its widgets. Uninstalling it removes their placements.
 

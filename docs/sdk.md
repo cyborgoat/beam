@@ -68,7 +68,7 @@ For plugins with storage permission, `readListPreference(ctx.storage)` and `save
 
 ## Optional Quick AI metadata
 
-Plugins with tools can return `aiCurrent: { id, title }` on a list item or view. Use a saved record the tool can read. Omit the field for new or conflicting drafts. The sidebar exposes this reference as `@current` when the integration is enabled. Set `aiPlaceholder` on the view for a short contextual prompt.
+Plugins with tools can provide a `mentionItems` handler on `definePlugin`. Return saved, tool-addressable items with a title and optional detail for disambiguation. Keep drafts out of results. See [declaring agent tools](plugin-developer-guide.md#declaring-agent-tools). Use `aiPlaceholder` for a short contextual prompt.
 
 A tool definition can include a short `progress` label, such as “Searching records”. Use `{count}` for repeated calls. A storage effect can include `affectedIds` and `changeType` (create, update or delete). The host forwards these through `agent_data_change` after commit. Set `undoable: true` only when restoring the previous storage value or document fully reverses an ordinary write.
 

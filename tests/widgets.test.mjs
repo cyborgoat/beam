@@ -40,3 +40,11 @@ test("widget worker handles only its declared card and returns no error details"
     { type: "beam.widget.error" },
   ]);
 });
+
+test("widget pages bound scrollable rows and reject unsupported actions", () => {
+  const rows = Array.from({length: 40}, (_, i) => ({ id: String(i), title: "Sample" }));
+  assert.ok(validCard({ rows, hasMore: true }));
+  assert.equal(validCard({ rows: [], hasMore: true }), false);
+  assert.equal(validCard({ rows: [...rows, {id:"x", title:"Extra"}] }), false);
+  assert.equal(validCard({ rows: [{ ...rows[0], remove: {label:"Delete", confirm:"Remove item?"} }] }), false);
+});

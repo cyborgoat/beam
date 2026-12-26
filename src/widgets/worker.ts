@@ -1,12 +1,14 @@
 import type { WidgetView } from "@beam/plugin-sdk";
 import type { WidgetInput_Serialize as Input } from "../bindings";
 import { SandboxWorker } from "../plugins/sandbox";
-import { validCard } from "./contract";
+import { pageSize, validCard } from "./contract";
 
 // No RPC dispatcher. Only a user-initiated completion can produce a record.
-export function runWidget(input: Input, signal: AbortSignal): Promise<WidgetView>;
+export function runWidget(input: Input, signal: AbortSignal, offset?: number): Promise<WidgetView>;
 export function runWidget(input: Input, signal: AbortSignal, rowId: string): Promise<string>;
-export function runWidget(input: Input, signal: AbortSignal, rowId?: string) {
+export function runWidget(input: Input, signal: AbortSignal, request: number | string = 0) {
+  const rowId = typeof request === "string" ? request : undefined;
+  const page = typeof request === "number" ? { offset: request, limit: pageSize } : undefined;
   return new Promise<WidgetView | string>((resolve, reject) => {
     const worker = new SandboxWorker("beam-widget-" + input.plugin, input.code, fail, signal);
     function fail() {
@@ -18,11 +20,11 @@ export function runWidget(input: Input, signal: AbortSignal, rowId?: string) {
       if (data?.type === "beam.widget.error") return fail();
       if (data?.type !== "beam.widget.result") return;
       worker.close();
-      if (rowId === undefined && validCard(data.view)) resolve(data.view);
+      if (page && validCard(data.view)) resolve(data.view);
       else if (rowId !== undefined && typeof data.record === "string") resolve(data.record);
       else fail();
     };
     worker.post({ type: "beam.widget", id: input.spec.id, rowId,
-      context: { record: input.record, preferences: input.preferences, size: input.small ? "small" : "medium" } });
+      context: { page, record: input.record, preferences: input.preferences, size: input.small ? "small" : "medium" } });
   });
 }

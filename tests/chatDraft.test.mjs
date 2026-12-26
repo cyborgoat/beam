@@ -31,10 +31,10 @@ test("attachment snapshots preserve UTF-8 and reject binary, unsupported and exc
   await assert.rejects(readTextFiles([new File(["x".repeat(262144)], "file.rs")], [snapshot]), /256/);
 });
 
-test("current is bound to a saved identity and exact matches outrank active plugin hints", () => {
+test("a title mention is bound to a saved identity and exact matches outrank active plugin hints", () => {
   const row = { ...plugin, item: { id: "a", title: "Example" } };
   const draft = insertMention({ text: "@cu" }, { start: 0, end: 3 }, row).draft;
-  assert.equal(draft.text, "@current ");
+  assert.equal(draft.text, "@Example ");
   assert.ok(unavailable(draft.mentions, [plugin, { ...row, item: { ...row.item, id: "b" } }]));
   assert.equal(unavailable(draft.mentions, [row]), undefined);
   const other = { ...add, title: "Add", pluginId: "second" };

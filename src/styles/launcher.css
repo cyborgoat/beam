@@ -92,20 +92,6 @@ body:has(.ui-dialog-overlay) .launcher-shell::after {
   color: var(--accent);
 }
 
-.launcher-flight {
-  position: fixed;
-  z-index: 50;
-  pointer-events: none;
-  transform-origin: top left;
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--search-border), 0 6px 20px #0002;
-  color: var(--muted);
-}
-.launcher-flight span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-
 .search-logo {
   display: grid;
   flex: none;
@@ -529,6 +515,22 @@ kbd {
 .action-panel-item.is-destructive.is-active { background: var(--error-panel); }
 .action-panel-item.is-destructive svg { color: currentColor; }
 .action-panel-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.action-widget-heading {
+  padding: 3px 8px 1px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.action-widget { display: flex; gap: 2px; }
+.action-widget > :first-child { flex: 1; min-width: 0; }
+.action-widget .action-panel-item { cursor: pointer; }
+.action-widget .ui-switch { width: 28px; height: 16px; padding: 2px; }
+.action-widget .ui-switch-thumb { width: 12px; height: 12px; }
+.action-widget .ui-switch[data-checked] .ui-switch-thumb { transform: translateX(12px); }
+.action-widget-pin { width: 33px; justify-content: center; }
+.action-widget-pin[aria-checked=true] svg { color: var(--accent); fill: currentColor; }
 
 .action-panel-keys {
   display: inline-flex;

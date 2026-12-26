@@ -93,6 +93,21 @@ impl Database {
                  x INTEGER, y INTEGER, hidden INTEGER NOT NULL DEFAULT 0,
                  pinned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(plugin, widget)
              );
+             CREATE TABLE IF NOT EXISTS widget_groups (
+                 id INTEGER PRIMARY KEY, vertical INTEGER NOT NULL, far_edge INTEGER NOT NULL,
+                 x INTEGER NOT NULL, y INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS widget_group_members (
+                 plugin TEXT NOT NULL, widget TEXT NOT NULL, ordinal INTEGER NOT NULL,
+                 group_id INTEGER NOT NULL REFERENCES widget_groups(id) ON DELETE CASCADE,
+                 FOREIGN KEY(plugin,widget) REFERENCES widget_placements(plugin,widget) ON DELETE CASCADE,
+                 PRIMARY KEY(plugin,widget), UNIQUE(group_id,ordinal)
+             );
+             CREATE TRIGGER IF NOT EXISTS dissolve_widget_group AFTER DELETE ON widget_group_members
+             BEGIN
+                 DELETE FROM widget_groups WHERE id=OLD.group_id AND
+                     (SELECT count(*) FROM widget_group_members WHERE group_id=OLD.group_id) < 2;
+             END;
              CREATE TABLE IF NOT EXISTS plugin_search_access (plugin TEXT PRIMARY KEY, digest TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS disabled_plugins (id TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_installs (id TEXT PRIMARY KEY, source TEXT NOT NULL, version TEXT NOT NULL);

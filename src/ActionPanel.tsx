@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
-import type { ArrowUpRight } from "lucide-react";
+import { Pin, type ArrowUpRight } from "lucide-react";
+import type { WidgetControl } from "./bindings";
+import "./ui/controls.css";
 import { actionKeys, canRunActionShortcut, isEmptyBackspace, matchesShortcut, previewShortcut, runBoundAction } from "./shortcuts";
 
 export interface ActionPanelEntry {
@@ -11,7 +13,32 @@ export interface ActionPanelEntry {
   keybinding?: string;
   icon: typeof ArrowUpRight;
   destructive?: boolean;
+  widget?: WidgetControl;
   run: () => void;
+}
+
+interface PanelRow extends ActionPanelEntry {
+  pin?: ActionPanelEntry;
+}
+
+// Keep the two commands independently searchable. A launcher result may
+// already have promoted either one to the primary action.
+export function panelRows(actions: ActionPanelEntry[], filter: string): PanelRow[] {
+  const q = filter.trim().toLowerCase();
+  const rows: PanelRow[] = [];
+  for (let i = 0; i < actions.length; i++) {
+    const action = actions[i];
+    const card = action.widget;
+    const next = actions[i + 1];
+    if (card && action.id === card.visibility_id && next?.id === card.pin_id &&
+        (card.title + " Widgets").toLowerCase().includes(q)) {
+      rows.push({ ...action, pin: next });
+      i++;
+    } else if (action.label.toLowerCase().includes(q)) {
+      rows.push(action);
+    }
+  }
+  return rows;
 }
 
 export function ActionPanel({
@@ -30,18 +57,25 @@ export function ActionPanel({
   onClose: () => void;
 }) {
   const [filter, setFilter] = useState("");
-  const [index, setIndex] = useState(0);
+  const [index, select] = useState(0);
+  const [pinSelected, setPinSelected] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeItemRef = useRef<HTMLButtonElement>(null);
 
-  const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return actions;
-    return actions.filter((action) => action.label.toLowerCase().includes(q));
-  }, [actions, filter]);
+  const filtered = useMemo(() => panelRows(actions, filter), [actions, filter]);
 
   const safeIndex = filtered.length ? Math.min(index, filtered.length - 1) : 0;
+  const current = filtered[safeIndex];
+  function setIndex(next: number, pin = false) {
+    select(next);
+    setPinSelected(pin);
+  }
+
+  function run(action: ActionPanelEntry) {
+    if (action.widget) inputRef.current?.focus({ preventScroll: true });
+    action.run();
+  }
 
   useLayoutEffect(() => {
     inputRef.current?.focus({ preventScroll: true });
@@ -85,19 +119,26 @@ export function ActionPanel({
     if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
       event.preventDefault();
       event.stopPropagation();
-      if (filtered.length) setIndex((i) => (i + 1) % filtered.length);
+      if (filtered.length) setIndex((safeIndex + 1) % filtered.length);
       return;
     }
     if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
       event.preventDefault();
       event.stopPropagation();
-      if (filtered.length) setIndex((i) => (i - 1 + filtered.length) % filtered.length);
+      if (filtered.length) setIndex((safeIndex - 1 + filtered.length) % filtered.length);
+      return;
+    }
+    if (!filter && current?.pin && !modified && !event.shiftKey &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPinSelected(event.key === "ArrowRight");
       return;
     }
     if (event.key === "Enter" && !modified && !event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
-      if (!event.repeat) filtered[safeIndex]?.run();
+      if (!event.repeat && current) run(pinSelected && current.pin ? current.pin : current);
     }
   }
 
@@ -120,6 +161,34 @@ export function ActionPanel({
             const showDivider = prev && prev.group !== action.group;
             const active = idx === safeIndex;
             const shortcut = actionKeys(action);
+            const { widget, pin } = action;
+            if (widget && pin) {
+              return <Fragment key={action.id}>
+                {!prev?.pin && <>
+                  {showDivider && <div className="action-panel-divider" role="separator" />}
+                  <div className="action-widget-heading">Widgets</div>
+                </>}
+                <div className="action-widget" role="group" aria-label={widget.title}>
+                  <button type="button" role="menuitemcheckbox" aria-checked={widget.visible}
+                    title={action.label} aria-label={action.label}
+                    ref={active && !pinSelected ? activeItemRef : undefined}
+                    className={"action-panel-item" + (active && !pinSelected ? " is-active" : "")}
+                    onFocus={() => setIndex(idx)} onMouseMove={() => setIndex(idx)} onClick={() => run(action)}>
+                    <span className="action-panel-label">{widget.title}</span>
+                    <span aria-hidden="true" className="ui-switch" data-checked={widget.visible || undefined}>
+                      <span className="ui-switch-thumb" />
+                    </span>
+                  </button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={widget.visible && widget.pinned}
+                    title={pin.label} aria-label={pin.label}
+                    ref={active && pinSelected ? activeItemRef : undefined}
+                    className={"action-panel-item action-widget-pin" + (active && pinSelected ? " is-active" : "")}
+                    onFocus={() => setIndex(idx, true)} onMouseMove={() => setIndex(idx, true)} onClick={() => run(pin)}>
+                    <Pin size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </Fragment>;
+            }
             return (
               <Fragment key={`${action.id}-${idx}`}>
                 {showDivider && <div className="action-panel-divider" role="separator" />}
@@ -134,7 +203,7 @@ export function ActionPanel({
                   }
                   onFocus={() => setIndex(idx)}
                   onMouseMove={() => setIndex(idx)}
-                  onClick={() => action.run()}
+                  onClick={() => run(action)}
                 >
                   <Icon size={15} aria-hidden="true" />
                   <span className="action-panel-label">{action.label}</span>
@@ -154,7 +223,7 @@ export function ActionPanel({
         )}
       </div>
       {/* Keep type-to-filter available without a permanent field in short menus. */}
-      <div className={compact && actions.length <= 4 && !filter ? "sr-only" : "action-panel-search"}>
+      <div className={compact && filtered.length <= 4 && !filter ? "sr-only" : "action-panel-search"}>
         <input
           ref={inputRef}
           type="text"

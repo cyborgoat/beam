@@ -1,9 +1,12 @@
 .desktop-widget {
+  --widget-side: 17px;
+  --widget-top: 14px;
+  --widget-gap: 7px;
   height: 100vh;
-  padding: 14px 17px 11px;
+  padding: 0 var(--widget-side) 11px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--widget-gap);
   color: var(--text);
   background: rgb(var(--panel-rgb) / 94%);
   border: 1px solid var(--border-subtle);
@@ -11,15 +14,34 @@
   user-select: none;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  transition: border-color 90ms, box-shadow 90ms;
 }
-.desktop-widget[data-small] { padding: 10px 13px 8px; gap: 4px; font-size: 12px; }
+.desktop-widget[data-snapping] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--focus), inset 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.desktop-widget[data-small] {
+  --widget-side: 13px;
+  --widget-top: 10px;
+  --widget-gap: 4px;
+  padding-bottom: 8px;
+  font-size: 12px;
+}
 .desktop-widget header, .desktop-widget footer, .widget-item, .widget-confirm div {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.desktop-widget header { height: 24px; cursor: grab; flex: none; }
-.desktop-widget header > :is(strong,span) { pointer-events: none; }
+.desktop-widget header {
+  flex: none;
+  min-height: calc(24px + var(--widget-top) + var(--widget-gap));
+  margin-inline: calc(-1 * var(--widget-side));
+  margin-bottom: calc(-1 * var(--widget-gap));
+  padding: var(--widget-top) var(--widget-side) var(--widget-gap);
+  cursor: grab;
+  touch-action: none;
+}
+.desktop-widget header:active { cursor: grabbing; }
 .desktop-widget strong, .widget-title, .desktop-widget header span, .widget-item small {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -29,6 +51,37 @@
 .desktop-widget strong { font-size: 16px; font-weight: 600; letter-spacing: -.35px; }
 .desktop-widget header span { margin-left: auto; font-size: 12px; color: var(--muted); }
 .desktop-widget button { display: flex; align-items: center; padding: 0; gap: 4px; }
+.desktop-widget .widget-expand { display: none; }
+/* Follow the actual native window so there is no second visibility state.
+   Keep the full card mounted to retain scroll and pending confirmations. */
+@media (max-width: 99px) {
+  .desktop-widget, .desktop-widget[data-small] { padding: 0; border-radius: 14px; overflow: hidden; }
+  .desktop-widget > :not(.widget-expand) { display: none; }
+  .desktop-widget .widget-expand {
+    display: flex;
+    position: relative;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  .widget-expand span {
+    position: absolute;
+    bottom: 3px;
+    right: 3px;
+    min-width: 15px;
+    padding: 0 2px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 15px;
+  }
+  .widget-expand:not(:hover, :focus-visible) svg:last-child,
+  .widget-expand:is(:hover, :focus-visible) > :not(:last-child) { display: none; }
+  .widget-expand:hover { background: var(--selected); }
+}
 .desktop-widget header button {
   flex: none;
   justify-content: center;
@@ -39,13 +92,26 @@
 }
 .desktop-widget header button + button { margin-left: -6px; }
 .desktop-widget header button:hover { background: var(--border-subtle); }
+.widget-detach:not(:hover, :focus-visible) svg:last-child,
+.widget-detach:is(:hover, :focus-visible) svg:first-child { display: none; }
 .desktop-widget header button[aria-pressed=true] { color: var(--accent); }
 .desktop-widget header button[aria-pressed=true] svg { fill: currentColor; }
 .desktop-widget progress { width: 100%; height: 4px; flex: none; }
-.widget-content { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.widget-content { margin-inline: -6px; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .widget-content p { margin: auto 0; text-align: center; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
-.widget-item { min-height: 0; flex: 1; max-height: 35px; transition: opacity 140ms; }
-.widget-item + .widget-item { border-top: 1px solid var(--divider); }
+.widget-content[hidden] { display: none; }
+.widget-item { position: relative; min-height: 0; flex: 0 0 34px; padding-inline: 6px; border-radius: 7px; transition: background-color 100ms, opacity 140ms; }
+.widget-item:is(:hover, :focus-within) { background-color: rgb(var(--ink-rgb) / 6%); }
+.desktop-widget[data-small] .widget-item { flex-basis: 31px; }
+.widget-item + .widget-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 6px auto;
+  border-top: 1px solid var(--divider);
+  pointer-events: none;
+}
+.widget-item:is(:hover, :focus-within)::before,
+.widget-item:is(:hover, :focus-within) + .widget-item::before { visibility: hidden; }
 .widget-title, .desktop-widget button.widget-title { flex: 1; display: block; text-align: left; line-height: 26px; }
 .widget-item small { max-width: 40%; color: var(--muted); }
 .widget-item small[data-urgent] { color: var(--error-text); }
@@ -59,7 +125,7 @@
 .desktop-widget footer button { height: 23px; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .desktop-widget button:hover { color: var(--accent); }
 .widget-confirm { flex: 1; display: grid; align-content: center; gap: 14px; min-height: 0; }
-.widget-confirm > span { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.widget-confirm > span { overflow-wrap: anywhere; overflow-y: auto; }
 .widget-confirm div { justify-content: end; gap: 14px; }
 .widget-confirm button:last-child { font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .widget-item { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .desktop-widget, .widget-item { transition: none; } }

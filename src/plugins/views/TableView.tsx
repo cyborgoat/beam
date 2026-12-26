@@ -25,7 +25,7 @@ export default function TableBody({ view, page, selectedIndex, select, run }: {
           aria-sort={page.sort?.id !== c.id ? "none" : page.sort.desc ? "descending" : "ascending"}>
           <button onClick={() => page.order(c.id)}>{c.label} {page.sort?.id === c.id && (page.sort.desc ? "↓" : "↑")}</button>
         </th>)}{trends && <th>Trend</th>}</tr></thead>
-        <tbody>{page.rows.map((row, index) => <tr key={row.id} aria-current={index === selectedIndex}
+        <tbody>{page.rows.map((row, index) => <tr key={row.id} data-list-id={row.id} aria-current={index === selectedIndex}
           id={"beam-ext-option-" + index} onClick={() => select(row.id)}
           onDoubleClick={() => {
             const action = row.openAction ?? row.primaryAction ?? row.actions?.[0];

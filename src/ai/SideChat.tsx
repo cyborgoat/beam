@@ -28,7 +28,6 @@ type Props = {
   pluginId: string;
   name: string;
   kind: PluginView["kind"];
-  item?: PluginView["aiCurrent"];
   placeholder?: string;
   open: boolean;
   active: boolean;
@@ -73,7 +72,7 @@ function WidthHandle({ panel }: Pick<Props, "panel">) {
     }}/>;
 }
 
-export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId, name, kind, item, placeholder, open, active, toggle, onBusy, onToast }: Props) {
+export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId, name, kind, placeholder, open, active, toggle, onBusy, onToast }: Props) {
   const [drafts] = useState<Drafts>(() => new Map());
   const actionsTrigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<ChatMenu>(null);
@@ -180,7 +179,7 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
     {chat?.setupRequired || (!chat && error) ?
       <button className="toolbar-button" onClick={openSettings}>Open Beam AI Settings</button>
       : chat ? <Suspense fallback={null}>
-        <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, pluginId, current: item, placeholder: placeholder ?? "Ask about " + name + "…", excluded: filters.get(id) }} feedback={null} grip={null}
+        <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, pluginId, placeholder: placeholder ?? "Ask about " + name + "…", excluded: filters.get(id) }} feedback={null} grip={null}
           dispatch={dispatch}
           run={(action, itemId) => {
             if (action.id.startsWith("agent.open.") && action.payload) {

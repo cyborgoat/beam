@@ -167,6 +167,12 @@ export class PluginSession {
     else this.broker?.retain();
   }
 
+  async savedItems(chatId: string, signal: AbortSignal, query: string, check?: { pluginId: string; ids: string[] }) {
+    if (!this.broker) return [];
+    const { savedItems } = await import("../ai/broker");
+    return savedItems(signal, this.sideContext?.(chatId), query, check);
+  }
+
   async mentionCatalog(chatId: string, signal: AbortSignal) {
     if (!this.broker) return [];
     const { mentionCatalog } = await import("../ai/broker");

@@ -34,11 +34,12 @@ test("streams split reasoning and tool deltas, sending only visible text on foll
   assert.equal(answer.text, "Answer");
   assert.equal(tool.type, "dynamic-tool");
   assert.equal(tool.state, "input-available");
-  assert.deepEqual(tool.input, { item: "test" });
+  assert.deepEqual(tool.input, {});
+  assert.doesNotMatch(JSON.stringify(conversation.messages), /Checking/);
   await conversation.send("More");
   assert.deepEqual(requests[1], {
     model: config.model, stream: true,
-    messages: [{role: "user", content: "Hello"}, {role: "assistant", content: "Answer"}, {role: "user", content: "More"}],
+    messages: [requests[1].messages[0], {role: "user", content: "Hello"}, {role: "assistant", content: "Answer"}, {role: "user", content: "More"}],
   });
 });
 

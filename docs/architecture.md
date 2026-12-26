@@ -39,13 +39,19 @@ On macOS the non-activating `NSPanel` uses `NSFloatingWindowLevel` to leave inpu
 
 `tauri-plugin-autostart` registers the current executable with `--background` via Launch Agent or `HKCU\…\Run`. Read status from the OS. Development builds set `can_set_open_at_login` false and reject edits to protect the installed login entry.
 
-The [launcher transition](../src/useLauncherSurfaceTransition.ts) measures the departing field before navigation. The destination ref starts a 260 ms animation when the new field mounts, including after lazy loading. A decorative surface connects the two positions while the mounted input owns focus. The launcher holds its previous minimum height during travel to avoid per-frame native resizing. Reduced motion, blur and interrupted navigation cancel the animation.
+Opening Quick AI transfers the search text into the composer. The destination owns focus as soon as it mounts. Back returns directly to search.
 
 ### Desktop widgets
 
+Rust tracks each header drag from the initial pointer offset. It previews a complete row or column on one display, maintaining an 8-point gap. Snapping engages within 16 points and releases beyond 22. Compatible groups join at their ends. The host sends preview and membership events directly to widget windows so a layout change preserves scroll and pending confirmations.
+
+SQLite stores each group’s anchor, direction and aligned edge, with an ordered membership table referencing widget placements. Moving or detaching commits membership and positions together on release. Hidden or temporarily unavailable members retain their order without taking space. Removing a placement cascades to membership and dissolves groups with fewer than two members. An explicit show or pin that makes a card visible triggers layout before the window appears. Saved members return in order. Standalone cards use the nearest compatible free endpoint on the same display without the drag distance limit. Startup, Show All and changes to already visible cards preserve independent placement.
+
 The host derives the Widgets settings tree, launcher commands and contextual Actions from validated manifest declarations. Rust supplies stable widget command IDs to search, Favorites and Actions so renaming a widget preserves saved shortcuts. Settings and Actions use the same [widget subscription](../src/widgets/watchWidgets.ts). It subscribes before reading state and discards responses superseded by another refresh. SQLite stores each configured card’s size, optional physical coordinates, visibility and pin state. A session-wide tray override temporarily hides cards without changing saved visibility. The desktop window manager reconciles these placements against enabled providers on startup, registry changes, resume and tray actions. It creates non-focusing Tauri windows behind normal windows or above them when pinned on macOS and Windows and constrains saved positions to the available work area.
 
-A window label identifies one plugin and card. Each render or completion starts a short-lived sandboxed worker with one storage record and a limited preference snapshot. The host renders validated card data. Storage writes invalidate matching cards. Completions recheck installation, worker identity and the previous record before updating storage and reminders together. Open commands receive the existing data-change event. See the [widget contract](plugin-developer-guide.md#desktop-widgets).
+Collapse resizes only the calling widget window. Its native size determines the space it occupies in a group. The webview keeps the card mounted, and the saved size and visibility stay unchanged. Recreating the window clears the temporary state.
+
+A window label identifies one plugin and card. Each page render or completion starts a short-lived sandboxed worker with one storage record and a limited preference snapshot. The host renders validated card data. Storage writes invalidate matching cards. Completions recheck installation, worker identity and the previous record before updating storage and reminders together. Open commands receive the existing data-change event. See the [widget contract](plugin-developer-guide.md#desktop-widgets).
 
 ### Scheduled reminders
 
@@ -108,13 +114,13 @@ On Send, the built-in worker extracts explicit links from the user's message and
 
 The [native reader](../src-tauri/src/ai/mod.rs) checks the model profile and resolves and pins public addresses for each HTTPS request and redirect. Approved origins route exclusively through the [optional browser extension](../apps/browser-extension/README.md). Its native messaging host authenticates to a per-session loopback listener. The browser first returns the exact tab's title and document ID. After confirmation it checks the origin permission, URL and document again before extracting text.
 
-Build `packages/ai-chat` into a reserved app resource. Only the built-in worker receives a turn-scoped channel to the [broker](../src/ai/broker.ts). Each turn allows eight steps and 24 calls.
+Build `packages/ai-chat` into a reserved app resource. Only the built-in worker receives a turn-scoped channel to the [broker](../src/ai/broker.ts). Each turn allows eight steps and 24 calls. Every model request includes a fresh local clock reading. When agent tools are enabled, the broker exposes a read-only `get_current_time` function even without plugins.
 
 ### From prompt to commit
 
 1. **Scope.** Settings controls global opt-in. Launcher and full-window switches select plugins across profiles. Each turn captures view type and conversation exclusions. The broker resolves the active provider from allowed plugins and adds temporary workspace guidance. Unselected tools and shortcuts stay out of requests.
 2. **Discover.** Mentions and execution share internal MCP discovery (`server/discover`, `tools/list`, `tools/call`). Close metadata workers after discovery. Resolve mentions against a fresh catalog on send and recheck access at use. External MCP servers are unsupported.
-3. **Attach.** Only explicit `@current` sends a saved ID and title. Read picked or dropped files only. Store UTF-8 snapshots and UTF-16 mention offsets. Render names and sizes, fetching full text for preview or prompt editing.
+3. **Attach.** A separate read-only `beam/mentionItems` lookup finds saved items in the active plugin. Recheck chosen IDs and titles before sending. The worker gives the model temporary references and resolves them within the originating provider and turn. Filter streamed identifiers before saving or rendering text. Read picked or dropped files only. Store UTF-8 snapshots and UTF-16 mention offsets. Render names and sizes, fetching full text for preview or prompt editing.
 4. **Review.** Isolated tool workers read within scope and propose changes. The broker validates [review metadata](../packages/plugin-sdk/src/review.ts). Only presentation data and provider name reach the dialog. Exclude review sections from history and model results.
 5. **Authorize.** [Rust](../src-tauri/src/plugins/dynamic/agent.rs) checks plugin, source and model permissions when issuing and consuming single-use tickets. Verify affected folder paths independently. Before reusing approval for a dependent deletion rebuilt after a skip, compare storage version, target and visible preview.
 6. **Refresh.** Emit plugin ID and optional affected IDs to open views after commit. If the native storage event has yet to arrive, the broker refreshes local subscribers.

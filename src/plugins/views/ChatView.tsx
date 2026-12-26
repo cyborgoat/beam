@@ -23,7 +23,6 @@ type ChatProps = {
   drafts: Drafts;
   initialPrompt?: string;
   ai?: AiComposer;
-  composerRef?: (node: HTMLFormElement | null) => void;
   lockButton?: ReactNode; feedback: ReactNode; grip: ReactNode;
   view: ChatView; run: Run; dispatch: Dispatch; openLink?: (url: string) => void;
 };
@@ -252,7 +251,7 @@ export default function ChatBody(props: ChatProps) {
             {welcome && <div className="ext-welcome">
               <MessageSquareText size={26} strokeWidth={1.6} aria-hidden="true" />
               <strong>{view.status?.message ?? "Start a conversation"}</strong>
-              <span>{props.ai ? "@ for tools · Enter to send" : "Enter to send · Shift + Enter for a new line"}</span>
+              <span>{props.ai?.pluginId ? "@ for saved items and tools" : props.ai ? "@ for tools · Enter to send" : "Enter to send · Shift + Enter for a new line"}</span>
             </div>}
             {view.messages.map((message, index) => <Message key={message.id} message={message} run={run}
               ai={props.ai} anchor={index === anchorIndex}
@@ -274,7 +273,7 @@ export default function ChatBody(props: ChatProps) {
     </MessageScroller.Provider>
     {pinned && view.status && <Status status={view.status} />}
     {feedback}
-    <ChatPrompt onDirty={setDirtyId} key={"prompt:" + activeId} composerRef={props.composerRef} drafts={drafts}
+    <ChatPrompt onDirty={setDirtyId} key={"prompt:" + activeId} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />
     {grip}

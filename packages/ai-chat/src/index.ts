@@ -9,31 +9,26 @@ import { destinationActions } from "./destinations.ts";
 // The optional chatActivity fields are ignored by earlier SDK v1 hosts.
 function activityLabel(activity: import("@x21labs/beam-plugin-sdk").ChatActivity[]) {
   const calls = activity.filter((a) => a.kind === "tool");
-  if (!calls.length) return activity.length ? "Thinking" : undefined;
+  if (!calls.length) return undefined;
   const pending = calls.find((c) => c.state === "pending");
   if (pending) return pending.name + "…";
   const failed = calls.filter((c) => c.state === "error" || c.state === "unavailable").length;
   if (failed) return failed + " of " + calls.length + " skipped or failed";
-  return calls.length === 1 ? "1 tool call" : calls.length + " tool calls";
+  return calls.length === 1 ? "1 action" : calls.length + " actions";
 }
 
 function activityOf(message: UIMessage, liveParts?: UIMessage["parts"]) {
   const activity: import("@x21labs/beam-plugin-sdk").ChatActivity[] = [];
   for (const part of message.parts) {
-    if (part.type === "reasoning" && part.text) {
-      activity.push({ kind: "thinking", text: part.text, active: part.state === "streaming" && !!liveParts?.includes(part) });
-    } else if (part.type === "dynamic-tool") {
+    if (part.type === "dynamic-tool") {
       activity.push({
         kind: "tool",
-        name:
-          part.toolName === "suggest_open"
-            ? "Plugin shortcut"
-            : part.toolName
-                .replace("__", " · ")
-                .replace(/[_-]/g, " ")
-                .replace(/(^|· )(\w)/g, (s) => s.toUpperCase()),
-        input: part.input && Object.keys(part.input).length ? JSON.stringify(part.input, null, 2) : "",
-        output: part.state === "output-available" ? (part.output as Result)?.summary : part.errorText,
+        name: part.toolName === "suggest_open" ? "Plugin shortcut" :
+          part.toolName === "get_current_time" ? "Local time" :
+          part.toolName === "follow_link" ? "Read webpage" : "Plugin action",
+        input: "",
+        output: part.state === "output-available" ? (part.output as Result)?.summary :
+          part.state === "output-error" ? "Action skipped or unsuccessful" : undefined,
         state:
           part.state === "output-available"
             ? "success"

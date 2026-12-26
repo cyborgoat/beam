@@ -7,9 +7,9 @@ import type { ChatMention, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "../../ai/broker";
 import type { PluginSession } from "../runtime";
 
-export type AiComposer = { session: RefObject<PluginSession | null>; excluded?: ReadonlySet<string>; pluginId?: string; current?: ChatMention["item"]; placeholder?: string };
+export type AiComposer = { session: RefObject<PluginSession | null>; excluded?: ReadonlySet<string>; pluginId?: string; placeholder?: string };
 
-export function useMentionCatalog(ai: AiComposer | undefined, id: string, needed: boolean) {
+export function useMentionCatalog(ai: AiComposer | undefined, id: string, needed: boolean, query?: string) {
   const [options, setOptions] = useState<MentionOption[]>();
   const [error, setError] = useState(false);
   const session = ai?.session;
@@ -41,12 +41,25 @@ export function useMentionCatalog(ai: AiComposer | undefined, id: string, needed
       for (const stop of listeners) void stop.then(off => off(), () => {});
     };
   }, [needed, session, ai?.excluded, id]);
-  const group = ai?.current && options?.find(o => o.pluginId === ai.pluginId && !o.tool);
-  if (group && ai?.current) return { error, options: [{
-    ...group, title: "Current · " + ai.current.title, aliases: ["current"], item: ai.current,
-    description: "Reference the saved item by title and ID",
-  }, ...options!] };
-  return { options, error };
+  const [matches, setMatches] = useState<{ query: string; rows: MentionOption[]; error?: boolean }>();
+  const plugin = ai?.pluginId;
+  const search = query !== undefined && !!plugin && options?.some(option => option.pluginId === plugin);
+  useEffect(() => {
+    setMatches(undefined);
+    if (!search || query === undefined || !session?.current) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await session.current!.savedItems(id, controller.signal, query);
+        if (!controller.signal.aborted) setMatches({ query, rows });
+      } catch {
+        if (!controller.signal.aborted) setMatches({ query, rows: [], error: true });
+      }
+    }, query ? 150 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [id, plugin, query, search, session, options]);
+  const current = search && matches?.query === query ? matches : undefined;
+  return { options, error, rows: current?.rows ?? [], searching: search && !current, itemError: current?.error };
 }
 
 export function MentionMenu({ id, rows, active, choose, status }: {
@@ -55,16 +68,16 @@ export function MentionMenu({ id, rows, active, choose, status }: {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [active, rows[active]?.pluginId, rows[active]?.tool]);
-  return <div className="ext-mentions" ref={list} id={id} role="listbox" aria-label="AI tools"
+  }, [active, rows[active]?.pluginId, rows[active]?.tool, rows[active]?.item?.id]);
+  return <div className="ext-mentions" ref={list} id={id} role="listbox" aria-label="Saved items and tools"
     onMouseDown={e => e.preventDefault()}>
     {!rows.length && <div className="ext-mention-status" role="status">{status}</div>}
-    {rows.map((item, i) => <div key={item.pluginId + ":" + (item.item ? "@current" : item.tool ?? "")} role="option" aria-selected={i === active}
+    {rows.map((item, i) => <div key={item.pluginId + ":" + (item.item ? "item:" + item.item.id : item.tool ?? "")} role="option" aria-selected={i === active}
       id={id + "-" + i} data-group={i > 0 && rows[i - 1].pluginId !== item.pluginId || undefined}
       title={[item.title, item.tool && item.plugin, item.description].filter(Boolean).join(" · ")}
       aria-description={item.description} onClick={() => choose(item)}>
       <strong>{item.title}</strong>
-      <span>{item.tool || item.item ? item.plugin : "All actions"}</span>
+      <span>{item.item ? item.description : item.tool ? item.plugin : "All actions"}</span>
     </div>)}
   </div>;
 }

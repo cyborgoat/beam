@@ -107,6 +107,10 @@ Dock the first-run panel below search. Reserve at least 276 px for a 22 px headi
 | Click any launcher result | Select it, including the automatically highlighted first row. Click the same row again to open it, with no time limit. |
 | Right-click a local result | Show Actions for that result |
 
+Right-click a list, calendar, grid or table item for its actions. Keep a multi-selection when clicking within it and show batch actions. Put view-wide commands in Actions.
+
+Keep the calendar month at the top of the left column, with **Today** beside the month arrows. The agenda scrolls independently on the right. Allow the calendar itself to scroll when the panel is too short to show six weeks.
+
 Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Enter confirms the selected action and Esc cancels.
 
 Launcher rows emphasize matching title characters while preserving the original ranking. Only the selected row displays shortcut hints. Updated items in plugin lists receive a brief highlight while the list keeps its scroll position.
@@ -165,7 +169,11 @@ Keep primary submission on the right. A form can replace the command badge with 
 
 ### Desktop widgets
 
-Settings → Widgets groups cards under expandable plugin rows with an enabled count. Keep the visibility switch and pin accessible on each widget row. Expand a widget for its description, size, reset and removal controls. Search opens matching branches. Small cards measure 266 × 178 logical pixels and show up to three rows. Medium cards measure 324 × 258 and show up to five. Use the header for dragging, the pin and minus buttons for layering and hiding and the footer for command links. Row completion stays on the desktop, with an inline confirmation when requested. Only opening a command should summon the launcher.
+In Actions, show a Widgets section with one row per widget. Use the name and switch for visibility and a separate pin button for always on top. Keep the panel open as state changes. Preserve individual commands for searches such as “hide” or “pin”.
+
+When a user enables or re-enables a widget, restore its saved group slot or attach it to the closest free end on that display. Keep the full header draggable during refresh. Preview a join with an outline and soft inset glow on every participating card. Align a row or column with 8-point gaps. Release to group, then drag any member’s header to move them together. Show a chain button beside the pin only on grouped cards. On hover, switch to an unlink icon and explain the Option/Alt-drag shortcut. Detaching a member closes interior gaps.
+
+Settings → Widgets groups cards under expandable plugin rows with an enabled count. Keep the visibility switch and pin accessible on each widget row. Expand a widget for its description, size, reset and removal controls. Search opens matching branches. Small cards measure 266 × 178 logical pixels and show about three rows at once. Medium cards measure 324 × 258 and show about five. Scroll the content between the fixed header and footer. Highlight the full row on hover or keyboard focus. Keep widget actions inline. The header has controls for pinning, collapsing and hiding. Collapse shrinks the widget to a draggable 48 × 48 icon with its initial. Click it to expand. The crossed-out eye hides the widget. Keep command links in the footer. Row completion stays on the desktop, with an inline confirmation when requested. Only opening a command should summon the launcher.
 
 ### Reminders and checklists
 
@@ -177,7 +185,7 @@ Keep the native picker visible. Clicking or editing an empty reminder starts one
 
 Disclose automatic link reading in the composer. Show a source for each attempted page, including unreadable, skipped and shortened results. Show a collapsible link list beside each source. The title opens the destination in the browser. **Read in chat** starts a summary after confirmation. For an approved browser site, identify the site, title and model without previewing the contents. Focus **Skip** initially. Skipping a page continues the chat. Keep tool reviews separate from page sharing.
 
-Move the search input below the conversation as the composer. Back or Esc reverses this. Skip animation for reduced motion. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.
+Switch directly between launcher search and the composer, preserving the query on entry. Back or Esc returns to search. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.
 
 - Keep the launcher lock beside the composer. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.
 - Enter sends, Shift+Enter adds a line. Anchor each question above the streaming reply. Scroll up to pause following and use **Latest message** to resume. Expanding details never executes tools.
@@ -232,7 +240,7 @@ Use **Beam AI** for the chat title and settings. **Quick AI** is the shortcut fo
 
 ### Composer and history
 
-- Keep mentions inline, pairing action and plugin on one line. **All actions** selects the whole plugin. Navigate with arrows, choose with Enter or Tab, dismiss suggestions first with Esc.
+- Keep mentions inline. Show saved item titles and distinguishing details alongside plugin and action suggestions. **All actions** selects the whole plugin. Navigate with arrows, choose with Enter or Tab, dismiss suggestions first with Esc.
 - Paperclip and drop create removable preview chips. Preserve text, mentions and attachments when switching chats or transferring a draft.
 - List pins first. Select reveals checkboxes and a count. Select All skips pins, drafts and running replies. Esc exits selection. Switching Recent and Archived clears it. Confirm deletion once and warn for selected pins.
 
@@ -248,7 +256,7 @@ Launcher and full-window switches apply across profiles. Disabling cancels that 
 
 | Stage | Required feedback |
 | --- | --- |
-| Reply | Use one progress line for text alone. Open Activity for thinking or tools, with details collapsed. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
+| Reply | Use one progress line for text alone. Open Activity for tool actions, with readable summaries and no raw inputs or reasoning. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
 | Review | Pause elapsed time and replace animation with **Waiting for your approval**. Expand a single edit. Collapse batch details with separate checkboxes and disclosure buttons. Keep provider, action, title, summary and warnings visible. |
 | Choose | Show before and after values, tags, lists and expandable text. Update the selected count and keep buttons visible while scrolling. Recheck dependencies after skips. Confirm related single-item deletions from one tool in a separate checklist. Review other destructive operations individually. |
 | Finish | Stream the answer below Activity, collapse on completion and place Copy Response at bottom left. Answer lookups directly. Group successful edits’ Open cards by destination. |

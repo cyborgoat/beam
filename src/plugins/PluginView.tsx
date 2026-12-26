@@ -1,3 +1,4 @@
+import { RowMenu } from "../ui/RowMenu";
 import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
 import { watchChanges, type DataChange } from "../ai/dataChanges";
@@ -51,7 +52,6 @@ const CalendarBody = lazy(() => import("./views/CalendarView"));
 type Props = {
   onSideChat?: (open: boolean) => void;
   guardHandoff?: React.Ref<(open: () => void) => void>;
-  composerRef?: (node: HTMLFormElement | null) => void;
   tab?: EditorTab;
   active?: boolean;
   target: ActivePluginTarget;
@@ -82,7 +82,7 @@ export default function PluginView(props: Props) {
   );
 }
 
-function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = true, target, revision, summonTick, launcherShortcuts,
+function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, revision, summonTick, launcherShortcuts,
   onPop, onTransferred, windowLock, hidden, onLock }: Props & { onLock: () => void }) {
   const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
   const [drafts] = useState<Drafts>(() => tab?.chatDrafts ?? new Map());
@@ -424,7 +424,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
 
   const chatSessions = chat && !setupRequired ? view.sessions : undefined;
   const widgetActions = useWidgetActions(actionsOpen && bundle?.has_widgets ? target.pluginId : undefined,
-    bundle?.revision, () => { restoreWidgetFocus.current = true; closeActions(); }, showToast);
+    bundle?.revision, showToast, () => { restoreWidgetFocus.current = true; });
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
     if (target.pluginId === AI_CHAT_ID && chat && !setupRequired) {
       return beamChatActions({ sessions: chatSessions, drafts, dispatch, setMenu: setActionMenu,
@@ -666,6 +666,21 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
         })}
       </div>}
 
+      <RowMenu generation={view && hasSelectableRows(view) ? generation + ":" + screen : undefined}
+        disabled={!view || !hasSelectableRows(view) || !active || !!overlay || tab?.presentation === "picker" || pendingSearch !== undefined}
+        select={id => { if (!selectedIds?.has(id)) selectItem(id); }}
+        actions={id => {
+          const row = flatListItems.find(item => item.id === id);
+          if (!row) return [];
+          if (selectedIds?.has(id) && batch) return batch.map(({ action }) =>
+            toPanelEntry(action, () => dispatchAction(action)));
+          const unique = new Map<string, NonNullable<ListItem["primaryAction"]>>();
+          for (const action of [row.primaryAction, ...(row.actions ?? []), row.openAction, row.trailingAction]) {
+            if (action && !unique.has(action.id)) unique.set(action.id, action);
+          }
+          return [...unique.values()].sort((a, b) => (a.group ?? 0) - (b.group ?? 0))
+            .map(action => toPanelEntry(action, () => dispatchAction(action, id)));
+        }}>
       <section className={"launcher-body ext-body" + (actionsOpen ? " has-actions" : "")}>
         {!headerTools && !paired && tools}
         {view && view.kind !== "detail" && view.kind !== "transform" && view.kind !== "chat" &&
@@ -729,7 +744,7 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
             </div>
             {lockButton}
           </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts} initialPrompt={target.initialPrompt}
-            ai={target.pluginId === AI_CHAT_ID ? { session: sessionRef } : undefined} composerRef={inlineChat ? composerRef : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
+            ai={target.pluginId === AI_CHAT_ID ? { session: sessionRef } : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
             lockButton={lockButton} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
             panes={paired} back={<>{back}{paired && askButton}</>} onControlChange={changeControl}
@@ -837,10 +852,11 @@ function PluginContent({ onSideChat, guardHandoff, composerRef, tab, active = tr
           </ConfirmDialog>
         )}
       </section>
+      </RowMenu>
     </div>
     {canAsk && bundle && view && side !== "new" && <SideChat
       pluginId={target.pluginId} name={bundle.name} kind={view.kind} open={sideOpen}
-      item={selectedItem?.aiCurrent ?? view.aiCurrent} placeholder={view.aiPlaceholder}
+      placeholder={view.aiPlaceholder}
       panel={sidePanel} tab={tab} actionsShortcut={launcherShortcuts.actions}
       onTransferred={hasOtherDrafts => {
         if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onTransferred?.();

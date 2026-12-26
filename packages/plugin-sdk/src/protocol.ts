@@ -108,7 +108,7 @@ function validFilter(f: unknown): boolean {
     array(f.groups, g => object(g) && strings(g, "title") && array(g.options, option));
 }
 
-function currentItem(v: unknown) {
+function savedItem(v: unknown) {
   return object(v) && text(v.id) && text(v.title);
 }
 
@@ -117,7 +117,7 @@ function validItem(v: unknown): boolean {
     object(v) &&
     text(v.id) &&
     text(v.title) &&
-    optional(v.aiCurrent, currentItem) && strings(v, "subtitle", "meta", "batchNote") &&
+    strings(v, "subtitle", "meta", "batchNote") &&
     actions(v) &&
     optional(v.trailingAction, validAction) &&
     optional(v.leading, (l) => object(l) && strings(l, "actionId", "icon", "label")) &&
@@ -264,7 +264,7 @@ function view(v: unknown): boolean {
     !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&
       optional(t.panel, flag => typeof flag === "boolean" && (!flag || (v.kind === "chat" && !!t.documentId))) &&
       optional(t.documentId, id => typeof id === "string" && !!id && id.length <= 1024)) ||
-    !optional(v.aiCurrent, currentItem) || !strings(v, "title", "subtitle", "navigationKey", "aiPlaceholder") ||
+    !strings(v, "title", "subtitle", "navigationKey", "aiPlaceholder") ||
     !optional(v.controls, a => array(a, c => tool(c) ||
       (v.kind === "list" && object(c) && c.kind === "filter" && validFilter(c.filter)))) ||
     !optional(v.status, s => object(s) && text(s.message) &&
@@ -284,7 +284,7 @@ function view(v: unknown): boolean {
           optional(m.activity, a => array(a, activity)) &&
           optional(m.actions, a => array(a, entry => validAction(entry) && object(entry) &&
             optional(entry.card, c => object(c) && text(c.pluginId) && text(c.title) && text(c.subtitle)))) &&
-          optional(m.mentions, a => array(a, entry => object(entry) && text(entry.pluginId) && optional(entry.item, currentItem) && strings(entry, "tool") &&
+          optional(m.mentions, a => array(a, entry => object(entry) && text(entry.pluginId) && optional(entry.item, savedItem) && strings(entry, "tool") &&
             Number.isInteger(entry.start) && Number.isInteger(entry.end) && Number(entry.start) >= 0 &&
             Number(entry.end) > Number(entry.start) && Number(entry.end) <= String(m.body).length)) &&
           optional(m.textFiles, a => array(a, f => object(f) && text(f.name) && Number.isSafeInteger(f.sizeBytes))) &&

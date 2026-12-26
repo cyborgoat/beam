@@ -47,7 +47,10 @@ export const commands = {
 	toggleWidgets: (options?: InvokeOptions) => __TAURI_INVOKE<null>("toggle_widgets", undefined, options),
 	widgetControls: (plugin: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<WidgetControl[]>("widget_controls", { plugin, revision }, options),
 	configureWidget: (plugin: string, widget: string, revision: number, change: WidgetChange, options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_widget", { plugin, widget, revision, change }, options),
-	widgetPosition: (restore: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_position", { restore }, options),
+	widgetRestore: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_restore", undefined, options),
+	widgetDrag: (offsetX: number | null, offsetY: number | null, independent: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_drag", { offsetX, offsetY, independent }, options),
+	widgetDetach: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_detach", undefined, options),
+	widgetCollapse: (collapse: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_collapse", { collapse }, options),
 	widgetInput: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetInput_Serialize>("widget_input", undefined, options),
 	widgetCommit: (revision: number, before: string | null, after: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_commit", { revision, before, after }, options),
 	widgetOpen: (revision: number, commandId: string, argument: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_open", { revision, commandId, argument }, options),
@@ -886,10 +889,12 @@ export type WidgetInput = WidgetInput_Serialize | WidgetInput_Deserialize;
 
 export type WidgetInput_Deserialize = {
 	plugin: string,
+	icon: string,
 	spec: WidgetSpec,
 	revision: number,
 	small: boolean,
 	pinned: boolean,
+	grouped: boolean,
 	code: string,
 	record?: string | null,
 	preferences: { [key in string]: string },
@@ -897,10 +902,12 @@ export type WidgetInput_Deserialize = {
 
 export type WidgetInput_Serialize = {
 	plugin: string,
+	icon: string,
 	spec: WidgetSpec,
 	revision: number,
 	small: boolean,
 	pinned: boolean,
+	grouped: boolean,
 	code: string,
 	record: string | null,
 	preferences: { [key in string]: string },

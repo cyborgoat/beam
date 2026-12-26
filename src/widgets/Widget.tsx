@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowUpRight, Check, Minus, Pin, Plus, RotateCw } from "lucide-react";
+import { ArrowUpRight, Check, EyeOff, Link2, Maximize2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
 import type { WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
 import { commands, type WidgetInput_Serialize as Input } from "../bindings";
+import { mac } from "../shortcuts";
+import { resolveIconGlyph } from "../pluginGlyphs";
 import { runWidget } from "./worker";
 import "./widget.css";
+
+async function nextPage(input: Input, view: WidgetView, signal: AbortSignal) {
+  const rows = view.rows ?? [];
+  const next = await runWidget(input, signal, rows.length);
+  const ids = new Set(rows.map(row => row.id));
+  if (!next.rows || next.rows.some(row => ids.has(row.id))) throw Error("Invalid widget page");
+  return { ...view, rows: [...rows, ...next.rows], hasMore: next.hasMore };
+}
 
 type Card = { input: Input; view?: WidgetView; generation: number };
 
@@ -13,9 +22,15 @@ export default function Widget() {
   const [card, setCard] = useState<Card>();
   const [error, setError] = useState("");
   const [pending, confirm] = useState<WidgetRow>();
+  const paging = useRef<AbortController | null>(null);
+  const content = useRef<HTMLElement>(null);
   const [saving, setSaving] = useState("");
   const completion = useRef<AbortController | null>(null);
   const [changing, setChanging] = useState(false);
+  const dragging = useRef(false);
+  const iconPress = useRef<{ x: number; y: number; independent: boolean } | null>(null);
+  const [grouped, setGrouped] = useState<boolean>();
+  const [snapping, setSnapping] = useState(false);
   const [revision, refresh] = useState(0);
   const reload = () => refresh(n => n + 1);
 
@@ -31,26 +46,23 @@ export default function Widget() {
       const zone = new Date().getTimezoneOffset();
       const screenId = display();
       const resumed = Math.abs(now - last - 60000) > 15000;
-      if (screenId !== previous || resumed) {
-        void commands.widgetPosition(true).catch(() => setError("Couldn’t restore position"));
+      if (!dragging.current && (screenId !== previous || resumed)) {
+        void commands.widgetRestore().catch(() => setError("Couldn’t restore position"));
       }
       if (resumed || zone !== offset) reload();
       last = now;
       offset = zone;
       previous = screenId;
     }, 60000);
-    const webview = getCurrentWebviewWindow();
-    let moved: number;
-    const position = webview.onMoved(() => {
-      window.clearTimeout(moved);
-      moved = window.setTimeout(() => void commands.widgetPosition(false).catch(() => setError("Couldn’t save position")), 250);
-    });
-    const stop = listen("beam://widget-refresh", reload);
-    void stop.then(reload, () => setError("Couldn’t watch widget changes"));
+    const subscriptions = [
+      listen("beam://widget-refresh", reload),
+      listen<boolean>("beam://widget-snap", event => setSnapping(event.payload)),
+      listen<boolean>("beam://widget-grouped", event => setGrouped(event.payload)),
+    ];
+    void Promise.all(subscriptions).then(reload, () => setError("Couldn’t watch widget changes"));
     return () => {
-      window.clearTimeout(moved);
       window.clearInterval(clock);
-      for (const listener of [position, stop]) void listener.then(off => off(), () => {});
+      for (const stop of subscriptions) void stop.then(off => off(), () => {});
     };
   }, []);
 
@@ -66,6 +78,10 @@ export default function Widget() {
       let view: WidgetView;
       try {
         view = await runWidget(input, signal);
+        const scroll = content.current?.scrollTop ?? 0;
+        const needed = Math.ceil(scroll / (input.small ? 31 : 34)) + 6;
+        while (view.hasMore && (view.rows?.length ?? 0) < needed && !signal.aborted)
+          view = await nextPage(input, view, signal);
       } catch {
         if (signal.aborted) return;
         setCard({ input, generation: revision });
@@ -83,9 +99,26 @@ export default function Widget() {
     return () => {
       controller.abort();
       completion.current?.abort();
+      paging.current?.abort();
       window.clearTimeout(timer);
     };
   }, [revision]);
+
+  async function loadMore() {
+    const pane = content.current;
+    if (!pane || pane.scrollHeight - pane.scrollTop - pane.clientHeight > 100 ||
+        !card?.view?.hasMore || paging.current || card.generation !== revision) return;
+    const controller = paging.current = new AbortController();
+    try {
+      const view = await nextPage(card.input, card.view, controller.signal);
+      if (!controller.signal.aborted) setCard({ ...card, view });
+    } catch {
+      if (!controller.signal.aborted) setError("Couldn’t load more items");
+    } finally {
+      if (paging.current === controller) paging.current = null;
+    }
+  }
+  useEffect(() => { void loadMore(); }, [card]);
 
   async function open(link: WidgetLink) {
     if (!card || completion.current) return;
@@ -118,56 +151,99 @@ export default function Widget() {
   }
 
   const { input, view } = card ?? {};
+  const Glyph = resolveIconGlyph(input?.icon);
+  const title = input?.spec.title ?? "Widget";
   const pinLabel = input?.pinned ? "Unpin from top" : "Always on top";
-  async function change(action: "hide" | "pin" | "unpin") {
-    if (!input || completion.current || changing) return;
+  async function change(action: "hide" | "pin" | "unpin" | "detach" | "collapse" | "expand") {
+    if (completion.current || changing) return;
     setChanging(true);
     try {
-      await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
+      if (action === "collapse" || action === "expand") await commands.widgetCollapse(action === "collapse");
+      else if (action === "detach") await commands.widgetDetach();
+      else if (input) await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
     } catch { setError("Couldn’t update widget"); }
     finally { setChanging(false); }
   }
 
-  // Keep the last card visible during refresh, without accepting stale actions.
+  async function drag(x: number, y: number, independent: boolean) {
+    if (dragging.current) return;
+    dragging.current = true;
+    try { await commands.widgetDrag(x, y, independent); }
+    catch { setError("Couldn’t move widget"); }
+    finally {
+      dragging.current = false;
+      setSnapping(false);
+    }
+  }
+
+  // Keep the header draggable while the previous card's actions are stale.
   const refreshing = !!card && card.generation !== revision;
-  return <main className="desktop-widget" inert={refreshing} aria-busy={refreshing}
-    data-small={input?.small || undefined} onMouseDown={e => {
-    if (!(e.target as Element).closest("[data-tauri-drag-region]")) e.preventDefault();
-  }}>
-    <header data-tauri-drag-region>
-      <strong>{input?.spec.title ?? "Widget"}</strong>
+  return <main className="desktop-widget" data-snapping={snapping || undefined} aria-busy={refreshing}
+    data-small={input?.small || undefined} onContextMenu={event => event.preventDefault()}
+    onMouseDown={event => event.preventDefault()}>
+    <button className="widget-expand" title={`Expand ${title} · Drag to move`} aria-label={`Expand ${title}`}
+      disabled={changing} onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        iconPress.current = { x: event.clientX, y: event.clientY, independent: event.altKey };
+      }} onPointerMove={event => {
+        const press = iconPress.current;
+        if (!press || !(event.buttons & 1) || Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4) return;
+        iconPress.current = null;
+        void drag(press.x, press.y, press.independent);
+      }} onPointerCancel={() => { iconPress.current = null; }}
+      onClick={event => {
+        if (iconPress.current || event.detail === 0) void change("expand");
+        iconPress.current = null;
+      }}>
+      <Glyph size={23} aria-hidden="true" />
+      <span aria-hidden="true">{Array.from(title.trim())[0]?.toLocaleUpperCase()}</span>
+      <Maximize2 size={21} aria-hidden="true" />
+    </button>
+    <header onPointerDown={event => {
+      if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
+      event.preventDefault();
+      void drag(event.clientX, event.clientY, event.altKey);
+    }}>
+      <strong>{title}</strong>
       <span>{view?.summary}</span>
       {input && <>
-        <button aria-label={pinLabel} title={pinLabel} aria-pressed={input.pinned} disabled={changing || !!saving}
+        {(grouped ?? input.grouped) && <button className="widget-detach" aria-label="Detach widget"
+          title={`Detach widget · ${mac ? "Option" : "Alt"}-drag the header to move independently`}
+          disabled={changing || !!saving} onClick={() => void change("detach")}>
+          <Link2 size={15}/><Unlink size={14}/>
+        </button>}
+        <button aria-label={pinLabel} title={pinLabel} aria-pressed={input.pinned} disabled={refreshing || changing || !!saving}
           onClick={() => void change(input.pinned ? "unpin" : "pin")}><Pin size={14}/></button>
-        <button aria-label="Hide widget" title="Hide widget" disabled={changing || !!saving}
-          onClick={() => void change("hide")}><Minus size={16}/></button>
+        <button aria-label="Collapse widget" title="Collapse to icon" disabled={changing || !!saving}
+          onClick={() => void change("collapse")}><Minimize2 size={14}/></button>
+        <button aria-label="Hide widget" title="Hide widget" disabled={refreshing || changing || !!saving}
+          onClick={() => void change("hide")}><EyeOff size={14}/></button>
       </>}
     </header>
-    {pending ? <section className="widget-confirm">
+    {pending && <section className="widget-confirm" inert={refreshing}>
       <span>{pending.complete?.confirm}</span>
       <div><button onClick={() => confirm(undefined)}>Cancel</button>
-        <button onClick={() => void complete(pending, true)}>Complete</button></div>
-    </section> : <>
-      {view?.progress !== undefined && <progress aria-label="Progress" value={view.progress} max={1}/>}
-      <section className="widget-content">
-        {view?.text && <p>{view.text}</p>}
-        {view?.rows?.slice(0, input?.small ? 3 : 5).map(row =>
-          <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
-            {row.complete && <button className="widget-check" title={row.complete.label}
-              aria-label={row.complete.label + " " + row.title} disabled={!!saving}
-              onClick={() => void complete(row)}><Check size={12}/></button>}
-            {row.open ? <button title={row.title} className="widget-title" onClick={() => void open(row.open!)}>{row.title}</button>
-              : <span className="widget-title">{row.title}</span>}
-            {row.detail && <small data-urgent={row.urgent || undefined}>{row.detail}</small>}
-          </div>)}
-      </section>
-      <footer>
+        <button onClick={() => void complete(pending, true)}>{pending.complete?.label}</button></div>
+    </section>}
+    {!pending && view?.progress !== undefined && <progress aria-label="Progress" value={view.progress} max={1}/>}
+    <section ref={content} className="widget-content" inert={refreshing} hidden={!!pending} onScroll={() => void loadMore()}>
+      {view?.text && <p>{view.text}</p>}
+      {view?.rows?.map(row =>
+        <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
+          {row.complete && <button className="widget-check" title={row.complete.label}
+            aria-label={row.complete.label + " " + row.title} disabled={!!saving}
+            onClick={() => void complete(row)}><Check size={12}/></button>}
+          {row.open ? <button title={row.title} className="widget-title" onClick={() => void open(row.open!)}>{row.title}</button>
+            : <span className="widget-title">{row.title}</span>}
+          {row.detail && <small data-urgent={row.urgent || undefined}>{row.detail}</small>}
+        </div>)}
+    </section>
+    {!pending && <footer inert={refreshing}>
         {error ? <button role="alert" onClick={() => { setError(""); reload(); }}><RotateCw size={13}/>{error}</button> : <>
           {view?.primary && <button onClick={() => void open(view.primary!)}><Plus size={14}/>{view.primary.label}</button>}
           {view?.secondary && <button onClick={() => void open(view.secondary!)}>{view.secondary.label}<ArrowUpRight size={13}/></button>}
         </>}
-      </footer>
-    </>}
+    </footer>}
   </main>;
 }

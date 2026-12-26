@@ -191,11 +191,10 @@ export interface ListAccessory {
 }
 
 /** Saved, tool-addressable identity only. Never supply draft values here. */
-export type AiCurrent = { id: string; title: string };
+export type AiItem = { id: string; title: string };
 export interface ListItem {
   /** Extra context shown beside this row in batch confirmations. */
   batchNote?: string;
-  aiCurrent?: AiCurrent;
   id: string;
   title: string;
   subtitle?: string;
@@ -455,7 +454,6 @@ export interface ViewStatus {
 export interface ViewLayout<Control = ViewControl> {
   /** Inline only. End the session on hide or five minutes idle and expire clipboard copies. */
   sensitiveSession?: boolean;
-  aiCurrent?: AiCurrent;
   aiPlaceholder?: string;
   /** Supply on editors that support detaching, including their nested screens in a tab. */
   tab?: TabMetadata;
@@ -485,7 +483,7 @@ export type ChatActivity =
   | { kind: "tool"; name: string; input: string; state: "pending" | "unavailable" | "success" | "error"; output?: string };
 
 /** UTF-16 offsets in the user's original text. tool is the plugin-local MCP name. */
-export type ChatMention = { start: number; end: number; pluginId: string; tool?: string; item?: AiCurrent };
+export type ChatMention = { start: number; end: number; pluginId: string; tool?: string; item?: AiItem };
 export type ChatTextFile = { name: string; sizeBytes: number; text: string };
 export type ChatContext = { mentions?: ChatMention[]; textFiles?: ChatTextFile[] };
 
