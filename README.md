@@ -40,7 +40,7 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start 
 | Check a file before opening it | Press Shift+Space to preview a PDF, image, text file or source code. |
 | Start a terminal in a project | Select a folder, press Command+K on Mac or Ctrl+K on Windows and choose **Open in Terminal**. |
 | Open a plugin | Type its full name and press Enter on the **Plugin** result. Search by command title for a specific action. |
-| Add a [desktop widget](docs/plugins.md#desktop-widgets) | Use the switch under **Actions → Widgets** or in **Settings → Widgets**. A widget joins a nearby row or stack when there’s room. Use **Collapse to icon** to save space. |
+| Add a [desktop widget](docs/plugins.md#desktop-widgets) | Use the switch under **Actions → Widgets** or in **Settings → Widgets**. A widget joins a nearby row or stack when there’s room. Use **Collapse widget** to shrink it to its initial. |
 | Keep a command close at hand | Choose **Pin to Favorites** in Actions. Clear the search field to see it. |
 
 Local file search works offline and matches names and paths. You choose which folders and file types Beam indexes. See the [file search guide](https://beam.x21labs.com/docs/file-search), [keyboard shortcuts](#usage) and [plugin directory](https://beam.x21labs.com/plugins).

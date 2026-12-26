@@ -129,7 +129,7 @@ impl Desktop {
                 Card {
                     rect,
                     size: if collapsed(&w).map_err(error_message)? {
-                        ICON
+                        COLLAPSED
                     } else {
                         expanded_size(p.small)
                     },

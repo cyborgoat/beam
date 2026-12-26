@@ -14,7 +14,7 @@ Beam is under development. Apple hasn’t notarized the Mac app, and the Windows
 
 ## Where is my desktop widget?
 
-Open [Settings → Widgets](plugins.md#desktop-widgets) and expand the plugin. If widgets are temporarily hidden, choose **Show All**. Make sure the plugin and widget are on. If you see a small icon with the widget’s initial, click it to expand the card. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. Expand the widget and choose **Reset Position** if it was on another monitor.
+Open [Settings → Widgets](plugins.md#desktop-widgets) and expand the plugin. If widgets are temporarily hidden, choose **Show All**. Make sure the plugin and widget are on. If you see a small button with the widget’s initial, click it to expand the card. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. Expand the widget and choose **Reset Position** if it was on another monitor.
 
 ## How do I stack widgets?
 

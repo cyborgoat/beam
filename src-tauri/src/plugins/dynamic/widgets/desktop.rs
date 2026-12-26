@@ -7,7 +7,7 @@ mod snap;
 
 const MEDIUM: (f64, f64) = (324., 258.);
 const SMALL: (f64, f64) = (266., 178.);
-const ICON: (f64, f64) = (48., 48.);
+const COLLAPSED: (f64, f64) = (32., 28.);
 static SYNC: Mutex<()> = Mutex::new(());
 
 fn expanded_size(small: bool) -> (f64, f64) {
@@ -203,7 +203,7 @@ pub async fn widget_collapse(window: WebviewWindow, collapse: bool) -> Result<()
             return Ok(());
         }
         let (width, height) = if collapse {
-            ICON
+            COLLAPSED
         } else {
             expanded_size(p.small)
         };

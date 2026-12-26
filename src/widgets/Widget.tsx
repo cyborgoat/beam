@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowUpRight, Check, EyeOff, Link2, Maximize2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
+import { ArrowUpRight, Check, EyeOff, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
 import type { WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
 import { commands, type WidgetInput_Serialize as Input } from "../bindings";
 import { mac } from "../shortcuts";
-import { resolveIconGlyph } from "../pluginGlyphs";
 import { runWidget } from "./worker";
 import "./widget.css";
 
@@ -28,7 +27,7 @@ export default function Widget() {
   const completion = useRef<AbortController | null>(null);
   const [changing, setChanging] = useState(false);
   const dragging = useRef(false);
-  const iconPress = useRef<{ x: number; y: number; independent: boolean } | null>(null);
+  const collapsedPress = useRef<{ x: number; y: number; independent: boolean } | null>(null);
   const [grouped, setGrouped] = useState<boolean>();
   const [snapping, setSnapping] = useState(false);
   const [revision, refresh] = useState(0);
@@ -151,7 +150,6 @@ export default function Widget() {
   }
 
   const { input, view } = card ?? {};
-  const Glyph = resolveIconGlyph(input?.icon);
   const title = input?.spec.title ?? "Widget";
   const pinLabel = input?.pinned ? "Unpin from top" : "Always on top";
   async function change(action: "hide" | "pin" | "unpin" | "detach" | "collapse" | "expand") {
@@ -185,20 +183,18 @@ export default function Widget() {
       disabled={changing} onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        iconPress.current = { x: event.clientX, y: event.clientY, independent: event.altKey };
+        collapsedPress.current = { x: event.clientX, y: event.clientY, independent: event.altKey };
       }} onPointerMove={event => {
-        const press = iconPress.current;
+        const press = collapsedPress.current;
         if (!press || !(event.buttons & 1) || Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4) return;
-        iconPress.current = null;
+        collapsedPress.current = null;
         void drag(press.x, press.y, press.independent);
-      }} onPointerCancel={() => { iconPress.current = null; }}
+      }} onPointerCancel={() => { collapsedPress.current = null; }}
       onClick={event => {
-        if (iconPress.current || event.detail === 0) void change("expand");
-        iconPress.current = null;
+        if (collapsedPress.current || event.detail === 0) void change("expand");
+        collapsedPress.current = null;
       }}>
-      <Glyph size={23} aria-hidden="true" />
-      <span aria-hidden="true">{Array.from(title.trim())[0]?.toLocaleUpperCase()}</span>
-      <Maximize2 size={21} aria-hidden="true" />
+      {title.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase() ?? "W"}
     </button>
     <header onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
@@ -215,7 +211,7 @@ export default function Widget() {
         </button>}
         <button aria-label={pinLabel} title={pinLabel} aria-pressed={input.pinned} disabled={refreshing || changing || !!saving}
           onClick={() => void change(input.pinned ? "unpin" : "pin")}><Pin size={14}/></button>
-        <button aria-label="Collapse widget" title="Collapse to icon" disabled={changing || !!saving}
+        <button aria-label="Collapse widget" title="Collapse widget" disabled={changing || !!saving}
           onClick={() => void change("collapse")}><Minimize2 size={14}/></button>
         <button aria-label="Hide widget" title="Hide widget" disabled={refreshing || changing || !!saving}
           onClick={() => void change("hide")}><EyeOff size={14}/></button>

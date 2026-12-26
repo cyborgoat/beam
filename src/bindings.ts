@@ -889,7 +889,6 @@ export type WidgetInput = WidgetInput_Serialize | WidgetInput_Deserialize;
 
 export type WidgetInput_Deserialize = {
 	plugin: string,
-	icon: string,
 	spec: WidgetSpec,
 	revision: number,
 	small: boolean,
@@ -902,7 +901,6 @@ export type WidgetInput_Deserialize = {
 
 export type WidgetInput_Serialize = {
 	plugin: string,
-	icon: string,
 	spec: WidgetSpec,
 	revision: number,
 	small: boolean,

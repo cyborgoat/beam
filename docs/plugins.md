@@ -49,7 +49,7 @@ Click the chain button to **Detach widget**. To pull a single widget out in one 
 
 Hiding one member closes the gap until it returns. **Reset Position** detaches the widget, and **Remove** forgets its placement. Each widget keeps its own pin setting.
 
-To free up space temporarily, click **Collapse to icon** in the header. Drag the icon to move it or click it to expand. A collapsed widget stays on, keeps its pin setting and takes up one small slot in its group. Reopening a hidden widget or restarting Beam restores the full card.
+To free up space temporarily, click **Collapse widget** in the header. Drag the letter button to move it or click it to expand. A collapsed widget stays on, keeps its pin setting and takes up one small slot in its group. Reopening a hidden widget or restarting Beam restores the full card.
 
 Click the pin to keep a widget above other apps on this desktop. Click **Hide** to put it away until you show it again. Beam remembers visibility, size, position and pinning across restarts. Anyone who can see your screen can read a visible widget.
 

@@ -458,7 +458,6 @@ pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
 #[derive(Serialize, Type)]
 pub struct WidgetInput {
     pub plugin: String,
-    pub icon: String,
     pub spec: WidgetSpec,
     pub revision: u32,
     pub small: bool,
@@ -499,7 +498,6 @@ pub async fn widget_input(window: WebviewWindow) -> Result<WidgetInput, String> 
         })
         .collect();
     Ok(WidgetInput {
-        icon: plugin.icon().into(),
         spec: spec.clone(),
         grouped: db
             .0
