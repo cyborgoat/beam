@@ -45,3 +45,10 @@ test("Windows paths ignore case, trailing separators and slash direction", () =>
   const unc = "\\\\server\\share";
   assert.equal(coveringFolder([unc], "\\\\?\\UNC\\Server\\Share\\Photos"), unc);
 });
+
+test("custom application folders keep independent controls on shared Windows paths", () => {
+  assert.deepEqual(searchFolderRows(["D:/Apps"], [], ["d:/apps/", "E:/Tools"]), [
+    { path: "D:/Apps", editable: true, applications: false, customPath: "d:/apps/" },
+    { path: "E:/Tools", editable: false, applications: false, customPath: "E:/Tools" },
+  ]);
+});

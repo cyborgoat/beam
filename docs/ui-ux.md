@@ -79,7 +79,7 @@ Open from the tray or menu bar. Show the Dock or taskbar entry while open, then 
 | Plugins | `plugins` | Show the catalog. A plugin name with `settings` or `configure` opens its settings even when disabled. |
 | About | `version` | Show version and update check. Also offer update checks from the tray. |
 
-Use each destination’s icon. In [Search Scope](configuration.md#choose-folders-and-file-types), show each folder once in a scrollable list. Keep names visible and use the result path treatment. Mark nested folders, link disabled media types to Result Types and control **Apps · Automatic** through **Applications**.
+Use each destination’s icon. In [Search Scope](configuration.md#choose-folders-and-file-types), show each folder once in a scrollable list. Keep names visible and use the result path treatment. Mark nested folders, link disabled media types to Result Types and control **Apps · Automatic** through **Applications**. On Windows the **Add Folder** menu also offers **Add Application Folder**. Mark custom application folders **Apps** and show **Apps off** as a link to Result Types when disabled. For a shared folder, keep separate file and app actions in one menu.
 
 Add and edit share a native picker, path validation, Save and Cancel. Remove immediately. Confirm reset to the [initial folders](file-search.md#add-a-search-folder), retaining presets, custom extensions and Search all file types. Windows **Browse Roaming** selects an app subfolder.
 

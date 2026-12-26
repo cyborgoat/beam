@@ -64,6 +64,10 @@ Yes. You can launch apps, search local files, preview documents and run local pl
 
 Beam finds installed apps automatically. File search uses names and paths. Beam doesn’t index document contents. Choose folders and file types in **Settings → Search Scope**. The [file search guide](https://beam.x21labs.com/docs/file-search) shows how to narrow results.
 
+## Why is a Windows app on another drive missing?
+
+Beam checks Start Menu shortcuts and Windows registrations across local drives. Some apps have no shortcut or clear launch target. Check that **Applications** is enabled in **Settings → Search Scope**, then use **Add Folder → Add Application Folder** to select the app’s installation folder. Choose **Refresh** to check again immediately.
+
 ## Can I turn off search history?
 
 Yes. Beam stores ranking history on your computer. In **Settings → General → Search Ranking**, turn off **Learn from opened items** and **Remember search preferences** to stop recording and using that history. Choose **Clear search history** to erase existing entries.

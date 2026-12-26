@@ -28,11 +28,11 @@ export function searchSettings(query: string, mac: boolean) {
   const folderKeywords = [
     "search folders", "watched folders", "add folder", "edit folder", "remove folder", "reset to defaults",
     "reset defaults", "path", "browse", "pictures", "music", "videos", "desktop", "documents", "downloads", "applications", "automatic",
-    ...(mac ? ["movies"] : ["roaming", "appdata"]),
+    ...(mac ? ["movies"] : ["roaming", "appdata", "add application folder", "application folders", "apps", "exe", "Start Menu"]),
   ];
 
   const filterOptions: { key: FilterKey; label: string; hint: string; fileExtension?: boolean }[] = [
-    { key: "applications", label: t("Applications"), hint: mac ? "macOS apps" : "Start Menu apps" },
+    { key: "applications", label: t("Applications"), hint: mac ? "macOS apps" : "Start Menu apps, installed applications" },
     { key: "folders", label: t("Folders"), hint: t("Directories in scope") },
     { key: "documents", label: t("Documents"), hint: "PDF, Office, Pages, CSV", fileExtension: true },
     { key: "text", label: t("Text & Code"), hint: t("TXT, Markdown, source files"), fileExtension: true },

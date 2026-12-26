@@ -30,8 +30,8 @@ export function coveringFolder(roots: string[], path: string) {
 }
 
 // A path can be both a watched file folder and an automatic app location.
-export function searchFolderRows(roots: string[], applicationRoots: string[]) {
-  const locations = new Map<string, { path: string; editable: boolean; applications: boolean }>();
+export function searchFolderRows(roots: string[], applicationRoots: string[], customApplicationRoots: string[] = []) {
+  const locations = new Map<string, { path: string; editable: boolean; applications: boolean; customPath?: string }>();
   for (const path of roots) {
     locations.set(folderKey(path), { path, editable: true, applications: false });
   }
@@ -40,6 +40,12 @@ export function searchFolderRows(roots: string[], applicationRoots: string[]) {
     const existing = locations.get(key);
     if (existing) existing.applications = true;
     else locations.set(key, { path, editable: false, applications: true });
+  }
+  for (const path of customApplicationRoots) {
+    const key = folderKey(path);
+    const existing = locations.get(key);
+    if (existing) existing.customPath = path;
+    else locations.set(key, { path, editable: false, applications: false, customPath: path });
   }
   return Array.from(locations.values());
 }

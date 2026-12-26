@@ -88,7 +88,7 @@ export function IndexingPreferences({ matches, clearSearch }: {
     : statusTone === "indexing" ? t("Indexing…")
     : t("Index ready");
   const allFiles = index.filters.search_all_files;
-  const folders = searchFolderRows(index.roots, index.filters.applications ? index.application_roots : []);
+  const folders = searchFolderRows(index.roots, index.filters.applications ? index.application_roots : [], index.custom_application_roots);
   const { showOverview, visibleFilters, showCustomExt, showAllFiles, showFolders, showResultTypes } = matches;
 
   return (

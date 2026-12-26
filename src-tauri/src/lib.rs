@@ -186,6 +186,7 @@ pub fn run() {
             search_folders::reset_search_scope,
             search_folders::media_folders,
             search_folders::save_search_folder,
+            search_folders::edit_application_folder,
             search_folders::choose_folder,
             search_folders::remove_folder,
             preferences::preferences,

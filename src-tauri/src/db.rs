@@ -115,6 +115,7 @@ impl Database {
              CREATE TABLE IF NOT EXISTS plugin_operations (id TEXT PRIMARY KEY, had_user INTEGER NOT NULL, committed INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS plugin_registry (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS favorites (id TEXT PRIMARY KEY NOT NULL);
+             CREATE TABLE IF NOT EXISTS application_folders (path TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS entries (
                 path TEXT PRIMARY KEY NOT NULL,
@@ -279,9 +280,33 @@ impl Database {
         Ok(())
     }
 
+    pub fn application_folders(&self) -> Result<Vec<String>> {
+        let mut statement = self
+            .0
+            .prepare("SELECT path FROM application_folders ORDER BY path")?;
+        let rows = statement.query_map([], |row| row.get(0))?;
+        rows.collect()
+    }
+
+    pub fn replace_application_folders(&mut self, paths: &[String]) -> Result<()> {
+        let tx = self.0.transaction()?;
+        tx.execute("DELETE FROM application_folders", [])?;
+        for path in paths {
+            tx.execute("INSERT INTO application_folders VALUES (?1)", [path])?;
+        }
+        tx.commit()
+    }
+
     pub fn replace_roots(&mut self, paths: &[String]) -> Result<()> {
+        self.save_roots(paths, false)
+    }
+
+    pub fn save_roots(&mut self, paths: &[String], reset_apps: bool) -> Result<()> {
         let transaction = self.0.transaction()?;
         transaction.execute("DELETE FROM roots", [])?;
+        if reset_apps {
+            transaction.execute("DELETE FROM application_folders", [])?;
+        }
         {
             let mut insert = transaction.prepare("INSERT OR IGNORE INTO roots VALUES (?1)")?;
             for path in paths {

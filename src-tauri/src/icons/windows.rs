@@ -35,10 +35,10 @@ use ::windows::{
 use super::{IconSource, ICON_SIZE};
 use crate::core::search::{ItemKind, ItemRecord};
 
-struct ComApartment;
+pub(crate) struct ComApartment;
 
 impl ComApartment {
-    fn new() -> Option<Self> {
+    pub(crate) fn new() -> Option<Self> {
         // This worker owns the COM apartment and balances every successful initialization.
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok()? };
         Some(Self)
@@ -90,7 +90,7 @@ fn packaged_item(id: &str) -> Option<IShellItem> {
     .or_else(|| shell_item(&format!("shell:AppsFolder\\{id}")))
 }
 
-fn take_string(value: PWSTR) -> Option<String> {
+pub(crate) fn take_string(value: PWSTR) -> Option<String> {
     if value.is_null() {
         return None;
     }
@@ -138,7 +138,7 @@ fn association(associations: &IQueryAssociations, kind: ASSOCSTR) -> Option<Stri
         .filter(|text| !text.is_empty())
 }
 
-pub fn sources(item: &ItemRecord) -> Vec<IconSource> {
+pub(super) fn sources(item: &ItemRecord) -> Vec<IconSource> {
     let normalized_path = normalize_win_path(&item.path);
     match item.kind {
         ItemKind::Folder => vec![IconSource::Path(normalized_path)],
@@ -156,13 +156,18 @@ pub fn sources(item: &ItemRecord) -> Vec<IconSource> {
     }
 }
 
-fn shortcut_icon_location(path: &str) -> Option<IconSource> {
+pub(crate) fn load_link(path: &str) -> Option<IShellLinkW> {
     let link: IShellLinkW =
         unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }.ok()?;
     let persist: IPersistFile = link.cast().ok()?;
     let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
     unsafe { persist.Load(PCWSTR(wide.as_ptr()), STGM_READ) }.ok()?;
 
+    Some(link)
+}
+
+fn shortcut_icon_location(path: &str) -> Option<IconSource> {
+    let link = load_link(path)?;
     let mut buffer = [0u16; 1024];
     let mut index: i32 = 0;
     unsafe { link.GetIconLocation(&mut buffer, &mut index) }.ok()?;
@@ -186,6 +191,13 @@ fn shortcut_icon_location(path: &str) -> Option<IconSource> {
         path: expanded,
         index,
     })
+}
+
+pub(crate) fn packaged_link_id(path: &str) -> Option<String> {
+    match packaged_source(&shell_item(path)?)? {
+        IconSource::Packaged(id) => Some(id),
+        _ => None,
+    }
 }
 
 fn shortcut_targets(path: &str) -> Option<Vec<IconSource>> {
@@ -268,7 +280,7 @@ fn file_source(path: &str) -> Option<IconSource> {
     Some(IconSource::Path(executable))
 }
 
-pub fn render(source: &IconSource) -> Option<Vec<u8>> {
+pub(super) fn render(source: &IconSource) -> Option<Vec<u8>> {
     let _apartment = ComApartment::new()?;
     match source {
         IconSource::Packaged(id) => render_shell_item(&packaged_item(id)?),

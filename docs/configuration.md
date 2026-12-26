@@ -30,7 +30,11 @@ Choose **Appearance** and select **System**, **Light** or **Dark**. System follo
 
 Use **Search Scope → Search Folders** to add, edit or remove a folder. Removing a path stops Beam from searching it and leaves your files on disk. **Reset to Defaults** restores the default folder list and keeps your file type choices.
 
-In **Result Types**, enable the categories you want. Add a custom extension such as `.sketch` for a design tool. Toggle **Applications** to control folders marked **Apps · Automatic**. Use **Refresh** to rescan.
+In **Result Types**, enable the categories you want. Add a custom extension such as `.sketch` for a design tool. Toggle **Applications** to control both automatic and custom app results. Use **Refresh** to rescan.
+
+On Windows, Beam checks the Start Menu and Windows app registrations at startup and watches for changes while running. If an app is missing, choose **Add Folder → Add Application Folder** and select a folder such as `D:\Apps`. Beam looks for shortcuts and executables up to five levels deep. Both automatic and custom discovery skip common installers, uninstallers, updaters and helpers.
+
+Application folders are separate from file search. If you use a folder for both, open its menu to edit or remove either entry. **Reset to Defaults** clears custom application folders and keeps automatic discovery.
 
 ## Manage search history
 

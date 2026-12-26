@@ -9,15 +9,35 @@ use walkdir::WalkDir;
 
 use super::search::{ItemKind, ItemRecord};
 
+#[cfg(any(windows, test))]
+pub(crate) mod windows_apps;
+
 const APP_MAX_DEPTH: usize = 5;
 
+#[derive(Clone)]
 pub struct Changes {
     targets: HashSet<PathBuf>,
     parents: HashSet<PathBuf>,
+    pub refresh_apps: bool,
 }
 
 impl Changes {
     pub fn from_events(roots: &[String], app_roots: &[PathBuf], paths: &HashSet<PathBuf>) -> Self {
+        // Installed programs often write logs and caches beside their binaries.
+        // Keep ordinary file writes out of the Windows app reconciliation pass.
+        let refresh_apps = cfg!(windows)
+            && paths.iter().any(|path| {
+                app_roots.iter().any(|root| {
+                    root.starts_with(path)
+                        || path.strip_prefix(root).is_ok_and(|relative| {
+                            relative.components().count() <= APP_MAX_DEPTH
+                                && !relative
+                                    .components()
+                                    .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+                                && (app_extension(path) || !path.is_file())
+                        })
+                })
+            });
         let targets: HashSet<_> = paths
             .iter()
             .cloned()
@@ -34,9 +54,10 @@ impl Changes {
                 }
             })
             .filter(|path| {
-                app_roots
-                    .iter()
-                    .any(|root| path.starts_with(root) || root.starts_with(path))
+                (!cfg!(windows)
+                    && app_roots
+                        .iter()
+                        .any(|root| path.starts_with(root) || root.starts_with(path)))
                     || roots.iter().any(|root| {
                         Path::new(root).starts_with(path)
                             || path.strip_prefix(root).is_ok_and(|relative| {
@@ -51,11 +72,15 @@ impl Changes {
             .iter()
             .flat_map(|path| path.ancestors().skip(1).map(Path::to_path_buf))
             .collect();
-        Self { targets, parents }
+        Self {
+            targets,
+            parents,
+            refresh_apps,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.targets.is_empty()
+        !self.refresh_apps && self.targets.is_empty()
     }
 
     pub fn affects(&self, path: &Path) -> bool {
@@ -93,6 +118,7 @@ fn application_entries(root: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
 }
 
 // Watch each directory that can contain an app, without polling entire bundles.
+#[cfg(not(windows))]
 pub fn application_watch_dirs(root: &Path) -> impl Iterator<Item = PathBuf> {
     std::iter::once(root.to_path_buf()).chain(
         application_entries(root)
@@ -110,7 +136,15 @@ pub fn discover(
     app_roots: &[PathBuf],
     changes: Option<Arc<Changes>>,
 ) -> HashMap<String, ItemRecord> {
+    #[cfg(windows)]
+    let mut items = if changes.as_ref().is_none_or(|changes| changes.refresh_apps) {
+        windows_apps::discover(app_roots)
+    } else {
+        HashMap::new()
+    };
+    #[cfg(not(windows))]
     let mut items = HashMap::new();
+    #[cfg(not(windows))]
     for root in app_roots {
         if changes
             .as_ref()
@@ -132,7 +166,7 @@ pub fn discover(
     items
 }
 
-fn discover_files(
+pub(crate) fn discover_files(
     items: &mut HashMap<String, ItemRecord>,
     roots: &[String],
     changes: Option<Arc<Changes>>,
@@ -237,17 +271,7 @@ pub fn application_roots() -> Vec<PathBuf> {
         }
     }
     #[cfg(target_os = "windows")]
-    for variable in ["ProgramData", "APPDATA"] {
-        if let Some(base) = std::env::var_os(variable) {
-            roots.push(
-                PathBuf::from(base)
-                    .join("Microsoft")
-                    .join("Windows")
-                    .join("Start Menu")
-                    .join("Programs"),
-            );
-        }
-    }
+    roots.extend(windows_apps::programs());
     roots
 }
 

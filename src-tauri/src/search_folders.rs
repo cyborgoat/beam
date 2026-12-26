@@ -188,7 +188,7 @@ pub async fn save_search_folder(
         let index = app.state::<Index>();
         let roots = index.roots.read().unwrap().clone();
         let next = edited_roots(&roots, previous_path.as_deref(), &resolve(&app, &path))?;
-        index.replace_roots(&app, &roots, next)
+        index.replace_roots(&app, &roots, next, false)
     })
     .await
     .map_err(error_message)?
@@ -202,7 +202,48 @@ pub async fn remove_folder(app: AppHandle, path: String) -> Result<IndexStatus, 
         let roots = index.roots.read().unwrap().clone();
         let mut next = roots.clone();
         next.retain(|root| root != &path);
-        index.replace_roots(&app, &roots, next)
+        index.replace_roots(&app, &roots, next, false)
+    })
+    .await
+    .map_err(error_message)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn edit_application_folder(
+    app: AppHandle,
+    previous_path: Option<String>,
+    path: Option<String>,
+) -> Result<IndexStatus, String> {
+    if !cfg!(windows) {
+        return Err("Custom application folders are available on Windows.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let index = app.state::<Index>();
+        let roots = index.custom_application_roots.read().unwrap().clone();
+        let next = if let Some(path) = path {
+            let path = resolve(&app, &path);
+            let next = edited_roots(&roots, previous_path.as_deref(), &path)?;
+            let canonical = path.canonicalize().map_err(error_message)?;
+            if canonical.parent().is_none() {
+                return Err("Choose an application folder inside the drive.".into());
+            }
+            if crate::core::indexer::application_roots()
+                .iter()
+                .any(|root| same_folder(root, &canonical))
+            {
+                return Err("Beam already searches this application folder automatically.".into());
+            }
+            next
+        } else {
+            let previous = previous_path.ok_or("Choose an application folder to remove.")?;
+            roots
+                .iter()
+                .filter(|root| **root != previous)
+                .cloned()
+                .collect()
+        };
+        index.replace_application_folders(&app, &roots, next)
     })
     .await
     .map_err(error_message)?
@@ -214,7 +255,7 @@ pub async fn reset_search_scope(app: AppHandle) -> Result<IndexStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let index = app.state::<Index>();
         let roots = index.roots.read().unwrap().clone();
-        index.replace_roots(&app, &roots, defaults(&app))
+        index.replace_roots(&app, &roots, defaults(&app), true)
     })
     .await
     .map_err(error_message)?

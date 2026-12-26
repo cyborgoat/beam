@@ -49,6 +49,7 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ### Unreleased
 
+- Windows finds more apps installed on secondary drives and picks up changes while Beam is running. Use **Search Scope → Add Folder → Add Application Folder** for apps Windows does not register clearly.
 - New installations open Beam at login by default. Change this in **Settings → General → Startup**.
 - **Plugins** opens on **Registry**, followed by **Installed**. Each tab keeps its own search without separate status and permission filters. Install and update buttons show download progress in place.
 - New plugins show their desktop widgets automatically. Plugins tagged **Beam AI** in Beam and on the website enable tool calls unless you previously turned them off.

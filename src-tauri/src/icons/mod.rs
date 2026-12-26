@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "windows")]
-mod windows;
+pub(crate) mod windows;
 
 #[cfg(target_os = "macos")]
 use macos as platform;
@@ -102,7 +102,7 @@ where
 }
 
 #[cfg(target_os = "windows")]
-fn expand_windows_env(input: &str) -> String {
+pub(crate) fn expand_windows_env(input: &str) -> String {
     expand_windows_env_with(input, |name| std::env::var(name).ok())
 }
 

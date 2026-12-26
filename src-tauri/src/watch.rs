@@ -12,7 +12,7 @@ use std::{
 use notify::{event::ModifyKind, Config, Event, EventKind, PollWatcher, RecursiveMode, Watcher};
 use tauri::{AppHandle, Manager};
 
-use crate::{core::indexer::application_watch_dirs, index::Index};
+use crate::index::Index;
 
 const BATCH_WINDOW: Duration = Duration::from_millis(250);
 const MAX_BATCH_PATHS: usize = 1_024;
@@ -22,13 +22,26 @@ pub struct FileWatch(Mutex<WatchSet>);
 
 pub enum Scan {
     Full,
-    Paths(HashSet<PathBuf>),
+    Changes { paths: HashSet<PathBuf>, apps: bool },
 }
 
 impl Scan {
+    fn paths(paths: HashSet<PathBuf>) -> Self {
+        Self::Changes { paths, apps: false }
+    }
+
     pub fn merge(&mut self, scan: Self) {
-        if let Self::Paths(existing) = self {
-            if let Self::Paths(paths) = scan {
+        if let Self::Changes {
+            paths: existing,
+            apps,
+        } = self
+        {
+            if let Self::Changes {
+                paths,
+                apps: refresh_apps,
+            } = scan
+            {
+                *apps |= refresh_apps;
                 existing.extend(paths);
                 if existing.len() <= MAX_BATCH_PATHS {
                     return;
@@ -49,12 +62,16 @@ impl FileWatch {
             .spawn(move || {
                 while let Ok(first) = receiver.recv() {
                     let scan = receive_batch(&receiver, first);
-                    if !matches!(&scan, Scan::Paths(paths) if paths.is_empty()) {
+                    if !matches!(&scan, Scan::Changes {paths, apps:false} if paths.is_empty()) {
                         Index::queue_scan(&app_handle, scan, false);
                     }
                 }
             })
             .map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        if let Err(error) = crate::core::indexer::windows_apps::watch_registry(app.clone()) {
+            eprintln!("Registry watcher unavailable: {error}");
+        }
         app.manage(Self(Mutex::new(watch)));
         Ok(())
     }
@@ -126,15 +143,20 @@ impl WatchSet {
                 })
                 .or_insert(mode);
         };
-        for root in roots.iter().map(Path::new) {
+        let recursive_roots = roots.iter().map(Path::new);
+        // ReadDirectoryChangesW can cover an entire installation folder with one handle.
+        #[cfg(windows)]
+        let recursive_roots = recursive_roots.chain(app_roots.iter().map(PathBuf::as_path));
+        for root in recursive_roots {
             register(root, Recursive);
             // Reattach when a selected folder is replaced.
             if let Some(parent) = root.parent() {
                 register(parent, NonRecursive);
             }
         }
+        #[cfg(not(windows))]
         for root in app_roots {
-            for path in application_watch_dirs(root) {
+            for path in crate::core::indexer::application_watch_dirs(root) {
                 register(&path, NonRecursive);
             }
         }
@@ -240,7 +262,7 @@ fn native_watch_path(path: &Path) -> PathBuf {
 
 fn receive_batch(events: &Receiver<notify::Result<Event>>, first: notify::Result<Event>) -> Scan {
     let deadline = Instant::now() + BATCH_WINDOW;
-    let mut batch = Scan::Paths(HashSet::new());
+    let mut batch = Scan::paths(HashSet::new());
     add_event(&mut batch, first);
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
         let Ok(event) = events.recv_timeout(remaining) else {
@@ -273,7 +295,7 @@ fn add_event(batch: &mut Scan, event: notify::Result<Event>) {
         if event.paths.is_empty() {
             batch.merge(Scan::Full);
         } else {
-            batch.merge(Scan::Paths(event.paths.into_iter().collect()));
+            batch.merge(Scan::paths(event.paths.into_iter().collect()));
         }
     } else if matches!(event.kind, EventKind::Modify(_)) {
         let modified: HashSet<_> = event
@@ -286,7 +308,7 @@ fn add_event(batch: &mut Scan, event: notify::Result<Event>) {
                     || path.ends_with(".git/info/exclude")
             })
             .collect();
-        batch.merge(Scan::Paths(modified));
+        batch.merge(Scan::paths(modified));
     }
 }
 
@@ -307,7 +329,11 @@ mod tests {
         let folder = root.join("Utilities");
         fs::create_dir_all(&folder).unwrap();
         let app_roots = [root];
-        let index = Index::new(Database::open(Path::new(":memory:")).unwrap()).unwrap();
+        let index = Index::with_app_roots(
+            Database::open(Path::new(":memory:")).unwrap(),
+            app_roots.to_vec(),
+        )
+        .unwrap();
         let (sender, receiver) = mpsc::channel();
         let mut watch = WatchSet::new(sender).unwrap();
         assert_eq!(watch.sync(&[], &app_roots, None), None);
@@ -319,7 +345,7 @@ mod tests {
                     .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                     .expect("timed out waiting for an application change");
                 let paths = match receive_batch(&receiver, event) {
-                    Scan::Paths(paths) => watch.expand_paths(paths),
+                    Scan::Changes { paths, .. } => watch.expand_paths(paths),
                     Scan::Full => HashSet::from(app_roots.clone()),
                 };
                 let changes = Changes::from_events(&[], &app_roots, &paths);
@@ -328,10 +354,11 @@ mod tests {
                 }
                 assert_eq!(watch.sync(&[], &app_roots, Some(&paths)), None);
                 index.reconcile(&[], &app_roots, Arc::new(changes)).unwrap();
-                let results = index.search("beam".into(), SearchScope::Apps, 1);
+                let results = index.search("Beam".into(), SearchScope::Apps, 1);
                 if results
                     .items
                     .iter()
+                    .filter(|item| Path::new(&item.path).starts_with(&folder))
                     .map(|item| item.name.as_str())
                     .eq(expected)
                 {
@@ -343,7 +370,7 @@ mod tests {
         let ext = if cfg!(target_os = "macos") {
             "app"
         } else {
-            "lnk"
+            "exe"
         };
         let app = folder.join(format!("Beam Sample.{ext}"));
         let renamed = folder.join(format!("Beam Renamed.{ext}"));
@@ -359,7 +386,14 @@ mod tests {
         #[cfg(target_os = "windows")]
         fs::remove_file(&renamed).unwrap();
         wait_for_app(None);
-        assert!(index.db.lock().unwrap().items().unwrap().is_empty());
+        assert!(index
+            .db
+            .lock()
+            .unwrap()
+            .items()
+            .unwrap()
+            .iter()
+            .all(|item| !Path::new(&item.path).starts_with(&folder)));
     }
 
     #[test]
@@ -373,7 +407,7 @@ mod tests {
 
         let mut db = Database::open(Path::new(":memory:")).unwrap();
         db.replace_roots(&roots).unwrap();
-        let index = Index::new(db).unwrap();
+        let index = Index::with_app_roots(db, vec![]).unwrap();
         let initial = Changes::from_events(&roots, &[], &HashSet::from([root.clone()]));
         assert!(index.reconcile(&roots, &[], Arc::new(initial)).unwrap());
 
@@ -397,7 +431,7 @@ mod tests {
                     .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                     .expect("timed out waiting for search results to reflect a file change");
                 let paths = match receive_batch(&receiver, event) {
-                    Scan::Paths(paths) => watch.expand_paths(paths),
+                    Scan::Changes { paths, .. } => watch.expand_paths(paths),
                     Scan::Full => HashSet::from([root.clone()]),
                 };
                 let changes = Changes::from_events(&roots, &[], &paths);

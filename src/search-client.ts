@@ -4,6 +4,7 @@ import type { IndexStatus } from "./bindings";
 export const initialIndexStatus: IndexStatus = {
   roots: [],
   application_roots: [],
+  custom_application_roots: [],
   indexing: isTauri(),
   app_count: 0,
   file_count: 0,

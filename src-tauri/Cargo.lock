@@ -303,6 +303,7 @@ dependencies = [
  "trash",
  "walkdir",
  "windows",
+ "winreg",
  "zip",
 ]
 

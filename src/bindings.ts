@@ -14,6 +14,7 @@ export const commands = {
 	resetSearchScope: (options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("reset_search_scope", undefined, options),
 	mediaFolders: (options?: InvokeOptions) => __TAURI_INVOKE<MediaFolders_Serialize>("media_folders", undefined, options),
 	saveSearchFolder: (previousPath: string | null, path: string, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("save_search_folder", { previousPath, path }, options),
+	editApplicationFolder: (previousPath: string | null, path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("edit_application_folder", { previousPath, path }, options),
 	chooseFolder: (initialPath: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", { initialPath }, options),
 	removeFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<IndexStatus_Serialize>("remove_folder", { path }, options),
 	preferences: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("preferences", undefined, options),
@@ -341,6 +342,7 @@ export type IndexStatus = IndexStatus_Serialize | IndexStatus_Deserialize;
 export type IndexStatus_Deserialize = {
 	roots: string[],
 	application_roots: string[],
+	custom_application_roots: string[],
 	indexing: boolean,
 	app_count: number,
 	file_count: number,
@@ -352,6 +354,7 @@ export type IndexStatus_Deserialize = {
 export type IndexStatus_Serialize = {
 	roots: string[],
 	application_roots: string[],
+	custom_application_roots: string[],
 	indexing: boolean,
 	app_count: number,
 	file_count: number,

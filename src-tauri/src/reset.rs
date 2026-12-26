@@ -124,6 +124,7 @@ fn apply(
              DELETE FROM plugin_registry;
              DELETE FROM entries;
              DELETE FROM roots;
+             DELETE FROM application_folders;
              DELETE FROM favorites;
              DELETE FROM search_history;
              DELETE FROM ranking_settings;
@@ -214,6 +215,7 @@ mod tests {
              shortcut='alt+KeyK', shortcut_copy_path='alt+KeyC';
              UPDATE ranking_settings SET learn=0, remember=0;
              INSERT INTO roots VALUES ('/fixture');
+             INSERT INTO application_folders VALUES ('/apps');
              INSERT INTO entries VALUES ('/fixture/a', 'a', 'file');
              INSERT INTO search_history VALUES (x'12', '/fixture/a', 4, 9999999999999);
              INSERT INTO favorites (id) VALUES ('/fixture/a');
@@ -268,6 +270,7 @@ mod tests {
                 .unwrap()
             };
             for table in [
+                "application_folders",
                 "search_history",
                 "favorites",
                 "plugin_registry",

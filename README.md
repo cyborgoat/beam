@@ -106,6 +106,8 @@ Clicking away hides Beam. Reopen it within 10 seconds to return to a plugin. Aft
 
 If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from the menu bar or system tray. Type `beam settings` to [configure shortcuts, startup, appearance and search scope](docs/configuration.md).
 
+On Windows, Beam finds registered apps across local drives. If an app is missing, add its folder in **Settings → Search Scope → Add Folder → Add Application Folder**.
+
 ## Favorites, filters and previews
 
 - [Pin a favorite](docs/using-beam.md#pin-a-favorite) to see it when search is empty.
