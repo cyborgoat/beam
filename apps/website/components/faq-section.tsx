@@ -29,8 +29,8 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
       guide: "/docs/ai-chat",
     },
     {
-      question: t("Do I need a browser extension to read webpages?"),
-      answer: t("Beam reads public HTTPS links when you send them in chat. For signed-in pages, set up the optional Beam Reader extension locally in Chrome or Edge. Allow the site, leave the exact tab open and approve each page before sharing it."),
+      question: t("Which webpages can Beam AI read?"),
+      answer: t("Beam reads up to five public HTTPS links in each message. It can’t access content behind a login. Beam asks before following a link from a page it has read."),
       guide: "/docs/ai-chat#read-webpages",
     },
     {

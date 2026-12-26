@@ -37,7 +37,7 @@ Plugins can register saved items as commands. You can find them by name, assign 
 
 ## Desktop widgets
 
-Open **Settings → Widgets** or search Beam for **Widgets**. Expand an installed plugin to see its widgets. Turn one on to show it on the desktop. Expand the widget to choose **Small** or **Medium**, reset its position or remove its saved placement. Removing a widget preserves the plugin’s data.
+Open **Settings → Widgets** or search Beam for **Widgets**. Each plugin’s card lists its widgets and what they do. Turn one on to show it on the desktop. Open its **…** menu to choose **Small** or **Medium**, reset its position or remove its saved placement. Removing a widget preserves the plugin’s data.
 
 Scroll inside a widget to see more rows. Hover over a row to highlight it. Use its title to open it or its check button to complete it when available.
 
@@ -49,9 +49,9 @@ Click the broken chain to connect to the nearest available widget or group on th
 
 Hiding one member closes the gap until it returns. **Reset Position** detaches the widget, and **Remove** forgets its placement. Each widget keeps its own pin setting.
 
-To free up space temporarily, click **Collapse widget** in the header. Drag the letter button to move it or click it to expand. A collapsed widget stays on, keeps its pin setting and takes up one small slot in its group. Reopening a hidden widget or restarting Beam restores the full card.
+To free up space temporarily, click **Collapse widget** in the header. The widget becomes a slim bar with its icon, plugin name and title. It keeps its width, pin setting and place in the group. Drag the bar to move it or click anywhere on it to expand. Reopening a hidden widget or restarting Beam restores the full card.
 
-Right-click the card or its collapsed letter to open the native widget menu. You can also Control-click on macOS. Choose **Small** or **Medium** under **Size**. A checkmark shows the current size. Each widget keeps its own size, even in a group. Other widgets in the group may move to make room. Use **Edit Widgets…** to open Settings.
+Right-click the card or its collapsed bar to open the native widget menu. You can also Control-click on macOS. Choose **Small** or **Medium** under **Size**. A checkmark shows the current size. Each widget keeps its own size, even in a group. Other widgets in the group may move to make room. Use **Edit Widgets…** to open Settings.
 
 Click the pin to keep a widget above other apps on this desktop. Choose **Hide Widget** from the right-click menu to put it away until you show it again. Beam remembers visibility, size, position and pinning across restarts. Anyone who can see your screen can read a visible widget.
 

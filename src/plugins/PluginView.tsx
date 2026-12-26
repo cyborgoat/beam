@@ -2,11 +2,10 @@ import { t } from "../i18n.ts";
 import { RowMenu } from "../ui/RowMenu";
 import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
-import { watchChanges, type DataChange } from "../ai/dataChanges";
+import { mergeDocuments, type DataChange } from "../ai/dataChanges";
 import { SideChat } from "../ai/SideChat";
 import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
-import { listen } from "@tauri-apps/api/event";
 import { shortcuts, type ListItem } from "@beam/plugin-sdk";
 import { Notice, PluginLoading, useToast } from "../ui/feedback";
 import { ExternalLink, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, Settings, X } from "lucide-react";
@@ -29,7 +28,7 @@ import { Button, ConfirmDialog, Select } from "../ui/controls";
 import { hasSelectableRows, primaryAction, toPanelEntry, type ViewAction } from "./actions";
 import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
-import { beamChatActions, History, type ChatMenu } from "./views/ChatSessions";
+import { beamChatActions, BeamChatButtons, History, type ChatMenu } from "./views/ChatSessions";
 import { resolveBatchActions, selectRows, type RowModifiers, type RowSelection } from "./batchSelection";
 import { calendarRows } from "./views/calendarRows";
 import { FormBody } from "./views/FormView";
@@ -101,8 +100,25 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const [searchEdit, setSearchEdit] = useState<{ eventId: number; value: string; choice?: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const pendingChange = useRef<{ eventId: number; ids: Set<string>; anchor?: string; offset: number;
+    documents: DataChange["documents"]; changeType?: DataChange["changeType"] } | null>(null);
+  const onDataChange = useCallback((payload: DataChange, eventId: number) => {
+    const { documents, affectedIds, changeType } = payload;
+    setMulti(undefined);
+    setConfirmation(current => current?.itemIds ? null : current);
+    const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
+    const top = pane?.getBoundingClientRect().top ?? 0;
+    const first = pane && Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"))
+      .find(row => row.getBoundingClientRect().bottom > top);
+    const prior = pendingChange.current;
+    pendingChange.current = {
+      eventId, ids: new Set([...(prior?.ids ?? []), ...(affectedIds ?? [])]), changeType,
+      documents: mergeDocuments(prior?.documents, documents),
+      anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
+    };
+  }, []);
   const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
-    usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden);
+    usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden, onDataChange);
 
   const formDirty = useCallback(() => view?.kind === "form" &&
     (view.dirty || !!contentRef.current?.querySelector(".ext-form[data-edited]")), [view]);
@@ -178,6 +194,9 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const filter = usePluginFilter(view, dispatch, closeActions, clearSelection, trackListChange);
   const { mainFilter, activeFilter, filterOpen, setFilterId, toggleFilter } = filter;
   const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
+  useEffect(() => {
+    if (pendingConfirmation?.leaving && !formDirty()) setConfirmation(null);
+  }, [pendingConfirmation, formDirty]);
 
   const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
   const { searchInputRef, firstFormInputRef, focusTarget, restoreWidgetFocus } = usePluginFocus({
@@ -243,8 +262,6 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const ownTitle = composed && composed.kind !== "grouped";
   const previousScreen = useRef<string>(undefined);
   const returning = screen !== undefined && previousScreen.current !== screen;
-  const pendingChange = useRef<{ eventId: number; ids: Set<string>; anchor?: string; offset: number;
-    documents: DataChange["documents"]; changeType?: DataChange["changeType"] } | null>(null);
   const previewSelection = !selection || selection.returning ? list?.preview?.itemId : undefined;
   const selectionId = returning ? history.get(screen)?.id ?? previewSelection : previewSelection ?? selection?.id;
   const change = pendingChange.current;
@@ -283,37 +300,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     return () => clearTimeout(timer);
   }, [changedIds]);
 
-  useEffect(() => {
-    pendingChange.current = null;
-    if (!bundle?.tools && !bundle?.has_widgets) return;
-    return watchChanges(target.pluginId, payload => {
-      const { documents, affectedIds, changeType } = payload;
-      setMulti(undefined);
-      setConfirmation(current => current?.itemIds ? null : current);
-      const eventId = dispatch({ type: "agent_data_change", documents, affectedIds, changeType });
-      if (eventId === undefined) return;
-      const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
-      const top = pane?.getBoundingClientRect().top ?? 0;
-      const first = pane && Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"))
-        .find(row => row.getBoundingClientRect().bottom > top);
-      const prior = pendingChange.current;
-      pendingChange.current = {
-        eventId, ids: new Set([...(prior?.ids ?? []), ...(affectedIds ?? [])]), changeType,
-        documents: { ...prior?.documents, ...documents },
-        anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
-      };
-    });
-  }, [bundle?.tools, bundle?.has_widgets, target.pluginId, dispatch]);
-
-  useEffect(() => {
-    if (!bundle?.permissions.includes("notes:folder")) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const stop = listen("beam://notes-changed", () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => sessionRef.current?.dispatch({type:"notes_change"}), 250);
-    });
-    return () => { clearTimeout(timer); void stop.then(remove => remove()); };
-  }, [bundle]);
+  useLayoutEffect(() => { pendingChange.current = null; }, [generation]);
 
   useLayoutEffect(() => {
     const change = pendingChange.current;
@@ -424,11 +411,12 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   }, [target.pluginId, setError]);
 
   const chatSessions = chat && !setupRequired ? view.sessions : undefined;
+  const beamChat = chat && !setupRequired && target.pluginId === AI_CHAT_ID;
   const widgetActions = useWidgetActions(actionsOpen && bundle?.has_widgets ? target.pluginId : undefined,
     bundle?.revision, showToast, () => { restoreWidgetFocus.current = true; });
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
-    if (target.pluginId === AI_CHAT_ID && chat && !setupRequired) {
-      return beamChatActions({ sessions: chatSessions, drafts, dispatch, setMenu: setActionMenu,
+    if (beamChat) {
+      return beamChatActions({ onClose: closeActions,
         detach: detachable ? () => void detach(false) : undefined, settings: configurePlugin });
     }
     const entries = availableActions.map(({ action, itemId }) =>
@@ -456,7 +444,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       run: configurePlugin,
     });
     return entries;
-  }, [availableActions, widgetActions, chat, setupRequired, chatSessions, drafts, dispatch, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
+  }, [availableActions, widgetActions, beamChat, chatSessions, closeActions, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
 
   function navigateBack(discard = false) {
     if (!active || moving || (pendingConfirmation && !discard) || pendingHandoff) return;
@@ -551,7 +539,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       title={actionsLabel + " · " + formatShortcut(launcherShortcuts.actions)}
       aria-label={actionsLabel}
       aria-haspopup="menu"
-      aria-expanded={!!actionMenu}
+      aria-expanded={actionsOpen || (!beamChat && actionMenu === "history")}
       aria-keyshortcuts={launcherShortcuts.actions}
       onClick={toggleActions}
     >
@@ -640,7 +628,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
         )}
         {list?.headerActions?.map(action => <InlineAction key={action.id} action={action} run={dispatchAction} />)}
         {askButton}
-        {chat && !setupRequired && target.pluginId === AI_CHAT_ID && <ChatTools />}
+        {beamChat && <ChatTools />}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
           <Select label={t("Connection profile")} options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
             disabled={!!view.stopAction}
@@ -653,9 +641,11 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
           aria-label={popOutLabel} disabled={moving || !detachable} onMouseDown={e => e.preventDefault()} onClick={() => void detach(false)}>
           <ExternalLink size={16} />{panel && popOutLabel}
         </button>}
+        {beamChat && <BeamChatButtons sessions={chatSessions} drafts={drafts} inline={inlineChat} dispatch={dispatch}
+          menu={actionMenu} setMenu={setActionMenu} />}
         {chat && !setupRequired && actionsTrigger}
-        {chatSessions && <History sessions={chatSessions} dispatch={dispatch} anchor={actionsTriggerRef}
-          inlineDrafts={inlineChat ? drafts : undefined} aiDrafts={target.pluginId === AI_CHAT_ID ? drafts : undefined}
+        {!beamChat && chatSessions && <History sessions={chatSessions} dispatch={dispatch} anchor={actionsTriggerRef}
+          inlineDrafts={inlineChat ? drafts : undefined}
           open={actionMenu === "history"} onClose={closeActions} />}
         {documentForm && view.toolbar?.map(action => {
           const Icon = action.icon && resolveIconGlyph(action.icon);

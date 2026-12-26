@@ -1,4 +1,4 @@
-use super::{Page, Reader};
+use super::{Page, PageLink};
 use std::net::{IpAddr, SocketAddr};
 use tauri::Url;
 
@@ -49,6 +49,23 @@ fn public_ip(ip: IpAddr) -> bool {
     }
 }
 
+impl Page {
+    fn text(title: String, text: String, links: Vec<PageLink>) -> Result<Self, String> {
+        let text = text.trim();
+        if text.is_empty() && links.is_empty() {
+            return Err("No readable text".into());
+        }
+        let end = text.floor_char_boundary(64 * 1024);
+        Ok(Self {
+            links,
+            title: title.trim().chars().take(200).collect(),
+            text: text[..end].into(),
+            truncated: end < text.len(),
+            model: None,
+        })
+    }
+}
+
 fn extract(body: String, url: Url) -> Result<Page, String> {
     let doc = dom_query::Document::from(body.as_str());
     let title = doc.select("title").first().text().to_string();
@@ -61,6 +78,7 @@ fn extract(body: String, url: Url) -> Result<Page, String> {
         .unwrap_or_else(|| url.clone());
     // Collect destinations before excluding site chrome from the article.
     let mut links = Vec::new();
+    let mut budget = 16 * 1024;
     let mut seen = std::collections::HashSet::new();
     for link in doc.select("a[href]").iter() {
         let href = link.attr_or("href", "");
@@ -78,11 +96,21 @@ fn extract(body: String, url: Url) -> Result<Page, String> {
             continue;
         }
         let label = link.attr("aria-label").unwrap_or_else(|| link.text());
-        if label.trim().is_empty() {
+        let label: String = label
+            .split_whitespace()
+            .take(100)
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(100)
+            .collect();
+        let bytes = label.len() + target.as_str().len();
+        if label.is_empty() || bytes > budget {
             continue;
         }
-        links.push(super::PageLink {
-            label: label.chars().take(200).collect(),
+        budget -= bytes;
+        links.push(PageLink {
+            label,
             url: target.to_string(),
         });
         seen.insert(target);
@@ -123,15 +151,12 @@ fn extract(body: String, url: Url) -> Result<Page, String> {
             _ => link.remove_attr("href"),
         }
     }
-    Page::text(title, root.md(None).to_string(), false, links)
+    Page::text(title, root.md(None).to_string(), links)
 }
 
-pub(super) async fn fetch(reader: &Reader, mut url: Url) -> Result<Page, String> {
+pub(super) async fn fetch(mut url: Url) -> Result<Page, String> {
     for _ in 0..=4 {
         validate(&url)?;
-        if reader.private(&url) {
-            return Err("Open the exact link in your connected browser".into());
-        }
         let host = url.host_str().ok_or(BLOCKED)?;
         let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, 443))
             .await
@@ -193,7 +218,7 @@ pub(super) async fn fetch(reader: &Reader, mut url: Url) -> Result<Page, String>
         }
         let body = String::from_utf8(data).map_err(|_| "Page is not UTF-8")?;
         if kind == "text/plain" || kind == "text/markdown" {
-            return Page::text(host.into(), body, false, vec![]);
+            return Page::text(host.into(), body, vec![]);
         }
         return tauri::async_runtime::spawn_blocking(move || extract(body, url))
             .await
@@ -236,7 +261,7 @@ mod tests {
     #[test]
     fn collects_navigation_separately() {
         let page = extract(
-            r#"<base href="/docs/"><nav><a href="pricing?q=p#plans">Prices</a>
+            r#"<base href="/docs/"><nav><a href="pricing?q=p#plans"> Plan   prices </a>
             <a href="pricing?q=p#plans">Plans</a><a href="javascript:run()">Bad</a>
             <a href="https://127.0.0.1/">Bad</a><a hidden href="/secret">Hidden</a></nav>
             <main>Welcome <a href="/info?token=secret">Information</a></main>"#
@@ -245,14 +270,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(page.links.len(), 2);
-        assert_eq!(page.links[0].label, "Prices");
+        assert_eq!(page.links[0].label, "Plan prices");
         assert_eq!(
             page.links[0].url,
             "https://example.org/docs/pricing?q=p#plans"
         );
-        assert!(!page.text.contains("Prices"));
+        assert!(!page.text.contains("prices"));
         assert!(!page.text.contains("token=secret"));
         assert!(page.links[1].url.ends_with("?token=secret"));
+    }
+    #[test]
+    fn limits_saved_links_by_count_and_bytes() {
+        for (length, count) in [(1, 40), (2000, 8)] {
+            let path = "x".repeat(length);
+            let html = (0..50)
+                .map(|i| format!(r#"<a href="/{path}/{i}">Page {i}</a>"#))
+                .collect::<String>();
+            let page = extract(html, Url::parse("https://example.org/").unwrap()).unwrap();
+            assert_eq!(page.links.len(), count);
+        }
     }
     #[test]
     fn extracts_tasks_without_controls() {

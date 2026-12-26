@@ -14,7 +14,7 @@ Beam is under development. Apple hasn’t notarized the Mac app, and the Windows
 
 ## Where is my desktop widget?
 
-Open [Settings → Widgets](plugins.md#desktop-widgets) and expand the plugin. If widgets are temporarily hidden, choose **Show All**. If you chose **Hide Widget** in the right-click menu, turn that widget back on individually. Make sure the plugin and widget are on. If you see a small button with the widget’s initial, click it to expand the card. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. Expand the widget and choose **Reset Position** if it was on another monitor.
+Open [Settings → Widgets](plugins.md#desktop-widgets) and find the plugin’s card. If widgets are temporarily hidden, choose **Show All**. If you chose **Hide Widget** in the right-click menu, turn that widget back on individually. Make sure the plugin and widget are on. If you see a narrow bar with the widget’s name, click it to expand the card. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. If it was on another monitor, open the widget’s **…** menu in Settings and choose **Reset Position**.
 
 ## How do I stack widgets?
 
@@ -82,7 +82,7 @@ Ask for a destination by name or expand the links beside the source and choose *
 
 ## Why couldn’t Beam AI read my link?
 
-Beam reads public HTTPS text and HTML pages. A page that requires sign-in or JavaScript may return only a login screen or an empty document. For these sites, [use Beam Reader](ai-chat.md#read-webpages) and open the exact URL in your connected Chrome or Edge profile. Check **Settings → Beam AI → Web Pages** and select **Refresh**. Send the link again to capture a fresh copy.
+Beam [reads public HTTPS pages](ai-chat.md#read-webpages) without browser cookies. Pages that require a login or load content with JavaScript may return a sign-in screen or an empty document. You can paste the text you want to share with your model into the chat.
 
 ## Can I use Beam without AI?
 
@@ -110,7 +110,7 @@ Beam returns the selected color as a hex value. Press Escape to cancel. On Windo
 
 ## Where did my older chats go?
 
-Open **… → Chat History → Archived** under the same Beam AI profile and choose a chat to restore it. Beam archives inactive conversations after three days by default and never deletes them automatically. Pin a chat to keep it in Recent, or change the interval in **Settings → Beam AI → History & privacy**.
+With the same Beam AI profile selected, open **Chat History → Archived** from the top bar and choose a chat to restore it. Beam archives inactive conversations after three days by default and never deletes them automatically. Pin a chat to keep it in Recent, or change the interval in **Settings → Beam AI → History & privacy**.
 
 ## What can an AI model see?
 

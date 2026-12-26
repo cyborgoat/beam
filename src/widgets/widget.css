@@ -54,25 +54,29 @@
 .desktop-widget .widget-expand { display: none; }
 /* Follow the actual native window so there is no second visibility state.
    Keep the full card mounted to retain scroll and pending confirmations. */
-@media (max-width: 99px) {
+@media (max-height: 108px) {
   .desktop-widget, .desktop-widget[data-small] {
     padding: 0;
     overflow: hidden;
-    border-radius: 9px;
-    background: rgb(var(--panel-rgb) / 88%);
+    border-radius: 13px;
   }
   .desktop-widget > :not(.widget-expand) { display: none; }
   .desktop-widget .widget-expand {
     display: flex;
-    justify-content: center;
+    gap: 7px;
+    padding: 0 11px;
     width: 100%;
     height: 100%;
+    cursor: grab;
     touch-action: none;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
-    line-height: 1;
-    color: rgb(var(--ink-rgb) / 76%);
+    color: var(--muted);
   }
+  .widget-expand .plugin-icon { width: 20px; height: 20px; pointer-events: none; }
+  .widget-provider { max-width: 42%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .widget-expand strong { font-size: 13px; color: var(--text); letter-spacing: -.15px; }
+  .desktop-widget .widget-expand:active { cursor: grabbing; }
   .desktop-widget .widget-expand:is(:hover, :focus-visible) {
     background: rgb(var(--ink-rgb) / 6%);
     color: var(--text);

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LaunchArgument } from "../launcherActivation";
 import type { SideContext, ToolRun } from "../ai/broker";
 import type { PluginBundle } from "../bindings";
-import { PluginSession, type TabMount } from "./runtime";
+import { PluginSession, type PluginSessionCallbacks, type TabMount } from "./runtime";
 
 export interface ActivePluginTarget {
   pluginId: string;
@@ -19,7 +19,10 @@ export interface ActivePluginTarget {
   sideContext?: (chatId: string) => SideContext;
 }
 
-export function usePluginSession(target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void, tab?: TabMount, onLock?: () => void, hidden = false) {
+export function usePluginSession(
+  target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void,
+  tab?: TabMount, onLock?: () => void, hidden = false, onDataChange?: PluginSessionCallbacks["onDataChange"],
+) {
   const { pluginId, commandId, argument, sideContext } = target;
   const sessionRef = useRef<PluginSession | null>(null);
   const onPopRef = useRef(onPop);
@@ -47,6 +50,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
         setGeneration((value) => value + 1);
       },
       onLoaded: setBundle,
+      onDataChange,
       onToolRun(chatId, run) {
         setRuns(previous => {
           const next = new Map(previous);
@@ -93,11 +97,22 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
       else session.terminate();
       sessionRef.current = null;
     };
-  }, [pluginId, commandId, argument, onToast, tab, sideContext]);
+  }, [pluginId, commandId, argument, onToast, tab, sideContext, onDataChange]);
 
   useEffect(() => {
     void sessionRef.current?.refresh();
-  }, [pluginId, commandId, argument, revision, onToast, sideContext]);
+  }, [pluginId, commandId, argument, revision, onToast, sideContext, tab, onDataChange]);
+
+  // A suspended WebView can miss notifications. Reconcile silently on resume
+  // without treating an unchanged snapshot as an AI edit in the UI.
+  useEffect(() => {
+    if (!bundle?.tools && !bundle?.has_widgets) return;
+    const resume = () => {
+      if (!document.hidden) sessionRef.current?.dispatch({ type: "agent_data_change", documents: {} });
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, [bundle?.tools, bundle?.has_widgets]);
 
   // Private views lock immediately on hide, before the launcher's session timeout.
   useLayoutEffect(() => {

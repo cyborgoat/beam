@@ -10,7 +10,7 @@ pub use menu::*;
 
 const MEDIUM: (f64, f64) = (324., 258.);
 const SMALL: (f64, f64) = (266., 178.);
-const COLLAPSED: (f64, f64) = (32., 28.);
+const BAR_HEIGHT: f64 = 38.;
 static SYNC: Mutex<()> = Mutex::new(());
 
 fn expanded_size(small: bool) -> (f64, f64) {
@@ -21,14 +21,19 @@ fn expanded_size(small: bool) -> (f64, f64) {
     }
 }
 
+fn widget_size(small: bool, collapsed: bool) -> (f64, f64) {
+    let (width, height) = expanded_size(small);
+    (width, if collapsed { BAR_HEIGHT } else { height })
+}
+
 // These windows aren't user-resizable. The native size owns the temporary
 // state so a newly opened window always uses the saved card size.
 fn collapsed(window: &WebviewWindow) -> tauri::Result<bool> {
-    let width = window
+    let height = window
         .inner_size()?
         .to_logical::<f64>(window.scale_factor()?)
-        .width;
-    Ok(width < (COLLAPSED.0 + SMALL.0) / 2.)
+        .height;
+    Ok(height < (BAR_HEIGHT + SMALL.1) / 2.)
 }
 
 pub struct TrayItem(pub tauri::menu::MenuItem<tauri::Wry>);
@@ -114,10 +119,9 @@ pub(super) fn reconcile(
             // Editing a sibling must not rerun a worker or dismiss its confirmation.
             Some(_) if changed.is_some_and(|target| target != label) => continue,
             Some(w) => {
-                if !collapsed(&w).map_err(error_message)? {
-                    w.set_size(tauri::LogicalSize::new(width, height))
-                        .map_err(error_message)?;
-                }
+                let (width, height) = widget_size(p.small, collapsed(&w).map_err(error_message)?);
+                w.set_size(tauri::LogicalSize::new(width, height))
+                    .map_err(error_message)?;
                 w
             }
             None => WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::default())
@@ -215,7 +219,7 @@ fn position(w: &WebviewWindow, p: &Placement, slot: usize) -> tauri::Result<()> 
     };
     let a = screen.work_area();
     let scale = screen.scale_factor();
-    // Reserve the expanded footprint even while an icon is in a default slot.
+    // Reserve the expanded footprint even while a bar is in a default slot.
     let (width, height) = expanded_size(p.small);
     let size = tauri::LogicalSize::new(width, height).to_physical::<i32>(scale);
     let left = a.position.x;
@@ -248,11 +252,7 @@ pub async fn widget_collapse(window: WebviewWindow, collapse: bool) -> Result<()
         if collapsed(&window).map_err(error_message)? == collapse {
             return Ok(());
         }
-        let (width, height) = if collapse {
-            COLLAPSED
-        } else {
-            expanded_size(p.small)
-        };
+        let (width, height) = widget_size(p.small, collapse);
         let before = window.outer_position().map_err(error_message)?;
         window
             .set_size(tauri::LogicalSize::new(width, height))

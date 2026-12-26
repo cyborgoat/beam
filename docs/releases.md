@@ -29,7 +29,7 @@ macOS builds are signed ad hoc and are not notarized. Windows installers are uns
 
 ## Desktop widget smoke check
 
-Enable two different-sized cards from the switches in Actions. Verify automatic grouping, detach one and check that switching it off and back on reconnects it. Detach again and confirm that Hide All followed by Show All preserves the separation. Drag the cards together. Check the glow on both, pull away to clear it, then release on the preview. Drag either header and check that both move with an 8-point gap. Collapse a member to its initial and expand it. Check that the switch remains on and that the group closes and reopens the space. Merge compatible groups, hide and restore a middle card, then test the chain button and Option/Alt-drag. Confirm that scrolling and pending confirmations survive movement. Right-click one card and change its size. Verify that its neighbor keeps its own size and checkmark. Hide the resized card and confirm the other stays visible. Restore the card and verify the group after relaunch and a display change.
+Enable two different-sized cards from the switches in Actions. Verify automatic grouping, detach one and check that switching it off and back on reconnects it. Detach again and confirm that Hide All followed by Show All preserves the separation. Drag the cards together. Check the glow on both, pull away to clear it, then release on the preview. Drag either header and check that both move with an 8-point gap. Collapse a member and check that the bar keeps its width and shows the plugin icon, name and widget title. Drag the bar, then click it to expand. Check that the switch remains on and that the group closes and reopens the space. Merge compatible groups, hide and restore a middle card, then test the chain button and Option/Alt-drag. Confirm that scrolling and pending confirmations survive movement. Right-click one card and change its size. Verify that its neighbor keeps its own size and checkmark. Hide the resized card and confirm the other stays visible. Restore the card and verify the group after relaunch and a display change.
 
 For changes to desktop widgets, check both macOS and Windows with an opted-in test plugin. Verify that clicking a row leaves the current app focused, opening a command summons Beam, a moved card returns after relaunch and disabling or uninstalling the plugin closes it. Use a plugin with multiple widgets to check independent visibility and pinning across restarts, both launcher commands and contextual Actions. Check that Hide All matches the tray and that showing one restores only the previously visible set plus the requested widget. Pin and unpin twice, then reveal the desktop and verify that the widgets are still visible in place. Verify recovery after disconnecting a display.
 
@@ -46,6 +46,14 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
 ## Release notes
+
+### Unreleased
+
+- Beam AI now reads public HTTPS pages only. Existing page snapshots stay in their chats.
+- Start a new chat or open chat history directly from the top bar in Beam AI and Quick AI.
+- Collapse a widget to a full-width bar. In **Settings → Widgets**, see descriptions, switches and pins together on each plugin’s card. Use **…** for size and placement.
+- Review short Beam AI edits side by side. Longer passages highlight changed words, with red − for removals and green + for additions. Expand a preview to read the full text.
+- Open plugin views receive confirmed changes and undo updates during startup and across windows. Plugins can also use a read-only index of titles from an authorized notes folder in desktop widgets.
 
 ### Beam 0.1.27
 
@@ -64,7 +72,6 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 ### Beam 0.1.25
 
 - Paste a public HTTPS link into Beam AI to read the page. Ask follow-up questions using the saved snapshot, or expand the links beside a source and choose **Read in chat**. Beam asks before following a suggested link.
-- Signed-in pages require [local setup of the optional Beam Reader extension](https://github.com/x21labs/beam/tree/v0.1.25/apps/browser-extension) for Chrome or Edge. Open the exact page in your connected browser and approve each page before sharing it with your model.
 - Find saved plugin commands in search and Favorites without granting live search access.
 - On macOS, the launcher now floats at a lower window level so it can display Mandarin input candidates above the search field.
 

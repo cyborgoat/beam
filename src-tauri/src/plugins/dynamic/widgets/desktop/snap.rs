@@ -275,7 +275,7 @@ fn commit_line(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{expanded_size, COLLAPSED, MEDIUM};
+    use super::super::{expanded_size, widget_size, MEDIUM};
     use super::*;
 
     const SCREEN: Screen = Screen {
@@ -426,20 +426,23 @@ mod tests {
         for vertical in [true, false] {
             group.edge.vertical = vertical;
             let original = group.tiles(&cards, 1.);
-            cards.get_mut("b").unwrap().size = COLLAPSED;
+            cards.get_mut("b").unwrap().size = widget_size(true, true);
             let compact = group.tiles(&cards, 1.);
-            let icon = compact[1].1;
-            assert_eq!((icon.w, icon.h), (32, 28));
+            let bar = compact[1].1;
+            assert_eq!((bar.w, bar.h), (266, 38));
             assert_eq!(compact[0], original[0]);
             let next = compact[2].1;
             assert_eq!(
                 if vertical {
-                    next.y - icon.y
+                    next.y - bar.y
                 } else {
-                    next.x - icon.x
+                    next.x - bar.x
                 },
-                if vertical { 36 } else { 40 }
+                if vertical { 46 } else { 274 }
             );
+            cards.get_mut("b").unwrap().size = widget_size(false, true);
+            let medium = group.tiles(&cards, 1.5);
+            assert_eq!((medium[1].1.w, medium[1].1.h), (486, 57));
             cards.get_mut("b").unwrap().size = expanded_size(true);
             assert_eq!(group.tiles(&cards, 1.), original);
         }

@@ -120,7 +120,7 @@ Set `settingsView` to a distinct handler ID outside the launcher commands. Regis
 
 ### Desktop widgets
 
-Declare up to eight optional cards with unique IDs in the manifest. Each needs the `storage` permission and one key owned by the plugin. Use a record suitable for display on a shared screen. Never put secrets, private drafts or sensitive content on a card. Keys starting with `draft:` are reserved.
+Declare up to eight optional cards with unique IDs in the manifest. Each needs the `storage` permission and one record key. Use a record suitable for display on a shared screen. Never put secrets, private drafts or sensitive content on a card. Keys starting with `draft:` are reserved.
 
 ```json
 {
@@ -145,7 +145,9 @@ defineWidget("overview", {
 
 The synchronous handler receives the raw record or `null`, `size` (`small` or `medium`) and the plugin’s toggle, select and number preferences. Return plain text, progress from 0 to 1, or rows with unique IDs and titles. When `context.page` is present, return up to `page.limit` rows starting at `page.offset` in stable order and set `hasMore` when another page exists. Beam scrolls rows and loads more near the bottom. For older hosts, omit new fields and limit rows to three for Small and five for Medium. An optional `summary` appears in the header. Row `open` and footer `primary` and `secondary` links use a label, an enabled command ID from the same plugin and an optional argument accepted by that command.
 
-To offer completion, set a row’s `complete` to `{ label: "Complete" }` with optional `confirm` text. Implement `complete(context, rowId)` to return a replacement string for the same key. Revalidate the row and preserve other data. Beam rejects stale writes. Handle `agent_data_change` in open commands to reload saved data while preserving unsaved edits.
+With both `storage` and `notes:folder`, use `storageKey: "beam:notes-index"` to read the authorized notebook’s title index. Parse the JSON record as `NoteWidgetIndex`. It contains `connected`, `watching` and `items`. Each readable item includes an opaque `id`, filename stem `title`, `modified` time in Unix milliseconds and `pinned` state from the presence of `pin-<id>` in plugin storage. The index excludes paths, tags, content and drafts. Handle an unconnected notebook and a `null` record on older hosts. Use `refreshAt` for periodic updates when watching is unavailable. This record is read-only.
+
+For a plugin-owned storage record, set a row’s `complete` to `{ label: "Complete" }` with optional `confirm` text. Implement `complete(context, rowId)` to return a replacement string for the same key. Revalidate the row and preserve other data. Beam rejects stale writes. Handle `agent_data_change` in open commands to reload saved data while preserving unsaved edits.
 
 Workers receive no command RPC and exit after each response. Storage changes trigger a render. For calendar boundaries set `refreshAt` to a Unix timestamp in milliseconds. Beam bounds the delay to one minute through one day.
 
@@ -503,7 +505,7 @@ The chat composer discovers plugins and actions through `tools/list`. Give each 
 
 For saved item mentions, pass an optional asynchronous `mentionItems({ query, ids }, ctx)` to `definePlugin` alongside `tools`. Search saved data across filters and return up to 40 matches as `{ id, title, detail? }`. Use the same string IDs your tools return as `id` and accept as the `id` argument. Beam converts them to temporary references for the model. When `ids` is supplied, return those records by ID regardless of query or ranking so Beam can verify the selection. Omit missing items. This local lookup has read-only access. Keep secrets, drafts and document bodies out of suggestions.
 
-After a successful tool write, Beam sends an optional `{ type: "agent_data_change" }` event to open views of the affected plugin. Each successful write triggers a refresh immediately. For notes, the optional `documents` map links previous document IDs to their current IDs, or `null` after removal. A folder operation can affect several IDs. In `onEvent`, reload the saved data from your own storage, preserve search and selection where possible, and check for conflicts before replacing a draft. The event has no model or conversation data.
+After a successful tool write or undo, Beam sends an optional `{ type: "agent_data_change" }` event to open views of the affected plugin. Each successful write triggers a refresh immediately. For notes, the optional `documents` map links previous document IDs to their current IDs, or `null` after removal. A folder operation can affect several IDs. In `onEvent`, reload the saved data from your own storage, preserve search and selection where possible, and check for conflicts before replacing a draft. Treat the latest saved fields as the new baseline. Keep locally edited fields, clear dirty state when values match and flag a conflict if both sides changed the same field differently. Handle repeat refreshes idempotently. The event has no model or conversation data.
 
 Set `"tools": true` in the manifest and pass a map of tools to `definePlugin`. Keep the existing command entry points so the plugin works when tools are off. Tool names must be unique in the plugin. The combined plugin ID, two underscores and tool name must fit in 64 lowercase letters, digits, underscores or hyphens.
 
@@ -551,7 +553,7 @@ return { data: {}, change: { label: "Update record · Project plan", ...preview,
 
 - Use `summary` for brief context. Put consequences in `warnings` so they remain visible when collapsed.
 - Use `fields` for labeled values, `text` for long content, `tags` for chips and `list` for affected items. A list item can include a read-only `checked` state. All strings render as plain text.
-- Pass the proposed value first and the saved value as `previous` for edits. The helper drops unchanged fields, text and tags. Use an empty string or array to show a removal.
+- Pass the proposed value first and the saved value as `previous` for edits. The helper drops unchanged fields, text and tags. Use an empty string or array to show a removal. Beam compares changed lines, words and tags locally. Use one `text` section with `previous` to compare a multi-line checklist.
 - Return one proposal per independently selectable operation. Keep related effects that must happen together in one proposal. Beam controls selection, confirmation and execution. Missing or invalid review metadata falls back to `detail`.
 
 ### Sensitive inline commands

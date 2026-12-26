@@ -11,6 +11,12 @@
     { "valid": true, "patch": { "permissions": ["storage"], "widgets": [
       { "id": "overview", "title": "Overview", "description": "Recent items", "storageKey": "items:v2" }
     ] } },
+    { "valid": true, "patch": { "permissions": ["storage", "notes:folder"], "widgets": [
+      { "id": "library", "title": "Library", "description": "Document titles", "storageKey": "beam:notes-index" }
+    ] } },
+    { "valid": false, "patch": { "permissions": ["storage"], "widgets": [
+      { "id": "library", "title": "Library", "description": "Document titles", "storageKey": "beam:notes-index" }
+    ] } },
     { "valid": false, "patch": { "widgets": [
       { "id": "overview", "title": "Overview", "description": "Recent items", "storageKey": "items" }
     ] } },

@@ -9,6 +9,8 @@ use std::io::{Read, Write};
 use std::sync::{atomic::AtomicBool, Arc};
 
 const LIMIT: u64 = 256 * 1024;
+pub(super) const WIDGET_INDEX: &str = "beam:notes-index";
+pub(super) const PIN_PREFIX: &str = "pin-";
 const CONFLICT: &str = "The file changed outside Beam. Reload it or save a copy.";
 fn markdown(path: &Path) -> bool {
     path.extension()
@@ -17,7 +19,12 @@ fn markdown(path: &Path) -> bool {
 }
 pub fn refresh_grants(app: &AppHandle, plugin_id: &str) {
     app.state::<Notebooks>().0.lock().unwrap().remove(plugin_id);
-    let _ = app.emit("beam://notes-changed", ());
+    notify_views(app, plugin_id);
+}
+
+fn notify_views(app: &AppHandle, plugin_id: &str) {
+    let _ = app.emit("beam://notes-changed", plugin_id);
+    widgets::changed(app, plugin_id, WIDGET_INDEX);
 }
 #[derive(Default)]
 pub struct Notebooks(Mutex<HashMap<String, Notebook>>);
@@ -185,7 +192,7 @@ impl Notebook {
             stale: Arc::new(AtomicBool::new(true)),
         }
     }
-    fn watch(&mut self, app: AppHandle) {
+    fn watch(&mut self, app: AppHandle, plugin_id: String) {
         let stale = self.stale.clone();
         if let Ok(mut watcher) =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -197,7 +204,7 @@ impl Notebook {
                             .any(|path| markdown(path) || path.is_dir() || !path.exists())
                 }) {
                     stale.store(true, Ordering::Release);
-                    let _ = app.emit("beam://notes-changed", ());
+                    notify_views(&app, &plugin_id);
                 }
             })
         {
@@ -532,13 +539,55 @@ fn with_notebook<T>(
     }
     let book = all.entry(plugin_id.to_owned()).or_insert_with(|| {
         let mut book = Notebook::new(root.into());
-        book.watch(app.clone());
+        book.watch(app.clone(), plugin_id.to_owned());
         book
     });
     operation(book).map(Some)
 }
 
+// Reuse the authorized notebook, including its watcher. Never put body text,
+// paths, draft recovery records or tags in a desktop worker's input.
+pub(super) fn widget_index(app: &AppHandle, plugin: &str, session: u32) -> Result<String, String> {
+    let index = with_notebook(app, plugin, session, |book| {
+        if book.watcher.is_none() || book.stale.load(Ordering::Acquire) {
+            book.scan()?;
+        }
+        let keys = app
+            .state::<Index>()
+            .db
+            .lock()
+            .unwrap()
+            .plugin_kv_list(plugin)
+            .map_err(err)?;
+        let pins = keys
+            .iter()
+            .filter_map(|k| k.strip_prefix(PIN_PREFIX))
+            .collect();
+        Ok(book.widget_items(&pins))
+    })?;
+    Ok(index
+        .unwrap_or_else(|| json!({"connected": false, "watching": false, "items": []}))
+        .to_string())
+}
+
 impl Notebook {
+    fn widget_items(&self, pins: &HashSet<&str>) -> Value {
+        let items: Vec<_> = self.files.iter().filter_map(|(id, entry)| {
+            if entry.problem.is_some() || entry.metadata_error.is_some() {
+                return None;
+            }
+            let title = Path::new(&entry.relative).file_stem()?.to_str()?.trim();
+            if title.is_empty() { return None; }
+            Some(json!({
+                "id": id,
+                "title": title,
+                "modified": entry.modified.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64,
+                "pinned": pins.contains(id.as_str())
+            }))
+        }).collect();
+        json!({"connected": true, "watching": self.watcher.is_some(), "items": items})
+    }
+
     fn matches(&self, query: &str) -> Vec<(&String, &Entry)> {
         let query = query.to_lowercase();
         let mut files: Vec<_> = self
@@ -657,9 +706,9 @@ pub(super) fn agent_folder(
             transfer_pin(app, id, &old, new.as_deref());
             documents[old] = json!(new);
         }
-        agent::data_changed(app, id, documents, Value::Null);
-        let _ = app.emit("beam://notes-changed", ());
-        Ok(Value::Null)
+        let change = agent::data_changed(app, id, session, documents, &Value::Null);
+        notify_views(app, id);
+        Ok(change)
     })?;
     result.ok_or("Reconnect your notes folder.".into())
 }
@@ -670,11 +719,11 @@ fn transfer_pin(app: &AppHandle, plugin: &str, old: &str, new: Option<&str>) {
     }
     let db = app.state::<Index>();
     let db = db.db.lock().unwrap();
-    let key = format!("pin-{old}");
+    let key = format!("{PIN_PREFIX}{old}");
     if let Ok(Some(value)) = db.plugin_kv_get(plugin, &key) {
         if let Some(id) = new {
             if db
-                .plugin_kv_set(plugin, &format!("pin-{id}"), &value)
+                .plugin_kv_set(plugin, &format!("{PIN_PREFIX}{id}"), &value)
                 .is_err()
             {
                 return;
@@ -719,7 +768,7 @@ impl NoteUndo {
         move_document(&book.root, &path, &to, &self.revision, &text)?;
         Ok(json!(digest(to.as_os_str().as_encoded_bytes())))
     }
-    pub(super) fn run(self, app: &AppHandle, id: &str, session: u32) -> Result<(), String> {
+    pub(super) fn run(self, app: &AppHandle, id: &str, session: u32) -> Result<Value, String> {
         let old = self.id.clone();
         let result = with_notebook(app, id, session, |book| {
             book.scan()?;
@@ -727,8 +776,7 @@ impl NoteUndo {
             self.restore(book)
         })?
         .ok_or(CONFLICT)?;
-        notify_write(app, id, Some(old), result);
-        Ok(())
+        Ok(notify_write(app, id, session, Some(old), result))
     }
 }
 
@@ -737,7 +785,7 @@ pub(super) fn agent_write(
     id: &str,
     session: u32,
     value: Value,
-) -> Result<Option<NoteUndo>, String> {
+) -> Result<(Option<NoteUndo>, Value), String> {
     let request: NoteRequest = serde_json::from_value(value).map_err(err)?;
     let old = match &request {
         NoteRequest::UpdateDocument { id, .. } | NoteRequest::Trash { id, .. } => Some(id.clone()),
@@ -751,17 +799,24 @@ pub(super) fn agent_write(
         book.apply(request, Some(app), &mut undo)
     })?
     .ok_or("Reconnect your notes folder.")?;
-    if old.is_none() && undo.is_none() {
+    let change = if old.is_none() && undo.is_none() {
         // Folder creation returns a relative path, never a document ID.
-        agent::data_changed(app, id, json!({}), Value::Null);
-        let _ = app.emit("beam://notes-changed", ());
+        let change = agent::data_changed(app, id, session, json!({}), &Value::Null);
+        notify_views(app, id);
+        change
     } else {
-        notify_write(app, id, old, result);
-    }
-    Ok(undo)
+        notify_write(app, id, session, old, result)
+    };
+    Ok((undo, change))
 }
 
-fn notify_write(app: &AppHandle, id: &str, old: Option<String>, result: Value) {
+fn notify_write(
+    app: &AppHandle,
+    id: &str,
+    session: u32,
+    old: Option<String>,
+    result: Value,
+) -> Value {
     let mut documents = json!({});
     if let Some(ref old) = old {
         transfer_pin(app, id, old, result.as_str());
@@ -774,13 +829,15 @@ fn notify_write(app: &AppHandle, id: &str, old: Option<String>, result: Value) {
     } else {
         "update"
     };
-    agent::data_changed(
+    let notification = agent::data_changed(
         app,
         id,
+        session,
         documents,
-        json!({"affectedIds":result.as_str().into_iter().collect::<Vec<_>>(),"changeType":change}),
+        &json!({"affectedIds":result.as_str().into_iter().collect::<Vec<_>>(),"changeType":change}),
     );
-    let _ = app.emit("beam://notes-changed", ());
+    notify_views(app, id);
+    notification
 }
 
 #[tauri::command]
@@ -808,7 +865,7 @@ pub async fn plugin_notes(
         })?;
         // Other WebViews also need invalidation if filesystem watching isn't available.
         if writing && result.is_some() {
-            let _ = app.emit("beam://notes-changed", ());
+            notify_views(&app, &plugin_id);
         }
         match result {
             Some(value) => Ok(value.to_string()),
@@ -926,6 +983,27 @@ mod tests {
         assert!(inspect_tree(&root, &root).is_err());
         fs::write(group.join("photo.png"), "image").unwrap();
         assert!(inspect_tree(&root, &group).is_err());
+    }
+
+    #[test]
+    fn widget_index_exposes_only_readable_titles_and_pin_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::create_dir(root.join("private")).unwrap();
+        let path = root.join("private/Plan.md");
+        fs::write(&path, "---\ntags: [confidential]\n---\nBody").unwrap();
+        fs::write(root.join("Bad.markdown"), [0xff]).unwrap();
+        let mut book = Notebook::new(root);
+        book.scan().unwrap();
+        let id = digest(path.as_os_str().as_encoded_bytes());
+        let index = book.widget_items(&HashSet::from([id.as_str()]));
+        assert_eq!(index["items"].as_array().unwrap().len(), 1);
+        let item = &index["items"][0];
+        assert_eq!(item.as_object().unwrap().len(), 4);
+        assert_eq!(item["id"], id);
+        assert_eq!(item["title"], "Plan");
+        assert_eq!(item["pinned"], true);
+        assert!(item["modified"].is_u64());
     }
 
     #[test]

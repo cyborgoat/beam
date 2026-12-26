@@ -20,7 +20,7 @@ export function SettingsOverview({ locale = "en" }: LanguageProps) {
       title: t("Widgets"),
       summary: t("Manage desktop widgets from all your plugins."),
       items: [
-        t("Expand a plugin to see its available widgets"),
+        t("See each plugin’s widgets and turn them on individually"),
         t("Choose a size, reset the position or pin a widget above apps"),
         t("Use Hide All and Show All to put widgets away temporarily"),
       ],
@@ -62,7 +62,7 @@ export function SettingsOverview({ locale = "en" }: LanguageProps) {
       summary: t("Connect a model and manage chat access."),
       items: [
         t("Test a connection to a local or hosted model"),
-        t("Manage signed-in sites under Web Pages"),
+        t("Choose when to archive inactive chats"),
         t("Turn on agent tool calls and choose which plugins to include"),
         t("Revoke access to a plugin or clear local chat history"),
       ],

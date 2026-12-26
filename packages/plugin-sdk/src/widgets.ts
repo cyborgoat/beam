@@ -3,7 +3,13 @@ export interface WidgetSpec {
   id: string;
   title: string;
   description: string;
+  /** A plugin-owned record, or "beam:notes-index" for read-only NoteWidgetIndex JSON with notes:folder. */
   storageKey: string;
+}
+export interface NoteWidgetIndex {
+  connected: boolean;
+  watching: boolean;
+  items: { id: string; title: string; modified: number; pinned: boolean }[];
 }
 export interface WidgetLink {
   label: string;

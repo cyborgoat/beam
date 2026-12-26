@@ -173,7 +173,9 @@ In Actions, show a Widgets section with one row per widget. Use the name and swi
 
 When a user enables or re-enables a widget, restore its saved group slot or attach it to the closest free end on that display. Keep the full header draggable during refresh. Preview a join with an outline and soft inset glow on every participating card. Align a row or column with 8-point gaps. Release to group, then drag any member’s header to move them together. Keep the chain beside the pin. A broken chain connects to the closest available end on that display. A linked chain detaches the widget. Keep the state visible on hover and explain the Option/Alt-drag shortcut in the tooltip. Detaching a member closes interior gaps.
 
-Settings → Widgets groups cards under expandable plugin rows with an enabled count. Keep the visibility switch and pin accessible on each widget row. Expand a widget for its description, size, reset and removal controls. Search opens matching branches. Small cards measure 266 × 178 logical pixels and show about three rows at once. Medium cards measure 324 × 258 and show about five. Scroll the content between the fixed header and footer. Highlight the full row on hover or keyboard focus. Keep row actions inline. The header has controls for grouping, pinning and collapsing. Collapse shrinks the widget to a draggable 32 × 28 button displaying only its initial. Click it to expand. Right-click the card or letter to choose Small or Medium, hide the widget or open widget settings. Mark the current size with a checkmark. Use a native menu so it can extend beyond the window. Keep command links in the footer. Row completion stays on the desktop, with an inline confirmation when requested. Only opening a command should summon the launcher.
+Settings → Widgets shows one compact card per plugin, with an enabled count, widget titles and descriptions. Keep the pin and switch visible. Use the **…** menu for size, resetting position and removing a placement. Search matches plugin names, titles and descriptions.
+
+Small cards measure 266 × 178 logical pixels and show about three rows at once. Medium cards measure 324 × 258 and show about five. Scroll the content between the fixed header and footer. Highlight the full row on hover or keyboard focus. Keep row actions inline. The header has controls for grouping, pinning and collapsing. Collapse retains the selected width in a 38-pixel-high bar with the plugin icon, plugin name and widget title. Drag the bar to move it or click anywhere on it to expand. Right-click the card or bar to choose Small or Medium, hide the widget or open widget settings. Mark the current size with a checkmark. Use a native menu so it can extend beyond the window. Keep command links in the footer. Row completion stays on the desktop, with an inline confirmation when requested. Only opening a command should summon the launcher.
 
 ### Reminders and checklists
 
@@ -183,7 +185,7 @@ Keep the native picker visible. Clicking or editing an empty reminder starts one
 
 ### Chat
 
-Disclose automatic link reading in the composer. Show a source for each attempted page, including unreadable, skipped and shortened results. Show a collapsible link list beside each source. The title opens the destination in the browser. **Read in chat** starts a summary after confirmation. For an approved browser site, identify the site, title and model without previewing the contents. Focus **Skip** initially. Skipping a page continues the chat. Keep tool reviews separate from page sharing.
+Tell users in the composer that Beam reads up to five public HTTPS links when they send a message. Show a source for each attempted page, including unreadable, skipped and shortened results. Show a collapsible link list beside each source. The title opens the destination in the browser. **Read in chat** starts a summary after confirmation. Show the destination URL and model before requesting a linked page. Focus **Skip** initially. Skipping a page continues the chat. Keep tool reviews separate from page sharing.
 
 Switch directly between launcher search and the composer, preserving the query on entry. Back or Esc returns to search. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.
 
@@ -236,7 +238,7 @@ Shift+Space previews the highlighted file. After keyboard selection, Space also 
 
 ## Beam AI
 
-Use **Beam AI** for the chat title and settings. **Quick AI** is the shortcut for inline access from the launcher and plugins. All three views share the same chat actions menu. The five strands on the graphite tile adapt the [x21labs](https://www.x21labs.com/) Convergence artwork for small sizes. Edit the [SVG master](../packages/ai-chat/icon.svg) and export a 128×128 lossless WebP beside it. The website and desktop share this file.
+Use **Beam AI** for the chat title and settings. **Quick AI** is the shortcut for inline access from the launcher and plugins. All three views share the same chat controls. The five strands on the graphite tile adapt the [x21labs](https://www.x21labs.com/) Convergence artwork for small sizes. Edit the [SVG master](../packages/ai-chat/icon.svg) and export a 128×128 lossless WebP beside it. The website and desktop share this file.
 
 ### Composer and history
 
@@ -248,7 +250,7 @@ Use **Beam AI** for the chat title and settings. **Quick AI** is the shortcut fo
 
 Open with ⌘J / Ctrl+J in tool-enabled views, including detached editors. Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 360 px). Support drag and arrows. Preserve original plugin height. Esc restores focus while requests continue.
 
-Offer New Chat, Chat History, Open in Separate Window and Beam AI Settings under **…**. [Beam AI](ai-chat.md) defaults on with tools off. Settings manages global access and open-only shortcuts. Enabling restores previous plugin selections. Count selected integrations only.
+Place **New Chat** and **Chat History** in the top bar. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on with tools off. Settings manages global access and open-only shortcuts. Enabling restores previous plugin selections. Count selected integrations only.
 
 Launcher and full-window switches apply across profiles. Disabling cancels that plugin’s pending edits. The side panel can narrow access per conversation. [Enabled tools may share private results](ai-chat.md#what-your-provider-receives) without another prompt.
 
@@ -258,6 +260,6 @@ Launcher and full-window switches apply across profiles. Disabling cancels that 
 | --- | --- |
 | Reply | Use one progress line for text alone. Open Activity for tool actions, with readable summaries and no raw inputs or reasoning. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
 | Review | Pause elapsed time and replace animation with **Waiting for your approval**. Expand a single edit. Collapse batch details with separate checkboxes and disclosure buttons. Keep provider, action, title, summary and warnings visible. |
-| Choose | Show before and after values, tags, lists and expandable text. Update the selected count and keep buttons visible while scrolling. Recheck dependencies after skips. Confirm related single-item deletions from one tool in a separate checklist. Review other destructive operations individually. |
+| Choose | For short fields, show the saved value, an arrow and the proposed value. Label cleared fields **Removed**. For longer text, use red − and green + in the margin, highlight changed words and offer the full text. Update the selected count and keep buttons visible while scrolling. Recheck dependencies after skips. Confirm related single-item deletions from one tool in a separate checklist. Review other destructive operations individually. |
 | Finish | Stream the answer below Activity, collapse on completion and place Copy Response at bottom left. Answer lookups directly. Group successful edits’ Open cards by destination. |
 | Hand off | Open requires a click for manual steps. Confirm before replacing an edited form, draft or active Quick AI reply. Cancel preserves the current view and contents. |

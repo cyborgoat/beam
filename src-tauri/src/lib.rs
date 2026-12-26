@@ -233,7 +233,6 @@ pub fn run() {
             plugins::dynamic::test_ai_connection,
             ai::read_page,
             ai::cancel_page,
-            ai::reader_settings,
             ai::open_source,
             plugins::dynamic::plugin_http,
             plugins::dynamic::plugin_cancel_http,

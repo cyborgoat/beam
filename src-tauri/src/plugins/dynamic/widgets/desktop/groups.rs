@@ -128,11 +128,7 @@ impl Desktop {
                 label.clone(),
                 Card {
                     rect,
-                    size: if collapsed(&w).map_err(error_message)? {
-                        COLLAPSED
-                    } else {
-                        expanded_size(p.small)
-                    },
+                    size: widget_size(p.small, collapsed(&w).map_err(error_message)?),
                     screen: Screen::new(&monitor),
                 },
             );

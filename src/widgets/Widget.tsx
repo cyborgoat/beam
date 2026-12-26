@@ -4,6 +4,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ArrowUpRight, Check, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
 import type { WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
 import { commands, type WidgetInput_Serialize as Input } from "../bindings";
+import { PluginIcon } from "../PluginIcon";
 import { mac } from "../shortcuts";
 import { runWidget } from "./worker";
 import "./widget.css";
@@ -22,10 +23,11 @@ type WidgetAction = WidgetMenuAction | "pin" | "unpin" | "connect" | "detach" | 
 
 export default function Widget() {
   const [card, setCard] = useState<Card>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Parameters<typeof t>[0]>();
   const [pending, confirm] = useState<WidgetRow>();
   const paging = useRef<AbortController | null>(null);
   const content = useRef<HTMLElement>(null);
+  const scrollTop = useRef(0);
   const [saving, setSaving] = useState("");
   const completion = useRef<AbortController | null>(null);
   const [changing, setChanging] = useState(false);
@@ -37,6 +39,15 @@ export default function Widget() {
   const [snapping, setSnapping] = useState(false);
   const [revision, refresh] = useState(0);
   const reload = () => refresh(n => n + 1);
+  // A commit can arrive via its reply, the window event and the filesystem.
+  const scheduled = useRef<number | undefined>(undefined);
+  function invalidate() {
+    if (scheduled.current !== undefined) return;
+    scheduled.current = window.setTimeout(() => {
+      scheduled.current = undefined;
+      reload();
+    }, 60);
+  }
   const menuSelection = useEffectEvent((action: WidgetMenuAction) => void change(action));
 
   useEffect(() => {
@@ -52,7 +63,7 @@ export default function Widget() {
       const screenId = display();
       const resumed = Math.abs(now - last - 60000) > 15000;
       if (!dragging.current && (screenId !== previous || resumed)) {
-        void commands.widgetRestore().catch(() => setError(t("Couldn’t restore position")));
+        void commands.widgetRestore().catch(() => setError("Couldn’t restore position"));
       }
       if (resumed || zone !== offset) reload();
       last = now;
@@ -61,16 +72,22 @@ export default function Widget() {
     }, 60000);
     // Global Tauri listeners also receive events addressed to other widgets.
     const widget = getCurrentWebviewWindow();
+    const resume = () => { if (!document.hidden) invalidate(); };
+    document.addEventListener("visibilitychange", resume);
     const subscriptions = [
-      widget.listen("beam://widget-refresh", reload),
+      widget.listen("beam://widget-refresh", invalidate),
       widget.listen<boolean>("beam://widget-snap", event => setSnapping(event.payload)),
       widget.listen<boolean>("beam://widget-grouped", event => setGrouped(event.payload)),
       widget.listen<boolean>("beam://widget-pinned", event => setPinned(event.payload)),
       widget.listen<WidgetMenuAction>("beam://widget-menu", event => menuSelection(event.payload)),
     ];
-    void Promise.all(subscriptions).then(reload, () => setError(t("Couldn’t watch widget changes")));
+    void Promise.all(subscriptions).then(reload, () => setError("Couldn’t watch widget changes"));
     return () => {
       window.clearInterval(clock);
+      window.clearTimeout(scheduled.current);
+      scheduled.current = undefined;
+      document.removeEventListener("visibilitychange", resume);
+      completion.current?.abort();
       for (const stop of subscriptions) void stop.then(off => off(), () => {});
     };
   }, []);
@@ -86,7 +103,6 @@ export default function Widget() {
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number;
-    confirm(undefined);
     async function update() {
       const input = await commands.widgetInput();
       if (signal.aborted) return;
@@ -95,27 +111,28 @@ export default function Widget() {
       let view: WidgetView;
       try {
         view = await runWidget(input, signal);
-        const scroll = content.current?.scrollTop ?? 0;
-        const needed = Math.ceil(scroll / (input.small ? 31 : 34)) + 6;
+        const needed = Math.ceil(scrollTop.current / (input.small ? 31 : 34)) + 6;
         while (view.hasMore && (view.rows?.length ?? 0) < needed && !signal.aborted)
           view = await nextPage(input, view, signal);
       } catch {
         if (signal.aborted) return;
+        confirm(undefined);
         setCard({ input, generation: revision });
-        setError(t("Couldn’t load widget"));
+        setError("Couldn’t load widget");
         return;
       }
       if (signal.aborted) return;
+      confirm(current => current && view.rows?.find(row => row.id === current.id &&
+        row.title === current.title && row.complete?.confirm === current.complete?.confirm));
       setCard({ input, view, generation: revision });
-      setError(message => message === "Couldn’t load widget" ? "" : message);
+      setError(message => message === "Couldn’t load widget" ? undefined : message);
       if (view.refreshAt) timer = window.setTimeout(reload, Math.min(86400000, Math.max(60000, view.refreshAt - Date.now())));
     }
     void update().catch(() => {
-      if (!signal.aborted) { setCard(undefined); setError(t("Couldn’t load widget")); }
+      if (!signal.aborted) { confirm(undefined); setCard(undefined); setError("Couldn’t load widget"); }
     });
     return () => {
       controller.abort();
-      completion.current?.abort();
       paging.current?.abort();
       window.clearTimeout(timer);
     };
@@ -123,14 +140,14 @@ export default function Widget() {
 
   async function loadMore() {
     const pane = content.current;
-    if (!pane || pane.scrollHeight - pane.scrollTop - pane.clientHeight > 100 ||
+    if (!pane?.clientHeight || pane.scrollHeight - pane.scrollTop - pane.clientHeight > 100 ||
         !card?.view?.hasMore || paging.current || card.generation !== revision) return;
     const controller = paging.current = new AbortController();
     try {
       const view = await nextPage(card.input, card.view, controller.signal);
       if (!controller.signal.aborted) setCard({ ...card, view });
     } catch {
-      if (!controller.signal.aborted) setError(t("Couldn’t load more items"));
+      if (!controller.signal.aborted) setError("Couldn’t load more items");
     } finally {
       if (paging.current === controller) paging.current = null;
     }
@@ -139,9 +156,9 @@ export default function Widget() {
 
   async function open(link: WidgetLink) {
     if (!card || completion.current) return;
-    setError("");
+    setError(undefined);
     try { await commands.widgetOpen(card.input.revision, link.commandId, link.argument ?? null); }
-    catch { setError(t("Couldn’t open command")); }
+    catch { setError("Couldn’t open command"); }
   }
 
   async function complete(row: WidgetRow, confirmed = false) {
@@ -151,15 +168,16 @@ export default function Widget() {
     const controller = new AbortController();
     completion.current = controller;
     setSaving(row.id);
-    setError("");
+    setError(undefined);
     confirm(undefined);
     try {
       const after = await runWidget(input, controller.signal, row.id);
       if (controller.signal.aborted) return;
       await commands.widgetCommit(input.revision, input.record, after);
+      if (!controller.signal.aborted) invalidate();
     } catch {
       if (controller.signal.aborted) return;
-      setError(t("Couldn’t save. Try again."));
+      setError("Couldn’t save. Try again.");
       reload();
     } finally {
       completion.current = null;
@@ -169,6 +187,7 @@ export default function Widget() {
 
   const { input, view } = card ?? {};
   const title = input?.spec.title ?? t("Widget");
+  const fullTitle = input ? input.name + " · " + title : title;
   const pinLabel = pinned ? t("Unpin from top") : t("Always on top");
   const groupLabel = grouped ? t("Detach widget") : t("Connect to nearest widget");
   async function change(action: WidgetAction) {
@@ -186,7 +205,7 @@ export default function Widget() {
         if ((action === "small" && input.small) || (action === "medium" && !input.small)) return;
         await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
       }
-    } catch { setError(t("Couldn’t update widget")); }
+    } catch { setError("Couldn’t update widget"); }
     finally { setChanging(false); }
   }
 
@@ -194,7 +213,7 @@ export default function Widget() {
     if (dragging.current) return;
     dragging.current = true;
     try { await commands.widgetDrag(x, y, independent); }
-    catch { setError(t("Couldn’t move widget")); }
+    catch { setError("Couldn’t move widget"); }
     finally {
       dragging.current = false;
       setSnapping(false);
@@ -207,10 +226,10 @@ export default function Widget() {
     data-small={input?.small || undefined} onContextMenu={event => {
       event.preventDefault();
       if (changing || saving || dragging.current) return;
-      void commands.widgetMenu().catch(() => setError(t("Couldn’t open widget menu")));
+      void commands.widgetMenu().catch(() => setError("Couldn’t open widget menu"));
     }}
     onMouseDown={event => { if (event.button === 0 && !(mac && event.ctrlKey)) event.preventDefault(); }}>
-    <button className="widget-expand" title={t("Expand {0} · Drag to move", title)} aria-label={t("Expand {0}", title)}
+    <button className="widget-expand" title={t("Expand {0} · Drag to move", fullTitle)} aria-label={t("Expand {0}", fullTitle)}
       disabled={changing} onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0 || (mac && event.ctrlKey)) return;
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -225,7 +244,12 @@ export default function Widget() {
         if (collapsedPress.current || event.detail === 0) void change("expand");
         collapsedPress.current = null;
       }}>
-      {title.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase() ?? "W"}
+      {input && <>
+        <PluginIcon pluginId={input.plugin} icon={input.icon}/>
+        <span className="widget-provider">{input.name}</span>
+        <span aria-hidden="true">·</span>
+      </>}
+      <strong>{title}</strong>
     </button>
     <header onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0 || (mac && event.ctrlKey) || (event.target as Element).closest("button")) return;
@@ -253,7 +277,10 @@ export default function Widget() {
         <button onClick={() => void complete(pending, true)}>{pending.complete?.label}</button></div>
     </section>}
     {!pending && view?.progress !== undefined && <progress aria-label={t("Progress")} value={view.progress} max={1}/>}
-    <section ref={content} className="widget-content" inert={refreshing} hidden={!!pending} onScroll={() => void loadMore()}>
+    <section ref={content} className="widget-content" inert={refreshing} hidden={!!pending} onScroll={event => {
+      if (event.currentTarget.clientHeight) scrollTop.current = event.currentTarget.scrollTop;
+      void loadMore();
+    }}>
       {view?.text && <p>{view.text}</p>}
       {view?.rows?.map(row =>
         <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
@@ -266,7 +293,7 @@ export default function Widget() {
         </div>)}
     </section>
     {!pending && <footer inert={refreshing}>
-        {error ? <button role="alert" onClick={() => { setError(""); reload(); }}><RotateCw size={13}/>{error}</button> : <>
+        {error ? <button role="alert" onClick={() => { setError(undefined); reload(); }}><RotateCw size={13}/>{t(error)}</button> : <>
           {view?.primary && <button onClick={() => void open(view.primary!)}><Plus size={14}/>{view.primary.label}</button>}
           {view?.secondary && <button onClick={() => void open(view.secondary!)}>{view.secondary.label}<ArrowUpRight size={13}/></button>}
         </>}

@@ -40,7 +40,7 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start 
 | Check a file before opening it | Press Shift+Space to preview a PDF, image, text file or source code. |
 | Start a terminal in a project | Select a folder, press Command+K on Mac or Ctrl+K on Windows and choose **Open in Terminal**. |
 | Open a plugin | Type its full name and press Enter on the **Plugin** result. Search by command title for a specific action. |
-| Add a [desktop widget](docs/plugins.md#desktop-widgets) | Use the switch under **Actions → Widgets** or in **Settings → Widgets**. A widget joins a nearby row or stack when there’s room. Click the chain to detach or reconnect. Use **Collapse widget** to shrink it to its initial. Right-click to resize or hide it. |
+| Add a [desktop widget](docs/plugins.md#desktop-widgets) | Use the switch under **Actions → Widgets** or in **Settings → Widgets**. A widget joins a nearby row or stack when there’s room. Click the chain to detach or reconnect. Use **Collapse widget** to keep just the icon, plugin name and widget title in a slim bar. Right-click to resize or hide it. |
 | Keep a command close at hand | Choose **Pin to Favorites** in Actions. Clear the search field to see it. |
 
 Local file search works offline and matches names and paths. You choose which folders and file types Beam indexes. See the [file search guide](https://beam.x21labs.com/docs/file-search), [keyboard shortcuts](#usage) and [plugin directory](https://beam.x21labs.com/plugins).
@@ -60,7 +60,7 @@ Ask Beam AI to turn a webpage checklist into tomorrow’s tasks. In this [18-sec
 
 Connect an OpenAI-compatible model in **Settings → Beam AI**. Use **Test Connection** to check the endpoint before sending a message. Type a question in the launcher and press **Tab** to review it before sending. You can attach text files. Their contents stay in the conversation and go to your provider again on follow-ups.
 
-Paste an HTTPS link into a message to read the page and save its text with the chat. Ask Beam to follow a link by name or expand the source’s links and choose **Read in chat**. For signed-in pages, set up the optional [Beam Reader extension](apps/browser-extension/README.md) and approve each page before sharing it with your model.
+Paste a public HTTPS link into a message to read the page and save its text with the chat. Ask Beam to follow a link by name or expand the source’s links and choose **Read in chat**. Beam asks before opening the linked page.
 
 To work with plugins, enable **Allow agent tool calls** under **Settings → Beam AI → Tools** and choose the integrations to share. Type `@` to mention an action or search saved items in a supported plugin’s Quick AI panel. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
 

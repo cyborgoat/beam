@@ -1,6 +1,7 @@
 import { t } from "../i18n.ts";
 import type { LaunchArgument } from "../launcherActivation";
 import { AI_CHAT_ID } from "../ai/access";
+import { mergeDocuments, watchChanges, type DataChange } from "../ai/dataChanges";
 import type { Broker, SideContext, ToolRun } from "../ai/broker";
 import { Channel } from "@tauri-apps/api/core";
 import { rpcTimeoutMs, viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
@@ -25,6 +26,7 @@ export interface TabMount {
 }
 
 export interface PluginSessionCallbacks {
+  onDataChange?: (change: DataChange, eventId: number) => void;
   onToolRun?: (chatId: string, run?: ToolRun) => void;
   onRender: (view: PluginView, eventId?: number) => void;
   onToast: (message: string) => void;
@@ -59,6 +61,8 @@ function samePreferences(left: Record<string, string>, right: Record<string, str
 
 export class PluginSession {
   private broker?: Broker;
+  private changes?: ReturnType<typeof watchChanges>;
+  private pendingDocuments?: { eventId: number; documents: DataChange["documents"] };
   private snapshots = new Map<string, string | null>();
   private checkpointId = 0;
   private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
@@ -123,6 +127,21 @@ export class PluginSession {
       this.permissions = new Set(bundle.permissions);
       this.callbacks.onLoaded(bundle);
 
+      // Subscribe before mount can take its initial snapshot. A change before
+      // mount is included in that read. Later events queue behind it in the SDK.
+      const notes = this.permissions.has("notes:folder");
+      if (!this.settings && (bundle.tools || bundle.has_widgets || notes)) {
+        this.changes = watchChanges(this.pluginId, bundle.revision, change => {
+          const documents = mergeDocuments(this.pendingDocuments?.documents, change.documents);
+          const eventId = this.dispatch({ type: "agent_data_change", documents,
+            affectedIds: change.affectedIds, changeType: change.changeType });
+          if (eventId === undefined) return;
+          this.pendingDocuments = { documents, eventId };
+          this.callbacks.onDataChange?.(change, eventId);
+        }, notes ? () => this.dispatch({ type: "notes_change" }) : undefined);
+        await this.changes.ready;
+        if (this.disposed || request !== this.request) return;
+      }
       if (bundle.plugin_id === AI_CHAT_ID) {
         const { Broker } = await import("../ai/broker");
         if (this.disposed || request !== this.request) return;
@@ -151,7 +170,7 @@ export class PluginSession {
   dispatch(event: PluginEvent): number | undefined {
     // The SDK serializes events behind mount. Don't lose a commit that lands
     // after the initial storage read but before the worker's first render.
-    if (!this.rendered && !(this.mounted && ["agent_data_change", "preferences_change"].includes(event.type))) return undefined;
+    if (!this.rendered && !(this.mounted && ["agent_data_change", "notes_change", "preferences_change"].includes(event.type))) return undefined;
     const eventId = ++this.eventId;
     // Repeated typing must not keep a wedged worker alive indefinitely.
     if (this.rendered && !this.cancelAction) this.awaitAction();
@@ -280,6 +299,9 @@ export class PluginSession {
   }
 
   private stopWorker() {
+    this.changes?.stop();
+    this.changes = undefined;
+    this.pendingDocuments = undefined;
     this.releaseDraft();
     this.broker?.dispose();
     this.broker = undefined;
@@ -346,6 +368,7 @@ export class PluginSession {
     if ((message.type === "render" || message.type === "error") && message.eventId !== undefined) {
       if (message.eventId <= this.lastResponse || message.eventId > this.eventId) return;
       this.lastResponse = message.eventId;
+      if (this.pendingDocuments && message.eventId >= this.pendingDocuments.eventId) this.pendingDocuments = undefined;
       if (this.lastResponse === this.eventId) this.clearActionTimer();
       else this.awaitAction();
     }

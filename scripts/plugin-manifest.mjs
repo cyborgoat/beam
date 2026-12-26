@@ -100,6 +100,7 @@ export function validateManifest(manifest, folder) {
       check(slug(widget?.id) && !seen.has(widget.id) && line(widget.title, 48) && line(widget.description, 160) &&
         typeof widget.storageKey === "string" && /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}$/.test(widget.storageKey) &&
         !widget.storageKey.startsWith("draft:") &&
+        (widget.storageKey !== "beam:notes-index" || requested.includes("notes:folder")) &&
         Object.keys(widget).every(key => ["id", "title", "description", "storageKey"].includes(key)), "widget");
       seen.add(widget.id);
     }

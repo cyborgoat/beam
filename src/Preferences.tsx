@@ -39,7 +39,6 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const [section, setSection] = useState<PreferencesSection>(settings.section);
   const [toolsVisit, setToolsVisit] = useState(0);
   const moduleId = section === "ai_tools" ? AI_CHAT_ID : typeof section === "object" ? section.plugin : undefined;
-  const [widgetBranches, setWidgetBranches] = useState<Record<string, boolean>>({});
   const [navQuery, setNavQuery] = useState("");
   const { feedback, showToast } = useToast(2400, "preferences");
   const [busy, setBusy] = useState(false);
@@ -226,8 +225,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             }} />
         )}
         {sectionVisible && section === "widgets" && (plugins.settings ?
-          <WidgetSettings modules={plugins.settings.modules} busy={plugins.busy} query={navQuery}
-            expanded={widgetBranches} setExpanded={setWidgetBranches}
+          <WidgetSettings modules={plugins.settings.modules} busy={plugins.busy} query={matches.sections.widgets ? "" : navQuery}
             browse={() => { setNavQuery(""); selectSection("browse_plugins"); }}
             configure={plugin => { setNavQuery(""); selectSection({ plugin }); }}/>
           : <p role="status">{plugins.error || t("Loading widgets…")}</p>)}

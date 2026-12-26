@@ -14,42 +14,52 @@ const date = () => new Intl.DateTimeFormat(locale, { month: "short", day: "numer
 
 export type ChatMenu = "actions" | "history" | null;
 
-export function beamChatActions({ sessions, drafts, dispatch, setMenu, detach, settings }: {
+export function BeamChatButtons({ sessions, drafts, inline, dispatch, menu, setMenu }: {
   sessions?: ChatSessions; drafts: Drafts; dispatch: Dispatch; setMenu: (menu: ChatMenu) => void;
-  detach?: () => void; settings: () => void;
+  inline: boolean; menu: ChatMenu;
+}) {
+  const historyTrigger = useRef<HTMLButtonElement>(null);
+  function newChat() {
+    setMenu(null);
+    // Only the host knows which blank conversations already have unsent drafts.
+    const blank = sessions?.items.find(item => !item.updatedAt && !drafts.has(item.id));
+    dispatch({ type: "action", actionId: blank ? "select" : "new", itemId: blank?.id ?? sessions?.activeId });
+  }
+  function openHistory() {
+    dispatch({ type: "action", actionId: "history" });
+    setMenu("history");
+  }
+  return <>
+    <button type="button" className="icon-button" title={t("New Chat")} aria-label={t("New Chat")}
+      onMouseDown={event => event.preventDefault()} onClick={newChat}>
+      <SquarePen size={16} aria-hidden/>
+    </button>
+    {sessions && <History sessions={sessions} dispatch={dispatch} inlineDrafts={inline ? drafts : undefined}
+      aiDrafts={drafts} anchor={historyTrigger} open={menu === "history"} onOpen={openHistory}
+      onClose={() => setMenu(null)} />}
+  </>;
+}
+
+export function beamChatActions({ onClose, detach, settings }: {
+  onClose: () => void; detach?: () => void; settings: () => void;
 }): ActionPanelEntry[] {
-  const entries: ActionPanelEntry[] = [{
-    id: "new", label: t("New Chat"), icon: SquarePen, group: 0,
-    run: () => {
-      setMenu(null);
-      // Only the host knows which blank conversations already have unsent drafts.
-      const blank = sessions?.items.find(item => !item.updatedAt && !drafts.has(item.id));
-      dispatch({ type: "action", actionId: blank ? "select" : "new", itemId: blank?.id ?? sessions?.activeId });
-    },
-  }];
-  if (sessions) entries.push({
-    id: "history", label: t("Chat History"), icon: HistoryIcon, group: 0,
-    run: () => {
-      dispatch({ type: "action", actionId: "history" });
-      setMenu("history");
-    },
-  });
+  const entries: ActionPanelEntry[] = [];
   if (detach) entries.push({
     id: "detach", label: t("Open in Separate Window"), icon: ExternalLink, group: 1, keybinding: "mod+shift+Enter",
-    run: () => { setMenu(null); detach(); },
+    run: () => { onClose(); detach(); },
   });
   entries.push({
     id: "settings", label: t("Beam AI Settings…"), icon: Settings, group: 2,
-    run: () => { setMenu(null); settings(); },
+    run: () => { onClose(); settings(); },
   });
   return entries;
 }
 
 type ChatItem = ChatSessions["items"][number];
 
-export function History({ sessions, dispatch, inlineDrafts, anchor, open, onClose, aiDrafts }: {
+export function History({ sessions, dispatch, inlineDrafts, anchor, open, onOpen, onClose, aiDrafts }: {
   sessions: ChatSessions; dispatch: Dispatch; inlineDrafts?: Drafts; aiDrafts?: Drafts;
-  anchor: RefObject<HTMLButtonElement | null>; open: boolean; onClose: () => void;
+  anchor: RefObject<HTMLButtonElement | null>; open: boolean; onOpen?: () => void; onClose: () => void;
 }) {
   const scope = aiDrafts && historyScope(sessions);
   const [archived, setArchived] = useState(false);
@@ -127,13 +137,16 @@ export function History({ sessions, dispatch, inlineDrafts, anchor, open, onClos
   }
   return <>
     <Popover.Root open={open && !batch} onOpenChange={(next, details) => {
-      if (next) return;
+      if (next) return onOpen?.();
       if (batch) { details.cancel(); return; }
       if (selection && details.reason === "escape-key") {
         details.cancel();
         setSelection(undefined);
       } else onClose();
     }}>
+      {onOpen && <Popover.Trigger ref={anchor} className="icon-button" title={t("Chat History")} aria-label={t("Chat History")}>
+        <HistoryIcon size={17} aria-hidden/>
+      </Popover.Trigger>}
       <Popover.Portal>
         <Popover.Positioner anchor={anchor} align="end" side="bottom" sideOffset={5} className="ext-chat-position">
           <Popover.Popup finalFocus={batch ? false : anchor} className="ext-chat-popover ext-chat-history">

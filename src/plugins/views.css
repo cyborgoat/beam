@@ -138,8 +138,8 @@
   border-top: none;
 }
 .ext-view[data-view=chat]:has(.ext-session-tabs) .ext-topbar { border: 0; }
-.ext-topbar > .actions-trigger { flex: none; }
-.ext-topbar > .actions-trigger[aria-expanded=true] { color: var(--text); background: var(--selected); }
+.ext-topbar > .icon-button { flex: none; }
+.ext-topbar > .icon-button[aria-expanded=true] { color: var(--text); background: var(--selected); }
 .action-panel[data-compact] {
   top: 2px;
   bottom: auto;

@@ -135,6 +135,10 @@ pub(super) fn validate(manifest: &PluginManifest) -> Result<(), String> {
         || manifest.widgets.iter().any(|w| {
             let key = &w.storage_key;
             !manifest.permissions.contains(&PluginPermission::Storage)
+                || (key == notes::WIDGET_INDEX
+                    && !manifest
+                        .permissions
+                        .contains(&PluginPermission::NotesFolder))
                 || !valid_slug(&w.id)
                 || !ids.insert(&w.id)
                 || !label(&w.title, 48)
@@ -457,7 +461,10 @@ pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
     if let Some(p) = config.plugin(plugin) {
-        for w in p.manifest.widgets.iter().filter(|w| w.storage_key == key) {
+        for w in p.manifest.widgets.iter().filter(|w| {
+            w.storage_key == key
+                || (w.storage_key == notes::WIDGET_INDEX && key.starts_with(notes::PIN_PREFIX))
+        }) {
             let _ = app.emit_to(
                 format!("{PREFIX}{plugin}:{}", w.id),
                 "beam://widget-refresh",
@@ -470,6 +477,8 @@ pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
 #[derive(Serialize, Type)]
 pub struct WidgetInput {
     pub plugin: String,
+    pub name: String,
+    pub icon: String,
     pub spec: WidgetSpec,
     pub revision: u32,
     pub small: bool,
@@ -491,9 +500,26 @@ fn placement(window: &WebviewWindow, db: &Database) -> Result<Placement, String>
 #[tauri::command]
 #[specta::specta]
 pub async fn widget_input(window: WebviewWindow) -> Result<WidgetInput, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut input = read_input(&window)?;
+        // Notebook access takes its own locks and may need a filesystem scan.
+        if input.spec.storage_key == notes::WIDGET_INDEX {
+            input.record = Some(notes::widget_index(
+                window.app_handle(),
+                &input.plugin,
+                input.revision,
+            )?);
+        }
+        Ok(input)
+    })
+    .await
+    .map_err(error_message)?
+}
+
+fn read_input(window: &WebviewWindow) -> Result<WidgetInput, String> {
     let index = window.state::<Index>();
     let db = index.db.lock().unwrap();
-    let p = placement(&window, &db)?;
+    let p = placement(window, &db)?;
     let registry = window.state::<Registry>();
     let config = registry.config.read().unwrap();
     let (plugin, spec) = provider(&config, &p).ok_or("Widget unavailable.")?;
@@ -510,15 +536,20 @@ pub async fn widget_input(window: WebviewWindow) -> Result<WidgetInput, String> 
         })
         .collect();
     Ok(WidgetInput {
+        name: plugin.name().into(),
+        icon: plugin.icon().into(),
         spec: spec.clone(),
         grouped: p.grouped(&db)?,
         small: p.small,
         pinned: p.pinned,
         revision: plugin.fingerprint,
         code: plugin.read_bundle_code()?,
-        record: db
-            .plugin_kv_get(&p.plugin, &spec.storage_key)
-            .map_err(error_message)?,
+        record: if spec.storage_key == notes::WIDGET_INDEX {
+            None
+        } else {
+            db.plugin_kv_get(&p.plugin, &spec.storage_key)
+                .map_err(error_message)?
+        },
         preferences,
         plugin: p.plugin,
     })
@@ -540,7 +571,13 @@ pub async fn widget_commit(
     let key = commit(&db, &registry, &p, revision, before, &after)?;
     drop(db);
     changed(app, &p.plugin, &key);
-    agent::data_changed(app, &p.plugin, json!({}), json!({"changeType":"update"}));
+    agent::data_changed(
+        app,
+        &p.plugin,
+        revision,
+        json!({}),
+        &json!({"changeType":"update"}),
+    );
     Ok(())
 }
 
@@ -557,6 +594,9 @@ fn commit(
         let (plugin, spec) = provider(&config, p)
             .filter(|(plugin, _)| plugin.fingerprint == revision)
             .ok_or("Widget changed.")?;
+        if spec.storage_key == notes::WIDGET_INDEX {
+            return Err("The notebook index is read-only.".into());
+        }
         plugin.read_bundle_code()?;
         spec.storage_key.clone()
     };
@@ -705,9 +745,11 @@ mod tests {
         let file = dir.join("manifest.json");
         let mut manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        manifest["permissions"] = json!(["storage", "notes:folder"]);
         manifest["widgets"] = json!([
             {"id":"card","title":"Overview","description":"Latest items","storageKey":"items"},
-            {"id":"second","title":"Details","description":"Details","storageKey":"items"}
+            {"id":"second","title":"Details","description":"Details","storageKey":"items"},
+            {"id":"index","title":"Index","description":"Titles","storageKey":notes::WIDGET_INDEX}
         ]);
         fs::write(file, manifest.to_string()).unwrap();
         let path = root.path().join("db");
@@ -778,6 +820,14 @@ mod tests {
         assert_eq!(
             commit(&db, &registry, &p, revision, None, "one").unwrap(),
             "items"
+        );
+        let index = Placement {
+            widget: "index".into(),
+            ..p.clone()
+        };
+        assert_eq!(
+            commit(&db, &registry, &index, revision, None, "lost").unwrap_err(),
+            "The notebook index is read-only."
         );
         assert!(commit(&db, &registry, &p, revision, None, "lost").is_err());
         assert!(commit(

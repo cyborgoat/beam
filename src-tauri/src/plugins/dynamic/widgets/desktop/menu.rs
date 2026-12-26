@@ -1,4 +1,4 @@
-//! Native popups can extend beyond a widget, including its collapsed button.
+//! Native popups can extend beyond a widget, including its collapsed bar.
 use super::*;
 use tauri::menu::{CheckMenuItem, MenuBuilder, MenuEvent, MenuItem};
 

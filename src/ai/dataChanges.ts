@@ -2,46 +2,59 @@ import { listen } from "@tauri-apps/api/event";
 
 export type DataChange = {
   pluginId: string;
+  revision: number;
+  changeId: string;
   documents: Record<string, string | null>;
   affectedIds?: string[];
   changeType?: "create" | "update" | "delete";
 };
 
-type Subscriber = { pluginId: string; receive: (change: DataChange) => void; last?: DataChange };
-const subscribers = new Set<Subscriber>();
+type Receive = (change: DataChange) => void;
+const subscribers = new Set<Receive>();
 
-export function watchChanges(pluginId: string, receive: Subscriber["receive"]) {
-  const subscriber: Subscriber = { pluginId, receive };
-  subscribers.add(subscriber);
-  const stop = listen<DataChange>("beam://agent-data-change", ({ payload }) => {
-    if (payload.pluginId !== pluginId || !subscribers.has(subscriber)) return;
-    subscriber.last = payload;
-    receive(payload);
-  });
-  return () => {
-    subscribers.delete(subscriber);
-    void stop.then(off => off(), () => {});
+// A commit result and the native event carry the same opaque change ID.
+// Receive whichever arrives first, once per mounted worker. Identical edits
+// to an item are independent changes, including rapid updates and undo.
+export function publishChange(change: DataChange) {
+  for (const receive of subscribers) receive(change);
+}
+
+export function watchChanges(pluginId: string, revision: number, receive: Receive, notesChanged?: () => void) {
+  const seen = new Set<string>();
+  const deliver = (change: DataChange) => {
+    if (!subscribers.has(deliver) || change.pluginId !== pluginId || change.revision !== revision ||
+        seen.has(change.changeId)) return;
+    seen.add(change.changeId);
+    if (seen.size > 128) seen.delete(seen.values().next().value!);
+    receive(change);
+  };
+  subscribers.add(deliver);
+  const subscriptions = [listen<DataChange>("beam://agent-data-change", ({ payload }) => deliver(payload))];
+  let timer: ReturnType<typeof setTimeout>;
+  if (notesChanged) {
+    subscriptions.push(listen<string>("beam://notes-changed", ({ payload }) => {
+      if (payload !== pluginId || !subscribers.has(deliver)) return;
+      clearTimeout(timer);
+      timer = setTimeout(notesChanged, 250);
+    }));
+  }
+  return {
+    ready: Promise.all(subscriptions),
+    stop() {
+      subscribers.delete(deliver);
+      clearTimeout(timer);
+      for (const stop of subscriptions) void stop.then(off => off(), () => {});
+    },
   };
 }
 
-// Native events also reach other windows. If the initiating window hasn't
-// received one at commit time, refresh its mounted views directly.
-export function storageCommit(pluginId: string, effect: Record<string, unknown>) {
-  const waiting = [...subscribers].filter(s => s.pluginId === pluginId).map(s => [s, s.last] as const);
-  return () => {
-    const type = effect.changeType;
-    const change: DataChange = {
-      pluginId, documents: {},
-      changeType: type === "create" || type === "update" || type === "delete" ? type : undefined,
-      affectedIds: Array.isArray(effect.affectedIds)
-        ? effect.affectedIds.filter(id => typeof id === "string" && id.length <= 256).slice(0, 100) : [],
-    };
-    for (const [subscriber, previous] of waiting) {
-      if (!subscribers.has(subscriber)) continue;
-      const last = subscriber.last;
-      if (last && last !== previous && last.changeType === change.changeType &&
-        JSON.stringify(last.affectedIds) === JSON.stringify(change.affectedIds)) continue;
-      subscriber.receive(change);
-    }
-  };
+// Follow A → B → C (or deletion) even if B no longer exists by the time
+// the worker reads the first change.
+export function mergeDocuments(previous: DataChange["documents"] | undefined, next: DataChange["documents"]) {
+  if (!previous) return next;
+  const result = { ...previous, ...next };
+  for (const [id, moved] of Object.entries(previous)) {
+    if (moved !== null && Object.hasOwn(next, moved)) result[id] = next[moved];
+  }
+  return result;
 }

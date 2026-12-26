@@ -10,7 +10,7 @@ import { usePluginSession } from "../plugins/usePluginSession";
 import { Status, type Dispatch } from "../plugins/components/ViewTools";
 import { formatShortcut, matchesShortcut } from "../shortcuts";
 import { ignoreKey } from "../useLauncherFocus";
-import { beamChatActions, History, type ChatMenu } from "../plugins/views/ChatSessions";
+import { beamChatActions, BeamChatButtons, type ChatMenu } from "../plugins/views/ChatSessions";
 import { ActionPanel } from "../ActionPanel";
 import { useDetach, type EditorTab } from "../plugins/editorTransfer";
 import { AI_CHAT_ID, openAgentDestination } from "./access";
@@ -116,9 +116,8 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
     return () => { void stop.then(unlisten => unlisten()); };
   }, [sessionRef]);
   useLayoutEffect(() => {
-    if (!open || !active || menu === "actions") return;
-    // Keep focus inside the sidebar while the portaled history popup mounts.
-    const target = menu === "history" ? actionsTrigger.current : panel.current?.querySelector("textarea") ?? panel.current;
+    if (!open || !active || menu) return;
+    const target = panel.current?.querySelector("textarea") ?? panel.current;
     target?.focus({ preventScroll: true });
   }, [open, active, panel, menu, chat?.navigationKey]);
 
@@ -162,20 +161,19 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
           if (!enabled) sessionRef.current?.discardUndo(id);
           setFilters(new Map(filters).set(id, next));
         } }} />
+        <BeamChatButtons sessions={sessions} drafts={drafts} inline dispatch={dispatch} menu={menu} setMenu={setMenu} />
         <button type="button" className="icon-button actions-trigger" ref={actionsTrigger} aria-label={t("Chat actions")}
-          aria-expanded={!!menu} aria-haspopup="menu" title={t("Chat actions · ") + formatShortcut(actionsShortcut)}
+          aria-expanded={menu === "actions"} aria-haspopup="menu" title={t("Chat actions · ") + formatShortcut(actionsShortcut)}
           onClick={() => setMenu(menu === "actions" ? null : "actions")}>
           <Ellipsis size={18} aria-hidden="true" />
         </button>
-        {sessions && <History sessions={sessions} inlineDrafts={drafts} aiDrafts={drafts} dispatch={dispatch}
-          anchor={actionsTrigger} open={menu === "history"} onClose={closeMenu} />}
       </>}
       <button className="icon-button" title={t("Collapse Quick AI (Esc)")} aria-label={t("Collapse Quick AI")}
         onClick={toggle}><X size={15} /></button>
     </div>
     {visible && ready && menu === "actions" && <ActionPanel compact title={t("Chat actions")} actionsShortcut={actionsShortcut}
       triggerRef={actionsTrigger} onClose={closeMenu}
-      actions={beamChatActions({ sessions, drafts, dispatch, setMenu, detach: openWindow, settings: openSettings })} />}
+      actions={beamChatActions({ onClose: closeMenu, detach: openWindow, settings: openSettings })} />}
     {error && <Status status={{ kind: "error", message: error }} />}
     {chat?.setupRequired || (!chat && error) ?
       <button className="toolbar-button" onClick={openSettings}>{t("Open Beam AI Settings")}</button>

@@ -346,6 +346,55 @@ test("side chat discovers third-party tools and only narrows global access", asy
   assert.deepEqual(await list(), []);
 });
 
+test("native events and commit replies refresh a mounted worker once per write, even during mount", async t => {
+  const server = await fixture(t);
+  const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const { publishChange } = await server.ssrLoadModule("/src/ai/dataChanges.ts");
+  const messages = [];
+  let worker, notify, connected = false;
+  globalThis.window = {
+    setTimeout, clearTimeout,
+    __TAURI_INTERNALS__: {
+      transformCallback: fn => { notify = fn; return 1; },
+      invoke: async () => { connected = true; return 1; },
+    },
+    __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+  };
+  globalThis.Worker = class {
+    constructor() { assert.ok(connected); worker = this; }
+    postMessage(data) { if (data.type === "event") messages.push(data.event); }
+    terminate() {}
+  };
+  const session = new PluginSession("fixture", "list", null, {
+    onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail, onToast: assert.fail,
+  });
+  t.after(async () => {
+    session.terminate();
+    await new Promise(resolve => setImmediate(resolve));
+    delete globalThis.Worker;
+    delete globalThis.window;
+  });
+  commands.pluginLoadBundle = async () => ({ tools: true, permissions: ["storage"], code: "", revision: 9, preferences: {} });
+  await session.refresh();
+  worker.onmessage({ data: { type: "ready", protocolVersion: 1, acknowledgesEvents: true } });
+  const first = { pluginId: "fixture", revision: 9, changeId: "first", affectedIds: ["a"],
+    documents: { a: "b" }, changeType: "update" };
+  const second = { ...first, changeId: "second", documents: { b: "c" } };
+  notify({ payload: first });
+  publishChange(first);
+  publishChange(second);
+  notify({ payload: second });
+  publishChange({ ...first, changeId: "old", revision: 8 });
+  publishChange({ ...first, changeId: "other", pluginId: "other" });
+  assert.equal(messages.length, 2);
+  assert.deepEqual(messages[1], { type: "agent_data_change", affectedIds: ["a"],
+    documents: { a: "c", b: "c" }, changeType: "update" });
+  session.terminate();
+  publishChange({ ...first, changeId: "late" });
+  assert.equal(messages.length, 2);
+});
+
 test("skipping a deletion rechecks dependent previews and prompts only for a changed one", async t => {
   const server = await fixture(t, [{
     name: "fixture-approvals",
@@ -356,7 +405,7 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
   }]);
   let saved = "abcd";
   const reviews = [], notifications = [], tickets = new Map();
-  const provider = { id: "board", selected: true, tools: true, name: "Board", commands: [] };
+  const provider = { id: "board", revision: 1, selected: true, tools: true, name: "Board", commands: [] };
   globalThis.window = {
     review: async review => { reviews.push(review); return reviews.length === 1 ? [1, 2, 3] : []; },
     connect: async () => ({
@@ -376,7 +425,8 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
   };
   const { Broker } = await server.ssrLoadModule("/src/ai/broker.ts");
   const { watchChanges } = await server.ssrLoadModule("/src/ai/dataChanges.ts");
-  const stop = watchChanges("board", change => notifications.push(...change.affectedIds));
+  const subscription = watchChanges("board", 1, change => notifications.push(...change.affectedIds));
+  await subscription.ready;
   const { commands } = await server.ssrLoadModule("/src/bindings.ts");
   let seq = 0;
   commands.agentRequest = async input => {
@@ -391,14 +441,17 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
       assert.equal(effect.undoable, false);
       assert.equal(effect.before, saved);
       saved = effect.after;
+      tickets.delete(value);
+      return JSON.stringify({ token: null, change: { pluginId: "board", revision: 1, changeId: value,
+        documents: {}, affectedIds: effect.affectedIds, changeType: effect.changeType } });
     }
-    if (op === "commit" || op === "cancel") tickets.delete(value);
+    if (op === "cancel") tickets.delete(value);
     return "null";
   };
   const broker = new Broker();
   const { port1, port2 } = new MessageChannel();
   t.after(async () => {
-    stop();
+    subscription.stop();
     broker.dispose();
     port2.close();
     await new Promise(resolve => setImmediate(resolve));
@@ -416,7 +469,7 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
   assert.equal(reviews[0].danger, true);
   assert.equal(reviews[0].entries.length, 4);
   assert.deepEqual(reviews[0].entries[0], {
-    providerName: "Board", label: "Board · a", detail: "Remove a", review: undefined,
+    providerName: "Board", label: "Board · a", detail: "Remove a", review: undefined, changeType: "delete",
   });
   assert.deepEqual(reviews[0].entries[2].review.warnings, []);
   assert.deepEqual(reviews[1].entries[0].review.warnings, ["Also removes a link"]);

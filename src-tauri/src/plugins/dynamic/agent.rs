@@ -277,7 +277,13 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
 
 // Notify open views at commit time, independently of the next model response.
 // Only opaque note IDs cross the bridge, never filenames or document contents.
-pub(super) fn data_changed(app: &AppHandle, plugin: &str, documents: Value, effect: Value) {
+pub(super) fn data_changed(
+    app: &AppHandle,
+    plugin: &str,
+    revision: u32,
+    documents: Value,
+    effect: &Value,
+) -> Value {
     let ids: Vec<_> = effect["affectedIds"]
         .as_array()
         .into_iter()
@@ -286,10 +292,20 @@ pub(super) fn data_changed(app: &AppHandle, plugin: &str, documents: Value, effe
         .filter(|s| s.len() <= 256)
         .take(100)
         .collect();
-    let _ = app.emit(
-        "beam://agent-data-change",
-        json!({ "pluginId": plugin, "documents": documents, "affectedIds": ids, "changeType": effect["changeType"].as_str().filter(|s|matches!(*s,"create"|"update"|"delete")) }),
-    );
+    // Return the same notification to the initiator. It may arrive before or
+    // after the window event. Never use a ticket or an undo token as its ID.
+    let mut change = json!({
+        "changeId": next_file_id(), "pluginId": plugin, "revision": revision,
+        "documents": documents, "affectedIds": ids,
+    });
+    if let Some(kind) = effect["changeType"]
+        .as_str()
+        .filter(|s| matches!(*s, "create" | "update" | "delete"))
+    {
+        change["changeType"] = json!(kind);
+    }
+    let _ = app.emit("beam://agent-data-change", &change);
+    change
 }
 
 #[tauri::command]
@@ -411,20 +427,24 @@ pub async fn agent_request(
                             ("cancel", _) => Value::Null,
                             ("undo", Change::StorageUndo(effect)) => {
                                 storage_change(&app, &req, &effect)?;
-                                data_changed(&app, &req.id, json!({}), effect);
-                                Value::Null
+                                data_changed(&app, &req.id, req.revision, json!({}), &effect)
                             }
                             ("undo", Change::NoteUndo(note)) => {
-                                note.run(&app, &req.id, req.revision)?;
-                                Value::Null
+                                note.run(&app, &req.id, req.revision)?
                             }
                             ("commit", Change::Proposal(mut effect))
                                 if ticket.created.elapsed() < Duration::from_secs(600) =>
                             {
                                 let reversible = effect["undoable"] == true;
-                                let inverse = if effect["kind"] == "storage" {
+                                let (inverse, notification) = if effect["kind"] == "storage" {
                                     storage_change(&app, &req, &effect)?;
-                                    data_changed(&app, &req.id, json!({}), effect.clone());
+                                    let change = data_changed(
+                                        &app,
+                                        &req.id,
+                                        req.revision,
+                                        json!({}),
+                                        &effect,
+                                    );
                                     let after = effect["after"].take();
                                     effect["after"] = effect["before"].take();
                                     effect["before"] = after;
@@ -433,21 +453,22 @@ pub async fn agent_request(
                                     } else {
                                         json!("update")
                                     };
-                                    Some(Change::StorageUndo(effect))
+                                    (Some(Change::StorageUndo(effect)), change)
                                 } else if effect["kind"] == "folder" {
-                                    notes::agent_folder(
+                                    let change = notes::agent_folder(
                                         &app,
                                         &req.id,
                                         req.revision,
                                         &effect,
                                         true,
                                     )?;
-                                    None
+                                    (None, change)
                                 } else {
-                                    notes::agent_write(&app, &req.id, req.revision, effect)?
-                                        .map(Change::NoteUndo)
+                                    let (undo, change) =
+                                        notes::agent_write(&app, &req.id, req.revision, effect)?;
+                                    (undo.map(Change::NoteUndo), change)
                                 };
-                                if let Some(change) = inverse.filter(|_| reversible) {
+                                let token = if let Some(change) = inverse.filter(|_| reversible) {
                                     let mut pending = PENDING.lock().unwrap();
                                     // Bound memory even if a webview terminates without cleanup.
                                     if pending.len() >= 96 {
@@ -472,10 +493,11 @@ pub async fn agent_request(
                                             target,
                                         },
                                     );
-                                    json!(token)
+                                    Some(token)
                                 } else {
-                                    Value::Null
-                                }
+                                    None
+                                };
+                                json!({ "token": token, "change": notification })
                             }
                             _ => return Err(STALE.into()),
                         }

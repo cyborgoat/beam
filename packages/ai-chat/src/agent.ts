@@ -3,7 +3,6 @@ export type PageSnapshot = {
   title: string;
   followed?: boolean;
   links?: { label: string; url: string }[];
-  source: "public" | "browser";
   timestamp: number;
   text: string;
   truncated?: boolean;

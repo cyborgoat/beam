@@ -3,7 +3,8 @@ import { clockTool, localClock } from "../../packages/ai-chat/src/clock";
 import { readPages } from "./pages";
 import { agentRequest, type Provider, type Status } from "./access";
 import { toolReview, validToolReview, type ToolReview } from "@beam/plugin-sdk";
-import { storageCommit } from "./dataChanges";
+import { publishChange, type DataChange } from "./dataChanges";
+import type { ReviewEntry } from "./ReviewCard";
 import { ask as review } from "./Review";
 import { connection, toolCallKey, type Overlay, type Spec } from "./mcp";
 import type { Call, Result } from "../../packages/ai-chat/src/agent";
@@ -21,8 +22,10 @@ type Staged = {
   argument?: string;
 };
 // Only presentation data reaches the dialog. Tickets and effects stay in the broker.
-function reviewEntry({ label, detail, review, provider }: Staged) {
-  return { label, detail, review, providerName: provider.name };
+function reviewEntry({ label, detail, review, provider, effect, danger }: Staged): ReviewEntry {
+  const changeType = danger || effect.changeType === "delete" ? "delete" :
+    effect.changeType === "create" || effect.kind === "create_document" || effect.kind === "create_folder" ? "create" : "update";
+  return { label, detail, review, providerName: provider.name, changeType };
 }
 
 // Only group deletions of individual records through the same tool. Folder
@@ -182,7 +185,7 @@ export class Broker {
       for (const { token, provider, profile } of [...batch].reverse()) {
         if (signal.aborted) break;
         try {
-          await agentRequest("undo", token, provider, profile);
+          publishChange(await agentRequest<DataChange>("undo", token, provider, profile));
           done++;
         } catch { /* Continue independent changes on conflict. */ }
       }
@@ -495,10 +498,10 @@ export class Broker {
                 throw Error();
               // Unchecking a sibling changes the snapshot. Reuse approval only
               // for the same reviewed deletion on the expected storage version.
-              const updated = {
-                label: p.name + " · " + replacement.label, detail: replacement.detail, providerName: p.name,
+              const updated = reviewEntry({
+                ...item, effect: replacement.effect, label: p.name + " · " + replacement.label, detail: replacement.detail,
                 review: validToolReview(replacement.review) ? replacement.review : undefined,
-              };
+              });
               const sameDeletion = item.danger && deletionId(effect) && deletionId(effect) === deletionId(replacement.effect) &&
                 expected.get(k) === replacement.effect.before && item.label === updated.label &&
                 item.detail === updated.detail && JSON.stringify(item.review) === JSON.stringify(updated.review);
@@ -523,9 +526,9 @@ export class Broker {
             }
             signal.throwIfAborted();
             if (run) update({ ...run, label: progress(chosen.size) ?? t("Applying ") + changesLabel(chosen.size) });
-            const notify = k ? storageCommit(p.id, appliedEffect) : undefined;
-            const token = await agentRequest<string | null>("commit", ticket, p, status.profile);
-            notify?.();
+            const { token, change } = await agentRequest<{ token: string | null; change: DataChange }>(
+              "commit", ticket, p, status.profile);
+            publishChange(change);
             if (k) expected.set(k, appliedEffect.after);
             if (!applied) {
               this.forget(chatId);

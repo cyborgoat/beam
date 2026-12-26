@@ -15,7 +15,7 @@ For redirects such as 301 or 308, enter the final Base URL. For a 404, check the
 3. Enter the exact **Model** identifier your server provides. Add the API key if the provider requires one, then choose **Save Profile**.
 4. Open Beam and type `ai Give me three ideas for a team lunch`. Press **Enter** to send it. Type follow-ups below the answer or choose **… → Open in Separate Window** to continue in a larger window.
 
-In any chat, open the top-right **…** menu for **New Chat**, **Chat History** and **Beam AI Settings**. You can also open the menu with the Actions shortcut (⌘K or Ctrl+K by default).
+Use **New Chat** (pencil) or **Chat History** (clock) in the top bar of any chat. Open **…** for **Beam AI Settings** and, in Quick AI, **Open in Separate Window**. The Actions shortcut (⌘K or Ctrl+K by default) opens the same menu.
 
 To review a question first, type it in Beam’s search bar and press **Tab**. Beam AI opens inline with an editable draft. Press **Enter** to send it.
 
@@ -44,11 +44,11 @@ Start with a model that supports tool calls. [Install a plugin](plugins.md) and 
 
 | Proposal | What to do |
 | --- | --- |
-| One change | Details open automatically. Compare values and affected items. Choose **Show full content** for long text when available. |
+| One change | Details open automatically. An arrow leads from the saved value to the proposed value. **Removed** means the field will be cleared. In longer text, red − and green + mark changed lines. Choose **Show full content** to read the surrounding text. |
 | Several changes | Expand any row. Warnings stay visible. Uncheck edits to skip them and apply the rest. |
 | Deletions | Review separately. When one tool proposes several individual deletions, uncheck items to keep and confirm the remaining count. Other destructive actions require individual approval. |
 
-Cancel to leave the pending proposal unapplied.
+Cancel to leave the pending proposal unapplied. Once Beam applies a change, it is saved. Open plugin views receive the update immediately. If you also edited the same item, check for any unsaved changes or conflicts in the editor.
 
 ## Mention an integration
 
@@ -68,9 +68,9 @@ Paste a link and send a message such as “Read https://example.org/plan and add
 
 Ask “Go to Pricing and compare the plans.” A model that supports tool calls can request one saved link per turn. Beam asks before reading the destination. Each new page becomes a source you can ask about or navigate from on the next turn.
 
-You can also expand the link count beside a source. Select a title to open it in your browser, or choose **Read in chat** to request a summary in this conversation. This works even if your model lacks tool support. If the page requires sign-in, open the destination in your connected browser first.
+You can also expand the link count beside a source. Select a title to open it in your browser, or choose **Read in chat** to request a summary in this conversation. This works even if your model lacks tool support.
 
-For signed-in pages, [set up Beam Reader](https://github.com/x21labs/beam/tree/main/apps/browser-extension) in Chrome or Edge. Allow the site from the extension and check **Settings → Beam AI → Web Pages**. Leave the exact URL open in that browser profile, including the query and fragment. Beam shows the site, page title and destination model. Choose **Share page** to extract the page text, or **Skip** to continue without it. If the tab is missing or the browser is disconnected, Beam marks the source unreadable and continues. Approved sites never fall back to a public request.
+Beam can only read public content. If a page requires sign-in or loads its content with JavaScript, paste the relevant text into chat if you’re comfortable sharing it with your model.
 
 Check the source beneath your message for a shortened, skipped or unreadable page. Follow-ups use the saved text, even after the page changes or the tab closes. Send the URL in a new message to read it again. Beam keeps up to 64 KiB per page, with a shared 256 KiB limit for pages and text files per message. Long chats may have less space.
 
@@ -92,7 +92,7 @@ In a plugin with AI tools, select **Quick AI** in the toolbar or Actions menu, o
 | Saved item | Type `@` and choose an item by title, even outside the current filter. The model receives the title and a temporary reference when you send. |
 | Tools | Enabled integrations can read saved data. Use **Tools** to limit this conversation to a subset. |
 
-In **…**, choose **New Chat**, **Chat History** or **Open in Separate Window**. Finish or stop the reply before transferring the conversation and draft. History shows recent and archived chats for the current profile. A chat’s menu lets you rename, archive, restore or confirm local deletion. Each chat retains its unsent draft during the session.
+To transfer the conversation and draft, finish or stop the reply and choose **… → Open in Separate Window**. **Chat History** in the top bar shows recent and archived chats for the current profile. A chat’s menu lets you rename, archive, restore or confirm local deletion. Each chat retains its unsent draft during the session.
 
 Drag the divider or focus it and use the left and right arrow keys. Double-click the divider to reset to 360 px. Beam remembers the width and fits it to the available space.
 
@@ -108,13 +108,13 @@ Undo is available only in this chat session. Closing or transferring the chat, c
 
 When you send a message, your configured provider receives conversation text and the local date, time, time zone and UTC offset. With tools enabled, Beam can check the clock again before scheduling relative reminders. This includes the names and text of attached files, even with tools off. Beam keeps a snapshot in this profile’s local chat history and sends it again on follow-ups, including after reopening a chat. Changing or removing the original file leaves the snapshot intact. Beam does not send the local path. Check attachments for secrets before sending. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
 
-Your original message includes pasted URLs even if you skip a page or Beam cannot read it. Avoid URLs containing secrets. Your provider receives extracted text, link labels, destination hostnames and source details for readable pages, including approved browser pages. Follow-ups send the saved snapshots again. Removing browser access leaves existing chat history intact.
+Your original message includes pasted URLs even if Beam cannot read them. Avoid URLs containing secrets. For readable pages, your provider receives extracted text, link labels, destination hostnames and source details. Follow-ups send the saved snapshots again.
 
 A provider may retain what you send. Later replies can quote shared content. Use a local model if you want to keep the conversation on your computer and check how that server handles requests.
 
 ## Organize chat history
 
-Open **… → Chat History**. Beam moves conversations to **Archived** after three days without activity. Sending a message, opening the conversation to read it, or restoring it restarts that timer. Background tabs can be archived. Active conversations, pinned chats, unsent drafts and running replies are protected. Archiving keeps messages and attachments on this device.
+Choose **Chat History** in the top bar. Beam moves conversations to **Archived** after three days without activity. Sending a message, opening the conversation to read it, or restoring it restarts that timer. Background tabs can be archived. Active conversations, pinned chats, unsent drafts and running replies are protected. Archiving keeps messages and attachments on this device.
 
 Choose **Pin** from a conversation’s menu to keep it at the top. Use **Settings → Beam AI → History & privacy** to choose Never, 3, 7, 14 or 30 days. The interval applies across profiles. Each profile has its own history.
 
