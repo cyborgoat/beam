@@ -4,7 +4,6 @@ import { PluginGallery } from "../packages/plugin-gallery";
 import { Tabs } from "@base-ui/react/tabs";
 import { CommandHints } from "./CommandHints";
 import type { State } from "./plugins/usePlugins";
-import { availableUpdates, isPluginUpdate } from "./plugins/updates";
 import { activationConflict, localCommands, localExample } from "./plugins/aliases";
 import { CommandAliases } from "./plugins/CommandAliases";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
@@ -12,7 +11,7 @@ import { ownsEscape } from "./plugins/navigation";
 import { SettingsView } from "./plugins/SettingsView";
 import { DownloadStatus } from "./plugins/Downloads";
 import { matchesPlugin, unfiltered, type Filters } from "./plugins/discovery";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewProfile } from "./plugins/NewProfile";
 import { ConnectionProfiles } from "./plugins/ConnectionProfiles";
 import { BaseUrl, Setting } from "./plugins/PreferenceFields";
@@ -26,7 +25,6 @@ import {
   type ModuleInfo,
 } from "./bindings";
 import { errorMessage } from "./preferences-client";
-import { cacheCatalogIcons } from "./plugins/catalogIcons";
 import { PluginIcon } from "./PluginIcon";
 import { Alert, Badge, Button, MenuItem, OverflowMenu, ConfirmDialog, Input, Select, Switch } from "./ui/controls";
 import { TestConnection } from "./ai/TestConnection";
@@ -177,16 +175,10 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
   focusId?: string;
   onBrowse: () => void;
 }) {
-  const [catalog, setCatalog] = useState<Entry[]>();
-  const [registry, setRegistry] = useState<string>();
+  const { entries: catalog, registry, updates, loading, error } = state.catalog;
   const [draft, setDraft] = useState<string>();
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
   const [checked, setChecked] = useState(false);
-  const pauseRefresh = state.downloading && !!catalog;
   const [selected, setSelected] = useState<Entry | ModuleInfo>();
-  const request = useRef(0);
-  const builtin = module?.source === "builtin";
   const [tab, setTab] = useState("installed");
   const [filters, setFilters] = useState<Record<string, Filters>>({});
   const [configure, setConfigure] = useState(false);
@@ -197,7 +189,6 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
   const scroll = useRef(0);
   const returnRow = useRef(focusId);
   const modules = state.settings?.modules ?? [];
-  const versions = JSON.stringify(modules.map(m => [m.id, m.version, m.source]));
   const installed = tab === "installed";
   const active = filters[tab] ?? unfiltered;
   const { query, status, permission } = active;
@@ -205,7 +196,6 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
   const filtered = !!query || status !== unfiltered.status || permission !== unfiltered.permission;
   const installedPlugins = modules.filter(item => item.id !== AI_CHAT_ID);
   const byId = new Map(installedPlugins.map(item => [item.id, item]));
-  const updates = availableUpdates(installedPlugins, error ? [] : catalog ?? []);
   const permissions = [...new Set((installed ? installedPlugins : catalog ?? []).flatMap(item => item.permissions))].sort();
   if (permission !== unfiltered.permission && !permissions.includes(permission)) permissions.push(permission);
   const matches = (item: ModuleInfo | Entry) => matchesPlugin(item, byId.get(item.id), updates.has(item.id), active);
@@ -242,38 +232,12 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
     returnRow.current = undefined;
   }, [selected, browse]);
 
-  const refresh = useCallback(async (manual = false) => {
-    const token = ++request.current;
-    setChecked(false);
-    setLoading(true);
-    setError("");
-    try {
-      const url = await commands.pluginRegistry();
-      if (token !== request.current) return;
-      setRegistry(url);
-      const result = await commands.fetchPluginCatalog();
-      if (token === request.current) {
-        cacheCatalogIcons(result.plugins);
-        setCatalog(result.plugins);
-        setChecked(manual);
-      }
-    } catch (reason) {
-      if (token === request.current) setError(errorMessage(reason));
-    } finally {
-      if (token === request.current) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!builtin && !pauseRefresh && state.settings) void refresh();
-    return () => { request.current++; };
-  }, [refresh, builtin, pauseRefresh, versions, !!state.settings]);
-
-  function checkForUpdates() {
+  async function checkForUpdates() {
     setNotice("");
+    setChecked(false);
     state.setError("");
     state.clearSummary();
-    void refresh(true);
+    setChecked(await state.catalog.refresh(true));
   }
 
   function updatePlugins(entries: Entry[]) {
@@ -283,21 +247,12 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
   }
 
   async function saveRegistry() {
-    if (draft === undefined) return;
-    try {
-      setLoading(true);
-      await commands.setPluginRegistry(draft);
-      cacheCatalogIcons([]);
-      for (const { entry } of state.transfers) state.dismissTransfer(entry.id);
-      state.setError("");
-      state.clearSummary();
-      setDraft(undefined);
-      setCatalog(undefined);
-      await refresh();
-    } catch (reason) {
-      setError(errorMessage(reason));
-      setLoading(false);
-    }
+    if (draft === undefined || !(await state.catalog.saveRegistry(draft))) return;
+    for (const { entry } of state.transfers) state.dismissTransfer(entry.id);
+    state.setError("");
+    state.clearSummary();
+    setChecked(false);
+    setDraft(undefined);
   }
 
   const detail = module ?? selected;
@@ -343,7 +298,7 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
             }}/>
         </label>
         {!installed && <Button variant="ghost" disabled={state.busy} aria-label={t("Registry settings")} title={t("Registry settings")}
-          onClick={() => setDraft(draft === undefined ? registry ?? "" : undefined)}><Settings2 size={15}/></Button>}
+          onClick={() => setDraft(draft === undefined ? registry : undefined)}><Settings2 size={15}/></Button>}
       </div>
       <div className="manager-filters">
         <Select label={t("Plugin status")} value={status} onChange={status => change({status})}
@@ -444,7 +399,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const [resetVersion, setResetVersion] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
   const showOverview = !module || tab === "overview" || (tab === "commands" && !module.commands.length);
-  const canInstall = entry && (!module || isPluginUpdate(module, entry));
+  const canInstall = entry && (!module || state.catalog.updates.has(id));
   const fields = module?.fields ?? [];
   const profileField = fields.find(field => field.control.kind === "profiles");
   const profile = profileField?.control.kind === "profiles" ? profileField.control : undefined;

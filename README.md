@@ -116,7 +116,7 @@ If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from
 
 [Beam AI](#beam-ai) is built in. New installations start with no downloaded plugins. Upgrading Beam keeps your existing plugins and their data.
 
-Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases, filter by permission and review new access before updating. Use **Installed** to manage commands and **Check for Updates** to find newer versions.
+Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases, filter by permission and review new access before updating. A red dot beside **Plugins** in Settings means an installed plugin has an update. Use **Check for Updates** to refresh immediately.
 
 Beam matches saved plugin commands locally. You can give them aliases and pin them to Favorites without enabling live search.
 

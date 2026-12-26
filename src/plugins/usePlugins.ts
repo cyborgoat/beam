@@ -6,6 +6,7 @@ import { commands, type CatalogPlugin_Serialize as Entry, type InstallProgress, 
   type PluginSettings, type PluginUpdateProgress } from "../bindings";
 import { errorMessage } from "../preferences-client";
 import { reserveDownloads, updateSummary } from "./updates";
+import { usePluginCatalog } from "./usePluginCatalog";
 
 export type Transfer = {
   entry: Entry;
@@ -13,7 +14,7 @@ export type Transfer = {
   progress: InstallProgress | { stage: "queued" | "finished" | "complete" } | { stage: "failed"; message: string };
 };
 
-export function usePlugins() {
+export function usePlugins(browsing: boolean) {
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const active = useRef(new Set<string>());
   const [summary, setSummary] = useState<ReturnType<typeof updateSummary>>();
@@ -154,11 +155,12 @@ export function usePlugins() {
   }
 
   const pending = new Set(transfers.filter(t => !["complete", "failed"].includes(t.progress.stage)).map(t => t.entry.id));
+  const catalog = usePluginCatalog(settings?.modules, pending.size > 0, browsing);
   return {
     settings,
+    catalog,
     error,
     busy: exclusive || pending.size > 0,
-    downloading: pending.size > 0,
     canDownload: (id: string) => !exclusive && !pending.has(id),
     batching,
     transfers,

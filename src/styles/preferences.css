@@ -121,6 +121,15 @@
 
 .preferences-nav button[aria-current="page"] svg { color: var(--accent); }
 
+.plugin-update-dot {
+  margin-left: auto;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger-bg);
+}
+
 .preferences-content {
   min-width: 0;
   padding: 22px 28px 32px;

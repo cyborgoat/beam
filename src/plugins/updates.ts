@@ -11,7 +11,7 @@ export function reserveDownloads(active: Set<string>, requested: Entry[]) {
   });
 }
 
-export function isPluginUpdate(item: ModuleInfo, entry: Entry) {
+function isPluginUpdate(item: ModuleInfo, entry: Entry) {
   return item.source !== "builtin" && item.id === entry.id &&
     entry.action === "Update" && item.version !== entry.version;
 }

@@ -211,7 +211,9 @@ List registered and manifest commands together in **Commands**. Resolve pinned c
 
 ### Installs and updates
 
-Check for Updates refreshes the registry. Update All includes filtered-out eligible items and skips active downloads. Show up to three concurrent progress bars below the list, queued count above, bytes and percentage when size is known. Allow more requests during transfer. Show download, verification and installation.
+Show one red dot beside **Plugins** in the Settings sidebar when any installed plugin has an update. Include a localized tooltip and accessible label. Keep the dot until no updates remain, regardless of search filters.
+
+**Check for Updates** refreshes the registry immediately. **Update All** includes filtered-out eligible items and skips active downloads. Show up to three concurrent progress bars below the list, queued count above, bytes and percentage when size is known. Allow more requests during transfer. Show download, verification and installation.
 
 Registry and website updates require a newer version. Same-version local reinstalls refresh artwork. Install automatically after validation. Failure preserves the installed copy and other transfers. Offer **Retry Failed** for available updates, or identify a single plugin and version with Retry and Dismiss.
 

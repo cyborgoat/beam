@@ -47,6 +47,10 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- Settings checks for plugin updates automatically and shows a red dot beside **Plugins** when an update is available. **Check for Updates** still refreshes the list immediately.
+
 ### Beam 0.1.28
 
 - Start a new chat or open chat history directly from the top bar in Beam AI and Quick AI.

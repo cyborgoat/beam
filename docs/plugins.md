@@ -81,7 +81,9 @@ For plugins that use online services, select the installed plugin in Settings. A
 
 ## Update a plugin
 
-Open **Settings → Plugins** and choose **Check for Updates**. Review new permissions in the plugin overview. Choose **Update** for one plugin or **Update All** for all available updates.
+Beam checks for updates to installed plugins when you open Settings and reuses the result for 15 minutes. A red dot beside **Plugins** means an update is available. Choose **Check for Updates** to refresh immediately.
+
+Open **Settings → Plugins** to review new versions and permissions. Choose **Update** for one plugin or **Update All** for all available updates. The dot clears when no updates remain.
 
 If **Update** is missing, compare the installed version with the registry version. Beam offers updates only for newer versions. To reinstall the same version, use **Install from File…** with a trusted package. A replacement with the same ID can reuse saved data. Reconnect any Markdown folder after a local reinstall.
 

@@ -104,6 +104,7 @@ export const messages = {
   "Requested permission": "请求的权限",
   "Clear filters": "清除筛选",
   "All plugins are up to date": "所有插件均为最新版本",
+  "Plugin updates available": "有插件可更新",
   "Retry Failed": "重试失败项",
   "Loading installed plugins…": "正在加载已安装的插件…",
   "No matching installed plugins.": "没有匹配的已安装插件。",

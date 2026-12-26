@@ -33,10 +33,11 @@ interface PreferencesProps {
 }
 
 export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
-  const plugins = usePlugins();
+  const [section, setSection] = useState<PreferencesSection>(settings.section);
+  const plugins = usePlugins(section === "browse_plugins");
+  const updateCount = plugins.catalog.updates.size;
   const [focusPlugin, setFocusPlugin] = useState<string>();
   const [browseVisit, setBrowseVisit] = useState(0);
-  const [section, setSection] = useState<PreferencesSection>(settings.section);
   const [toolsVisit, setToolsVisit] = useState(0);
   const moduleId = section === "ai_tools" ? AI_CHAT_ID : typeof section === "object" ? section.plugin : undefined;
   const [navQuery, setNavQuery] = useState("");
@@ -133,6 +134,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const openPreferencesSection = useEffectEvent((next: PreferencesSection) => {
     setNavQuery("");
     selectSection(next);
+    void plugins.catalog.refresh();
   });
 
   useEffect(() => {
@@ -179,6 +181,10 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             <button key={value} type="button" onClick={() => selectSection(value)}
               aria-current={section === value ? "page" : undefined}>
               <Icon size={15} aria-hidden="true" /> {label}
+              {value === "browse_plugins" && updateCount > 0 && (
+                <span className="plugin-update-dot" role="img" aria-label={t("Plugin updates available")}
+                  title={t("Plugin updates available")} />
+              )}
             </button>
           ))}
           {aiChat && (
