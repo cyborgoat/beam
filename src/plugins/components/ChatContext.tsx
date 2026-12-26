@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -69,7 +70,7 @@ export function MentionMenu({ id, rows, active, choose, status }: {
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [active, rows[active]?.pluginId, rows[active]?.tool, rows[active]?.item?.id]);
-  return <div className="ext-mentions" ref={list} id={id} role="listbox" aria-label="Saved items and tools"
+  return <div className="ext-mentions" ref={list} id={id} role="listbox" aria-label={t("Saved items and tools")}
     onMouseDown={e => e.preventDefault()}>
     {!rows.length && <div className="ext-mention-status" role="status">{status}</div>}
     {rows.map((item, i) => <div key={item.pluginId + ":" + (item.item ? "item:" + item.item.id : item.tool ?? "")} role="option" aria-selected={i === active}
@@ -77,7 +78,7 @@ export function MentionMenu({ id, rows, active, choose, status }: {
       title={[item.title, item.tool && item.plugin, item.description].filter(Boolean).join(" · ")}
       aria-description={item.description} onClick={() => choose(item)}>
       <strong>{item.title}</strong>
-      <span>{item.item ? item.description : item.tool ? item.plugin : "All actions"}</span>
+      <span>{item.item ? item.description : item.tool ? item.plugin : t("All actions")}</span>
     </div>)}
   </div>;
 }
@@ -97,11 +98,11 @@ export function FileChips({ files, preview, remove }: {
 }) {
   return <div className="ext-chat-files">{files.map((file, i) =>
     <div key={i}>
-      <button type="button" onClick={() => preview(i)} title={file.name} aria-label={"Preview " + file.name}>
+      <button type="button" onClick={() => preview(i)} title={file.name} aria-label={t("Preview ") + file.name}>
         <FileText size={13}/><span dir="auto">{file.name}</span>
         <small>{file.sizeBytes < 1024 ? file.sizeBytes + " B" : Math.ceil(file.sizeBytes / 1024) + " KiB"}</small>
       </button>
-      {remove && <button type="button" aria-label={"Remove " + file.name} onClick={() => remove(i)}><X size={13}/></button>}
+      {remove && <button type="button" aria-label={t("Remove ") + file.name} onClick={() => remove(i)}><X size={13}/></button>}
     </div>)}</div>;
 }
 
@@ -111,8 +112,8 @@ export function FilePreview({ file, close }: { file: ChatTextFile; close: () => 
       <Dialog.Backdrop className="ui-dialog-overlay" />
       <Dialog.Popup className="ui-dialog ext-file-preview">
         <Dialog.Title>{file.name}</Dialog.Title>
-        <Dialog.Close className="icon-button" aria-label="Close preview"><X size={16}/></Dialog.Close>
-        <pre tabIndex={0} dir="auto">{file.text || "Empty file"}</pre>
+        <Dialog.Close className="icon-button" aria-label={t("Close preview")}><X size={16}/></Dialog.Close>
+        <pre tabIndex={0} dir="auto">{file.text || t("Empty file")}</pre>
       </Dialog.Popup>
     </Dialog.Portal>
   </Dialog.Root>;

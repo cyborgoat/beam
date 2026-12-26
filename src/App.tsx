@@ -1,3 +1,4 @@
+import { t, label as uiLabel } from "./i18n.ts";
 import { Notice, PluginLoading, useToast } from "./ui/feedback";
 import { useWidgetActions } from "./widgets/useWidgetActions";
 import { isLiveRow, useLiveSearch } from "./plugins/liveSearch";
@@ -42,24 +43,24 @@ const PluginView = lazy(() => import("./plugins/PluginView"));
 
 const native = isTauri();
 const scopeLabels: Record<SearchScope, string> = {
-  all: "All",
-  apps: "Apps",
-  files: "Files",
-  images: "Images",
-  audio: "Audio",
-  videos: "Videos",
+  get all() { return t("All"); },
+  get apps() { return t("Apps"); },
+  get files() { return t("Files"); },
+  get images() { return t("Images"); },
+  get audio() { return t("Audio"); },
+  get videos() { return t("Videos"); },
 };
 
 const categoryShortLabels: Record<FileCategory, string> = {
-  app: "App",
-  folder: "Folder",
-  document: "Document",
-  text: "Text",
-  image: "Image",
-  audio: "Audio",
-  video: "Video",
-  archive: "Archive",
-  other: "File",
+  get app() { return t("App"); },
+  get folder() { return t("Folder"); },
+  get document() { return t("Document"); },
+  get text() { return t("Text"); },
+  get image() { return t("Image"); },
+  get audio() { return t("Audio"); },
+  get video() { return t("Video"); },
+  get archive() { return t("Archive"); },
+  get other() { return t("File"); },
 };
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
@@ -147,7 +148,7 @@ export function App({
   const actionItem = actionRowId === null ? undefined : orderedItems.find((item) => rowId(item) === actionRowId);
   const awaitingResults = native && hasQuery && response?.search !== search;
   const selectedId = selected && rowId(selected);
-  const openLabel = selected && "actions" in selected ? selected.actions[0]?.label : "Open";
+  const openLabel = selected && "actions" in selected ? selected.actions[0]?.label : t("Open");
 
   // Search clears on hide even while a plugin is still available for a quick return.
   const clearSearch = useCallback(() => {
@@ -404,7 +405,7 @@ export function App({
         setPrompt({ row, label: outcome.value, action });
       } else if (outcome.kind === "copied") {
         if (outcome.value.hide) await commands.hideWindow();
-        else showToast("Copied");
+        else showToast(t("Copied"));
       } else if (outcome.kind === "open_view") {
         const quickAI = outcome.value.plugin_id === AI_CHAT_ID;
         clearSearch();
@@ -488,7 +489,7 @@ export function App({
     try {
       await commands.setFavorite(id, pinned);
       setRevision(value => value + 1);
-      showToast(pinned ? "Pinned to Favorites" : "Unpinned");
+      showToast(pinned ? t("Pinned to Favorites") : t("Unpinned"));
     } catch (reason) { setError(errorMessage(reason)); }
   }
 
@@ -580,10 +581,10 @@ export function App({
 
   const resultsPending = native && (index.indexing || awaitingResults);
   const localCount = rows.length;
-  const noResultsTitle = index.indexing ? "Indexing…"
-    : awaitingResults ? "Searching…"
-    : activeScope !== "all" && activeScope !== "apps" && index.roots.length === 0 ? "Add a folder to search files"
-    : "No local results";
+  const noResultsTitle = index.indexing ? t("Indexing…")
+    : awaitingResults ? t("Searching…")
+    : activeScope !== "all" && activeScope !== "apps" && index.roots.length === 0 ? t("Add a folder to search files")
+    : t("No local results");
   const showAddFolder = native && !resultsPending && index.roots.length === 0;
   const displayError = error || index.error;
   const notice = displayError && <Notice>{displayError}</Notice>;
@@ -619,11 +620,11 @@ export function App({
           {prompt && <span className="argument-title">{prompt.row.name}</span>}
           <input ref={input} type="text" role="combobox"
             autoComplete="off" spellCheck={false} maxLength={256}
-            aria-label={prompt?.label ?? "Search apps, files, folders, and commands"}
+            aria-label={prompt?.label ?? t("Search apps, files, folders, and commands")}
             aria-autocomplete="list" aria-expanded={showResults && !prompt}
             aria-controls={showResults && !prompt ? "beam-results" : undefined}
             aria-activedescendant={selected && !prompt ? "beam-option-" + selectedPosition : undefined}
-            placeholder={prompt?.label ?? "Search Beam…"}
+            placeholder={prompt?.label ?? t("Search Beam…")}
             value={prompt ? argument : query}
             onBlur={() => pendingOpen.cancel()}
             onChange={(event) => {
@@ -634,10 +635,10 @@ export function App({
             }} />
           {prompt ? (
             <button className="open-button" disabled={!argument.trim()} onClick={() => void runCommand(prompt.row, prompt.action, argument)}>
-              Open <CornerDownLeft size={12} />
+              {t("Open")} <CornerDownLeft size={12} />
             </button>
           ) : query ? (
-            <button className="icon-button" aria-label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }}>
+            <button className="icon-button" aria-label={t("Clear search")} onClick={() => { changeQuery(""); input.current?.focus(); }}>
               <X size={16} />
             </button>
           ) : null}
@@ -664,13 +665,13 @@ export function App({
         {showResults && !prompt && (
           <section className={"launcher-body" + (actionItem ? " has-actions" : "")}>
                 {hasQuery && <div className="subbar">
-                  <div className="scopes" role="group" aria-label="Search scope">
+                  <div className="scopes" role="group" aria-label={t("Search scope")}>
                     {index.available_scopes.map((option) => (
                       <button key={option} aria-pressed={activeScope === option}
                         onClick={() => changeScope(option)}>{scopeLabels[option]}</button>
                     ))}
                   </div>
-                  {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> Indexing</span>}
+                  {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> {t("Indexing")}</span>}
                   {!index.indexing && feedback}
                 </div>}
 
@@ -679,7 +680,7 @@ export function App({
                   ref={resultsListRef}
                   className="results"
                   role="listbox"
-                  aria-label="Search results"
+                  aria-label={t("Search results")}
                   aria-busy={awaitingResults}
                   onScroll={syncWebSticky}
                 >
@@ -691,12 +692,12 @@ export function App({
                       && (!item.plugin_match || item.alias_hint) ? item.group : undefined;
                     const kindLabel = "path" in item ? categoryShortLabels[item.category]
                       : item.kind === "instant" ? item.group
-                      : item.plugin_match === "entry" ? "Plugin"
-                      : item.alias_hint || (item.plugin_match === "command" ? item.group : "Command");
+                      : item.plugin_match === "entry" ? t("Plugin")
+                      : item.alias_hint || (item.plugin_match === "command" ? item.group : t("Command"));
                     return (
                       <Fragment key={rowId(item)}>
                         {heading && (
-                          <li role="presentation" aria-hidden="true" className="result-group-label">{heading}</li>
+                          <li role="presentation" aria-hidden="true" className="result-group-label">{uiLabel(heading)}</li>
                         )}
                         <li id={"beam-option-" + position} role="option"
                           aria-selected={selectedPosition === position} className="result" title={path}
@@ -717,7 +718,7 @@ export function App({
                             {"subtitle" in item && item.subtitle && <span title={item.subtitle}>{item.subtitle}</span>}
                           </span>
                           <span className="item-kind" title={kindLabel}>
-                            {favoriteIds.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label="Pinned" />}
+                            {favoriteIds.has(rowId(item)) && <Pin size={12} className="favorite-mark" aria-label={t("Pinned")} />}
                             {kindLabel}
                             {selectedPosition === position && !awaitingResults &&
                               <span className="web-result-shortcut" aria-hidden="true">
@@ -734,7 +735,7 @@ export function App({
                       {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
                       <p role="status">{noResultsTitle}</p>
                       {showAddFolder && (
-                        <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> Add a folder</button>
+                        <button className="text-button" onClick={openFolders}><FolderPlus size={15} /> {t("Add a folder")}</button>
                       )}
                     </li>
                   )}
@@ -773,12 +774,12 @@ export function App({
                   <div className="navigation-hint">
                     <kbd><ArrowUp size={11} /></kbd>
                     <kbd><ArrowDown size={11} /></kbd>
-                    <span>Navigate</span>
-                    {canPreview(selected) && <button onClick={() => previewItem(selected)} disabled={awaitingResults}><kbd>{selection ? "Space" : "⇧ Space"}</kbd> Preview</button>}
+                    <span>{t("Navigate")}</span>
+                    {canPreview(selected) && <button onClick={() => previewItem(selected)} disabled={awaitingResults}><kbd>{selection ? "Space" : "⇧ Space"}</kbd> {t("Preview")}</button>}
                   </div>
                   <div className="footer-actions">
                     <button className="open-button" disabled={!selected || awaitingResults || !openLabel} onClick={openSelection}>
-                      {openLabel ?? "Unavailable"} <kbd><CornerDownLeft size={12} /></kbd>
+                      {openLabel ?? t("Unavailable")} <kbd><CornerDownLeft size={12} /></kbd>
                     </button>
                     <span className="footer-divider" aria-hidden="true" />
                     <button
@@ -791,7 +792,7 @@ export function App({
                       aria-keyshortcuts={launcherShortcuts.actions}
                       onClick={() => { if (actionItem) closeMenu(); else openMenu(); }}
                     >
-                      Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd>
+                      {t("Actions")} <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd>
                     </button>
                   </div>
                 </footer>

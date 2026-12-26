@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown, Wrench } from "lucide-react";
 import { PluginIcon } from "../PluginIcon";
@@ -18,15 +19,15 @@ export function ChatTools({ local }: { local?: LocalTools }) {
   const count = tools.filter(selected).length;
 
   return <Popover.Root>
-    <Popover.Trigger className="toolbar-button ext-tools-trigger" title="AI integrations">
-      <Wrench size={14} aria-hidden /> Tools {state.enabled ? count : "off"} <ChevronDown size={12} aria-hidden />
+    <Popover.Trigger className="toolbar-button ext-tools-trigger" title={t("AI integrations")}>
+      <Wrench size={14} aria-hidden /> {t("Tools")} {state.enabled ? count : "off"} <ChevronDown size={12} aria-hidden />
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner className="ext-chat-position" align="end" side="bottom" sideOffset={5}>
         <Popover.Popup className="ext-chat-popover ext-chat-tools">
-          <Popover.Title>AI integrations</Popover.Title>
-          {!state.enabled ? <p>Turn on “Allow agent tool calls” in Settings → Beam AI → Tools.</p>
-            : !tools.length ? <p>No enabled plugins offer AI tools.</p>
+          <Popover.Title>{t("AI integrations")}</Popover.Title>
+          {!state.enabled ? <p>{t("Turn on “Allow agent tool calls” in Settings → Beam AI → Tools.")}</p>
+            : !tools.length ? <p>{t("No enabled plugins offer AI tools.")}</p>
             : <>
               <div className="ext-tool-list">
                 {tools.map(p => (
@@ -38,7 +39,7 @@ export function ChatTools({ local }: { local?: LocalTools }) {
                   </label>
                 ))}
               </div>
-              <p>{local ? "Only affects this conversation." : "Applies to all chats and profiles."}</p>
+              <p>{local ? t("Only affects this conversation.") : t("Applies to all chats and profiles.")}</p>
             </>}
           {error && <p role="alert">{error}</p>}
         </Popover.Popup>

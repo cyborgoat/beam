@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Component, useState, type ReactNode } from "react";
 import { Lock, LockOpen, RotateCw, Settings } from "lucide-react";
 import type { LauncherLock } from "../useLauncherLock";
@@ -9,8 +10,8 @@ import type { ActivePluginTarget } from "./usePluginSession";
 export function WindowLock({ keepVisible, toggle }: LauncherLock) {
   const Icon = keepVisible ? Lock : LockOpen;
   return <button type="button" className="icon-button ext-window-lock"
-    aria-label="Keep plugin window on screen" aria-pressed={keepVisible}
-    title={keepVisible ? "Hide when unfocused" : "Keep on screen"}
+    aria-label={t("Keep plugin window on screen")} aria-pressed={keepVisible}
+    title={keepVisible ? t("Hide when unfocused") : t("Keep on screen")}
     onMouseDown={event => event.preventDefault()} onClick={toggle}>
     <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
   </button>;
@@ -27,14 +28,14 @@ export function PluginRecovery({ target, message, back, retry, windowLock }: {
   return <section className="ext-render-error" role="alert" onKeyDown={event => {
     if (event.key === "Escape") { event.stopPropagation(); back(); }
   }}>
-    <strong data-tauri-drag-region={windowLock && "deep"}>{target.title} couldn’t continue</strong>
+    <strong data-tauri-drag-region={windowLock && "deep"}>{target.title} {t("couldn’t continue")}</strong>
     <p>{message}</p>
     {error && <p>{error}</p>}
     <div>
-      <Button autoFocus onClick={back}>Back to Search</Button>
-      <Button onClick={retry}><RotateCw size={12}/> Restart Plugin</Button>
+      <Button autoFocus onClick={back}>{t("Back to Search")}</Button>
+      <Button onClick={retry}><RotateCw size={12}/> {t("Restart Plugin")}</Button>
       <Button variant="ghost" onClick={() => void commands.openPreferences({ plugin: target.pluginId })
-        .catch(reason => setError(errorMessage(reason)))}><Settings size={12}/> Plugin Settings</Button>
+        .catch(reason => setError(errorMessage(reason)))}><Settings size={12}/> {t("Plugin Settings")}</Button>
     </div>
     {windowLock && <WindowLock {...windowLock} />}
   </section>;

@@ -12,6 +12,7 @@ use crate::{
     core::ranking::RankingSettings,
     db::{clamp_opacity, Database, StoredLauncherShortcuts},
     error_message,
+    i18n::Language,
     index::Index,
     terminal::{self, TerminalId, TerminalOption},
 };
@@ -103,6 +104,8 @@ impl LauncherShortcuts {
 #[derive(Clone, Serialize, Type)]
 pub struct Preferences {
     pub version: String,
+    language: Language,
+    locale: &'static str,
     appearance: Appearance,
     opacity: u8,
     ranking: RankingSettings,
@@ -249,6 +252,7 @@ impl PreferenceState {
             .as_deref()
             .and_then(|text| parse_shortcut(text, false).ok());
         let active = register_first(app, configured.into_iter().chain(default_shortcuts()), None);
+        let language = db.language()?;
         appearance.apply(app);
         Ok(Self {
             settings: Mutex::new(Settings {
@@ -256,6 +260,8 @@ impl PreferenceState {
                 data: Preferences {
                     reset_ui: false,
                     version: app.package_info().version.to_string(),
+                    language,
+                    locale: language.apply(),
                     appearance,
                     opacity,
                     ranking: db.ranking_settings()?,
@@ -477,6 +483,26 @@ pub fn set_opacity(app: AppHandle, opacity: u8) -> Result<Preferences, String> {
     settings.data.opacity = clamped;
     let data = settings.data.clone();
     drop(settings);
+    publish(&app, &data);
+    Ok(data)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_language(app: AppHandle, language: Language) -> Result<Preferences, String> {
+    let state = app.state::<PreferenceState>();
+    let mut settings = state.settings.lock().unwrap();
+    app.state::<Index>()
+        .db
+        .lock()
+        .unwrap()
+        .save_language(language)
+        .map_err(error_message)?;
+    settings.data.language = language;
+    settings.data.locale = language.apply();
+    let data = settings.data.clone();
+    drop(settings);
+    crate::tray::refresh_language(&app);
     publish(&app, &data);
     Ok(data)
 }

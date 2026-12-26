@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 // Adapted from shadcn/ui's Base UI components, using Beam's CSS tokens.
 import { Menu } from "@base-ui/react/menu";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
@@ -134,7 +135,7 @@ export function ConfirmDialog({ neutral, confirmDisabled, title, description, co
           {children}
           {error && <Alert>{error}</Alert>}
           <div data-slot="alert-dialog-footer" className="ui-dialog-footer">
-            <AlertDialog.Close ref={cancel} render={<Button disabled={busy} />}>{cancelLabel ?? "Cancel"}</AlertDialog.Close>
+            <AlertDialog.Close ref={cancel} render={<Button disabled={busy} />}>{cancelLabel ?? t("Cancel")}</AlertDialog.Close>
             <Button ref={confirm} variant={neutral ? "default" : "destructive"} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
           </div>
         </AlertDialog.Popup>

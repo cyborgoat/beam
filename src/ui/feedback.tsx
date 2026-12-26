@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { ShortcutKeys } from "../ShortcutKeys";
@@ -34,6 +35,6 @@ export function Notice({ children, plugin }: { children: ReactNode; plugin?: boo
 export function PluginLoading({ title }: { title: string }) {
   return <div className="empty-state ext-loading">
     <LoaderCircle size={18} className="spin" aria-hidden="true" />
-    <p role="status">Loading {title}…</p>
+    <p role="status">{t("Loading")} {title}…</p>
   </div>;
 }

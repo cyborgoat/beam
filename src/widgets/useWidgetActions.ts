@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { watchWidgets } from "./watchWidgets";
 import { Eye, EyeOff, Pin, PinOff } from "lucide-react";
@@ -23,7 +24,6 @@ export function useWidgetActions(
 
   if (!result || result.plugin !== plugin || result.revision !== revision) return empty;
   return result.cards.flatMap(card => {
-    const name = card.title + " Widget";
     const run = (change: WidgetChange) => () => {
       onChange?.();
       // A second row can be toggled while the host is positioning the first.
@@ -34,11 +34,11 @@ export function useWidgetActions(
     const pinned = card.visible && card.pinned;
     return [{
       id: card.visibility_id, group: 97, widget: card, icon: card.visible ? EyeOff : Eye,
-      label: (card.visible ? "Hide " : "Show ") + name,
+      label: t(card.visible ? "Hide {0} Widget" : "Show {0} Widget", card.title),
       run: run(card.visible ? "hide" : "show"),
     }, {
       id: card.pin_id, group: 97, widget: card, icon: pinned ? PinOff : Pin,
-      label: pinned ? "Unpin " + name : (card.visible ? "Pin " : "Show and Pin ") + name + " on Top",
+      label: t(pinned ? "Unpin {0} Widget" : card.visible ? "Pin {0} Widget on Top" : "Show and Pin {0} Widget on Top", card.title),
       run: run(pinned ? "unpin" : "pin"),
     }];
   });

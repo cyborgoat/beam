@@ -1,14 +1,15 @@
+import { t } from "../i18n.ts";
 import { aliasToken } from "../../scripts/alias-token.mjs";
 import type { AliasGroup, CatalogCommand_Serialize, ModuleInfo, PluginSettings, UsageExample_Serialize } from "../bindings";
 
-const formatIssue = "Start with a letter. Use up to 32 letters (A–Z), digits, _ or -.";
+const formatIssue = () => t("Start with a letter. Use up to 32 letters (A–Z), digits, _ or -.");
 
 export function aliasIssue(settings: PluginSettings | undefined, value: string, current?: string) {
   const token = value.trim();
   if (!token) return "";
-  if (!aliasToken(token)) return formatIssue;
+  if (!aliasToken(token)) return formatIssue();
   const key = token.toLowerCase();
-  const conflict = (name: string) => `“${token}” is already assigned to ${name}. Choose another alias or leave it blank.`;
+  const conflict = (name: string) => t("“{0}” is already assigned to {1}. Choose another alias or leave it blank.", token, name);
   for (const module of settings?.modules ?? []) {
     if (!module.enabled) continue;
     if (module.id !== current && module.alias_group?.alias.toLowerCase() === key) return conflict(module.name);
@@ -37,10 +38,10 @@ export function parseSubcommands(value: string, group: AliasGroup, id: string) {
   const used = new Set(Object.entries(group.subcommands)
     .flatMap(([key, tokens]) => key === id ? [] : tokens.map(token => token.toLowerCase())));
   for (const token of aliases) {
-    if (!token) return { aliases, issue: "Enter a subcommand after each comma." };
-    if (!aliasToken(token)) return { aliases, issue: formatIssue };
+    if (!token) return { aliases, issue: t("Enter a subcommand after each comma.") };
+    if (!aliasToken(token)) return { aliases, issue: formatIssue() };
     const key = token.toLowerCase();
-    if (used.has(key)) return { aliases, issue: `“${token}” is already used in this group.` };
+    if (used.has(key)) return { aliases, issue: t("“{0}” is already used in this group.", token) };
     used.add(key);
   }
   return { aliases, issue: "" };
@@ -72,7 +73,7 @@ export function localExample(example: UsageExample_Serialize, original: CatalogC
     : item.shortcuts[synonym] || item.shortcuts[0] || item.alias;
   const suffix = example.input.slice(shortcut.length);
   if (!replacement || replacement.length + suffix.length > 256) {
-    return { input: item.name, description: "Press Enter to open " + item.name + "." };
+    return { input: item.name, description: t("Press Enter to open ") + item.name + "." };
   }
   return { ...example, input: replacement + suffix };
 }

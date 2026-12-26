@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
 import { Pin, type ArrowUpRight } from "lucide-react";
@@ -31,7 +32,7 @@ export function panelRows(actions: ActionPanelEntry[], filter: string): PanelRow
     const card = action.widget;
     const next = actions[i + 1];
     if (card && action.id === card.visibility_id && next?.id === card.pin_id &&
-        (card.title + " Widgets").toLowerCase().includes(q)) {
+        (card.title + " Widgets " + t("Widgets")).toLowerCase().includes(q)) {
       rows.push({ ...action, pin: next });
       i++;
     } else if (action.label.toLowerCase().includes(q)) {
@@ -147,7 +148,7 @@ export function ActionPanel({
       ref={panelRef}
       className="action-panel" data-compact={compact || undefined}
       role="dialog"
-      aria-label="Actions"
+      aria-label={t("Actions")}
       onKeyDown={handleKeyDown}
     >
       {!compact && <div className="action-panel-header" title={title}>
@@ -166,7 +167,7 @@ export function ActionPanel({
               return <Fragment key={action.id}>
                 {!prev?.pin && <>
                   {showDivider && <div className="action-panel-divider" role="separator" />}
-                  <div className="action-widget-heading">Widgets</div>
+                  <div className="action-widget-heading">{t("Widgets")}</div>
                 </>}
                 <div className="action-widget" role="group" aria-label={widget.title}>
                   <button type="button" role="menuitemcheckbox" aria-checked={widget.visible}
@@ -219,7 +220,7 @@ export function ActionPanel({
             );
           })
         ) : (
-          <div className="action-panel-empty">No matching actions</div>
+          <div className="action-panel-empty">{t("No matching actions")}</div>
         )}
       </div>
       {/* Keep type-to-filter available without a permanent field in short menus. */}
@@ -228,8 +229,8 @@ export function ActionPanel({
           ref={inputRef}
           type="text"
           value={filter}
-          placeholder="Search for actions…"
-          aria-label="Search for actions"
+          placeholder={t("Search for actions…")}
+          aria-label={t("Search for actions")}
           onChange={(event) => {
             setFilter(event.target.value);
             setIndex(0);

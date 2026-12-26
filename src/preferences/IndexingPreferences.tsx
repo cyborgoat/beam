@@ -1,3 +1,4 @@
+import { t, locale } from "../i18n.ts";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, CircleAlert, LoaderCircle, Plus, RefreshCw, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
@@ -83,9 +84,9 @@ export function IndexingPreferences({ matches, clearSearch }: {
 
   const statusTone = (error || index.error) ? "error" : index.indexing ? "indexing" : "ready";
   const StatusIcon = statusTone === "error" ? CircleAlert : statusTone === "indexing" ? LoaderCircle : Check;
-  const statusLabel = statusTone === "error" ? "Attention needed"
-    : statusTone === "indexing" ? "Indexing…"
-    : "Index ready";
+  const statusLabel = statusTone === "error" ? t("Attention needed")
+    : statusTone === "indexing" ? t("Indexing…")
+    : t("Index ready");
   const allFiles = index.filters.search_all_files;
   const folders = searchFolderRows(index.roots, index.filters.applications ? index.application_roots : []);
   const { showOverview, visibleFilters, showCustomExt, showAllFiles, showFolders, showResultTypes } = matches;
@@ -93,7 +94,7 @@ export function IndexingPreferences({ matches, clearSearch }: {
   return (
     <>
       <header className="preferences-header">
-        <h1>Search Scope</h1>
+        <h1>{t("Search Scope")}</h1>
       </header>
 
       {showOverview && (
@@ -106,23 +107,23 @@ export function IndexingPreferences({ matches, clearSearch }: {
             <div className="index-overview-actions">
               <button className="toolbar-button" disabled={busy || index.indexing} onClick={() => void updateIndex(commands.refreshIndex)}>
                 <RefreshCw size={13} className={index.indexing ? "spin" : undefined} aria-hidden="true" />
-                {index.indexing ? "Indexing…" : "Refresh"}
+                {index.indexing ? t("Indexing…") : t("Refresh")}
               </button>
             </div>
           </div>
 
           <dl className="index-stats">
             <div>
-              <dd>{folders.length.toLocaleString()}</dd>
-              <dt>{folders.length === 1 ? "Search folder" : "Search folders"}</dt>
+              <dd>{folders.length.toLocaleString(locale)}</dd>
+              <dt>{folders.length === 1 ? t("Search folder") : t("Search folders")}</dt>
             </div>
             <div>
-              <dd>{index.app_count.toLocaleString()}</dd>
-              <dt>{index.app_count === 1 ? "App" : "Apps"}</dt>
+              <dd>{index.app_count.toLocaleString(locale)}</dd>
+              <dt>{index.app_count === 1 ? t("App") : t("Apps")}</dt>
             </div>
             <div>
-              <dd>{index.file_count.toLocaleString()}</dd>
-              <dt>Files &amp; folders</dt>
+              <dd>{index.file_count.toLocaleString(locale)}</dd>
+              <dt>{t("Files & folders")}</dt>
             </div>
           </dl>
         </div>
@@ -140,7 +141,7 @@ export function IndexingPreferences({ matches, clearSearch }: {
 
       {showResultTypes && (
         <>
-          <h2 ref={resultTypes} tabIndex={-1} className={"preferences-section-label" + (showOverview || showFolders ? "" : " preferences-section-label-first")}>Result Types</h2>
+          <h2 ref={resultTypes} tabIndex={-1} className={"preferences-section-label" + (showOverview || showFolders ? "" : " preferences-section-label-first")}>{t("Result Types")}</h2>
           <div className="preference-card filters-card">
             {visibleFilters.length > 0 && (
               <div className="filter-grid">
@@ -167,7 +168,7 @@ export function IndexingPreferences({ matches, clearSearch }: {
             {showCustomExt && (
               <div className={"custom-ext-section" + (allFiles ? " is-dimmed" : "") + (visibleFilters.length > 0 ? "" : " is-first")}>
                 <div className="custom-ext-header">
-                  <strong>Custom file types</strong>
+                  <strong>{t("Custom file types")}</strong>
                 </div>
                 {index.filters.custom_extensions.length > 0 && (
                   <div className="custom-ext-chips">
@@ -177,7 +178,7 @@ export function IndexingPreferences({ matches, clearSearch }: {
                         <button
                           type="button"
                           disabled={busy || allFiles}
-                          aria-label={"Remove ." + ext}
+                          aria-label={t("Remove .") + ext}
                           onClick={() => removeCustomExtension(ext)}
                         >
                           <X size={11} aria-hidden="true" />
@@ -191,21 +192,20 @@ export function IndexingPreferences({ matches, clearSearch }: {
                     type="text"
                     value={extensionDraft}
                     disabled={busy || allFiles}
-                    placeholder="Add extensions, e.g. sketch, blend"
-                    aria-label="Custom file extensions"
+                    placeholder={t("Add extensions, e.g. sketch, blend")}
+                    aria-label={t("Custom file extensions")}
                     onChange={(event) => setExtensionDraft(event.target.value)}
                   />
                   <button className="toolbar-button" type="submit" disabled={busy || allFiles || !extensionDraft.trim()}>
-                    <Plus size={13} aria-hidden="true" /> Add
-                  </button>
+                    <Plus size={13} aria-hidden="true" /> {t("Add")} </button>
                 </form>
               </div>
             )}
 
             {showAllFiles && (
               <div className={"toggle-row" + ((visibleFilters.length > 0 || showCustomExt) ? "" : " is-first")}>
-                <span className="hotkey-row-title">Search all file types</span>
-                <Switch aria-label="Search all file types" checked={allFiles} disabled={busy}
+                <span className="hotkey-row-title">{t("Search all file types")}</span>
+                <Switch aria-label={t("Search all file types")} checked={allFiles} disabled={busy}
                   onCheckedChange={(checked) => toggleFilter("search_all_files", checked)} />
               </div>
             )}

@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { FormSelectOption } from "@beam/plugin-sdk";
@@ -74,22 +75,21 @@ export function IconPicker({
         }}
         type="button"
         aria-expanded={open}
-        aria-label={label + ": " + (selected?.label ?? "Custom")}
+        aria-label={label + ": " + (selected?.label ?? t("Custom"))}
         onClick={() => (open ? close() : setOpen(true))}
       >
         <PluginIcon icon={selected?.icon ?? value} custom={custom} />
-        {selected?.label ?? "Custom"}
+        {selected?.label ?? t("Custom")}
         <ChevronDown size={14} />
       </Button>
-      {custom && <label className="text-button">Upload icon
-        <input type="file" hidden accept="image/png,image/webp,image/jpeg" onChange={event => {
+      {custom && <label className="text-button">{t("Upload icon")} <input type="file" hidden accept="image/png,image/webp,image/jpeg" onChange={event => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
-          if (file.size > 512 * 1024) return setError("Choose an image up to 512 KB.");
+          if (file.size > 512 * 1024) return setError(t("Choose an image up to 512 KB."));
           const reader = new FileReader();
           reader.onload = () => { setError(""); onChange("upload:" + String(reader.result).split(",")[1]); };
-          reader.onerror = () => setError("Could not read image.");
+          reader.onerror = () => setError(t("Could not read image."));
           reader.readAsDataURL(file);
         }}/>
       </label>}
@@ -98,8 +98,8 @@ export function IconPicker({
         <div className="icon-panel">
           <Input
             autoFocus
-            aria-label="Search icons"
-            placeholder="Search icons…"
+            aria-label={t("Search icons")}
+            placeholder={t("Search icons…")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -121,7 +121,7 @@ export function IconPicker({
               </button>
             ))}
           </div>
-          {!matches.length && <span role="status">No matching icons</span>}
+          {!matches.length && <span role="status">{t("No matching icons")}</span>}
         </div>
       )}
     </div>

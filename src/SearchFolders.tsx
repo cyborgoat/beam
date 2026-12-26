@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { AppWindow, Folder, FolderOpen, FolderPlus, Pencil, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -7,9 +8,9 @@ import { errorMessage, mac } from "./preferences-client";
 import { Button, ConfirmDialog, Input } from "./ui/controls";
 
 const media = [
-  { key: "pictures", filter: "images", type: "Images" },
-  { key: "music", filter: "audio", type: "Audio" },
-  { key: "videos", filter: "videos", type: "Videos" },
+  { key: "pictures", filter: "images", get type() { return t("Images"); } },
+  { key: "music", filter: "audio", get type() { return t("Audio"); } },
+  { key: "videos", filter: "videos", get type() { return t("Videos"); } },
 ] as const;
 
 type Editor = { previous: string | null; path: string };
@@ -81,19 +82,17 @@ export function SearchFolders({ index, folders, busy, update, showTypes }: Props
 
   return <section className="search-folders" aria-labelledby="search-folders-title">
     <div className="scope-section-header">
-      <h2 className="preferences-section-label" id="search-folders-title">Search Folders</h2>
+      <h2 className="preferences-section-label" id="search-folders-title">{t("Search Folders")}</h2>
       <div className="scope-section-actions">
         <button ref={resetButton} className="toolbar-button" disabled={disabled}
           onClick={() => { setError(""); setReset(true); }}>
-          <RotateCcw size={13} aria-hidden /> Reset to Defaults
-        </button>
+          <RotateCcw size={13} aria-hidden /> {t("Reset to Defaults")} </button>
         <button ref={addButton} className="primary-button" disabled={disabled} onClick={event => start(event.currentTarget, null)}>
-          <FolderPlus size={14} aria-hidden /> Add Folder
-        </button>
+          <FolderPlus size={14} aria-hidden /> {t("Add Folder")} </button>
       </div>
     </div>
 
-    {folders.length ? <ul className="preference-card folder-list" aria-label="Search folders">
+    {folders.length ? <ul className="preference-card folder-list" aria-label={t("Search folders")}>
       {folders.map(({ path, editable, applications }) => {
         const parent = editable && coveringFolder(roots.filter(other => other !== path), path);
         const type = editable && disabledMedia(path);
@@ -107,21 +106,21 @@ export function SearchFolders({ index, folders, busy, update, showTypes }: Props
             <span className="folder-parent" dir="rtl"><bdi dir="ltr">{prefix}</bdi></span>
             <strong dir="auto">{name}</strong>
           </span>
-          {parent && <span className="folder-tag" title={"Also included through " + displayPath(parent)}>Nested</span>}
-          {type && <button className="text-button folder-type" title={"Enable " + type + " in Result Types"}
-            onClick={showTypes}>{type} off</button>}
-          {applications && <span className="folder-tag" title="Managed by Applications in Result Types">Apps · Automatic</span>}
+          {parent && <span className="folder-tag" title={t("Also included through ") + displayPath(parent)}>{t("Nested")}</span>}
+          {type && <button className="text-button folder-type" title={t("Enable {0} in Result Types", type)}
+            onClick={showTypes}>{type} {t("off")}</button>}
+          {applications && <span className="folder-tag" title={t("Managed by Applications in Result Types")}>{t("Apps · Automatic")}</span>}
           {editable && <div className="folder-actions">
-            <button className="icon-button" disabled={disabled} aria-label={"Edit " + path} title="Edit path"
+            <button className="icon-button" disabled={disabled} aria-label={t("Edit ") + path} title={t("Edit path")}
               onClick={event => start(event.currentTarget, path)}><Pencil size={13} aria-hidden /></button>
-            <button className="icon-button" disabled={disabled} aria-label={"Remove " + path} title="Remove from search"
+            <button className="icon-button" disabled={disabled} aria-label={t("Remove ") + path} title={t("Remove from search")}
               onClick={() => void update(() => commands.removeFolder(path))}><X size={15} aria-hidden /></button>
           </div>}
         </li>;
       })}
     </ul> : <div className="preference-card folders-empty">
       <FolderOpen size={20} aria-hidden />
-      <p>No search folders. Add a folder or restore the defaults to search files.</p>
+      <p>{t("No search folders. Add a folder or restore the defaults to search files.")}</p>
     </div>}
 
     {error && !editor && !reset && <p className="preferences-error" role="alert">{error}</p>}
@@ -133,36 +132,34 @@ export function SearchFolders({ index, folders, busy, update, showTypes }: Props
         <Dialog.Backdrop className="ui-dialog-overlay" />
         <Dialog.Popup className="ui-dialog folder-editor" initialFocus={input} aria-busy={disabled}
           finalFocus={() => trigger.current?.isConnected ? trigger.current : addButton.current}>
-          <Dialog.Title data-slot="alert-dialog-title">{editor.previous ? "Edit Folder" : "Add Folder"}</Dialog.Title>
+          <Dialog.Title data-slot="alert-dialog-title">{editor.previous ? t("Edit Folder") : t("Add Folder")}</Dialog.Title>
           <Dialog.Description data-slot="alert-dialog-description">
-            Beam searches this folder and its subfolders. Changing a path leaves your files in place.
-          </Dialog.Description>
+            {t("Beam searches this folder and its subfolders. Changing a path leaves your files in place.")} </Dialog.Description>
           <form onSubmit={event => { event.preventDefault(); void save(); }}>
-            <label htmlFor="folder-path">Folder path</label>
+            <label htmlFor="folder-path">{t("Folder path")}</label>
             <div className="folder-path-field">
               <Input ref={input} id="folder-path" dir="ltr" value={editor.path} disabled={disabled}
                 placeholder={mac ? "~/Projects" : "%APPDATA%\\MyApp\\Downloads"}
                 aria-invalid={!!error} aria-describedby={error ? "folder-error" : undefined}
                 autoComplete="off" autoCapitalize="off" spellCheck={false}
                 onChange={event => { setEditor({ ...editor, path: event.target.value }); setError(""); }} />
-              <Button type="button" disabled={disabled} onClick={() => void browse(editor.path || null)}>Browse…</Button>
+              <Button type="button" disabled={disabled} onClick={() => void browse(editor.path || null)}>{t("Browse…")}</Button>
             </div>
             {!mac && <div className="folder-advice">
               <button type="button" className="text-button" disabled={disabled}
-                onClick={() => void browse("%APPDATA%")}>Browse Roaming</button> to choose an app’s downloads folder.
-            </div>}
+                onClick={() => void browse("%APPDATA%")}>{t("Browse Roaming")}</button> {t("to choose an app’s downloads folder.")} </div>}
             {error && <p className="preferences-error" id="folder-error" role="alert">{error}</p>}
             <div className="ui-dialog-footer">
-              <Dialog.Close render={<Button type="button" disabled={disabled} />}>Cancel</Dialog.Close>
-              <button className="primary-button" type="submit" disabled={disabled}>Save</button>
+              <Dialog.Close render={<Button type="button" disabled={disabled} />}>{t("Cancel")}</Dialog.Close>
+              <button className="primary-button" type="submit" disabled={disabled}>{t("Save")}</button>
             </div>
           </form>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>}
 
-    {reset && <ConfirmDialog title="Reset search folders?" description={`Replace your search folders with Desktop, Documents, Downloads, Pictures, Music and ${mac ? "Movies" : "Videos"} where available. Your files and result types will stay unchanged.`}
-      returnFocus={resetButton} confirmLabel="Reset to Defaults" busy={busy} error={error}
+    {reset && <ConfirmDialog title={t("Reset search folders?")} description={t("Replace your search folders with Desktop, Documents, Downloads, Pictures, Music and {0} where available. Your files and result types will stay unchanged.", mac ? "Movies" : "Videos")}
+      returnFocus={resetButton} confirmLabel={t("Reset to Defaults")} busy={busy} error={error}
       onCancel={() => { setReset(false); setError(""); }}
       onConfirm={async () => { setError(""); if (await update(commands.resetSearchScope, setError)) setReset(false); }} />}
   </section>;

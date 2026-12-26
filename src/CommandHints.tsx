@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { ReactNode } from "react";
 import type { ExamplePreview } from "./bindings";
 
@@ -7,7 +8,7 @@ export function CommandHints({ examples, installed = true }: { examples: Hint[];
   if (!examples.length) return null;
   return (
     <section className="plugin-section command-hints">
-      <h2 className="preferences-section-label">{installed ? "Try it in Beam" : "After installation"}</h2>
+      <h2 className="preferences-section-label">{installed ? t("Try it in Beam") : t("After installation")}</h2>
       <dl className="preference-card">
         {examples.map(({ input, description, preview }, index) => (
           <div key={input + index}>

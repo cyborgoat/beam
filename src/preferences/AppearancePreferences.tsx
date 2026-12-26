@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Check, RotateCcw } from "lucide-react";
 import { commands, type Preferences } from "../bindings";
 import { DEFAULT_OPACITY, MIN_OPACITY, MAX_OPACITY } from "../preferences-client";
@@ -16,12 +17,12 @@ export function AppearancePreferences({ settings, matches, busy, error, run, sho
   return (
     <>
       <header className="preferences-header">
-        <h1>Appearance</h1>
+        <h1>{t("Appearance")}</h1>
       </header>
 
       {visibleThemes.length > 0 && (
         <fieldset className="theme-fieldset" disabled={busy}>
-          <legend className="preferences-section-label preferences-section-label-first">Theme</legend>
+          <legend className="preferences-section-label preferences-section-label-first">{t("Theme")}</legend>
           <div className="theme-grid">
             {visibleThemes.map(({ value, label }) => {
               const selected = settings.appearance === value;
@@ -50,19 +51,19 @@ export function AppearancePreferences({ settings, matches, busy, error, run, sho
 
       {showOpacity && (
         <>
-          <h2 className={"preferences-section-label" + (visibleThemes.length > 0 ? "" : " preferences-section-label-first")}>Opacity</h2>
+          <h2 className={"preferences-section-label" + (visibleThemes.length > 0 ? "" : " preferences-section-label-first")}>{t("Opacity")}</h2>
           <div className="preference-card opacity-card">
             <div className="opacity-header">
-              <label htmlFor="beam-ui-opacity" className="hotkey-row-title">Launcher opacity</label>
+              <label htmlFor="beam-ui-opacity" className="hotkey-row-title">{t("Launcher opacity")}</label>
               <div className="opacity-controls">
                 <output htmlFor="beam-ui-opacity" className="opacity-value">{shownOpacity}%</output>
                 <button
                   type="button"
                   className="hotkey-reset-button"
-                  title={`Reset to default opacity (${DEFAULT_OPACITY}%)`}
-                  aria-label="Reset to default opacity"
+                  title={t("Reset to default opacity ({0}%)", DEFAULT_OPACITY)}
+                  aria-label={t("Reset to default opacity")}
                   disabled={busy || shownOpacity === DEFAULT_OPACITY}
-                  onClick={() => updateOpacity(DEFAULT_OPACITY, `Reset opacity to ${DEFAULT_OPACITY}%`)}
+                  onClick={() => updateOpacity(DEFAULT_OPACITY, t("Reset opacity to {0}%", DEFAULT_OPACITY))}
                 >
                   <RotateCcw size={13} aria-hidden="true" />
                 </button>
@@ -72,7 +73,7 @@ export function AppearancePreferences({ settings, matches, busy, error, run, sho
             <div className="opacity-preview" aria-hidden="true">
               <div className="opacity-preview-shell">
                 <span className="theme-preview-dot" />
-                <span className="opacity-preview-text">Search apps, files, and folders…</span>
+                <span className="opacity-preview-text">{t("Search apps, files, and folders…")}</span>
                 <span className="opacity-preview-badge">{shownOpacity}%</span>
               </div>
             </div>
@@ -90,9 +91,9 @@ export function AppearancePreferences({ settings, matches, busy, error, run, sho
                 onChange={(event) => updateOpacity(Number(event.target.value))}
               />
               <div className="opacity-scale" aria-hidden="true">
-                <span>Translucent ({MIN_OPACITY}%)</span>
-                <span>Default ({DEFAULT_OPACITY}%)</span>
-                <span>Solid ({MAX_OPACITY}%)</span>
+                <span>{t("Translucent (")}{MIN_OPACITY}%)</span>
+                <span>{t("Default (")}{DEFAULT_OPACITY}%)</span>
+                <span>{t("Solid (")}{MAX_OPACITY}%)</span>
               </div>
             </div>
           </div>

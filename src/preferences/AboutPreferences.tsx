@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import beamIcon from "../../src-tauri/icons/128x128@2x.png";
@@ -20,19 +21,19 @@ export function AboutPreferences({ version }: { version: string }) {
     try {
       await commands.checkForUpdates();
     } catch {
-      setUpdateError("Couldn’t check for updates. Try again in a moment.");
+      setUpdateError(t("Couldn’t check for updates. Try again in a moment."));
     } finally {
       setCheckingForUpdates(false);
     }
   }
 
   return (
-    <section className="about-beam" aria-label="About Beam">
+    <section className="about-beam" aria-label={t("About Beam")}>
       <img src={beamIcon} width={96} height={96} alt="Beam" />
-      <p className="about-version">Version {version}</p>
+      <p className="about-version">{t("Version")} {version}</p>
       <Button disabled={checkingForUpdates} onClick={() => void checkForUpdates()}>
         <RefreshCw size={13} className={checkingForUpdates ? "spin" : undefined} />
-        {checkingForUpdates ? "Checking…" : "Check for Updates…"}
+        {checkingForUpdates ? t("Checking…") : t("Check for Updates…")}
       </Button>
       {updateError && <p className="preference-feedback" role="alert">{updateError}</p>}
       <p className="about-credit">

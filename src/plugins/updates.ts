@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import type { CatalogPlugin_Serialize as Entry, ModuleInfo, PluginUpdateReport } from "../bindings";
 
 // Reserve synchronously so rapid clicks and Update All cannot start the same
@@ -29,8 +30,8 @@ export function availableUpdates(modules: ModuleInfo[], catalog: Entry[]) {
 export function updateSummary(entries: Entry[], { updated, skipped, failures }: Omit<PluginUpdateReport, "settings">) {
   const failed = entries.filter(entry => Object.hasOwn(failures, entry.id))
     .map(({ id, name }) => ({ id, name, message: failures[id] }));
-  const parts = [`${updated} updated`];
-  if (skipped) parts.push(`${skipped} skipped`);
-  if (failed.length) parts.push(`${failed.length} failed`);
+  const parts = [t("{0} updated", updated)];
+  if (skipped) parts.push(t("{0} skipped", skipped));
+  if (failed.length) parts.push(t("{0} failed", failed.length));
   return { label: parts.join(" · "), failed };
 }

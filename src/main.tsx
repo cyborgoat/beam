@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { t } from "./i18n.ts";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createRoot } from "react-dom/client";
@@ -39,7 +40,7 @@ function Beam() {
     return <Suspense fallback={null}><EditorWindow launcherShortcuts={settings?.launcher_shortcuts ?? defaultLauncherShortcuts} /></Suspense>;
   }
   if (preferencesWindow) {
-    const loading = <p className="preferences-loading" role="status">{error || "Loading settings…"}</p>;
+    const loading = <p className="preferences-loading" role="status">{error || t("Loading settings…")}</p>;
     return settings ? <Suspense fallback={loading}>
       <PreferencesPanel settings={settings} onChange={setSettings} />
     </Suspense> : loading;

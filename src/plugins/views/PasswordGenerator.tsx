@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { Popover } from "@base-ui/react/popover";
 import { Check, Copy, Dices, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -12,7 +13,7 @@ export function PasswordGenerator({ apply, copy }: {
 }) {
   const [open, setOpen] = useState(false);
   return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger type="button" tabIndex={-1} title="Generate password" aria-label="Generate password"
+    <Popover.Trigger type="button" tabIndex={-1} title={t("Generate password")} aria-label={t("Generate password")}
       className="icon-button ext-generator-trigger"><Dices size={15} /></Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner align="end" sideOffset={6} className="ext-chat-position">
@@ -41,18 +42,18 @@ function Options({ apply, copy }: { apply: (value: string) => void; copy: (value
   const EyeIcon = visible ? EyeOff : Eye;
   const CopyIcon = status === "Copied" ? Check : Copy;
   return <>
-    <Popover.Title>Generate password</Popover.Title>
+    <Popover.Title>{t("Generate password")}</Popover.Title>
     <div className="ext-generator-preview">
       <input type={visible ? "text" : "password"} readOnly value={value} autoComplete="off"
-        aria-label="Generated password" spellCheck={false} />
-      <button type="button" className="icon-button" aria-label={visible ? "Hide password" : "Reveal password"}
+        aria-label={t("Generated password")} spellCheck={false} />
+      <button type="button" className="icon-button" aria-label={visible ? t("Hide password") : t("Reveal password")}
         onClick={() => setVisible(!visible)}><EyeIcon size={15} /></button>
-      <button type="button" className="icon-button" title="Regenerate" aria-label="Regenerate"
+      <button type="button" className="icon-button" title={t("Regenerate")} aria-label={t("Regenerate")}
         onClick={() => regenerate()}><RefreshCw size={14} /></button>
-      <button type="button" className="icon-button" title="Copy for 30 seconds" aria-label="Copy password"
-        onClick={() => void copy(value).then(() => setStatus("Copied"), () => setStatus("Copy failed"))}><CopyIcon size={14} /></button>
+      <button type="button" className="icon-button" title={t("Copy for 30 seconds")} aria-label={t("Copy password")}
+        onClick={() => void copy(value).then(() => setStatus(t("Copied")), () => setStatus(t("Copy failed")))}><CopyIcon size={14} /></button>
     </div>
-    <label>Length <input type="range" min={8} max={128} value={length}
+    <label>{t("Length")} <input type="range" min={8} max={128} value={length}
       onChange={e => regenerate(e.target.valueAsNumber)} /><output>{length}</output></label>
     <div className="ext-generator-choices">{all.map(name => <label key={name}>
       <input type="checkbox" checked={enabled.includes(name)} disabled={enabled.length === 1 && enabled[0] === name}
@@ -60,7 +61,7 @@ function Options({ apply, copy }: { apply: (value: string) => void; copy: (value
       {name}
     </label>)}</div>
     <label><input type="checkbox" checked={exclude} onChange={e => regenerate(length, enabled, e.target.checked)} />
-      Exclude similar characters</label>
-    <footer><span role="status">{status}</span><Button type="button" onClick={() => apply(value)}>Use Password</Button></footer>
+      {t("Exclude similar characters")}</label>
+    <footer><span role="status">{status}</span><Button type="button" onClick={() => apply(value)}>{t("Use Password")}</Button></footer>
   </>;
 }

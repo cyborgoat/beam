@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { GripHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -54,13 +55,13 @@ export function usePluginHeight(
   const grip = <button
     type="button"
     role="separator"
-    aria-label="Plugin height"
+    aria-label={t("Plugin height")}
     aria-orientation="horizontal"
     aria-valuemin={minHeight}
     aria-valuemax={maxHeight}
     aria-valuenow={height}
-    aria-valuetext={height + " pixels"}
-    title="Drag to resize · Double-click to fit content"
+    aria-valuetext={t("{0} pixels", height)}
+    title={t("Drag to resize · Double-click to fit content")}
     className="ext-resize"
     onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0) return;

@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { AI_CHAT_ID } from "../ai/access";
 import { TestConnection } from "../ai/TestConnection";
 import { useState } from "react";
@@ -59,7 +60,7 @@ export function NewProfile({ state, module, profile, onClose }: {
             placeholder={control.kind === "proxy" ? "http://127.0.0.1:8080" :
               control.kind === "endpoint" ? "https://example.com/v1" : key === "network.timeout" ? "90" : label}
             onChange={event => change(event.target.value)}/>}
-      {control.kind === "endpoint" && url && !target && <small role="alert">Enter a valid HTTP or HTTPS URL.</small>}
+      {control.kind === "endpoint" && url && !target && <small role="alert">{t("Enter a valid HTTP or HTTPS URL.")}</small>}
     </div>;
   }
 
@@ -71,30 +72,30 @@ export function NewProfile({ state, module, profile, onClose }: {
         onClose(false);
       }
     }}>
-    <h2 className="preferences-section-label">{first ? "Create your first profile" : "New Profile"}</h2>
+    <h2 className="preferences-section-label">{first ? t("Create your first profile") : t("New Profile")}</h2>
     <div className="preference-card">
       <div className="plugin-row">
-        <span>Profile name</span>
-        <Input autoFocus autoComplete="off" aria-label="Profile name" placeholder="Profile name" maxLength={48}
+        <span>{t("Profile name")}</span>
+        <Input autoFocus autoComplete="off" aria-label={t("Profile name")} placeholder={t("Profile name")} maxLength={48}
           aria-invalid={duplicate} value={name} disabled={disabled} onChange={event => setName(event.target.value)}/>
-        {duplicate && <small role="alert">That profile name is already in use.</small>}
+        {duplicate && <small role="alert">{t("That profile name is already in use.")}</small>}
       </div>
       {fields.filter(f => !f.key.startsWith("network.")).map(renderField)}
       {module.enabled && <div className="plugin-row" data-endpoint>
-        <span>{profile.api_key_label} <span className="key-optional">Optional</span></span>
+        <span>{profile.api_key_label} <span className="key-optional">{t("Optional")}</span></span>
         <ApiKeyInput label={profile.api_key_label} value={apiKey} onChange={setApiKey} disabled={disabled}/>
       </div>}
     </div>
     <section className="plugin-section">
-      <h2 className="preferences-section-label">HTTP requests</h2>
+      <h2 className="preferences-section-label">{t("HTTP requests")}</h2>
       <div className="preference-card">{fields.filter(f => f.key.startsWith("network.")).map(renderField)}</div>
     </section>
     {module.id === AI_CHAT_ID && <TestConnection endpoint={target || undefined} proxy={draft["network.proxy"]}
       timeout={draft["network.timeout"]} proxyUrl={draft["network.proxyUrl"]} disabled={disabled}/>}
     {state.error && <Alert>{state.error}</Alert>}
     <div className="grant-actions profile-save">
-      {!first && <Button type="button" variant="ghost" disabled={disabled} onClick={() => onClose(false)}>Cancel</Button>}
-      <Button type="submit" disabled={disabled || !complete}>{saving ? "Saving…" : "Save Profile"}</Button>
+      {!first && <Button type="button" variant="ghost" disabled={disabled} onClick={() => onClose(false)}>{t("Cancel")}</Button>}
+      <Button type="submit" disabled={disabled || !complete}>{saving ? t("Saving…") : t("Save Profile")}</Button>
     </div>
   </form>;
 }

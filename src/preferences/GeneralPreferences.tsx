@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { ResetPreferences } from "./ResetPreferences";
 import { RotateCcw } from "lucide-react";
@@ -19,7 +20,7 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
   showToast: (message: string) => void;
 }) {
   const { recording, recordingTarget, startRecording } = shortcuts;
-  const { launcherHotkeyItems, showOpenBeam, visibleLauncherHotkeys, showHotkeys, showRanking,
+  const { showLanguage, launcherHotkeyItems, showOpenBeam, visibleLauncherHotkeys, showHotkeys, showRanking,
     showOpenAtLogin, showTerminal, showStartup, showTutorial } = matches;
   const [confirmClear, setConfirmClear] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -35,11 +36,11 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
 
   const terminalOptions = new Map((terminals ?? []).map(option => [option.id as string, option]));
   if (!terminalOptions.has("automatic")) {
-    terminalOptions.set("automatic", { id: "automatic", label: "Automatic", available: true });
+    terminalOptions.set("automatic", { id: "automatic", label: t("Automatic"), available: true });
   }
   if (!terminalOptions.has(settings.preferred_terminal)) {
     terminalOptions.set(settings.preferred_terminal, { id: settings.preferred_terminal,
-      label: terminalDiscoveryError ? "Saved terminal" : "Detecting terminals…", available: false });
+      label: terminalDiscoveryError ? t("Saved terminal") : t("Detecting terminals…"), available: false });
   }
 
   useEffect(() => {
@@ -53,7 +54,7 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
         setTerminalDiscoveryError("");
       }).catch(() => {
         if (current !== request) return;
-        setTerminalDiscoveryError("Couldn’t detect installed terminals. Reopen Settings to try again.");
+        setTerminalDiscoveryError(t("Couldn’t detect installed terminals. Reopen Settings to try again."));
       });
     }
     refreshTerminals();
@@ -67,53 +68,63 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
   return (
     <>
       <header className="preferences-header preferences-header-row">
-        <h1>General</h1>
+        <h1>{t("General")}</h1>
         <button
           type="button"
           className="toolbar-button"
           disabled={busy || recording || !hasCustomShortcuts}
-          title="Reset all hotkeys to defaults"
+          title={t("Reset all hotkeys to defaults")}
           onClick={() =>
             void run(
               () => commands.resetAllShortcuts(),
-              () => showToast("Reset all hotkeys to defaults"),
+              () => showToast(t("Reset all hotkeys to defaults")),
             )
           }
         >
           <RotateCcw size={13} aria-hidden="true" />
-          Reset Hotkeys
-        </button>
+          {t("Reset Hotkeys")} </button>
       </header>
+
+      {showLanguage && (
+        <div className="preference-card">
+          <div className="hotkey-row">
+            <span className="hotkey-row-title">{t("Language")}</span>
+            <Select label={t("Language")} disabled={busy || recording} value={settings.language}
+              options={["system", "en", "zh-CN"]}
+              renderOption={value => value === "system" ? t("Follow system") : value === "en" ? "English" : "简体中文"}
+              onChange={value => void run(() => commands.setLanguage(value as Preferences["language"]))} />
+          </div>
+        </div>
+      )}
 
       {showHotkeys && (
         <>
-          <h2 className="preferences-section-label preferences-section-label-first">Hotkeys</h2>
+          <h2 className={"preferences-section-label" + (showLanguage ? "" : " preferences-section-label-first")}>{t("Hotkeys")}</h2>
           <div className={"preference-card hotkey-card" + (recording ? " is-recording" : "")}>
             {showOpenBeam && (
               <div className="hotkey-row">
-                <span className="hotkey-row-title">Open Beam</span>
+                <span className="hotkey-row-title">{t("Open Beam")}</span>
                 <div className="hotkey-controls">
                   <button
                     type="button"
                     className={"hotkey-input" + (recordingTarget === "global" ? " is-recording" : "")}
                     disabled={busy}
-                    title="Click to record a new shortcut"
+                    title={t("Click to record a new shortcut")}
                     aria-label={
                       settings.active_shortcut
-                        ? `Open Beam shortcut ${formatShortcut(settings.active_shortcut)}. Click to record a new shortcut.`
-                        : "No Open Beam shortcut set. Click to record a shortcut."
+                        ? t("Open Beam shortcut {0}. Click to record a new shortcut.", formatShortcut(settings.active_shortcut))
+                        : t("No Open Beam shortcut set. Click to record a shortcut.")
                     }
                     onClick={() => void startRecording("global")}
                   >
                     {recordingTarget === "global" ? (
                       <span className="hotkey-input-recording">
                         <span className="record-dot" aria-hidden="true" />
-                        Recording…
-                      </span>
+                        {t("Recording…")} </span>
                     ) : settings.active_shortcut ? (
                       <ShortcutKeys keys={formatShortcutParts(settings.active_shortcut)} />
                     ) : (
-                      <span className="hotkey-input-placeholder">Record…</span>
+                      <span className="hotkey-input-placeholder">{t("Record…")}</span>
                     )}
                   </button>
                 </div>
@@ -130,15 +141,14 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
                       type="button"
                       className={"hotkey-input" + (isRowRecording ? " is-recording" : "")}
                       disabled={busy}
-                      title="Click to record a new shortcut"
-                      aria-label={`${title} shortcut ${formatShortcut(activeValue)}. Click to record a new shortcut.`}
+                      title={t("Click to record a new shortcut")}
+                      aria-label={t("{0} shortcut {1}. Click to record a new shortcut.", title, formatShortcut(activeValue))}
                       onClick={() => void startRecording(key)}
                     >
                       {isRowRecording ? (
                         <span className="hotkey-input-recording">
                           <span className="record-dot" aria-hidden="true" />
-                          Recording…
-                        </span>
+                          {t("Recording…")} </span>
                       ) : (
                         <ShortcutKeys keys={formatShortcutParts(activeValue)} />
                       )}
@@ -149,11 +159,11 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
             })}
             {showOpenBeam && unavailableShortcut && (
               <p className="preference-feedback" role="status">
-                {formatShortcut(unavailableShortcut)} is unavailable. {settings.active_shortcut ? `Using ${formatShortcut(settings.active_shortcut)} for now.` : "No launcher shortcut is active."}
+                {formatShortcut(unavailableShortcut)} {t("is unavailable.")} {settings.active_shortcut ? t("Using {0} for now.", formatShortcut(settings.active_shortcut)) : t("No launcher shortcut is active.")}
               </p>
             )}
             {showOpenBeam && !settings.active_shortcut && !unavailableShortcut && (
-              <p className="preference-feedback" role="status">No launcher shortcut is active.</p>
+              <p className="preference-feedback" role="status">{t("No launcher shortcut is active.")}</p>
             )}
           </div>
         </>
@@ -162,7 +172,7 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
 
       {showRanking && (
         <>
-          <h2 className={"preferences-section-label" + (showHotkeys ? "" : " preferences-section-label-first")}>Search Ranking</h2>
+          <h2 className={"preferences-section-label" + (showLanguage || showHotkeys ? "" : " preferences-section-label-first")}>{t("Search Ranking")}</h2>
           <div className="preference-card">
             {rankingOptions.map(({ key, label, hint }, index) => (
               <label key={key} className={index === 0 ? "toggle-row is-first" : "toggle-row"}>
@@ -172,19 +182,19 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
               </label>
             ))}
             <div className="hotkey-row">
-              <span className="hotkey-row-title">History stays on this device.</span>
+              <span className="hotkey-row-title">{t("History stays on this device.")}</span>
               <Button ref={clearButton} disabled={busy || recording}
-                onClick={() => { setError(""); setConfirmClear(true); }}>Clear search history…</Button>
+                onClick={() => { setError(""); setConfirmClear(true); }}>{t("Clear search history…")}</Button>
             </div>
           </div>
           {confirmClear && (
-            <ConfirmDialog title="Clear search history?" confirmLabel="Clear history"
-              description="Beam will forget opened items and learned search preferences on this device. Your files and search scope will stay the same."
+            <ConfirmDialog title={t("Clear search history?")} confirmLabel={t("Clear history")}
+              description={t("Beam will forget opened items and learned search preferences on this device. Your files and search scope will stay the same.")}
               busy={busy} error={error} returnFocus={clearButton}
               onCancel={() => { setConfirmClear(false); setError(""); }}
               onConfirm={() => void run(() => commands.clearSearchHistory(), () => {
                 setConfirmClear(false);
-                showToast("Search history cleared");
+                showToast(t("Search history cleared"));
               })} />
           )}
         </>
@@ -192,35 +202,36 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
 
       {showStartup && (
         <>
-          <h2 className={"preferences-section-label" + (showHotkeys || showRanking ? "" : " preferences-section-label-first")}>Startup</h2>
+          <h2 className={"preferences-section-label" + (showLanguage || showHotkeys || showRanking ? "" : " preferences-section-label-first")}>{t("Startup")}</h2>
           <div className="preference-card">
             {showOpenAtLogin && (
               <div className="toggle-row is-first">
                 <span>
-                  <strong>Open at login</strong>
+                  <strong>{t("Open at login")}</strong>
                   {!settings.can_set_open_at_login && (
-                    <small id="login-hint">Change this setting in the installed Beam app.</small>
+                    <small id="login-hint">{t("Change this setting in the installed Beam app.")}</small>
                   )}
                 </span>
-                <Switch aria-label="Open at login" checked={settings.open_at_login}
+                <Switch aria-label={t("Open at login")} checked={settings.open_at_login}
                   aria-describedby={settings.can_set_open_at_login ? undefined : "login-hint"}
                   disabled={!settings.can_set_open_at_login || busy || recording} onCheckedChange={(enabled) => {
                     void run(
                       () => commands.setOpenAtLogin(enabled),
-                      () => showToast(enabled ? "Opens at login" : "Won’t open at login"),
+                      () => showToast(enabled ? t("Opens at login") : t("Won’t open at login")),
                     );
                   }} />
               </div>
             )}
             {showTerminal && (
               <div className="hotkey-row">
-                <span className="hotkey-row-title">Default terminal</span>
-                <Select label="Default terminal" options={[...terminalOptions.keys()]} value={settings.preferred_terminal}
+                <span className="hotkey-row-title">{t("Default terminal")}</span>
+                <Select label={t("Default terminal")} options={[...terminalOptions.keys()]} value={settings.preferred_terminal}
                   disabled={busy || recording || (!terminals && !terminalDiscoveryError)}
                   optionDisabled={id => !terminalOptions.get(id)?.available}
                   renderOption={id => {
                     const option = terminalOptions.get(id);
-                    return option?.available || !terminals ? option?.label : option?.label + " (Unavailable)";
+                    if (id === "automatic") return t("Automatic");
+                    return option?.available || !terminals ? option?.label : t("{0} (Unavailable)", option?.label);
                   }}
                   onChange={id => {
                     const option = terminalOptions.get(id);
@@ -235,10 +246,10 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
 
       {showTutorial && (
         <>
-          <h2 className={"preferences-section-label" + (showHotkeys || showRanking || showStartup ? "" : " preferences-section-label-first")}>Help</h2>
+          <h2 className={"preferences-section-label" + (showLanguage || showHotkeys || showRanking || showStartup ? "" : " preferences-section-label-first")}>{t("Help")}</h2>
           <div className="preference-card">
             <div className="hotkey-row">
-              <span className="hotkey-row-title">Tutorial</span>
+              <span className="hotkey-row-title">{t("Tutorial")}</span>
               <button
                 type="button"
                 className="toolbar-button"
@@ -246,18 +257,17 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
                 onClick={() =>
                   void run(
                     () => commands.restartTutorial(),
-                    () => showToast("Opened tutorial"),
+                    () => showToast(t("Opened tutorial")),
                   )
                 }
               >
-                Show
-              </button>
+                {t("Show")} </button>
             </div>
           </div>
         </>
       )}
       {matches.showReset && <ResetPreferences disabled={busy || recording}
-        first={!showHotkeys && !showRanking && !showStartup && !showTutorial} />}
+        first={!showLanguage && !showHotkeys && !showRanking && !showStartup && !showTutorial} />}
     </>
   );
 }

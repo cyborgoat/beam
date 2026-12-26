@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CornerDownLeft, ArrowLeft } from "lucide-react";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
@@ -24,7 +25,7 @@ function PdfPages({ data }: { data: string }) {
       dispose = () => void task.destroy();
       const doc = await task.promise;
       if (active) setPdf(doc);
-    })().catch(() => { if (active) setError("Couldn’t preview this PDF. It may be protected or damaged."); });
+    })().catch(() => { if (active) setError(t("Couldn’t preview this PDF. It may be protected or damaged.")); });
     return () => { active = false; dispose?.(); };
   }, [data]);
   useEffect(() => {
@@ -41,17 +42,17 @@ function PdfPages({ data }: { data: string }) {
       const render = p.render({ canvas: canvas.current, viewport });
       cancel = () => render.cancel();
       await render.promise;
-    }).catch(() => { if (active) setError("Couldn’t render this page."); });
+    }).catch(() => { if (active) setError(t("Couldn’t render this page.")); });
     return () => { active = false; cancel?.(); };
   }, [pdf, page]);
 
-  if (error || !pdf) return <div className="beam-empty">{error || "Loading PDF…"}</div>;
+  if (error || !pdf) return <div className="beam-empty">{error || t("Loading PDF…")}</div>;
   return <>
     <div className="preview-pdf"><canvas ref={canvas} /></div>
     <div className="preview-pages">
-      <button className="icon-button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></button>
+      <button className="icon-button" aria-label={t("Previous page")} disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></button>
       {page} / {pdf.numPages}
-      <button className="icon-button" aria-label="Next page" disabled={page >= pdf.numPages} onClick={() => setPage(page + 1)}><ChevronRight size={15} /></button>
+      <button className="icon-button" aria-label={t("Next page")} disabled={page >= pdf.numPages} onClick={() => setPage(page + 1)}><ChevronRight size={15} /></button>
     </div>
   </>;
 }
@@ -83,16 +84,16 @@ export function FilePreview({ file, back, open }: { file: SearchItem; back: () =
   useFocusRecovery(true, () => panel.current, handleKey);
   return <section className="beam-tool" tabIndex={-1} ref={panel} onKeyDown={handleKey}>
     <header className="beam-tool-head">
-      <button className="icon-button" aria-label="Close preview" onClick={back}><ArrowLeft size={16} /></button>
+      <button className="icon-button" aria-label={t("Close preview")} onClick={back}><ArrowLeft size={16} /></button>
       <strong title={file.path}>{file.name}</strong>
-      <button className="toolbar-button" onClick={open}>Open <CornerDownLeft size={13} /></button>
+      <button className="toolbar-button" onClick={open}>{t("Open")} <CornerDownLeft size={13} /></button>
     </header>
     <div className="preview-area">
-      {error || !preview ? <div className="beam-empty">{error || "Loading preview…"}</div>
-        : preview.kind === "image" ? <img src={preview.url} alt={file.name} onError={() => setError("Couldn’t display this image.")} />
+      {error || !preview ? <div className="beam-empty">{error || t("Loading preview…")}</div>
+        : preview.kind === "image" ? <img src={preview.url} alt={file.name} onError={() => setError(t("Couldn’t display this image."))} />
         : preview.kind === "pdf" ? <PdfPages data={preview.data} />
-        : <pre tabIndex={0}>{preview.text || "Empty file"}{preview.truncated && "\n\n… Preview limited to 128 KB"}</pre>}
+        : <pre tabIndex={0}>{preview.text || t("Empty file")}{preview.truncated && "\n\n… Preview limited to 128 KB"}</pre>}
     </div>
-    <footer className="footer"><span>Space or Esc to close</span><span className="preview-path" title={file.path}>{file.path}</span></footer>
+    <footer className="footer"><span>{t("Space or Esc to close")}</span><span className="preview-path" title={file.path}>{file.path}</span></footer>
   </section>;
 }

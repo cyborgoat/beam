@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { Control, ProfileSummary } from "../bindings";
@@ -5,7 +6,7 @@ import { Badge, Button, MenuItem, OverflowMenu, Input } from "../ui/controls";
 import type { State } from "./usePlugins";
 
 type Edit = { operation: "rename" | "delete"; target: ProfileSummary };
-const notices = { rename: "Profile renamed", delete: "Profile deleted" };
+const notices = { get rename() { return t("Profile renamed"); }, get delete() { return t("Profile deleted"); } };
 
 export function ConnectionProfiles({ state, id, label, profile, notify, creating, onAdd }: {
   creating: boolean;
@@ -51,25 +52,25 @@ export function ConnectionProfiles({ state, id, label, profile, notify, creating
       event.preventDefault();
       if (edit.operation === "delete" || (trimmed && !duplicate && trimmed !== edit.target.name)) void change(edit);
     }}>
-    {edit.operation === "delete" ? <span>Delete “{edit.target.name}” and its saved API key?</span> :
-      <Input aria-label="Profile name" placeholder="Profile name" maxLength={48} autoFocus
+    {edit.operation === "delete" ? <span>{t("Delete “")}{edit.target.name}{t("” and its saved API key?")}</span> :
+      <Input aria-label={t("Profile name")} placeholder={t("Profile name")} maxLength={48} autoFocus
         aria-invalid={!!duplicate} value={name} disabled={disabled} onChange={event => setName(event.target.value)} />}
     <div className="grant-actions">
       <Button type="button" variant="ghost"
-        disabled={disabled} onClick={() => setEdit(undefined)}>Cancel</Button>
+        disabled={disabled} onClick={() => setEdit(undefined)}>{t("Cancel")}</Button>
       <Button type="submit" autoFocus={edit.operation === "delete"} variant={edit.operation === "delete" ? "destructive" : "default"}
         disabled={disabled || (edit.operation !== "delete" && (!trimmed || duplicate || trimmed === edit.target.name))}>
-        {edit.operation === "delete" ? "Delete" : "Save"}
+        {edit.operation === "delete" ? t("Delete") : t("Save")}
       </Button>
     </div>
-    {duplicate && <small role="alert">That profile name is already in use.</small>}
+    {duplicate && <small role="alert">{t("That profile name is already in use.")}</small>}
   </form>;
 
   return <section className="plugin-section">
     <div className="scope-section-header">
       <h2 className="preferences-section-label">{label}</h2>
       {!creating && <button type="button" className="text-button profile-add" disabled={disabled || !!edit}
-        onClick={onAdd}><Plus size={13}/> Add Profile</button>}
+        onClick={onAdd}><Plus size={13}/> {t("Add Profile")}</button>}
     </div>
     <div className="preference-card">
       {rows.map(row => {
@@ -80,16 +81,14 @@ export function ConnectionProfiles({ state, id, label, profile, notify, creating
             onClick={() => { if (!active) void change({ operation: "select", target: row }); }}>
             <span>{active && <Check size={15}/>}</span>
             <span title={row.name}>{row.name}{row.summary && <small title={row.summary}>{row.summary}</small>}</span>
-            {active && <Badge accent>Active</Badge>}
+            {active && <Badge accent>{t("Active")}</Badge>}
           </button>
-          <OverflowMenu label={"Manage " + row.name} disabled={disabled || !!edit}>
+          <OverflowMenu label={t("Manage ") + row.name} disabled={disabled || !!edit}>
             <MenuItem onClick={() => { setName(row.name); setEdit({ operation: "rename", target: row }); }}>
-              <Pencil size={14}/> Rename
-            </MenuItem>
+              <Pencil size={14}/> {t("Rename")} </MenuItem>
             <MenuItem className="danger" disabled={rows.length === 1}
               onClick={() => setEdit({ operation: "delete", target: row })}>
-              <Trash2 size={14}/> Delete
-            </MenuItem>
+              <Trash2 size={14}/> {t("Delete")} </MenuItem>
           </OverflowMenu>
         </div>;
       })}

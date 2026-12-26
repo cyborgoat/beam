@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Check, LoaderCircle } from "lucide-react";
 import { formatBytes } from "../formatBytes";
 import type { Transfer } from "./usePlugins";
@@ -9,8 +10,8 @@ export function DownloadStatus({ transfers }: { transfers: Transfer[] }) {
   const queued = visible.filter(t => t.progress.stage === "queued");
   const running = visible.filter(t => t.progress.stage !== "queued");
   const counts = [
-    batch.length > 1 && `${batch.filter(t => t.progress.stage === "finished").length} of ${batch.length} updates processed`,
-    queued.length === 1 ? `Queued · ${queued[0].entry.name}` : queued.length > 1 && `${queued.length} queued`,
+    batch.length > 1 && t("{0} of {1} updates processed", batch.filter(t => t.progress.stage === "finished").length, batch.length),
+    queued.length === 1 ? t("Queued · {0}", queued[0].entry.name) : queued.length > 1 && t("{0} queued", queued.length),
   ].filter(Boolean).join(" · ");
   return <div className="download-status">
     {counts && <small role="status" title={queued.map(t => t.entry.name).join(", ")}>{counts}</small>}
@@ -24,9 +25,9 @@ function DownloadRow({ transfer }: { transfer: Transfer }) {
   const { name } = entry;
   const update = entry.action === "Update";
   const labels = {
-    connecting: `Connecting to registry for ${name}…`,
-    downloading: `Downloading ${name}`,
-    verifying: `Verifying ${name}…`,
+    connecting: t("Connecting to registry for {0}…", name),
+    downloading: t("Downloading {0}", name),
+    verifying: t("Verifying {0}…", name),
     installing: `${update ? "Updating" : "Installing"} ${name}…`,
     complete: `${name} ${update ? "updated" : "installed"}`,
   };

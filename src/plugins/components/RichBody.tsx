@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { Component, useMemo, useState, type ReactNode } from "react";
 import type { RichContent } from "@beam/plugin-sdk";
 import Markdown from "react-markdown";
@@ -18,7 +19,7 @@ function tokens(nodes: ReturnType<typeof highlight.highlight>["children"]): Reac
 }
 
 function Code({ source, language, numbers }: { source: string; language?: string; numbers?: boolean }) {
-  const [feedback, setFeedback] = useState("Copy");
+  const [feedback, setFeedback] = useState(t("Copy"));
   const content = useMemo(() => {
     if (!language || source.length > 32768 || !highlight.registered(language)) return source;
     try {
@@ -30,13 +31,13 @@ function Code({ source, language, numbers }: { source: string; language?: string
   return (
     <section className="reader-code">
       <div>
-        <span>{language || "Plain text"}</span>
+        <span>{language || t("Plain text")}</span>
         <button
           type="button"
           onClick={() =>
             navigator.clipboard.writeText(source).then(
-              () => setFeedback("Copied"),
-              () => setFeedback("Copy failed"),
+              () => setFeedback(t("Copied")),
+              () => setFeedback(t("Copy failed")),
             )
           }
         >
@@ -64,7 +65,7 @@ class ReaderBoundary extends Component<{ children: ReactNode }, { failed: boolea
     return { failed: true };
   }
   render() {
-    return this.state.failed ? <p role="alert">Unable to display this document.</p> : this.props.children;
+    return this.state.failed ? <p role="alert">{t("Unable to display this document.")}</p> : this.props.children;
   }
 }
 

@@ -21,6 +21,7 @@ export const commands = {
 	setPreferredTerminal: (terminal: TerminalId, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_preferred_terminal", { terminal }, options),
 	openPreferences: (section: PreferencesSection, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_preferences", { section }, options),
 	openAboutLink: (link: AboutLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_about_link", { link }, options),
+	setLanguage: (language: Language, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_language", { language }, options),
 	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_appearance", { appearance }, options),
 	setSearchRanking: (ranking: RankingSettings, options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("set_search_ranking", { ranking }, options),
 	clearSearchHistory: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("clear_search_history", undefined, options),
@@ -387,6 +388,8 @@ export type Invocation_Serialize = {
 };
 
 export type ItemAction = "open" | "reveal" | "open_in_terminal";
+
+export type Language = "system" | "en" | "zh-CN";
 
 export type LauncherHotkey = "search_web" | "actions" | "reveal" | "copy_path" | "open_in_terminal";
 
@@ -763,6 +766,8 @@ export type PreferencesSection = "hotkeys" | "appearance" | "indexing" | "browse
 
 export type Preferences_Deserialize = {
 	version: string,
+	language: Language,
+	locale: string,
 	appearance: Appearance,
 	opacity: number,
 	ranking: RankingSettings,
@@ -779,6 +784,8 @@ export type Preferences_Deserialize = {
 
 export type Preferences_Serialize = {
 	version: string,
+	language: Language,
+	locale: string,
 	appearance: Appearance,
 	opacity: number,
 	ranking: RankingSettings,

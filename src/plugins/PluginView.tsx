@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { RowMenu } from "../ui/RowMenu";
 import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
@@ -74,7 +75,7 @@ export default function PluginView(props: Props) {
   return (
     <PluginRenderBoundary key={`${props.target.pluginId}/${props.target.commandId}:${retry}:${expired}`}
       fallback={(
-        <PluginRecovery target={props.target} message="The plugin could not display this view."
+        <PluginRecovery target={props.target} message={t("The plugin could not display this view.")}
           back={props.onPop} windowLock={props.windowLock} retry={() => setRetry(attempt => attempt + 1)} />
       )}>
       <PluginContent {...props} target={target} onLock={lockSession} />
@@ -119,7 +120,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const setupRequired = view?.kind === "chat" && view.setupRequired;
   const inlineChat = panel && !tab && !setupRequired;
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
-  const popOutLabel = panel ? "Open in Separate Window" : "Pop Out";
+  const popOutLabel = panel ? t("Open in Separate Window") : t("Pop Out");
   const detachable = showPopOut && !(panel && view.stopAction);
   function finishTransfer() {
     if (inlineChat && target.pluginId === AI_CHAT_ID && view.sessions) {
@@ -335,10 +336,10 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       return rect.bottom > bounds.top && rect.top < bounds.bottom;
     });
     setChangedIds(prev => new Set([...prev ?? [], ...change.ids]));
-    if (change.changeType === "delete") showToast("Item removed");
-    else if (visible.length < change.ids.size) showToast(created ? "More items added outside this view" :
-      change.changeType === "create" ? "Added outside this view" : "Updated outside this view");
-    else if (!change.ids.size) showToast("Changes applied");
+    if (change.changeType === "delete") showToast(t("Item removed"));
+    else if (visible.length < change.ids.size) showToast(created ? t("More items added outside this view") :
+      change.changeType === "create" ? t("Added outside this view") : t("Updated outside this view"));
+    else if (!change.ids.size) showToast(t("Changes applied"));
   }, [acknowledgedEvent]);
 
   useEffect(() => {
@@ -434,12 +435,12 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       toPanelEntry(action, () => dispatchAction(action, itemId)),
     );
     if (chatSessions) entries.push({
-      id: "__beam_chat_history", label: "Chat History", group: 0, icon: HistoryIcon,
+      id: "__beam_chat_history", label: t("Chat History"), group: 0, icon: HistoryIcon,
       run: () => setActionMenu("history"),
     });
     entries.push(...widgetActions);
     if (canAsk) entries.push({
-      id: "__beam_ask_ai", label: sideOpen ? "Collapse Quick AI" : "Quick AI",
+      id: "__beam_ask_ai", label: sideOpen ? t("Collapse Quick AI") : "Quick AI",
       group: 98, icon: MessageSquareText, keybinding: askShortcut,
       run: () => { setActionMenu(null); toggleSide(); },
     });
@@ -449,7 +450,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     });
     entries.push({
       id: "__beam_configure_plugin",
-      label: target.pluginId === AI_CHAT_ID ? "Beam AI Settings…" : "Configure Plugin…",
+      label: target.pluginId === AI_CHAT_ID ? t("Beam AI Settings…") : t("Configure Plugin…"),
       group: 99,
       icon: Settings,
       run: configurePlugin,
@@ -473,8 +474,8 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       case "stay": return;
       case "confirm":
         setConfirmation({ generation, leaving: true, action: {
-          id: "discard", label: "Discard changes", style: "destructive", confirmation: {
-            title: "Discard changes?", description: "Your unsaved edits will be lost.", confirmLabel: "Discard",
+          id: "discard", label: t("Discard changes"), style: "destructive", confirmation: {
+            title: t("Discard changes?"), description: t("Your unsaved edits will be lost."), confirmLabel: t("Discard"),
           },
         } });
         return;
@@ -515,7 +516,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const separateCreate = createHint && createHint.action.id !== activePrimaryAction?.action.id;
   const primaryKeys = activePrimaryAction && (hasEditor || batch
     ? actionKeys(activePrimaryAction.action) : ["↵"]);
-  const commandLabel = selectedIds ? selectedIds.size + " selected" : transform && paired && !view.badge ? view.title : badgeLabel;
+  const commandLabel = selectedIds ? t("{0} selected", selectedIds.size) : transform && paired && !view.badge ? view.title : badgeLabel;
   const controls = view?.controls ?? [];
   const headerTools = (chat || transform) && controls.length === 1 && controls[0].kind === "combobox";
   function changeControl(controlId: string, value: string) {
@@ -529,8 +530,8 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     <button
       type="button"
       className="icon-button ext-back-button"
-      aria-label="Back"
-      title={hasEditor || searchValue ? "Back (Esc)" : "Back (Esc or Backspace)"}
+      aria-label={t("Back")}
+      title={hasEditor || searchValue ? t("Back (Esc)") : t("Back (Esc or Backspace)")}
       onClick={() => navigateBack()}
     >
       <ChevronLeft size={18} />
@@ -540,7 +541,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
   const lockButton = windowLock && <WindowLock {...windowLock} />;
-  const actionsLabel = chat ? "Chat actions" : "Actions";
+  const actionsLabel = chat ? t("Chat actions") : t("Actions");
   const actionsTrigger = (
     <button
       ref={actionsTriggerRef}
@@ -554,7 +555,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       aria-keyshortcuts={launcherShortcuts.actions}
       onClick={toggleActions}
     >
-      {chat ? <Ellipsis size={18} aria-hidden="true" /> : <>Actions <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
+      {chat ? <Ellipsis size={18} aria-hidden="true" /> : <>{t("Actions")} <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd></>}
     </button>
   );
 
@@ -589,8 +590,8 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
               className="ext-search-input"
               autoComplete="off"
               spellCheck={false}
-              placeholder={view.searchPlaceholder ?? "Filter…"}
-              aria-label={view.searchPlaceholder ?? "Filter items"}
+              placeholder={view.searchPlaceholder ?? t("Filter…")}
+              aria-label={view.searchPlaceholder ?? t("Filter items")}
               value={searchValue}
               onBlur={() => pendingOpen.cancel()}
               onChange={(event) => changeSearch(event.target.value)}
@@ -599,7 +600,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
               <button
                 type="button"
                 className="icon-button"
-                aria-label="Clear filter"
+                aria-label={t("Clear filter")}
                 onClick={() => {
                   changeSearch("");
                   searchInputRef.current?.focus();
@@ -641,14 +642,14 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
         {askButton}
         {chat && !setupRequired && target.pluginId === AI_CHAT_ID && <ChatTools />}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
-          <Select label="Connection profile" options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
+          <Select label={t("Connection profile")} options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
             disabled={!!view.stopAction}
             onChange={name => void commands.updatePlugins({ kind: "profile", id: bundle.plugin_id, operation: "select", name })
               .catch(reason => showToast(errorMessage(reason)))} />}
         {headerTools && tools}
         {showPopOut && target.pluginId !== AI_CHAT_ID && <button className={panel ? "toolbar-button" : "icon-button"}
-          title={!detachable ? "Finish or stop the reply to continue in a separate window"
-            : panel ? "Continue this conversation in a separate window." : popOutLabel + " · " + formatShortcut("mod+shift+Enter")}
+          title={!detachable ? t("Finish or stop the reply to continue in a separate window")
+            : panel ? t("Continue this conversation in a separate window.") : popOutLabel + " · " + formatShortcut("mod+shift+Enter")}
           aria-label={popOutLabel} disabled={moving || !detachable} onMouseDown={e => e.preventDefault()} onClick={() => void detach(false)}>
           <ExternalLink size={16} />{panel && popOutLabel}
         </button>}
@@ -703,7 +704,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
               }}
               onAction={dispatchAction}
             />
-            {previewId && <aside key={previewId} aria-label="Preview">
+            {previewId && <aside key={previewId} aria-label={t("Preview")}>
               {!view.preview?.detail.composition && <strong>{selectedItem.title}</strong>}
               {view.preview?.itemId === previewId && <DetailBody
                 view={{ ...view.preview.detail, sensitiveSession: view.sensitiveSession || view.preview.detail.sensitiveSession }}
@@ -735,12 +736,12 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
         )}
 
         <Suspense key={chat && view.sessions ? "chat-sessions" : `lazy:${screen ?? ""}`}
-          fallback={<Status status={{ kind: "loading", message: "Loading…" }} />}>
+          fallback={<Status status={{ kind: "loading", message: t("Loading…") }} />}>
           {chat && (setupRequired ? <div className="ext-chat ext-chat-setup">
             <div className="ext-welcome">
               <Settings size={25} aria-hidden="true" />
-              <strong>{view.status?.message ?? "Set up a connection"}</strong>
-              <Button onClick={configurePlugin}>Open Settings</Button>
+              <strong>{view.status?.message ?? t("Set up a connection")}</strong>
+              <Button onClick={configurePlugin}>{t("Open Settings")}</Button>
             </div>
             {lockButton}
           </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts} initialPrompt={target.initialPrompt}
@@ -830,9 +831,9 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
           />
         )}
         {pendingHandoff && (
-          <ConfirmDialog title={chat ? "Leave Beam AI?" : "Discard changes?"}
-            description={chat ? "Opening this plugin stops active replies and discards unsent drafts." : "Opening this plugin discards your unsaved changes."}
-            confirmLabel={chat ? "Leave and Open" : "Discard and Open"} returnFocus={focusTarget}
+          <ConfirmDialog title={chat ? t("Leave Beam AI?") : t("Discard changes?")}
+            description={chat ? t("Opening this plugin stops active replies and discards unsent drafts.") : t("Opening this plugin discards your unsaved changes.")}
+            confirmLabel={chat ? t("Leave and Open") : t("Discard and Open")} returnFocus={focusTarget}
             onCancel={() => setPendingHandoff(undefined)}
             onConfirm={() => void sessionRef.current?.discardRecovery().then(pendingHandoff).catch(reason => setError(errorMessage(reason)))} />
         )}

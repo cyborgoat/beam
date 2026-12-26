@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { localCommands } from "./plugins/aliases";
 import { AI_CHAT_ID } from "./ai/access";
 import { WidgetSettings, widgetMatches } from "./widgets/WidgetSettings";
@@ -18,12 +19,12 @@ import { IndexingPreferences } from "./preferences/IndexingPreferences";
 import { useShortcutRecording } from "./preferences/useShortcutRecording";
 
 const sections = [
-  { value: "hotkeys", label: "General", icon: Settings2 },
-  { value: "appearance", label: "Appearance", icon: Monitor },
-  { value: "indexing", label: "Search Scope", icon: FolderOpen },
-  { value: "browse_plugins", label: "Plugins", icon: Puzzle },
-  { value: "widgets", label: "Widgets", icon: LayoutGrid },
-  { value: "about", label: "About", icon: Info },
+  { value: "hotkeys", get label() { return t("General"); }, icon: Settings2 },
+  { value: "appearance", get label() { return t("Appearance"); }, icon: Monitor },
+  { value: "indexing", get label() { return t("Search Scope"); }, icon: FolderOpen },
+  { value: "browse_plugins", get label() { return t("Plugins"); }, icon: Puzzle },
+  { value: "widgets", get label() { return t("Widgets"); }, icon: LayoutGrid },
+  { value: "about", get label() { return t("About"); }, icon: Info },
 ] as const;
 
 interface PreferencesProps {
@@ -49,7 +50,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
   const shownOpacity = opacityDraft ?? settings.opacity;
 
-  const matches = useMemo(() => searchSettings(navQuery, mac), [navQuery]);
+  const matches = useMemo(() => searchSettings(navQuery, mac), [navQuery, settings.locale]);
   const shortcuts = useShortcutRecording({
     busy, setBusy, setError, onChange, showToast, launcherHotkeyItems: matches.launcherHotkeyItems,
   });
@@ -149,22 +150,22 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
   const sectionVisible = !!activeModule || visibleSections.some((entry) => entry.value === section);
   return (
     <main className="preferences">
-      <nav className="preferences-nav" aria-label="Settings">
+      <nav className="preferences-nav" aria-label={t("Settings")}>
         <label className="preferences-search">
           <Search size={14} aria-hidden="true" />
           <input
             ref={searchRef}
             type="search"
             value={navQuery}
-            placeholder="Search settings…"
-            aria-label="Search settings"
+            placeholder={t("Search settings…")}
+            aria-label={t("Search settings")}
             onChange={(event) => setNavQuery(event.target.value)}
           />
           {navQuery && (
             <button
               type="button"
               className="preferences-search-clear"
-              aria-label="Clear search"
+              aria-label={t("Clear search")}
               onClick={() => {
                 setNavQuery("");
                 searchRef.current?.focus();
@@ -187,7 +188,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
               <PluginIcon icon={aiChat.icon} pluginId={aiChat.id} /> {aiChat.name}
             </button>
           )}
-          {installed.length > 0 && <h2 className="plugin-nav-label">Installed</h2>}
+          {installed.length > 0 && <h2 className="plugin-nav-label">{t("Installed")}</h2>}
           {installed.map((module) => (
             <button key={module.id} type="button" onClick={() => selectSection({ plugin: module.id })}
               aria-current={module.id === moduleId ? "page" : undefined}>
@@ -195,7 +196,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             </button>
           ))}
           {!visibleModules.length && visibleSections.length === 0 && (
-            <p className="preferences-nav-empty">No matching settings</p>
+            <p className="preferences-nav-empty">{t("No matching settings")}</p>
           )}
         </div>
       </nav>
@@ -205,8 +206,8 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
           <div className="preferences-empty">
             <Search size={18} aria-hidden="true" />
             <p>{visibleSections.length || visibleModules.length
-              ? "Choose a matching setting in the sidebar."
-              : `No settings match “${navQuery.trim()}”.`}</p>
+              ? t("Choose a matching setting in the sidebar.")
+              : t("No settings match “{0}”.", navQuery.trim())}</p>
           </div>
         )}
 
@@ -229,7 +230,7 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
             expanded={widgetBranches} setExpanded={setWidgetBranches}
             browse={() => { setNavQuery(""); selectSection("browse_plugins"); }}
             configure={plugin => { setNavQuery(""); selectSection({ plugin }); }}/>
-          : <p role="status">{plugins.error || "Loading widgets…"}</p>)}
+          : <p role="status">{plugins.error || t("Loading widgets…")}</p>)}
         {sectionVisible && section === "indexing" && <IndexingPreferences matches={matches.indexing} clearSearch={() => setNavQuery("")} />}
         {sectionVisible && section === "about" && <AboutPreferences version={settings.version}/>}
       </div>

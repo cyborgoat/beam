@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { shortcuts, type TransformView } from "@beam/plugin-sdk";
 import { Choices } from "../../ui/choices";
@@ -44,7 +45,7 @@ export default function TransformBody({ view, run, dispatch, acknowledgedEvent, 
         {back}
         <Choices {...panes.input} onChange={next => onControlChange(panes.input.id, next)} />
       </div>}
-      <textarea autoFocus dir="auto" aria-label="Input" value={value} placeholder={view.placeholder ?? "Enter text…"}
+      <textarea autoFocus dir="auto" aria-label={t("Input")} value={value} placeholder={view.placeholder ?? t("Enter text…")}
         onCompositionStart={() => clearTimeout(timer.current)}
         onCompositionEnd={e => schedule(e.currentTarget.value)}
         onChange={e => {
@@ -59,13 +60,13 @@ export default function TransformBody({ view, run, dispatch, acknowledgedEvent, 
           if (!e.repeat) submit(value);
         }} />
       <div className="ext-inline-actions">
-        <Button variant="ghost" onClick={() => submit(value)} title="Run now">
-          Run <kbd>{formatShortcut(shortcuts.submit)}</kbd>
+        <Button variant="ghost" onClick={() => submit(value)} title={t("Run now")}>
+          {t("Run")} <kbd>{formatShortcut(shortcuts.submit)}</kbd>
         </Button>
       </div>
     </div>
     <div className="ext-divider-track">
-      <div className="ext-divider" role="separator" tabIndex={0} aria-label="Resize input"
+      <div className="ext-divider" role="separator" tabIndex={0} aria-label={t("Resize input")}
         aria-orientation={split ? "vertical" : "horizontal"} aria-valuenow={size} aria-valuemin={20} aria-valuemax={80}
         onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e => {
@@ -85,9 +86,9 @@ export default function TransformBody({ view, run, dispatch, acknowledgedEvent, 
       {panes && <div className="ext-pane-heading">
         <Choices {...panes.result} onChange={next => onControlChange(panes.result.id, next)} />
       </div>}
-      <div className="ext-scroll" role="region" aria-label="Result" dir="auto">
+      <div className="ext-scroll" role="region" aria-label={t("Result")} dir="auto">
         {view.result.body ? <Content view={view.result} openLink={openLink} /> :
-          !view.status && <span className="ext-result-placeholder">Result</span>}
+          !view.status && <span className="ext-result-placeholder">{t("Result")}</span>}
         {view.status && <Status status={view.status} />}
       </div>
       {!!view.resultActions?.length && <div className="ext-inline-actions">

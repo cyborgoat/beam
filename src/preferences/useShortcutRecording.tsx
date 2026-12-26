@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands, type LauncherHotkey, type Preferences } from "../bindings";
@@ -67,14 +68,14 @@ export function useShortcutRecording({ busy, setBusy, setError, onChange, showTo
           const updated = await commands.setLauncherShortcut(shortcut);
           onChange(updated);
           const shown = updated.active_shortcut ?? shortcut;
-          showToast("Shortcut updated", formatShortcutParts(shown));
+          showToast(t("Shortcut updated"), formatShortcutParts(shown));
         } else {
           const action = session.target;
           const updated = await commands.setLauncherActionShortcut(action, shortcut);
           onChange(updated);
           const shown = updated.launcher_shortcuts[action];
           const item = launcherHotkeyItems.find((entry) => entry.key === action);
-          showToast(`${item?.title ?? "Shortcut"} updated`, formatShortcutParts(shown));
+          showToast(item ? t("{0} shortcut updated", item.title) : t("Shortcut updated"), formatShortcutParts(shown));
         }
       }
     } catch (reason) {
@@ -133,8 +134,8 @@ export function useShortcutRecording({ busy, setBusy, setError, onChange, showTo
       if (!modifierKeys.has(event.key)) {
         setRecordHint(
           mac
-            ? "Include a modifier key such as ⌘, ⌥, or ⌃."
-            : "Include a modifier key such as Ctrl, Alt, or Win.",
+            ? t("Include a modifier key such as ⌘, ⌥, or ⌃.")
+            : t("Include a modifier key such as Ctrl, Alt, or Win."),
         );
       } else {
         setRecordHint("");
@@ -221,19 +222,18 @@ export function useShortcutRecording({ busy, setBusy, setError, onChange, showTo
         <div className="record-dialog-header">
           <span className="record-pill">
             <span className="record-dot" aria-hidden="true" />
-            Recording
-          </span>
+            {t("Recording")} </span>
           <span className="record-dialog-target">
             {recordingTarget === "global"
-              ? "Open Beam"
-              : launcherHotkeyItems.find((item) => item.key === recordingTarget)?.title ?? "Shortcut"}
+              ? t("Open Beam")
+              : launcherHotkeyItems.find((item) => item.key === recordingTarget)?.title ?? t("Shortcut")}
           </span>
         </div>
-        <h2 id="record-dialog-title">Press your new shortcut</h2>
+        <h2 id="record-dialog-title">{t("Press your new shortcut")}</h2>
         <p id="record-dialog-desc">
           {mac
-            ? "Hold a modifier like ⌘, ⌥, or ⌃ together with a key."
-            : "Hold a modifier like Ctrl, Alt, or Win together with a key."}
+            ? t("Hold a modifier like ⌘, ⌥, or ⌃ together with a key.")
+            : t("Hold a modifier like Ctrl, Alt, or Win together with a key.")}
         </p>
         <div className="record-dialog-stage" aria-live="polite">
           {heldModifiers.length > 0 ? (
@@ -245,20 +245,18 @@ export function useShortcutRecording({ busy, setBusy, setError, onChange, showTo
                 </Fragment>
               ))}
               {!mac && <span className="kbd-sep" aria-hidden="true">+</span>}
-              <kbd className="kbd kbd-lg kbd-pending">Key</kbd>
+              <kbd className="kbd kbd-lg kbd-pending">{t("Key")}</kbd>
             </span>
           ) : (
-            <span className="record-dialog-waiting">Waiting for keystroke…</span>
+            <span className="record-dialog-waiting">{t("Waiting for keystroke…")}</span>
           )}
         </div>
         {recordHint && <p className="record-dialog-hint" role="alert">{recordHint}</p>}
         <div className="record-dialog-footer">
           <span className="record-dialog-esc">
-            Press <kbd className="kbd kbd-sm">Esc</kbd> to cancel
-          </span>
+            {t("Press")} <kbd className="kbd kbd-sm">Esc</kbd> {t("to cancel")} </span>
           <button type="button" className="toolbar-button" onClick={() => void finishRecording()}>
-            Cancel
-          </button>
+            {t("Cancel")} </button>
         </div>
       </div>
     </div>

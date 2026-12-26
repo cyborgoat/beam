@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { Eye, EyeOff, FolderOpen, FolderInput, Unplug } from "lucide-react";
@@ -6,17 +7,17 @@ import { displayPath } from "../displayPath";
 import { errorMessage } from "../preferences-client";
 import { Alert, Button, Input } from "../ui/controls";
 
-const permissionsInfo: Record<string, [string, string]> = {
-  network: ["Network", "Connect to the configured endpoint or approved domains"],
-  "calendar:read": ["Calendar", "Read attached iCalendar files"],
-  "notes:folder": ["Notes folder", "Create subfolders and read, edit, move and trash Markdown files in a folder you choose"],
-  reminders: ["Reminders", "Show scheduled desktop reminders while Beam is running"],
-  storage: ["Local storage", "Save data locally"],
-  "files:pick": ["File picker", "Pick files"],
-  "files:open": ["Open files", "Open files and show thumbnails"],
-  "search:live": ["Live search", "Read text typed in launcher search when allowed"],
-  clipboard: ["Clipboard", "Copy text to the clipboard"],
-  open_url: ["Open URLs", "Open URLs"],
+const permissionsInfo: Record<string, string[]> = {
+  get network() { return [t("Network"), t("Connect to the configured endpoint or approved domains")]; },
+  get "calendar:read"() { return [t("Calendar"), t("Read attached iCalendar files")]; },
+  get "notes:folder"() { return [t("Notes folder"), t("Create subfolders and read, edit, move and trash Markdown files in a folder you choose")]; },
+  get reminders() { return [t("Reminders"), t("Show scheduled desktop reminders while Beam is running")]; },
+  get storage() { return [t("Local storage"), t("Save data locally")]; },
+  get "files:pick"() { return [t("File picker"), t("Pick files")]; },
+  get "files:open"() { return [t("Open files"), t("Open files and show thumbnails")]; },
+  get "search:live"() { return [t("Live search"), t("Read text typed in launcher search when allowed")]; },
+  get clipboard() { return [t("Clipboard"), t("Copy text to the clipboard")]; },
+  get open_url() { return [t("Open URLs"), t("Open URLs")]; },
 };
 
 export function permissionName(permission: string) {
@@ -31,10 +32,10 @@ export function Permissions({ permissions, update }: { permissions: string[]; up
   const added = update?.filter(permission => !permissions.includes(permission)) ?? [];
   if (!permissions.length && !added.length) return null;
   return <section className="plugin-section">
-    <h2 className="preferences-section-label">Permissions</h2>
+    <h2 className="preferences-section-label">{t("Permissions")}</h2>
     <ul className="plugin-permissions">
       {permissions.map(permission => <li key={permission}>{permissionLabel(permission)}</li>)}
-      {added.map(permission => <li key={permission}><strong>New in update</strong> · {permissionLabel(permission)}</li>)}
+      {added.map(permission => <li key={permission}><strong>{t("New in update")}</strong> · {permissionLabel(permission)}</li>)}
     </ul>
   </section>;
 }
@@ -45,10 +46,10 @@ export function PluginAccess({ module, notify }: { module: ModuleInfo; notify: (
   const keyLabel = profile?.kind === "profiles" ? profile.api_key_label : "";
   return <>
     {!!module.network_domains.length && <section className="plugin-section">
-      <h2 className="preferences-section-label">{profileId ? <>{keyLabel} <span className="key-optional">Optional</span></> : "Network access"}</h2>
+      <h2 className="preferences-section-label">{profileId ? <>{keyLabel} <span className="key-optional">{t("Optional")}</span></> : t("Network access")}</h2>
       {(!module.enabled || !profileId) && <p className="plugin-section-hint">{module.enabled
-        ? "Allow each domain separately. Updating the plugin requires a new approval."
-        : "Enable the plugin to manage connections."}</p>}
+        ? t("Allow each domain separately. Updating the plugin requires a new approval.")
+        : t("Enable the plugin to manage connections.")}</p>}
       {module.enabled && <div className="preference-card">
         {module.network_domains.map(domain =>
           <NetworkGrant key={module.id + ":" + module.plugin_revision + ":" + profileId + ":" + domain} module={module} domain={domain}
@@ -66,9 +67,9 @@ export function ApiKeyInput({ label, value, onChange, disabled, connected }: {
   useEffect(() => { if (!value) setRevealed(false); }, [value]);
   return <div className="profile-key">
     <Input autoFocus={connected} type={revealed ? "text" : "password"} autoComplete="off" autoCapitalize="off" spellCheck={false}
-      aria-label={label} disabled={disabled} maxLength={2048} placeholder={connected ? "Enter replacement key" : "Enter API key"}
+      aria-label={label} disabled={disabled} maxLength={2048} placeholder={connected ? t("Enter replacement key") : t("Enter API key")}
       value={value} onChange={event => onChange(event.target.value)} />
-    <button type="button" className="icon-button" aria-label={revealed ? "Hide API key" : "Show API key"}
+    <button type="button" className="icon-button" aria-label={revealed ? t("Hide API key") : t("Show API key")}
       disabled={disabled || !value} onClick={() => setRevealed(!revealed)}>
       {revealed ? <EyeOff size={14}/> : <Eye size={14}/>}
     </button>
@@ -93,8 +94,8 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify }: {
         operation, operation === "save" ? token.trim() : ""));
       setToken("");
       setEditing(false);
-      if (profileId && operation === "save") notify("API key saved");
-      if (profileId && operation === "remove") notify("API key removed");
+      if (profileId && operation === "save") notify(t("API key saved"));
+      if (profileId && operation === "remove") notify(t("API key removed"));
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -105,14 +106,14 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify }: {
 
   if (profileId) return <div className="network-grant">
     {connected && !editing ? <div className="plugin-row">
-      <Input className="saved-key" readOnly aria-label={keyLabel + " saved"} value="********************" />
+      <Input className="saved-key" readOnly aria-label={t("{0} saved", keyLabel)} value="********************" />
       <div className="grant-actions">
-        <Button type="button" disabled={busy} onClick={() => { setError(""); setEditing(true); }}>Replace</Button>
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => void change("remove")}>Remove</Button>
+        <Button type="button" disabled={busy} onClick={() => { setError(""); setEditing(true); }}>{t("Replace")}</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={() => void change("remove")}>{t("Remove")}</Button>
       </div>
     </div> : connected === undefined ? <div className="plugin-row">
-      <span>{busy ? "Checking for a saved key…" : "Key status unavailable"}</span>
-      {!busy && <Button variant="ghost" onClick={() => void change("status")}>Retry</Button>}
+      <span>{busy ? t("Checking for a saved key…") : t("Key status unavailable")}</span>
+      {!busy && <Button variant="ghost" onClick={() => void change("status")}>{t("Retry")}</Button>}
     </div> : <form className="plugin-row" onSubmit={event => {
       event.preventDefault();
       if (!busy && token.trim()) void change("save");
@@ -120,8 +121,8 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify }: {
       <ApiKeyInput label={keyLabel} value={token} onChange={setToken} disabled={busy} connected={connected}/>
       <div className="grant-actions">
         {connected && <Button type="button" variant="ghost" disabled={busy}
-          onClick={() => { setToken(""); setEditing(false); setError(""); }}>Cancel</Button>}
-        <Button type="submit" disabled={busy || !token.trim()}>Save</Button>
+          onClick={() => { setToken(""); setEditing(false); setError(""); }}>{t("Cancel")}</Button>}
+        <Button type="submit" disabled={busy || !token.trim()}>{t("Save")}</Button>
       </div>
     </form>}
     {error && <Alert>{error}</Alert>}
@@ -129,14 +130,14 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify }: {
 
   return <div className="network-grant">
     <div className="plugin-row">
-      <span>{domain}<small>{connected === undefined ? busy ? "Checking access…" : "Status unavailable"
-        : connected ? "Allowed for this version" : "Not connected"}</small></span>
+      <span>{domain}<small>{connected === undefined ? busy ? t("Checking access…") : t("Status unavailable")
+        : connected ? t("Allowed for this version") : t("Not connected")}</small></span>
       <div className="grant-actions">
-        {connected === undefined ? <Button disabled={busy} onClick={() => void change("status")}>Retry</Button>
-          : connected ? <Button disabled={busy} onClick={() => void change("remove")}>Disconnect</Button>
+        {connected === undefined ? <Button disabled={busy} onClick={() => void change("status")}>{t("Retry")}</Button>
+          : connected ? <Button disabled={busy} onClick={() => void change("remove")}>{t("Disconnect")}</Button>
           : !editing && <>
-            <Button variant="ghost" disabled={busy} onClick={() => setEditing(true)}>Use token</Button>
-            <Button disabled={busy} aria-label={"Allow " + domain} onClick={() => void change("save")}>Allow</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setEditing(true)}>{t("Use token")}</Button>
+            <Button disabled={busy} aria-label={t("Allow ") + domain} onClick={() => void change("save")}>{t("Allow")}</Button>
           </>}
       </div>
     </div>
@@ -144,19 +145,19 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify }: {
       event.preventDefault();
       if (!busy && token.trim()) void change("save");
     }}>
-      <Input type="password" autoFocus autoComplete="off" disabled={busy} aria-label={"Bearer token for " + domain}
-        placeholder="Bearer token" maxLength={2048} value={token} onChange={e => setToken(e.target.value)} />
+      <Input type="password" autoFocus autoComplete="off" disabled={busy} aria-label={t("Bearer token for ") + domain}
+        placeholder={t("Bearer token")} maxLength={2048} value={token} onChange={e => setToken(e.target.value)} />
       <Button type="button" variant="ghost" disabled={busy} onClick={() => {
         setToken(""); setEditing(false); setError("");
-      }}>Cancel</Button>
-      <Button type="submit" disabled={busy || !token.trim()}>Save and allow</Button>
-      <small>Saved in your system credential store for this destination. Disconnect to remove it.</small>
+      }}>{t("Cancel")}</Button>
+      <Button type="submit" disabled={busy || !token.trim()}>{t("Save and allow")}</Button>
+      <small>{t("Saved in your system credential store for this destination. Disconnect to remove it.")}</small>
     </form>}
     {oauth && connected === false && !editing && <div className="plugin-row">
-      <span>Sign in via {new URL(oauth.authorizeUrl).hostname}
-        <small>Exchange at {new URL(oauth.tokenUrl).hostname} · {oauth.scopes.join(", ")}</small>
+      <span>{t("Sign in via")} {new URL(oauth.authorizeUrl).hostname}
+        <small>{t("Exchange at")} {new URL(oauth.tokenUrl).hostname} · {oauth.scopes.join(", ")}</small>
       </span>
-      <Button disabled={busy} onClick={() => void change("oauth")}>Sign in</Button>
+      <Button disabled={busy} onClick={() => void change("oauth")}>{t("Sign in")}</Button>
     </div>}
     {error && <Alert>{error}</Alert>}
   </div>;
@@ -185,23 +186,21 @@ function NotesFolder({ id }: { id: string }) {
     }
   }
   return <section className="plugin-section">
-    <h2 className="preferences-section-label">Notes folder</h2>
+    <h2 className="preferences-section-label">{t("Notes folder")}</h2>
     <div className="preference-card notes-folder">
       <div className="notes-folder-path">
         <FolderOpen size={17} aria-hidden="true" />
-        <span>{path ? displayPath(path) : "No folder connected"}</span>
+        <span>{path ? displayPath(path) : t("No folder connected")}</span>
       </div>
       <div className="notes-folder-actions">
         <Button disabled={busy} onClick={() => void change("choose")}>
-          <FolderInput size={14} /> {path ? "Change folder" : "Choose folder"}
+          <FolderInput size={14} /> {path ? t("Change folder") : t("Choose folder")}
         </Button>
         {path && <Button variant="ghost" disabled={busy} onClick={() => void change("disconnect")}>
-          <Unplug size={14} /> Disconnect
-        </Button>}
+          <Unplug size={14} /> {t("Disconnect")} </Button>}
       </div>
     </div>
-    <p className="plugin-section-hint">This plugin can read and edit Markdown in this folder and its subfolders.
-      {path && " Disconnecting leaves your files in place."}</p>
+    <p className="plugin-section-hint">{t("This plugin can read and edit Markdown in this folder and its subfolders.")} {path && " Disconnecting leaves your files in place."}</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

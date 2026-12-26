@@ -47,16 +47,23 @@ pub(crate) async fn run(app: &AppHandle, parent: Option<&WebviewWindow>) {
             let view_downloads = show_message(
                 app,
                 parent,
-                format!("Beam {version} is available. You’re running Beam {installed}."),
+                if crate::i18n::chinese() {
+                    format!("发现新版本 Beam {version}，当前版本为 {installed}。")
+                } else {
+                    format!("Beam {version} is available. You’re running Beam {installed}.")
+                },
                 MessageDialogKind::Info,
-                MessageDialogButtons::OkCancelCustom("View Downloads".into(), "Cancel".into()),
+                MessageDialogButtons::OkCancelCustom(
+                    crate::i18n::tr("View Downloads").into(),
+                    crate::i18n::tr("Cancel").into(),
+                ),
             )
             .await;
             if view_downloads && app.opener().open_url(DOWNLOAD_PAGE, None::<&str>).is_err() {
                 show_message(
                     app,
                     parent,
-                    format!("Couldn’t open the download page. Visit {DOWNLOAD_PAGE} to download Beam {version}."),
+                    if crate::i18n::chinese() { format!("无法打开下载页面。请前往 {DOWNLOAD_PAGE} 下载 Beam {version}。") } else { format!("Couldn’t open the download page. Visit {DOWNLOAD_PAGE} to download Beam {version}.") },
                     MessageDialogKind::Error,
                     MessageDialogButtons::Ok,
                 )
@@ -67,7 +74,11 @@ pub(crate) async fn run(app: &AppHandle, parent: Option<&WebviewWindow>) {
             show_message(
                 app,
                 parent,
-                format!("Beam is up to date. You’re running Beam {installed}."),
+                if crate::i18n::chinese() {
+                    format!("已是最新版本 Beam {installed}。")
+                } else {
+                    format!("Beam is up to date. You’re running Beam {installed}.")
+                },
                 MessageDialogKind::Info,
                 MessageDialogButtons::Ok,
             )
@@ -78,7 +89,7 @@ pub(crate) async fn run(app: &AppHandle, parent: Option<&WebviewWindow>) {
             show_message(
                 app,
                 parent,
-                "Couldn’t check for updates. Try again in a moment.",
+                crate::i18n::tr("Couldn’t check for updates. Try again in a moment."),
                 MessageDialogKind::Error,
                 MessageDialogButtons::Ok,
             )

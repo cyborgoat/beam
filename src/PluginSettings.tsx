@@ -1,3 +1,4 @@
+import { t, label as uiLabel } from "./i18n.ts";
 import { endpointBase } from "./plugins/endpoint";
 import { PluginGallery } from "../packages/plugin-gallery";
 import { Tabs } from "@base-ui/react/tabs";
@@ -34,7 +35,7 @@ import { WebPages } from "./ai/WebPages";
 import { AgentSettings, AgentTools } from "./ai/AgentSettings";
 
 function sourceLabel(module: ModuleInfo): string {
-  return module.source === "user" ? "Installed Plugin" : "Built-in";
+  return module.source === "user" ? t("Installed Plugin") : t("Built-in");
 }
 
 type Entry = CatalogPlugin_Serialize;
@@ -42,13 +43,13 @@ type Entry = CatalogPlugin_Serialize;
 function PluginIssue({ state, id }: { state: State; id?: string }) {
   return <>
     {state.error && <Alert>{state.error}
-      <Button variant="ghost" onClick={() => state.setError("")}>Dismiss</Button>
+      <Button variant="ghost" onClick={() => state.setError("")}>{t("Dismiss")}</Button>
     </Alert>}
     {state.transfers.map(({ entry, progress }) => progress.stage === "failed" && (!id || id === entry.id) &&
       <Alert key={entry.id}>{progress.message}
         <Button variant="ghost" disabled={!state.canDownload(entry.id)}
-          onClick={() => void state.installFromCatalog(entry)}>Retry</Button>
-        <Button variant="ghost" onClick={() => state.dismissTransfer(entry.id)}>Dismiss</Button>
+          onClick={() => void state.installFromCatalog(entry)}>{t("Retry")}</Button>
+        <Button variant="ghost" onClick={() => state.dismissTransfer(entry.id)}>{t("Dismiss")}</Button>
       </Alert>)}
   </>;
 }
@@ -56,8 +57,8 @@ function PluginIssue({ state, id }: { state: State; id?: string }) {
 const defaultRegistry = "https://beam.x21labs.com/plugins/catalog.json";
 
 const managementActions = [
-  { id: "reset", label: "Reset to Defaults", Icon: RotateCcw },
-  { id: "uninstall", label: "Uninstall", Icon: Trash2 },
+  { id: "reset", get label() { return t("Reset to Defaults"); }, Icon: RotateCcw },
+  { id: "uninstall", get label() { return t("Uninstall"); }, Icon: Trash2 },
 ] as const;
 
 type ManagementAction = typeof managementActions[number]["id"];
@@ -96,25 +97,25 @@ function ManagementDialog({ state, target, action, close, trigger, done }: {
     setPending(false);
     if (success) {
       close();
-      done(reset ? name + " defaults restored." : name + " uninstalled.");
+      done(reset ? t("{0} defaults restored.", name) : t("{0} uninstalled.", name));
     }
   }
   return <ConfirmDialog
-    title={reset ? `Reset ${name} to defaults?` : `Uninstall ${name}?`}
-    description={reset ? "This enables the plugin and restores its original settings and command aliases. Saved data and files are kept."
-      : "Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently."}
-    confirmLabel={reset ? "Reset to Defaults" : "Uninstall"}
+    title={reset ? t("Reset {0} to defaults?", name) : t("Uninstall {0}?", name)}
+    description={reset ? t("This enables the plugin and restores its original settings and command aliases. Saved data and files are kept.")
+      : t("Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently.")}
+    confirmLabel={reset ? t("Reset to Defaults") : t("Uninstall")}
     busy={busy} error={state.error} returnFocus={trigger} onCancel={() => { close(); state.setError(""); }}
     onConfirm={() => void confirm()}>
-    {action === "uninstall" && <div className="plugin-purge-option"><span>Also delete saved data</span>
-      <Switch aria-label="Also delete saved data" checked={purge} disabled={busy} onCheckedChange={setPurge} />
+    {action === "uninstall" && <div className="plugin-purge-option"><span>{t("Also delete saved data")}</span>
+      <Switch aria-label={t("Also delete saved data")} checked={purge} disabled={busy} onCheckedChange={setPurge} />
     </div>}
   </ConfirmDialog>;
 }
 
 function PermissionChanges({ local, entry }: { local: ModuleInfo; entry: Entry }) {
   const added = entry.permissions.filter(permission => !local.permissions.includes(permission));
-  return added.length ? <small className="permission-changes">New access · {added.map(permissionName).join(", ")}</small> : null;
+  return added.length ? <small className="permission-changes">{t("New access ·")} {added.map(permissionName).join(", ")}</small> : null;
 }
 
 function InstalledRow({ item, state, update, open, ask }: {
@@ -133,27 +134,27 @@ function InstalledRow({ item, state, update, open, ask }: {
     <button className="manager-summary" data-plugin-row={item.id} onClick={() => open(false)} title={item.description}>
       <PluginIcon icon={item.icon} pluginId={item.id} />
       <span><strong>{item.name}</strong>{" "}
-        {builtIn ? <Badge>Built-in</Badge> : <small>v{item.version}{update && " → v" + update.version}</small>}
-        {item.permissions.includes("search:live") && <small> · Live search {item.live_access ? "allowed" : "off"}</small>}
+        {builtIn ? <Badge>{t("Built-in")}</Badge> : <small>v{item.version}{update && " → v" + update.version}</small>}
+        {item.permissions.includes("search:live") && <small> {t("· Live search")} {item.live_access ? "allowed" : "off"}</small>}
         {update && <PermissionChanges local={item} entry={update}/>}
       </span>
     </button>
-    {update && <Button className="plugin-update" disabled={saving || !state.canDownload(item.id)} title={"Update to v" + update.version}
-      aria-label={`Update ${item.name} to ${update.version}`} onClick={() => void state.installFromCatalog(update)}>Update</Button>}
+    {update && <Button className="plugin-update" disabled={saving || !state.canDownload(item.id)} title={t("Update to v") + update.version}
+      aria-label={t("Update {0} to {1}", item.name, update.version)} onClick={() => void state.installFromCatalog(update)}>{t("Update")}</Button>}
     {conflict && <Button variant="ghost" disabled={busy} title={conflict.issue}
-      onClick={() => open(true)}>Fix alias</Button>}
-    <Switch checked={item.enabled} aria-label={"Enable " + item.name} disabled={busy}
+      onClick={() => open(true)}>{t("Fix alias")}</Button>}
+    <Switch checked={item.enabled} aria-label={t("Enable ") + item.name} disabled={busy}
       onCheckedChange={async enabled => {
         if (enabled && conflict) return open(true);
         setSaving(true);
         await state.update({ kind: "toggle", id: item.id, enabled });
         setSaving(false);
       }} />
-    <OverflowMenu trigger={trigger} label={"Manage " + item.name} disabled={busy}>
-      <MenuItem onClick={() => open(true)}><Settings2 size={14}/> Settings</MenuItem>
+    <OverflowMenu trigger={trigger} label={t("Manage ") + item.name} disabled={busy}>
+      <MenuItem onClick={() => open(true)}><Settings2 size={14}/> {t("Settings")}</MenuItem>
       {item.live_access && <MenuItem onClick={() => void state.update({
         kind: "live_access", id: item.id, revision: item.plugin_revision, enabled: false,
-      })}>Turn off live search</MenuItem>}
+      })}>{t("Turn off live search")}</MenuItem>}
       {item.settings_action && <MenuItem disabled={!item.enabled}
         onClick={() => void openSettingsAction(state, item)}>
         <ArrowUpRight size={14}/> {item.settings_action.label}
@@ -308,30 +309,29 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
       openTools={openTools} configure={!browse || configure} back={() => { setSelected(undefined); if (!browse) onBrowse(); }}
       retain={() => setSelected(detail)} />;
   }
-  if (!browse) return <Button variant="ghost" onClick={onBrowse}>Plugins</Button>;
+  if (!browse) return <Button variant="ghost" onClick={onBrowse}>{t("Plugins")}</Button>;
   return <div className="plugin-page" ref={list}>
     <div className="preferences-header preferences-header-row plugin-header">
-      <h1>Plugins</h1>
+      <h1>{t("Plugins")}</h1>
       <div className="plugin-header-actions">
         <Button variant="ghost" disabled={pending} onClick={checkForUpdates}>
           <RefreshCw size={13} className={loading ? "spin" : undefined} />
-          {loading ? "Checking…" : "Check for Updates"}
+          {loading ? t("Checking…") : t("Check for Updates")}
         </Button>
         {remaining.length > 0 && <Button className="plugin-update-all" disabled={loading || state.batching}
-          onClick={() => updatePlugins(remaining)}>Update All ({remaining.length})</Button>}
+          onClick={() => updatePlugins(remaining)}>{t("Update All (")}{remaining.length})</Button>}
         <Button disabled={state.busy} onClick={() => void state.installFromFile()}>
-          <PackagePlus size={14} /> Install from File…
-        </Button>
+          <PackagePlus size={14} /> {t("Install from File…")} </Button>
       </div>
     </div>
     <Tabs.Root value={tab} onValueChange={value => { setTab(String(value)); setNotice(""); }}>
       <div className="manager-toolbar">
-        <Tabs.List aria-label="Plugin lists" className="manager-tabs">
-          <Tabs.Tab value="installed">Installed <span>{installedPlugins.length}</span></Tabs.Tab>
-          <Tabs.Tab value="registry">Registry</Tabs.Tab>
+        <Tabs.List aria-label={t("Plugin lists")} className="manager-tabs">
+          <Tabs.Tab value="installed">{t("Installed")} <span>{installedPlugins.length}</span></Tabs.Tab>
+          <Tabs.Tab value="registry">{t("Registry")}</Tabs.Tab>
         </Tabs.List>
         <label className="manager-search"><Search size={14}/>
-          <Input type="search" placeholder="Search plugins…" aria-label="Search plugins"
+          <Input type="search" placeholder={t("Search plugins…")} aria-label={t("Search plugins")}
             value={query} onChange={event => change({query: event.target.value})}
             onKeyDown={event => {
               if (event.nativeEvent.isComposing || !["ArrowDown", "Enter"].includes(event.key)) return;
@@ -343,33 +343,33 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
               }
             }}/>
         </label>
-        {!installed && <Button variant="ghost" disabled={state.busy} aria-label="Registry settings" title="Registry settings"
+        {!installed && <Button variant="ghost" disabled={state.busy} aria-label={t("Registry settings")} title={t("Registry settings")}
           onClick={() => setDraft(draft === undefined ? registry ?? "" : undefined)}><Settings2 size={15}/></Button>}
       </div>
       <div className="manager-filters">
-        <Select label="Plugin status" value={status} onChange={status => change({status})}
-          options={[unfiltered.status, "Updates", ...(installed ? ["Live access"] : ["Installed", "Not installed"]), "Enabled", "Disabled"]}/>
-        <Select label="Requested permission" value={permission} onChange={permission => change({permission})}
-          options={[unfiltered.permission, ...permissions]} renderOption={permissionName}/>
-        {filtered && <Button variant="ghost" onClick={() => change(unfiltered)}>Clear filters</Button>}
+        <Select label={t("Plugin status")} value={status} onChange={status => change({status})}
+          renderOption={uiLabel} options={[unfiltered.status, "Updates", ...(installed ? ["Live access"] : ["Installed", "Not installed"]), "Enabled", "Disabled"]}/>
+        <Select label={t("Requested permission")} value={permission} onChange={permission => change({permission})}
+          options={[unfiltered.permission, ...permissions]} renderOption={v => v === unfiltered.permission ? uiLabel(v) : permissionName(v)}/>
+        {filtered && <Button variant="ghost" onClick={() => change(unfiltered)}>{t("Clear filters")}</Button>}
       </div>
       {!dialog && <PluginIssue state={state}/>}
       {notice && <p role="status">{notice}</p>}
-      {error && <Alert>{error} <Button variant="ghost" disabled={pending} onClick={checkForUpdates}>Retry</Button></Alert>}
+      {error && <Alert>{error} <Button variant="ghost" disabled={pending} onClick={checkForUpdates}>{t("Retry")}</Button></Alert>}
       {checked && !state.busy && <p className="plugin-update-note" role="status">
-        {updates.size ? `${updates.size} update${updates.size === 1 ? "" : "s"} available` : "All plugins are up to date"}
+        {updates.size ? t(updates.size === 1 ? "{0} update available" : "{0} updates available", updates.size) : t("All plugins are up to date")}
       </p>}
       {state.summary && <div className="plugin-update-note">
         <div role="status">{state.summary.label}</div>
         {state.summary.failed.length > 0 && <>
           {state.summary.failed.map(item => <div key={item.id}><strong>{item.name}</strong> — {item.message}</div>)}
-          {!!retry.length && <Button disabled={loading || state.batching} onClick={() => updatePlugins(retry)}>Retry Failed</Button>}
-          <Button variant="ghost" onClick={state.clearSummary}>Dismiss</Button>
+          {!!retry.length && <Button disabled={loading || state.batching} onClick={() => updatePlugins(retry)}>{t("Retry Failed")}</Button>}
+          <Button variant="ghost" onClick={state.clearSummary}>{t("Dismiss")}</Button>
         </>}
       </div>}
       <Tabs.Panel value="installed">
-        {!state.settings && !state.error && <p>Loading installed plugins…</p>}
-        {state.settings && !localItems.length && <p>No matching installed plugins.</p>}
+        {!state.settings && !state.error && <p>{t("Loading installed plugins…")}</p>}
+        {state.settings && !localItems.length && <p>{t("No matching installed plugins.")}</p>}
         <div className="preference-card manager-list">{localItems.map(item =>
           <InstalledRow key={item.id} item={item} state={state}
             update={loading ? undefined : updates.get(item.id)}
@@ -381,7 +381,7 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
             }} />
         )}</div>
         {!!state.settings?.plugin_errors.length && <details className="plugin-load-issues">
-          <summary><TriangleAlert size={13}/> Plugin Load Issues ({state.settings.plugin_errors.length})</summary>
+          <summary><TriangleAlert size={13}/> {t("Plugin Load Issues (")}{state.settings.plugin_errors.length})</summary>
           <ul>{state.settings.plugin_errors.map(({folder,message}) =>
             <li key={folder}><strong>{folder}</strong> {message}</li>)}</ul>
         </details>}
@@ -389,18 +389,17 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
       <Tabs.Panel value="registry">
         {draft !== undefined && <div className="registry-controls">
         <form onSubmit={event => { event.preventDefault(); void saveRegistry(); }}>
-        <label>Plugin registry URL
-          <Input type="url" disabled={state.busy} autoFocus placeholder={defaultRegistry} value={draft}
+        <label>{t("Plugin registry URL")} <Input type="url" disabled={state.busy} autoFocus placeholder={defaultRegistry} value={draft}
             onChange={event => setDraft(event.target.value)} />
         </label>
-        <span>Leave blank to use the x21labs registry. Only use sources you trust.</span>
+        <span>{t("Leave blank to use the x21labs registry. Only use sources you trust.")}</span>
         <div className="plugin-actions">
-          <Button type="button" variant="ghost" onClick={() => setDraft(undefined)}>Cancel</Button>
-          <Button type="submit" disabled={pending}>Save</Button>
+          <Button type="button" variant="ghost" onClick={() => setDraft(undefined)}>{t("Cancel")}</Button>
+          <Button type="submit" disabled={pending}>{t("Save")}</Button>
         </div>
         </form></div>}
-        {loading && !catalog && <p>Loading registry…</p>}
-        {!loading && !error && !available.length && <p>{filtered ? "No matching plugins." : "No plugins in this registry."}</p>}
+        {loading && !catalog && <p>{t("Loading registry…")}</p>}
+        {!loading && !error && !available.length && <p>{filtered ? t("No matching plugins.") : t("No plugins in this registry.")}</p>}
         <div className="preference-card manager-list">{available.map(entry => {
           const local = byId.get(entry.id);
           const action = local ? updates.has(entry.id) ? "Update" : null : "Install";
@@ -412,7 +411,7 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
                 <small className="manager-description" title={entry.description}>{entry.description}</small></span>
             </button>
             {action ? <Button disabled={!state.canDownload(entry.id) || loading || !!error}
-              onClick={() => void state.installFromCatalog(entry)}>{action}</Button> : <small>Installed</small>}
+              onClick={() => void state.installFromCatalog(entry)}>{t(action)}</Button> : <small>{t("Installed")}</small>}
           </div>;
         })}</div>
       </Tabs.Panel>
@@ -465,7 +464,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
     const saved = await update({ kind: "set", id, profile_id: profileId, key: field.key, value });
     if (saved && profileId) {
       window.clearTimeout(toastTimer.current);
-      toastTimer.current = window.setTimeout(() => showToast("Profile updated"), 350);
+      toastTimer.current = window.setTimeout(() => showToast(t("Profile updated")), 350);
     }
   }
   const customProxy = fields.some(field => field.key === "network.proxy" && field.value === "Custom");
@@ -496,7 +495,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   const examples = featured
     ? [featured, ...catalogExamples.filter(item => item.input !== featured.input)]
     : catalogExamples.length ? catalogExamples : items.length
-      ? [{input: items[0].alias || items[0].shortcuts[0] || items[0].name, description: "Press Enter to open " + items[0].name + "."}]
+      ? [{input: items[0].alias || items[0].shortcuts[0] || items[0].name, description: t("Press Enter to open ") + items[0].name + "."}]
       : [];
 
   function navigateBack() {
@@ -511,14 +510,14 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
   }
   useFocusRecovery(true, () => null, handleBack, "escape");
   return <div className="plugin-page" onKeyDown={handleBack}>
-    {id !== AI_CHAT_ID && <Button variant="ghost" autoFocus onClick={navigateBack}><ChevronLeft size={14}/> Plugins</Button>}
+    {id !== AI_CHAT_ID && <Button variant="ghost" autoFocus onClick={navigateBack}><ChevronLeft size={14}/> {t("Plugins")}</Button>}
     <header className="showcase-header">
       <PluginIcon icon={icon} pluginId={id} />
       <div>
         <div className="plugin-page-meta">
           <h1>{name}</h1>
           {module && <Badge accent={module.enabled}>{sourceLabel(module)}</Badge>}
-          {module && !module.enabled && <span>Disabled</span>}
+          {module && !module.enabled && <span>{t("Disabled")}</span>}
           <span>v{version}</span>
         </div>
         <p>{description}</p>
@@ -527,40 +526,40 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {canInstall && <Button disabled={!state.canDownload(id)} onClick={() => {
         setNotice("");
         void state.installFromCatalog(entry);
-      }}><CloudDownload size={14} />{module ? "Update to v" + entry.version : "Install"}</Button>}
+      }}><CloudDownload size={14} />{module ? t("Update to v") + entry.version : t("Install")}</Button>}
     </header>
     <DownloadStatus transfers={state.transfers.filter(t => t.entry.id === id)}/>
     {notice && <p role="status">{notice}</p>}
     {!action && !creating && !firstProfile && <PluginIssue state={state} id={id}/>}
     {conflict && tab !== "commands" && <Alert>{conflict.issue}
-      <Button variant="ghost" onClick={() => setTab("commands")}>Edit alias</Button>
+      <Button variant="ghost" onClick={() => setTab("commands")}>{t("Edit alias")}</Button>
     </Alert>}
     {module && <div className="showcase-tabs">
-      <button aria-pressed={showOverview} onClick={() => setTab("overview")}>Overview</button>
-      {module.commands.length > 0 && <button aria-pressed={tab === "commands"} onClick={() => setTab("commands")}>Commands</button>}
-      <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>Settings</button>
-      {id === AI_CHAT_ID && <button aria-pressed={tab === "tools"} onClick={() => setTab("tools")}>Tools</button>}
-      {id === AI_CHAT_ID && <button aria-pressed={tab === "web"} onClick={() => setTab("web")}>Web Pages</button>}
+      <button aria-pressed={showOverview} onClick={() => setTab("overview")}>{t("Overview")}</button>
+      {module.commands.length > 0 && <button aria-pressed={tab === "commands"} onClick={() => setTab("commands")}>{t("Commands")}</button>}
+      <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>{t("Settings")}</button>
+      {id === AI_CHAT_ID && <button aria-pressed={tab === "tools"} onClick={() => setTab("tools")}>{t("Tools")}</button>}
+      {id === AI_CHAT_ID && <button aria-pressed={tab === "web"} onClick={() => setTab("web")}>{t("Web Pages")}</button>}
     </div>}
     {showOverview ? <>
       <PluginGallery previews={(showcase?.previews.length ? showcase.previews : entry?.previews ?? [])} classes={{
         gallery: "showcase-gallery", frame: "showcase-frame", options: "showcase-options",
       }}/>
       {(module && !module.enabled
-        ? <p className="plugin-about">Enable {name} in Settings to try it in Beam.</p>
+        ? <p className="plugin-about">{t("Enable")} {name} {t("in Settings to try it in Beam.")}</p>
         : <CommandHints examples={examples} installed={!!module} />)}
       {module && !firstProfile && visible.length > 0 && <section className="plugin-section">
         <div className="scope-section-header">
-          <h2 className="preferences-section-label">Customization</h2>
+          <h2 className="preferences-section-label">{t("Customization")}</h2>
           <button className="text-button" onClick={event => {
             event.currentTarget.closest(".preferences-content")?.scrollTo(0, 0);
             setTab("settings");
-          }}>Edit Settings →</button>
+          }}>{t("Edit Settings →")}</button>
         </div>
         <div className="preference-card">{visible.map(({ key, label, value, control }) =>
           <div className="plugin-row" key={key}>
             <span>{label}</span>
-            <span className="plugin-setting-value">{control.kind === "toggle" ? (value === "true" ? "On" : "Off")
+            <span className="plugin-setting-value">{control.kind === "toggle" ? (value === "true" ? t("On") : t("Off"))
               : control.kind === "endpoint" && profile ? endpointBase(value, profile.endpoint_suffix) : value}</span>
           </div>
         )}</div>
@@ -568,11 +567,11 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {showcase?.about && <p className="plugin-about">{showcase.about}</p>}
       {(items.length > 1 || items[0]?.shortcuts.length > 0) && <section className="plugin-section">
         <div className="scope-section-header">
-          <h2 className="preferences-section-label">Commands</h2>
+          <h2 className="preferences-section-label">{t("Commands")}</h2>
           {module && <button className="text-button" onClick={event => {
             event.currentTarget.closest(".preferences-content")?.scrollTo(0, 0);
             setTab("commands");
-          }}>Edit Commands →</button>}
+          }}>{t("Edit Commands →")}</button>}
         </div>
         <div className="preference-card">{items.map(item => <div key={item.name} className="plugin-row command-info">
           <span>{item.name}<small>{item.subtitle}</small></span>
@@ -582,17 +581,17 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       </section>}
       <Permissions permissions={permissions} update={module && canInstall ? entry?.permissions : undefined}/>
     </> : tab === "web" ? <WebPages/> : tab === "tools" ? <AgentTools enabled={module.enabled}/> : tab === "commands" ? <CommandAliases state={state} module={module} /> : <>
-      <div className="preference-card"><div className="plugin-row"><span>Enable {name}</span>
-        <Switch aria-label={"Enable " + name} checked={module.enabled} disabled={busy || creating || !!conflict}
+      <div className="preference-card"><div className="plugin-row"><span>{t("Enable")} {name}</span>
+        <Switch aria-label={t("Enable ") + name} checked={module.enabled} disabled={busy || creating || !!conflict}
           onCheckedChange={enabled => void update({ kind: "toggle", id, enabled })} />
       </div></div>
       {module.permissions.includes("search:live") && <section className="plugin-section">
         <div className="preference-card"><div className="plugin-row">
-          <span>Allow live search</span>
-          <Switch aria-label={"Allow live search for " + name} checked={module.live_access} disabled={busy}
+          <span>{t("Allow live search")}</span>
+          <Switch aria-label={t("Allow live search for ") + name} checked={module.live_access} disabled={busy}
             onCheckedChange={enabled => void update({ kind: "live_access", id, revision: module.plugin_revision, enabled })}/>
         </div></div>
-        <p className="plugin-section-hint">Allow {name} to read everything you type in the launcher’s main search box, including private text. You can turn this off at any time.</p>
+        <p className="plugin-section-hint">{t("Allow")} {name} {t("to read everything you type in the launcher’s main search box, including private text. You can turn this off at any time.")}</p>
       </section>}
       {module.enabled && module.settings_view && <SettingsView exit={back} backRef={embeddedBack} key={resetVersion} module={module} notify={notify}/>}
       {profileField && profile && !firstProfile && <ConnectionProfiles id={id} state={state} label={profileField.group} profile={profile} notify={notify}
@@ -600,7 +599,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       {(creating || firstProfile) && profile ? <NewProfile module={module} profile={profile} state={state} onClose={saved => {
         setCreating(false);
         state.setError("");
-        if (saved) notify("Profile created");
+        if (saved) notify(t("Profile created"));
       }}/> : <>
       {groups.map(group => (
         <Fragment key={group}>
@@ -628,10 +627,10 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
       </>}
       {id === AI_CHAT_ID && <AgentSettings enabled={module.enabled} />}
       {module.settings_action && <section className="plugin-section">
-        <h2 className="preferences-section-label">Plugin Action</h2>
+        <h2 className="preferences-section-label">{t("Plugin Action")}</h2>
         <div className="preference-card">
           <div className="plugin-row">
-            <span>{module.enabled ? module.settings_action.description : "Enable this plugin to open its action."}</span>
+            <span>{module.enabled ? module.settings_action.description : t("Enable this plugin to open its action.")}</span>
             <Button disabled={busy || !module.enabled} onClick={() => void openSettingsAction(state, module)}>
               {module.settings_action.label} <ArrowUpRight size={14} aria-hidden="true" />
             </Button>
@@ -639,7 +638,7 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </div>
       </section>}
       <section className="plugin-section">
-        <h2 className="preferences-section-label">Management</h2>
+        <h2 className="preferences-section-label">{t("Management")}</h2>
         <div className="preference-card plugin-management">
           {actionsForPlugin(module).map(({ id, label, Icon }) => (
             <Button key={id} variant="ghost" className="plugin-row" data-action={id} disabled={busy}

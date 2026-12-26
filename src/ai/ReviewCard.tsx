@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useState } from "react";
 import { ArrowRight, ChevronRight, Circle, CircleCheck, TriangleAlert } from "lucide-react";
 import type { ReviewSection, ToolReview } from "@beam/plugin-sdk";
@@ -8,16 +9,16 @@ function TextPreview({ value }: { value: string }) {
   const [full, setFull] = useState(false);
   const preview = value.split("\n", 5).join("\n").slice(0, 320);
   return <div className="review-text">
-    <div dir="auto">{full ? value : preview || "Empty"}{!full && preview.length < value.length && "…"}</div>
+    <div dir="auto">{full ? value : preview || t("Empty")}{!full && preview.length < value.length && "…"}</div>
     {preview.length < value.length && <button type="button" aria-expanded={full}
-      onClick={() => setFull(!full)}>{full ? "Show less" : "Show full content"}</button>}
+      onClick={() => setFull(!full)}>{full ? t("Show less") : t("Show full content")}</button>}
   </div>;
 }
 
 function Tags({ values }: { values: string[] }) {
   return values.length ? <span className="review-tags">
     {values.map((tag, index) => <span key={index} dir="auto">{tag}</span>)}
-  </span> : <span>None</span>;
+  </span> : <span>{t("None")}</span>;
 }
 
 function Section({ section }: { section: ReviewSection }) {
@@ -26,24 +27,24 @@ function Section({ section }: { section: ReviewSection }) {
       return <dl className="review-fields">{section.fields.map((field, i) => <div key={i}>
         <dt>{field.label}</dt>
         <dd>{field.previous !== undefined && <>
-          <span className="review-previous"><span className="sr-only">Before </span>{field.previous || "None"}</span>
-          <ArrowRight size={13} aria-hidden /><span className="sr-only">After </span>
-        </>}<span className={field.color && "ext-text-" + field.color} dir="auto">{field.value || "None"}</span></dd>
+          <span className="review-previous"><span className="sr-only">{t("Before")} </span>{field.previous || t("None")}</span>
+          <ArrowRight size={13} aria-hidden /><span className="sr-only">{t("After")} </span>
+        </>}<span className={field.color && "ext-text-" + field.color} dir="auto">{field.value || t("None")}</span></dd>
       </div>)}</dl>;
     case "text":
       return <>
         {section.previous !== undefined && <>
-          <div className="review-caption">Before</div>
+          <div className="review-caption">{t("Before")}</div>
           <TextPreview value={section.previous} />
-          <div className="review-caption">After</div>
+          <div className="review-caption">{t("After")}</div>
         </>}
         <TextPreview value={section.value} />
       </>;
     case "tags":
       return <div className="review-tag-change">
         {section.previous && <>
-          <span className="sr-only">Before </span><Tags values={section.previous} />
-          <ArrowRight size={13} aria-hidden /><span className="sr-only">After </span>
+          <span className="sr-only">{t("Before")} </span><Tags values={section.previous} />
+          <ArrowRight size={13} aria-hidden /><span className="sr-only">{t("After")} </span>
         </>}
         <Tags values={section.values} />
       </div>;
@@ -51,7 +52,7 @@ function Section({ section }: { section: ReviewSection }) {
       return <ul className="review-list">{section.items.map((item, i) => {
         const Mark = item.checked ? CircleCheck : Circle;
         return <li key={i}>{item.checked === undefined ? <span aria-hidden>•</span> : <>
-          <Mark size={13} aria-hidden /><span className="sr-only">{item.checked ? "Checked " : "Unchecked "}</span>
+          <Mark size={13} aria-hidden /><span className="sr-only">{item.checked ? t("Checked ") : t("Unchecked ")}</span>
         </>}<span dir="auto">{item.label}</span></li>;
       })}</ul>;
   }

@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import type { TableView } from "@beam/plugin-sdk";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "../../ui/controls";
@@ -24,7 +25,7 @@ export default function TableBody({ view, page, selectedIndex, select, run }: {
         <thead><tr>{view.columns.map(c => <th key={c.id} style={{ textAlign: c.align, minWidth: c.width }}
           aria-sort={page.sort?.id !== c.id ? "none" : page.sort.desc ? "descending" : "ascending"}>
           <button onClick={() => page.order(c.id)}>{c.label} {page.sort?.id === c.id && (page.sort.desc ? "↓" : "↑")}</button>
-        </th>)}{trends && <th>Trend</th>}</tr></thead>
+        </th>)}{trends && <th>{t("Trend")}</th>}</tr></thead>
         <tbody>{page.rows.map((row, index) => <tr key={row.id} data-list-id={row.id} aria-current={index === selectedIndex}
           id={"beam-ext-option-" + index} onClick={() => select(row.id)}
           onDoubleClick={() => {
@@ -39,9 +40,9 @@ export default function TableBody({ view, page, selectedIndex, select, run }: {
       </table>
     </div>
     {page.count > 1 && <div className="ext-pagination">
-      <Button aria-label="Previous page" disabled={!page.index} onClick={() => page.go(page.index - 1)}><ChevronLeft size={14} /></Button>
+      <Button aria-label={t("Previous page")} disabled={!page.index} onClick={() => page.go(page.index - 1)}><ChevronLeft size={14} /></Button>
       {page.index + 1} / {page.count}
-      <Button aria-label="Next page" disabled={page.index + 1 === page.count} onClick={() => page.go(page.index + 1)}><ChevronRight size={14} /></Button>
+      <Button aria-label={t("Next page")} disabled={page.index + 1 === page.count} onClick={() => page.go(page.index + 1)}><ChevronRight size={14} /></Button>
     </div>}
   </>;
 }

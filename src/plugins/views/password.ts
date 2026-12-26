@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 export const groups = {
   Uppercase: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
   Lowercase: "abcdefghijklmnopqrstuvwxyz",
@@ -14,7 +15,7 @@ function randomIndex(limit: number) {
 
 export function generatePassword(length: number, enabled: (keyof typeof groups)[], exclude: boolean) {
   if (!Number.isInteger(length) || length < 8 || length > 128 || !enabled.length || enabled.length > 4) {
-    throw Error("Invalid password options.");
+    throw Error(t("Invalid password options."));
   }
   const alphabets = enabled.map(key => exclude ? groups[key].replace(/[Il1O0o]/g, "") : groups[key]);
   const pool = alphabets.join("");

@@ -1,3 +1,4 @@
+import { t, locale } from "../../i18n.ts";
 import { Popover } from "@base-ui/react/popover";
 import type { ActionPanelEntry } from "../../ActionPanel";
 import type { Drafts } from "../../ai/chatDraft";
@@ -9,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { Button, ConfirmDialog, Input, MenuItem, OverflowMenu } from "../../ui/controls";
 import type { Dispatch, Run } from "../components/ViewTools";
 
-const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const date = () => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export type ChatMenu = "actions" | "history" | null;
 
@@ -18,7 +19,7 @@ export function beamChatActions({ sessions, drafts, dispatch, setMenu, detach, s
   detach?: () => void; settings: () => void;
 }): ActionPanelEntry[] {
   const entries: ActionPanelEntry[] = [{
-    id: "new", label: "New Chat", icon: SquarePen, group: 0,
+    id: "new", label: t("New Chat"), icon: SquarePen, group: 0,
     run: () => {
       setMenu(null);
       // Only the host knows which blank conversations already have unsent drafts.
@@ -27,18 +28,18 @@ export function beamChatActions({ sessions, drafts, dispatch, setMenu, detach, s
     },
   }];
   if (sessions) entries.push({
-    id: "history", label: "Chat History", icon: HistoryIcon, group: 0,
+    id: "history", label: t("Chat History"), icon: HistoryIcon, group: 0,
     run: () => {
       dispatch({ type: "action", actionId: "history" });
       setMenu("history");
     },
   });
   if (detach) entries.push({
-    id: "detach", label: "Open in Separate Window", icon: ExternalLink, group: 1, keybinding: "mod+shift+Enter",
+    id: "detach", label: t("Open in Separate Window"), icon: ExternalLink, group: 1, keybinding: "mod+shift+Enter",
     run: () => { setMenu(null); detach(); },
   });
   entries.push({
-    id: "settings", label: "Beam AI Settings…", icon: Settings, group: 2,
+    id: "settings", label: t("Beam AI Settings…"), icon: Settings, group: 2,
     run: () => { setMenu(null); settings(); },
   });
   return entries;
@@ -137,30 +138,29 @@ export function History({ sessions, dispatch, inlineDrafts, anchor, open, onClos
         <Popover.Positioner anchor={anchor} align="end" side="bottom" sideOffset={5} className="ext-chat-position">
           <Popover.Popup finalFocus={batch ? false : anchor} className="ext-chat-popover ext-chat-history">
             <div className="ext-history-heading">
-              <Popover.Title>Chat history</Popover.Title>
+              <Popover.Title>{t("Chat history")}</Popover.Title>
               {scope && <button type="button" className="toolbar-button" disabled={!selection && !selectable.length}
-                onClick={() => setSelection(selection ? undefined : new Set())}>{selection ? "Cancel" : "Select"}</button>}
+                onClick={() => setSelection(selection ? undefined : new Set())}>{selection ? t("Cancel") : t("Select")}</button>}
             </div>
             <div className="ext-history-filters">
-              <button aria-pressed={!archived} onClick={() => { setArchived(false); setSelection(undefined); }}>Recent</button>
-              <button aria-pressed={archived} onClick={() => { setArchived(true); setSelection(undefined); }}>Archived</button>
+              <button aria-pressed={!archived} onClick={() => { setArchived(false); setSelection(undefined); }}>{t("Recent")}</button>
+              <button aria-pressed={archived} onClick={() => { setArchived(true); setSelection(undefined); }}>{t("Archived")}</button>
             </div>
             {selection && <div className="ext-history-select">
-              <label title="Pinned chats must be selected individually">
+              <label title={t("Pinned chats must be selected individually")}>
                 <input type="checkbox" checked={all} disabled={!unpinned.length}
-                  onChange={e => toggle(unpinned.map(item => item.id), e.target.checked)} /> Select All
-              </label>
-              <span aria-live="polite">{selected.length} selected</span>
+                  onChange={e => toggle(unpinned.map(item => item.id), e.target.checked)} /> {t("Select All")} </label>
+              <span aria-live="polite">{selected.length} {t("selected")}</span>
             </div>}
             {error && !batch && <div role="alert" className="ext-history-error">{error}</div>}
             <div className="ext-history-list" key={String(archived)}>
-              {!items.length && <p>{archived ? "No archived chats" : "No saved chats yet"}</p>}
+              {!items.length && <p>{archived ? t("No archived chats") : t("No saved chats yet")}</p>}
               {items.map(item => {
                 const label = (!item.updatedAt && inlineDrafts?.get(item.id)?.text.trim()) || item.title;
                 const PinIcon = item.pinned ? PinOff : Pin;
                 const content = <>
                   <span dir="auto">{label}</span>
-                  <small>{archived && !selection ? "Restore · " : ""}{item.updatedAt ? date.format(activity(item)) : "Unsent"}</small>
+                  <small>{archived && !selection ? t("Restore · ") : ""}{item.updatedAt ? date().format(activity(item)) : t("Unsent")}</small>
                 </>;
                 return <div key={item.id} className="ext-history-row">
                   {selection ? <label className="ext-history-check">
@@ -169,49 +169,46 @@ export function History({ sessions, dispatch, inlineDrafts, anchor, open, onClos
                     <span className="ext-history-open">{content}</span>
                   </label> : <button className="ext-history-open" title={item.title}
                     onClick={() => choose(archived ? sessions.restore : sessions.select, item)}>{content}</button>}
-                  {item.pinned && <Pin size={13} aria-label="Pinned" />}
-                  {item.busy && <LoaderCircle size={13} className="spin" aria-label="Generating" />}
-                  {item.id === sessions.activeId && <Check size={14} aria-label="Current chat" />}
-                  {!selection && !!item.updatedAt && <OverflowMenu label={"Manage chat “" + item.title + "”"}>
+                  {item.pinned && <Pin size={13} aria-label={t("Pinned")} />}
+                  {item.busy && <LoaderCircle size={13} className="spin" aria-label={t("Generating")} />}
+                  {item.id === sessions.activeId && <Check size={14} aria-label={t("Current chat")} />}
+                  {!selection && !!item.updatedAt && <OverflowMenu label={t("Manage chat “") + item.title + "”"}>
                     {scope && <MenuItem onClick={() => dispatch({ type: "action", actionId: item.pinned ? "unpin" : "pin", itemId: item.id })}>
-                      <PinIcon size={14} /> {item.pinned ? "Unpin" : "Pin"}
+                      <PinIcon size={14} /> {item.pinned ? t("Unpin") : t("Pin")}
                     </MenuItem>}
                     {rename && <MenuItem onClick={() => choose(rename, item)}>
-                      <Pencil size={14} /> Rename
-                    </MenuItem>}
+                      <Pencil size={14} /> {t("Rename")} </MenuItem>}
                     <MenuItem onClick={() => choose(move, item)}>
-                      <Move size={14} /> {archived ? "Restore" : "Archive"}
+                      <Move size={14} /> {archived ? t("Restore") : t("Archive")}
                     </MenuItem>
                     <MenuItem className="danger" disabled={!!scope && !eligible(item)} onClick={() => choose(sessions.delete, item)}>
-                      <Trash2 size={14} /> Delete
-                    </MenuItem>
+                      <Trash2 size={14} /> {t("Delete")} </MenuItem>
                   </OverflowMenu>}
                 </div>;
               })}
             </div>
             {selection && <div className="ext-history-delete">
               <Button variant="destructive" disabled={!selected.length} onClick={() => { setError(""); setBatch(selected); }}>
-                <Trash2 size={14} /> Delete Selected
-              </Button>
+                <Trash2 size={14} /> {t("Delete Selected")} </Button>
             </div>}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
-    {batch && <ConfirmDialog title={batch.length === 1 ? "Delete chat?" : "Delete " + batch.length + " chats?"}
-      description={(batch.length === 1 ? "“" + batch[0].title + "” will be permanently deleted." : "These chats will be permanently deleted from this profile.") +
-        (batch.some(item => item.pinned) ? " Your selection includes pinned chats." : "") + " This cannot be undone."}
-      confirmLabel={batch.length === 1 ? "Delete" : "Delete Selected"} busy={busy} error={error}
+    {batch && <ConfirmDialog title={batch.length === 1 ? t("Delete chat?") : t("Delete {0} chats?", batch.length)}
+      description={(batch.length === 1 ? t("“{0}” will be permanently deleted.", batch[0].title) : t("These chats will be permanently deleted from this profile.")) +
+        (batch.some(item => item.pinned) ? t(" Your selection includes pinned chats.") : "") + " " + t("This cannot be undone.")}
+      confirmLabel={batch.length === 1 ? t("Delete") : t("Delete Selected")} busy={busy} error={error}
       onCancel={() => { setBatch(undefined); setError(""); }} onConfirm={() => void remove()} />}
     {edit && <ConfirmDialog
-      title={renaming ? "Rename chat" : edit.action.confirmation?.title ?? "Delete chat?"}
-      description={renaming ? "Choose a title for this conversation."
-        : "“" + edit.item.title + "” — " + (edit.action.confirmation?.description ?? "This cannot be undone.")}
-      neutral={renaming} confirmLabel={renaming ? "Save" : edit.action.confirmation?.confirmLabel ?? "Delete"}
+      title={renaming ? t("Rename chat") : edit.action.confirmation?.title ?? t("Delete chat?")}
+      description={renaming ? t("Choose a title for this conversation.")
+        : "“" + edit.item.title + "” — " + (edit.action.confirmation?.description ?? t("This cannot be undone."))}
+      neutral={renaming} confirmLabel={renaming ? t("Save") : edit.action.confirmation?.confirmLabel ?? t("Delete")}
       initialFocus={renaming ? input : undefined} returnFocus={anchor}
       confirmDisabled={renaming && (!title.trim() || title.trim() === edit.item.title)}
       onCancel={() => setEdit(undefined)} onConfirm={confirm}>
-      {renaming && <Input ref={input} className="ext-history-title" aria-label="Chat title"
+      {renaming && <Input ref={input} className="ext-history-title" aria-label={t("Chat title")}
         maxLength={100} value={title} onChange={event => setTitle(event.target.value)}
         onFocus={event => event.currentTarget.select()} />}
     </ConfirmDialog>}
@@ -226,7 +223,7 @@ export function SessionTabs({ sessions, run }: { sessions: ChatSessions; run: Ru
   }, [sessions.activeId, tabs.length]);
 
   if (tabs.length === 0 || (tabs.length === 1 && !tabs[0].updatedAt)) return null;
-  return <nav className="ext-session-tabs" aria-label="Open chats" onWheel={event => {
+  return <nav className="ext-session-tabs" aria-label={t("Open chats")} onWheel={event => {
     if (!event.deltaX && !event.shiftKey) event.currentTarget.scrollLeft += event.deltaY;
   }}>
     {tabs.map(item => {

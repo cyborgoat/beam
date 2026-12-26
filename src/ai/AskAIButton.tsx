@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { ArrowRightToLine, LoaderCircle } from "lucide-react";
 import { formatShortcut, mac } from "../shortcuts";
 import "./askAI.css";
@@ -14,7 +15,7 @@ export function AskAIButton({ onClick, expanded, busy, disabled }: {
   const shortcut = launcher ? "Tab" : formatShortcut(askShortcut);
   return <button type="button" className="ask-ai-button" aria-expanded={expanded}
     aria-keyshortcuts={launcher ? "Tab" : mac ? "Meta+J" : "Control+J"}
-    disabled={disabled} title={(expanded ? "Collapse Quick AI" : "Quick AI") + " · " + shortcut}
+    disabled={disabled} title={(expanded ? t("Collapse Quick AI") : "Quick AI") + " · " + shortcut}
     onMouseDown={event => event.preventDefault()} onClick={onClick}>
     {busy && <LoaderCircle size={14} className="spin" aria-hidden="true" />}
     Quick AI

@@ -33,13 +33,13 @@ fn collapsed(window: &WebviewWindow) -> tauri::Result<bool> {
 
 pub struct TrayItem(pub tauri::menu::MenuItem<tauri::Wry>);
 
-pub(super) fn notify(app: &AppHandle) {
+pub(crate) fn notify(app: &AppHandle) {
     let hidden = HIDDEN.load(Ordering::Relaxed);
     if let Some(item) = app.try_state::<TrayItem>() {
         let _ = item.0.set_text(if hidden {
-            "Show Widgets"
+            crate::i18n::tr("Show Widgets")
         } else {
-            "Hide Widgets"
+            crate::i18n::tr("Hide Widgets")
         });
     }
     let _ = app.emit("beam://widgets-changed", ());

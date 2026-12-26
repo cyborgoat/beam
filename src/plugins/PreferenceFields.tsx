@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useState } from "react";
 import type { Field } from "../bindings";
 import { Input, Select, Switch } from "../ui/controls";
@@ -52,7 +53,7 @@ export function BaseUrl({ field, suffix, save, disabled }: {
           if (event.key === "Escape") { event.preventDefault(); setDraft(undefined); }
         }}/>
     </label>
-    {rejected && <small role="alert">Invalid URL. Beam kept the previous address.</small>}
+    {rejected && <small role="alert">{t("Invalid URL. Beam kept the previous address.")}</small>}
   </div>;
 }
 
@@ -61,9 +62,9 @@ export function Setting({ field, save, disabled }: { field: Field; save: (value:
   return (
     <div className="plugin-row" data-endpoint={control.kind === "endpoint" || control.kind === "proxy" || undefined}>
       <span>{label}
-        {control.kind === "endpoint" && <small>Use the complete URL. HTTP sends messages and API keys without encryption.</small>}
-        {control.kind === "proxy" && <small>Use HTTP or HTTPS without credentials. Local loopback requests always connect directly.</small>}
-        {field.key === "network.proxy" && <small>Automatic uses system settings. Direct bypasses proxies.</small>}
+        {control.kind === "endpoint" && <small>{t("Use the complete URL. HTTP sends messages and API keys without encryption.")}</small>}
+        {control.kind === "proxy" && <small>{t("Use HTTP or HTTPS without credentials. Local loopback requests always connect directly.")}</small>}
+        {field.key === "network.proxy" && <small>{t("Automatic uses system settings. Direct bypasses proxies.")}</small>}
       </span>
       {control.kind === "toggle" ?
         <Switch aria-label={label} checked={value === "true"} disabled={disabled}

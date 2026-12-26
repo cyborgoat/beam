@@ -7,6 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension, Result, Transaction};
 
 use crate::{
     core::search::{ItemKind, ItemRecord, SearchFilters},
+    i18n::Language,
     preferences::Appearance,
     terminal::TerminalId,
 };
@@ -126,6 +127,7 @@ impl Database {
              );
              CREATE TABLE IF NOT EXISTS preferences (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
+                language TEXT NOT NULL DEFAULT 'system',
                 appearance TEXT NOT NULL CHECK (appearance IN ('dark', 'light', 'system')),
                 shortcut TEXT,
                 include_applications INTEGER NOT NULL DEFAULT 1,
@@ -150,6 +152,11 @@ impl Database {
              );
              INSERT OR IGNORE INTO preferences (id, appearance, shortcut) VALUES (1, 'system', NULL);",
         ))?;
+        if !connection.column_exists(None, "preferences", "language")? {
+            connection.execute_batch(
+                "ALTER TABLE preferences ADD COLUMN language TEXT NOT NULL DEFAULT 'system'",
+            )?;
+        }
         ranking::initialize(&connection)?;
         Ok(Self(connection))
     }
@@ -287,6 +294,21 @@ impl Database {
             [],
         )?;
         transaction.commit()
+    }
+
+    pub fn language(&self) -> Result<Language> {
+        self.0
+            .query_row("SELECT language FROM preferences WHERE id = 1", [], |row| {
+                Ok(Language::parse(&row.get::<_, String>(0)?))
+            })
+    }
+
+    pub fn save_language(&self, language: Language) -> Result<()> {
+        self.0.execute(
+            "UPDATE preferences SET language = ?1 WHERE id = 1",
+            [language.as_str()],
+        )?;
+        Ok(())
     }
 
     pub fn preferences(&self) -> Result<(Appearance, Option<String>)> {
@@ -466,6 +488,29 @@ mod tests {
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].name, "Updated");
         assert_eq!(records[0].path, "/a");
+    }
+
+    #[test]
+    fn preserves_existing_preferences_when_adding_language() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("beam.sqlite");
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE preferences (id INTEGER PRIMARY KEY, appearance TEXT, shortcut TEXT);
+             INSERT INTO preferences VALUES (1, 'light', 'alt+Space');",
+            )
+            .unwrap();
+        let db = Database::open(&path).unwrap();
+        assert_eq!(db.language().unwrap(), Language::System);
+        db.save_language(Language::Chinese).unwrap();
+        drop(db);
+        let reopened = Database::open(&path).unwrap();
+        assert_eq!(reopened.language().unwrap(), Language::Chinese);
+        assert_eq!(
+            reopened.preferences().unwrap(),
+            (Appearance::Light, Some("alt+Space".into()))
+        );
     }
 
     #[test]

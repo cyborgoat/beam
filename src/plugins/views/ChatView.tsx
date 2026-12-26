@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { commands, type PageLink } from "../../bindings";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
@@ -37,7 +38,7 @@ function ToolTimer({ run }: { run: ToolRun }) {
     const interval = window.setInterval(() => tick(n => n + 1), 1000);
     return () => window.clearInterval(interval);
   }, [startedAt, pausedAt]);
-  return <span className="ext-tool-elapsed" role="timer" aria-label="Tool execution time" aria-live="off">
+  return <span className="ext-tool-elapsed" role="timer" aria-label={t("Tool execution time")} aria-live="off">
     {formatElapsed((pausedAt ?? performance.now()) - startedAt)}
   </span>;
 }
@@ -60,15 +61,15 @@ function Activity({ group, stage }: { group: ActivityGroup; stage?: ActiveStage 
   const busy = !stage && (thinking ? group.active : group.pending > 0);
   const issue = !thinking && group.failed > 0;
   const Icon = busy ? LoaderCircle : thinking ? Brain : issue ? CircleAlert : Wrench;
-  const label = thinking ? busy ? "Thinking…" : "Thinking" : group.name;
+  const label = thinking ? busy ? t("Thinking…") : t("Thinking") : group.name;
   const current = stage?.target === group;
   const heading = <>
     <Icon size={13} className={busy ? "spin" : undefined} aria-hidden />
     {current ? <StageLabel stage={stage}/> : <span>{label}</span>}
     {!thinking && group.count > 1 && <small>×{group.count}</small>}
-    {issue && <small className="ext-activity-issue">{group.failed} skipped or failed</small>}
+    {issue && <small className="ext-activity-issue">{group.failed} {t("skipped or failed")}</small>}
     {current && stage.run && <ToolTimer run={stage.run}/>}
-    {!thinking && busy && <span className="sr-only">Working</span>}
+    {!thinking && busy && <span className="sr-only">{t("Working")}</span>}
   </>;
   if (!thinking && !group.details.some(call => call.input || call.output)) {
     return <div className="ext-activity-line">{heading}</div>;
@@ -79,10 +80,10 @@ function Activity({ group, stage }: { group: ActivityGroup; stage?: ActiveStage 
       {thinking ? group.text : group.details.map((call, index) => (
         <div key={index}>
           {call.state !== "success" && <strong>
-            {{ pending: stage?.paused ? "Awaiting approval" : "Working…", unavailable: "Not executed", error: "Failed" }[call.state]}
+            {{ pending: stage?.paused ? t("Awaiting approval") : t("Working…"), unavailable: t("Not executed"), error: t("Failed") }[call.state]}
           </strong>}
-          {call.input && <><strong>Input</strong><pre>{call.input}</pre></>}
-          {call.output && <>{call.input && <strong>Output</strong>}<pre>{call.output}</pre></>}
+          {call.input && <><strong>{t("Input")}</strong><pre>{call.input}</pre></>}
+          {call.output && <>{call.input && <strong>{t("Output")}</strong>}<pre>{call.output}</pre></>}
         </div>
       ))}
     </div>
@@ -103,7 +104,7 @@ function ChatActivityGroup({ message, progress }: { message: ChatMessage; progre
     <summary>
       <Icon size={14} aria-hidden />
       {stage ? <>
-        <span className="ext-activity-title">Activity</span>
+        <span className="ext-activity-title">{t("Activity")}</span>
         <StageLabel stage={stage}/>
       </> : message.activityLabel}
       <ChevronRight size={13} aria-hidden />
@@ -124,7 +125,7 @@ function DestinationCards({message, run}: {message: ChatMessage; run: Run}) {
       onClick={event => { event.stopPropagation(); if (event.detail <= 1) run(action, message.id); }}>
       <PluginIcon pluginId={card.pluginId} icon={action.icon ?? "arrow-up-right"}/>
       <span><strong>{card.title}</strong><small>{card.subtitle}</small></span>
-      <span>Open <ArrowUpRight size={14} aria-hidden /></span>
+      <span>{t("Open")} <ArrowUpRight size={14} aria-hidden /></span>
     </button>;
   });
 }
@@ -149,7 +150,7 @@ function PageSource({ source, enabled, follow }: {
             <ArrowUpRight size={13}/><span dir="auto">{link.label}</span><small>{new URL(link.url).hostname}</small>
           </button>
           <button type="button" className="text-button" disabled={!enabled}
-            aria-label={"Read " + link.label + " in chat"} onClick={() => follow(index)}>Read in chat</button>
+            aria-label={t("Read {0} in chat", link.label)} onClick={() => follow(index)}>{t("Read in chat")}</button>
         </div>)}
       </div>
     </details>}
@@ -170,8 +171,8 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
   // Generic plugin chats can request a summary below the response.
   const footerActivity = !ai && !!message.activityLabel;
   return <MessageScroller.Item messageId={message.id} scrollAnchor={anchor} data-role={message.role}>
-    <article aria-label={message.author ?? (user ? "You" : message.role)}>
-      {(message.author || message.role === "system") && <strong>{message.author ?? "System"}</strong>}
+    <article aria-label={message.author ?? (user ? t("You") : message.role)}>
+      {(message.author || message.role === "system") && <strong>{message.author ?? t("System")}</strong>}
       {!footerActivity && <ChatActivityGroup message={message} progress={progress}/>}
       {user && message.mentions?.length
         ? <div className="ext-detail-body ext-mentioned"><MentionText text={message.body ?? ""} mentions={message.mentions} /></div>
@@ -191,12 +192,12 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
       </div>
     </article>
     {user && editable && <div className="ext-prompt-actions">
-      <button className="icon-button" title="Copy prompt" aria-label="Copy prompt"
+      <button className="icon-button" title={t("Copy prompt")} aria-label={t("Copy prompt")}
         onClick={() => dispatch({ type: "action", actionId: "copy", itemId: message.id })}><Copy size={13}/></button>
-      <button className="icon-button" title="Edit in a new chat" aria-label="Edit in a new chat"
+      <button className="icon-button" title={t("Edit in a new chat")} aria-label={t("Edit in a new chat")}
         onClick={() => dispatch({ type: "action", actionId: "chat.branch", itemId: message.id })}><Pencil size={13}/></button>
-      {retry && <button className="text-button" title="Retry response without running tools"
-        onClick={() => dispatch({ type: "action", actionId: "chat.retry", itemId: message.id })}><RotateCcw size={12}/> Retry</button>}
+      {retry && <button className="text-button" title={t("Retry response without running tools")}
+        onClick={() => dispatch({ type: "action", actionId: "chat.retry", itemId: message.id })}><RotateCcw size={12}/> {t("Retry")}</button>}
     </div>}
   </MessageScroller.Item>;
 }
@@ -235,7 +236,7 @@ export default function ChatBody(props: ChatProps) {
   let anchorIndex = view.messages.length - 1;
   while (anchorIndex >= 0 && view.messages[anchorIndex].role !== "user") anchorIndex--;
   const progress = props.ai && view.stopAction
-    ? { label: view.status?.kind === "loading" ? view.status.message : "Working…", run: props.toolRun }
+    ? { label: view.status?.kind === "loading" ? view.status.message : t("Working…"), run: props.toolRun }
     : undefined;
   const grouped = last?.role === "assistant" && !!last.activityLabel;
   const pinned = !props.ai && view.status?.kind === "loading" && view.stopAction && last?.activityLabel;
@@ -246,12 +247,12 @@ export default function ChatBody(props: ChatProps) {
     {view.sessions && (!props.ai || props.tab) && <SessionTabs sessions={view.sessions} run={run} />}
     <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollEdgeThreshold={36} scrollPreviousItemPeek={24}>
       <MessageScroller.Root className="ext-thread">
-        <MessageScroller.Viewport className="ext-scroll" aria-label="Conversation">
+        <MessageScroller.Viewport className="ext-scroll" aria-label={t("Conversation")}>
           <MessageScroller.Content className="ext-messages" data-empty={welcome || undefined}>
             {welcome && <div className="ext-welcome">
               <MessageSquareText size={26} strokeWidth={1.6} aria-hidden="true" />
-              <strong>{view.status?.message ?? "Start a conversation"}</strong>
-              <span>{props.ai?.pluginId ? "@ for saved items and tools" : props.ai ? "@ for tools · Enter to send" : "Enter to send · Shift + Enter for a new line"}</span>
+              <strong>{view.status?.message ?? t("Start a conversation")}</strong>
+              <span>{props.ai?.pluginId ? t("@ for saved items and tools") : props.ai ? t("@ for tools · Enter to send") : t("Enter to send · Shift + Enter for a new line")}</span>
             </div>}
             {view.messages.map((message, index) => <Message key={message.id} message={message} run={run}
               ai={props.ai} anchor={index === anchorIndex}
@@ -266,9 +267,8 @@ export default function ChatBody(props: ChatProps) {
             {view.status && !welcome && !pinned && !(progress && view.status.kind === "loading") && <Status status={view.status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
-        <MessageScroller.Button className="ext-jump" aria-label="Latest message" render={<Button />}>
-          <ArrowDown size={13} /> Latest
-        </MessageScroller.Button>
+        <MessageScroller.Button className="ext-jump" aria-label={t("Latest message")} render={<Button />}>
+          <ArrowDown size={13} /> {t("Latest")} </MessageScroller.Button>
       </MessageScroller.Root>
     </MessageScroller.Provider>
     {pinned && view.status && <Status status={view.status} />}

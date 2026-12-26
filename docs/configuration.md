@@ -2,6 +2,10 @@
 
 Type `beam settings` in the launcher or open **Settings** from the menu bar or system tray. Search settings by name, or select a page in the sidebar.
 
+## Interface language
+
+Under **General → Language**, choose **Follow system**, **English** or **简体中文**. Beam follows your system language by default and uses English when the language is unsupported. The setting applies to Beam’s interface. Commands, aliases, plugin names and plugin content stay unchanged. Beam AI decides which language to use for replies.
+
 ## AI connections and access
 
 In **Settings → Beam AI**, [connect a model](ai-chat.md) or disable Beam AI. Choose **Tools** to allow agent tool calls and manage access separately for each plugin.

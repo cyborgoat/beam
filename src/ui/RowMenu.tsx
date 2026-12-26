@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Fragment, useEffect, useState, type ReactElement } from "react";
 import type { ActionPanelEntry } from "../ActionPanel";
@@ -35,7 +36,7 @@ export function RowMenu({ children, actions, select, disabled, generation }: {
     }} />
     <ContextMenu.Portal>
       <ContextMenu.Positioner className="manager-positioner" collisionPadding={6}>
-        <ContextMenu.Popup className="manager-menu row-menu" aria-label="Item actions"
+        <ContextMenu.Popup className="manager-menu row-menu" aria-label={t("Item actions")}
           onKeyDown={event => event.stopPropagation()}>
           {entries.map((entry, i) => {
             const Icon = entry.icon;

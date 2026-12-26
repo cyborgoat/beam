@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -79,7 +80,7 @@ export function usePlugins() {
   }
 
   function installFromFile() {
-    return runPluginAction(() => commands.installPluginFromFile(), "Couldn’t install this file. ");
+    return runPluginAction(() => commands.installPluginFromFile(), t("Couldn’t install this file. "));
   }
 
   function start(requested: Entry[], batch: boolean) {
@@ -116,8 +117,8 @@ export function usePlugins() {
       report(entry, complete);
       window.setTimeout(() => setTransfers(current => current.filter(t => t.progress !== complete)), 2500);
     } catch (reason) {
-      const action = entry.action === "Update" ? "update" : "install";
-      report(entry, { stage: "failed", message: `Couldn’t ${action} ${entry.name} v${entry.version}. ` + errorMessage(reason) });
+      const action = entry.action === "Update" ? t("update") : t("install");
+      report(entry, { stage: "failed", message: t("Couldn’t {0} {1} v{2}. ", action, entry.name, entry.version) + errorMessage(reason) });
     } finally {
       channel.onmessage = () => {};
       active.current.delete(entry.id);
@@ -139,7 +140,7 @@ export function usePlugins() {
       const result = await commands.updatePluginsFromCatalog(targets, channel);
       setSummary(updateSummary(entries, result));
     } catch (reason) {
-      setError("Couldn’t update plugins. " + errorMessage(reason));
+      setError(t("Couldn’t update plugins. ") + errorMessage(reason));
     } finally {
       channel.onmessage = () => {};
       await refresh();

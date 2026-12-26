@@ -1,5 +1,7 @@
+import { t, locale } from "../i18n.ts";
 import { createContext, useContext, useState } from "react";
 import { DayButton, DayPicker, MonthCaption, type DayButtonProps, type MonthCaptionProps } from "react-day-picker";
+import { zhCN } from "react-day-picker/locale";
 import "react-day-picker/style.css";
 import "./calendar.css";
 import { Button } from "./controls";
@@ -17,14 +19,14 @@ function CalendarCaption({ children, ...props }: MonthCaptionProps) {
   const calendar = useContext(CalendarContext);
   return <MonthCaption {...props}>
     {children}
-    <Button variant="ghost" onClick={() => calendar?.onChange(civilDate(new Date()))}>Today</Button>
+    <Button variant="ghost" onClick={() => calendar?.onChange(civilDate(new Date()))}>{t("Today")}</Button>
   </MonthCaption>;
 }
 
 function CountedDay(props: DayButtonProps) {
   const count = useContext(CalendarContext)?.counts?.get(civilDate(props.day.date));
   if (!count) return <DayButton {...props} />;
-  const label = count === 1 ? "1 item" : `${count} items`;
+  const label = count === 1 ? t("1 item") : t("{0} items", count);
   return <DayButton {...props} aria-label={`${props["aria-label"]}, ${label}`}
     data-count-label={label} data-density={count <= 2 ? "low" : count <= 5 ? "medium" : "high"} />;
 }
@@ -39,7 +41,7 @@ export function Calendar({ value, marked, counts, onChange }: {
     data-keyboard={keyboard || undefined} onKeyDownCapture={() => setKeyboard(true)}
     onPointerMove={() => setKeyboard(false)} onPointerDown={() => setKeyboard(false)}>
     <CalendarContext.Provider value={{ counts, onChange }}>
-      <DayPicker mode="single" required showOutsideDays fixedWeeks autoFocus navLayout="after"
+      <DayPicker locale={locale === "zh-CN" ? zhCN : undefined} mode="single" required showOutsideDays fixedWeeks autoFocus navLayout="after"
         month={selected} selected={selected} onSelect={day => onChange(civilDate(day))}
         onMonthChange={month => onChange(civilDate(month))}
         components={{ MonthCaption: CalendarCaption, DayButton: counts ? CountedDay : DayButton }}

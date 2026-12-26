@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 
@@ -38,8 +39,8 @@ export function DateTimeInput({ id, label, value, onChange }: {
       onChange={event => {
         if (event.target.value) onChange(event.target.value);
       }} />
-    {value && <button type="button" className="icon-button" aria-label={"Clear " + label}
-      title={"Clear " + label} onClick={() => {
+    {value && <button type="button" className="icon-button" aria-label={t("Clear ") + label}
+      title={t("Clear ") + label} onClick={() => {
         onChange("");
         input.current?.focus();
       }}><X size={14} /></button>}

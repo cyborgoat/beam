@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import type { RowModifiers } from "../batchSelection";
 import { Fragment } from "react";
 import type { ActionItem, ListItem, ListView } from "@beam/plugin-sdk";
@@ -30,7 +31,7 @@ function ListIndicator({
 
   if (!leading.actionId) return <span className="ext-leading">{mark}</span>;
 
-  const label = leading.label ?? (leading.kind === "icon" ? item.title : `Completion for ${item.title}`);
+  const label = leading.label ?? (leading.kind === "icon" ? item.title : t("Completion for {0}", item.title));
   return (
     <button
       type="button"
@@ -83,7 +84,7 @@ export function ListBody({
       )}
 
       {view.sections.length > 0 ? (
-        <ul className="results ext-list" aria-label={view.title ?? "Items"}
+        <ul className="results ext-list" aria-label={view.title ?? t("Items")}
           role={selectedIds ? "listbox" : undefined} aria-multiselectable={selectedIds ? true : undefined}>
           {view.sections.map((section) => (
             <Fragment key={section.id}>
@@ -168,7 +169,7 @@ export function ListBody({
       ) : (
         <div className="empty-state ext-empty">
           {EmptyIcon && <EmptyIcon size={24} strokeWidth={1.6} aria-hidden="true" />}
-          <p role="status">{view.emptyState?.title ?? "Nothing here yet"}</p>
+          <p role="status">{view.emptyState?.title ?? t("Nothing here yet")}</p>
           {view.emptyState?.description && (
             <span className="ext-empty-desc">{view.emptyState.description}</span>
           )}

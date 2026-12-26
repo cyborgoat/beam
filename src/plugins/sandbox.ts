@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 const SANDBOX_BOOTSTRAP = `"use strict";
 (() => {
   const blocked = [
@@ -47,12 +48,12 @@ export class SandboxWorker {
     } finally {
       URL.revokeObjectURL(url);
     }
-    this.worker.onerror = event => this.fail(event.message || "Plugin crashed unexpectedly.");
-    this.worker.onmessageerror = () => this.fail("Plugin sent an unreadable message.");
+    this.worker.onerror = event => this.fail(event.message || t("Plugin crashed unexpectedly."));
+    this.worker.onmessageerror = () => this.fail(t("Plugin sent an unreadable message."));
     signal?.addEventListener("abort", this.abort, { once: true });
   }
 
-  private readonly abort = () => this.fail("Plugin interrupted.");
+  private readonly abort = () => this.fail(t("Plugin interrupted."));
 
   private fail(message: string) {
     if (this.closed) return;
@@ -69,7 +70,7 @@ export class SandboxWorker {
     try {
       this.worker.postMessage(message, transfer);
     } catch {
-      this.fail("Could not send a message to the plugin.");
+      this.fail(t("Could not send a message to the plugin."));
     }
   }
 

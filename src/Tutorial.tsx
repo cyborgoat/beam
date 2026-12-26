@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { commands, type Preferences } from "./bindings";
 import { errorMessage, formatShortcut, formatShortcutParts, mac } from "./preferences-client";
@@ -17,25 +18,25 @@ function stepsFor(shortcut: string | null, actionsShortcut: string): TutorialSte
   const actionsLabel = formatShortcut(actionsShortcut);
   return [
     {
-      title: "Welcome to Beam",
+      title: t("Welcome to Beam"),
       body: mac
-        ? "Beam stays in the menu bar. Open it anytime with your shortcut, or choose Open Beam from the menu."
-        : "Beam stays in the system tray. Open it anytime with your shortcut, or choose Open Beam from the tray menu.",
+        ? t("Beam stays in the menu bar. Open it anytime with your shortcut, or choose Open Beam from the menu.")
+        : t("Beam stays in the system tray. Open it anytime with your shortcut, or choose Open Beam from the tray menu."),
       keys: openKeys,
     },
     {
-      title: "Search and open",
-      body: "Try typing an app or file name above. Use the arrow keys to move between results, then press Enter to open.",
+      title: t("Search and open"),
+      body: t("Try typing an app or file name above. Use the arrow keys to move between results, then press Enter to open."),
       keys: [["↑", "↓"], ["↵"]],
     },
     {
-      title: "Actions",
-      body: `Select a result and press ${actionsLabel} to open Actions for Reveal, Copy Path, and more.`,
+      title: t("Actions"),
+      body: t("Select a result and press {0} to open Actions for Reveal, Copy Path, and more.", actionsLabel),
       keys: [formatShortcutParts(actionsShortcut)],
     },
     {
-      title: "Make it yours",
-      body: `Press Tab to open your search as a Quick AI draft. Open Settings… from the ${mac ? "menu bar" : "tray"} icon to change your shortcut, theme, and Search Scope.`,
+      title: t("Make it yours"),
+      body: t("Press Tab to open your search as a Quick AI draft. Open Settings… from the {0} icon to change your shortcut, theme, and Search Scope.", mac ? t("menu bar") : t("tray")),
     },
   ];
 }
@@ -95,7 +96,7 @@ export function Tutorial({ shortcut, actionsShortcut, hasQuery, actionsOpen, onC
   return (
     <aside
       className="tutorial-tip"
-      aria-label="Tutorial"
+      aria-label={t("Tutorial")}
       aria-labelledby="tutorial-title"
       aria-describedby="tutorial-desc"
     >
@@ -107,7 +108,7 @@ export function Tutorial({ shortcut, actionsShortcut, hasQuery, actionsOpen, onC
         </div>
         <div className="tutorial-tip-copy">
           <p className="tutorial-step-label">
-            Step {step + 1} of {steps.length}
+            {t("Step {0} of {1}", step + 1, steps.length)}
           </p>
           <h2 id="tutorial-title">{current.title}</h2>
           <p id="tutorial-desc">{current.body}</p>
@@ -122,16 +123,14 @@ export function Tutorial({ shortcut, actionsShortcut, hasQuery, actionsOpen, onC
       </div>
       <div className="tutorial-footer">
         <button type="button" className="text-button" disabled={busy} onClick={() => void finish()}>
-          Skip
-        </button>
+          {t("Skip")} </button>
         <div className="tutorial-nav">
           {step > 0 && (
             <button type="button" className="text-button" disabled={busy} onClick={back}>
-              Back
-            </button>
+              {t("Back")} </button>
           )}
           <button type="button" className="primary-button" disabled={busy} onClick={next}>
-            {last ? "Done" : "Next"}
+            {last ? t("Done") : t("Next")}
           </button>
         </div>
       </div>

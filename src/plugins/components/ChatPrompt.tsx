@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { ArrowUp, Paperclip, Square } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatMention, ChatView, ChatTextFile } from "@beam/plugin-sdk";
@@ -115,21 +116,21 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
     });
   }
 
-  const status = catalog.searching ? "Finding items…" : catalog.itemError ? "Couldn’t load items." : catalog.error ? "Couldn’t load tools." : !catalog.options ? "Finding tools…"
-    : !catalog.options.length ? "No enabled integrations. Check Tools." : "No matching items or tools";
+  const status = catalog.searching ? t("Finding items…") : catalog.itemError ? t("Couldn’t load items.") : catalog.error ? t("Couldn’t load tools.") : !catalog.options ? t("Finding tools…")
+    : !catalog.options.length ? t("No enabled integrations. Check Tools.") : t("No matching items or tools");
   return <>
-    {dragging && <div className="ext-file-drop">Drop text files here</div>}
+    {dragging && <div className="ext-file-drop">{t("Drop text files here")}</div>}
     {preview && <FilePreview file={preview} close={() => setPreview(undefined)} />}
-    {ai && /\bhttps?:\/\//i.test(text) && <small className="ai-link-hint">Beam reads up to five HTTPS links on send and saves page text with this chat.</small>}
+    {ai && /\bhttps?:\/\//i.test(text) && <small className="ai-link-hint">{t("Beam reads up to five HTTPS links on send and saves page text with this chat.")}</small>}
     {!!textFiles.length && <div className="ext-draft-files">
       <FileChips files={textFiles} preview={i => setPreview(textFiles[i])}
         remove={i => edit({ ...draft, textFiles: textFiles.filter((_, n) => n !== i) })} />
-      <small>Sent to your model and saved with this chat.</small>
+      <small>{t("Sent to your model and saved with this chat.")}</small>
     </div>}
     {(error || missing) && <div role="alert" className="ext-file-error">
-      {missing ? <>{missing.item ? "This saved item changed or is unavailable. Select it again" : text.slice(missing.start, missing.end) + " is unavailable. Check Tools"} or{" "}
+      {missing ? <>{missing.item ? t("This saved item changed or is unavailable. Select it again") : t("{0} is unavailable. Check Tools", text.slice(missing.start, missing.end))} {t("or")}{" "}
         <button type="button" className="text-button" onClick={() =>
-          edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>remove mention</button>.</> : error}
+          edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>{t("remove mention")}</button>.</> : error}
     </div>}
     <div className="ext-compose-row">
       {range && <MentionMenu id={listId} rows={options} active={index} choose={choose} status={status} />}
@@ -141,7 +142,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
           const context = ai && (mentions.length || textFiles.length) ? { mentions, textFiles } : undefined;
           if (ai && view.remainingBytes !== undefined &&
               new TextEncoder().encode(JSON.stringify({ text, context })).length > view.remainingBytes) {
-            setError("This message is too large for the remaining chat. Remove files or start a new chat.");
+            setError(t("This message is too large for the remaining chat. Remove files or start a new chat."));
             return;
           }
           const saved = mentions.filter(m => m.item);
@@ -161,7 +162,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
                 if (invalid) { setStale(invalid); return; }
               }
             } catch {
-              if (!controller.signal.aborted) setError("Couldn’t verify saved items. Try again.");
+              if (!controller.signal.aborted) setError(t("Couldn’t verify saved items. Try again."));
               return;
             } finally {
               setChecking(false);
@@ -178,14 +179,14 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
             void attach(Array.from(event.target.files ?? []));
             event.target.value = "";
           }} />
-          <button type="button" className="icon-button ext-attach" title="Attach text files" aria-label="Attach text files"
+          <button type="button" className="icon-button ext-attach" title={t("Attach text files")} aria-label={t("Attach text files")}
             disabled={reading || checking} onClick={() => picker.current?.click()}><Paperclip size={16}/></button>
         </>}
         <div className="ext-message-input">
           {!!mentions.length && <div className="ext-mention-mirror" dir="auto" aria-hidden ref={mirror}>
             <MentionText text={text} mentions={mentions} />
           </div>}
-          <textarea ref={input} readOnly={checking} data-session-id={id} autoFocus dir="auto" aria-label="Message" placeholder={ai?.placeholder ?? view.placeholder ?? "Message…"}
+          <textarea ref={input} readOnly={checking} data-session-id={id} autoFocus dir="auto" aria-label={t("Message")} placeholder={ai?.placeholder ?? view.placeholder ?? t("Message…")}
             aria-autocomplete={ai ? "list" : undefined} aria-controls={range ? listId : undefined}
             aria-activedescendant={options.length ? listId + "-" + index : undefined}
             rows={Math.min(5, text.split("\n").length)} value={text}
@@ -231,7 +232,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
         {stopAction ? <Button type="button" aria-label={stopAction.label} title={stopAction.label}
           onClick={() => { run(stopAction); input.current?.focus(); }}>
           <Square size={12} fill="currentColor" />
-        </Button> : <Button type="submit" aria-label="Send" disabled={!text.trim() || blocked}><ArrowUp size={17} /></Button>}
+        </Button> : <Button type="submit" aria-label={t("Send")} disabled={!text.trim() || blocked}><ArrowUp size={17} /></Button>}
       </form>
       {lockButton}
     </div>

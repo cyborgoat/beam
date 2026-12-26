@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { commands } from "../bindings";
 import type { PageSnapshot } from "../../packages/ai-chat/src/agent";
 import { ask } from "./Review";
@@ -24,20 +25,20 @@ export async function readPages(urls: string[], scope: string, signal: AbortSign
       if (page.document) {
         result.source = "browser";
         const decision = await ask({
-          title: "Share this page with " + page.model + "?",
-          description: host + " · " + (page.title || "Untitled page"),
-          text: "Beam will share visible text and link labels with your model and save the page and its links in this chat. " +
-            (follow ? "Skip to continue without this page." : "Skip to send your message, including the URL, without this page’s text."),
-          confirm: "Share page", skip: true,
+          title: t("Share this page with ") + page.model + "?",
+          description: host + " · " + (page.title || t("Untitled page")),
+          text: t("Beam will share visible text and link labels with your model and save the page and its links in this chat. ") +
+            (follow ? t("Skip to continue without this page.") : t("Skip to send your message, including the URL, without this page’s text.")),
+          confirm: t("Share page"), skip: true,
         }, signal);
         if (!decision.length) return { ...result, error: "Skipped" };
         page = await read(page.document);
       } else if (follow) {
         const choice = await ask({
-          title: "Read this link with " + page.model + "?",
+          title: t("Read this link with ") + page.model + "?",
           description: host,
-          text: url + "\n\nBeam will request this page, share it with your model and save it in this chat.",
-          confirm: "Read page", skip: true,
+          text: url + "\n\n" + t("Beam will request this page, share it with your model and save it in this chat."),
+          confirm: t("Read page"), skip: true,
         }, signal);
         if (!choice.length) return { ...result, error: "Skipped" };
         page = await read(null);

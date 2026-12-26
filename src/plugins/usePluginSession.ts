@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { listen } from "@tauri-apps/api/event";
 import { AI_CHAT_ID } from "../ai/access";
 import type { PluginView } from "@beam/plugin-sdk";
@@ -79,7 +80,7 @@ export function usePluginSession(target: ActivePluginTarget, revision: number, o
         setRuns(previous => new Map(previous));
       })) : [];
     listeners.push(listen<string>("beam://draft-error", ({ payload }) => {
-      if (payload === pluginId) onToast("Recovery copy failed. Save your work before closing.");
+      if (payload === pluginId) onToast(t("Recovery copy failed. Save your work before closing."));
     }));
     if (pluginId === AI_CHAT_ID) {
       listeners.push(listen<{ scope: string; ids: string[] }>("beam://chat-history", ({ payload }) => {

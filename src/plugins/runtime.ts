@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import type { LaunchArgument } from "../launcherActivation";
 import { AI_CHAT_ID } from "../ai/access";
 import type { Broker, SideContext, ToolRun } from "../ai/broker";
@@ -100,7 +101,7 @@ export class PluginSession {
       if (this.disposed || request !== this.request) return;
 
       if (this.tab && (!bundle.presentation || bundle.revision !== this.tab.revision)) {
-        throw new Error("This plugin changed. Copy any unsaved work before closing this tab.");
+        throw new Error(t("This plugin changed. Copy any unsaved work before closing this tab."));
       }
       const previous = this.bundle;
       const sameWorker = this.worker && previous && previous.revision === bundle.revision && previous.code === bundle.code &&
@@ -129,7 +130,7 @@ export class PluginSession {
       }
       const worker = new SandboxWorker(`beam-plugin-${this.pluginId}`, bundle.code, message => this.fail(message));
       this.worker = worker;
-      this.awaitStartup(10_000, "Plugin worker did not become ready.");
+      this.awaitStartup(10_000, t("Plugin worker did not become ready."));
 
       worker.onmessage = (event: MessageEvent<WorkerToHostMessage>) => {
         if (this.worker !== worker) return;
@@ -194,7 +195,7 @@ export class PluginSession {
     const revision = this.bundle!.revision;
     this.draftWrite = this.trackWrite(this.draftWrite.catch(() => {}).then(() =>
       commands.pluginDraft(this.pluginId, revision, key, value, release)).then(() => {}));
-    void this.draftWrite.catch(() => this.callbacks.onToast("Could not save a recovery copy. Save your work before closing."));
+    void this.draftWrite.catch(() => this.callbacks.onToast(t("Could not save a recovery copy. Save your work before closing.")));
     return this.draftWrite;
   }
 
@@ -218,22 +219,22 @@ export class PluginSession {
   // The SDK processes this after preceding events, including async saves.
   async checkpoint(exportState = false) {
     const worker = this.worker;
-    if (!worker || !this.rendered) throw new Error("The editor is unavailable.");
+    if (!worker || !this.rendered) throw new Error(t("The editor is unavailable."));
     const id = ++this.checkpointId;
     const snapshot = await new Promise<string | undefined>((resolve, reject) => {
-      const cancel = worker.timeout(() => this.checkpoints.get(id)?.(undefined, "The editor is busy. Try again."), 35000);
+      const cancel = worker.timeout(() => this.checkpoints.get(id)?.(undefined, t("The editor is busy. Try again.")), 35000);
       this.checkpoints.set(id, (value, error) => {
         cancel();
         this.checkpoints.delete(id);
-        if (error || (exportState && value === undefined)) reject(new Error(error || "Missing editor state."));
+        if (error || (exportState && value === undefined)) reject(new Error(error || t("Missing editor state.")));
         else resolve(value);
       });
       this.post({ type: "checkpoint", id, exportState });
     });
     await Promise.all(pendingWrites.get(this.pluginId) ?? []);
-    if (this.worker !== worker) throw new Error("The editor was interrupted.");
+    if (this.worker !== worker) throw new Error(t("The editor was interrupted."));
     if (this.draftKey) await this.draft(this.draftKey, null);
-    if (this.worker !== worker) throw new Error("The editor was interrupted.");
+    if (this.worker !== worker) throw new Error(t("The editor was interrupted."));
     return { snapshot, tab: this.latest?.tab };
   }
 
@@ -244,7 +245,7 @@ export class PluginSession {
     this.cancelAction?.();
     this.actionDeadline = deadline;
     this.cancelAction = this.worker?.timeout(() => {
-      this.fail("The plugin stopped responding. Check whether your last action completed before trying again.");
+      this.fail(t("The plugin stopped responding. Check whether your last action completed before trying again."));
     }, timeout);
   }
 
@@ -287,7 +288,7 @@ export class PluginSession {
       void commands.pluginCancelHttp(this.pluginId, revision, id).catch(() => {});
     }
     this.requests.clear();
-    for (const finish of this.checkpoints.values()) finish(undefined, "The editor was interrupted.");
+    for (const finish of this.checkpoints.values()) finish(undefined, t("The editor was interrupted."));
     this.latest = undefined;
     this.clearActionTimer();
     this.eventId = this.lastResponse = 0;
@@ -308,10 +309,10 @@ export class PluginSession {
     const diagnostic = message?.type === "render" ? message.view : undefined;
     if (!validMessage(message)) {
       if ((message as { type?: string })?.type === "ready") {
-        this.fail("Unsupported plugin protocol. Update the plugin and try again.");
+        this.fail(t("Unsupported plugin protocol. Update the plugin and try again."));
         return;
       }
-      this.fail(diagnostic ? viewError(diagnostic) : "Plugin sent an unreadable message.");
+      this.fail(diagnostic ? viewError(diagnostic) : t("Plugin sent an unreadable message."));
       return;
     }
     if (message.type === "checkpoint") {
@@ -319,10 +320,10 @@ export class PluginSession {
       return;
     }
     if (message.type === "ready") {
-      if (this.mounted) return this.fail("Plugin sent a second ready message.");
+      if (this.mounted) return this.fail(t("Plugin sent a second ready message."));
       this.mounted = true;
       // Leave time for the SDK to report a timed-out request before terminating it.
-      this.awaitStartup(rpcTimeoutMs() + 5_000, "Plugin did not finish initializing.");
+      this.awaitStartup(rpcTimeoutMs() + 5_000, t("Plugin did not finish initializing."));
       this.post({
         type: "mount",
         presentation: this.settings ? "settings" : this.tab?.presentation ?? "inline",
@@ -350,7 +351,7 @@ export class PluginSession {
     }
     if (message.type === "render") {
       if (!this.mounted) {
-        this.fail("Plugin sent an unsupported view.");
+        this.fail(t("Plugin sent an unsupported view."));
         return;
       }
       const recovery = message.view.recovery;
@@ -373,7 +374,7 @@ export class PluginSession {
     }
 
     if (message.type === "error") {
-      const error = typeof message.message === "string" ? message.message : "Plugin failed.";
+      const error = typeof message.message === "string" ? message.message : t("Plugin failed.");
       if (this.latest?.tab?.panel) this.panelError = error;
       if (this.rendered) this.callbacks.onError(error, false, message.eventId);
       else this.fail(error);
@@ -386,12 +387,12 @@ export class PluginSession {
   }
 
   async thumbnail(fileId: string) {
-    if (!this.bundle || !this.permissions.has("files:open")) throw new Error("Missing files:open permission.");
+    if (!this.bundle || !this.permissions.has("files:open")) throw new Error(t("Missing files:open permission."));
     return commands.pluginResource(this.pluginId, this.bundle.revision, fileId, "thumbnail");
   }
 
   async openLink(url: string) {
-    if (!this.bundle || !this.permissions.has("open_url")) throw new Error("Plugin requires open_url permission.");
+    if (!this.bundle || !this.permissions.has("open_url")) throw new Error(t("Plugin requires open_url permission."));
     await commands.pluginOpenUrl(this.pluginId, this.bundle.revision, url);
   }
 
@@ -418,7 +419,7 @@ export class PluginSession {
       if (!this.rendered && !this.extendedForPicker && (method === "files.pick" || method === "notes.choose")) {
         // A single extension per mount keeps repeated requests bounded.
         this.extendedForPicker = true;
-        this.awaitStartup(rpcTimeoutMs(method) + 5_000, "Plugin did not finish choosing files.");
+        this.awaitStartup(rpcTimeoutMs(method) + 5_000, t("Plugin did not finish choosing files."));
       }
       let result: unknown;
       switch (method) {
@@ -432,7 +433,7 @@ export class PluginSession {
         }
         case "http.request": {
           const requestId = String(args.requestId);
-          if (this.requests.has(requestId) || this.requests.size >= 4) throw new Error("Too many active requests.");
+          if (this.requests.has(requestId) || this.requests.size >= 4) throw new Error(t("Too many active requests."));
           const request = JSON.parse(String(args.request));
           request.profile_id = this.bundle.profile_id;
           const entry = { id: crypto.randomUUID(), revision };
@@ -520,7 +521,7 @@ export class PluginSession {
         case "tabs.open":
         case "tabs.create":
         case "tabs.close":
-          if (!this.tab || !this.rendered) throw new Error("No active tabbed window.");
+          if (!this.tab || !this.rendered) throw new Error(t("No active tabbed window."));
           this.tab.onAction(method, method === "tabs.open" ? String(args.documentId) : undefined);
           break;
         case "nav.pop":
@@ -531,7 +532,7 @@ export class PluginSession {
           if (this.worker === worker) this.callbacks.onPop();
           break;
         default:
-          throw new Error(`Unsupported plugin RPC method: ${method}`);
+          throw new Error(t("Unsupported plugin RPC method: {0}", method));
       }
       if (this.worker === worker) {
         this.post({ type: "rpc_result", id, ok: true, value: result });

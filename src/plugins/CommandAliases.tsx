@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useId, useState } from "react";
 import type { ModuleInfo } from "../bindings";
 import type { State } from "./usePlugins";
@@ -31,8 +32,8 @@ function AliasRow({ label, description, value, disabled, validate, save, kind = 
 
   return <div className="plugin-row alias-row">
     <label htmlFor={id}>{label}{description && <small>{description}</small>}</label>
-    <Input id={id} value={draft ?? value} aria-label={kind === "main" ? "Main alias" : label + " " + kind}
-      disabled={saving || disabled} placeholder={kind === "subcommands" ? "Add subcommands" : "Add alias"}
+    <Input id={id} value={draft ?? value} aria-label={kind === "main" ? t("Main alias") : label + " " + kind}
+      disabled={saving || disabled} placeholder={kind === "subcommands" ? t("Add subcommands") : t("Add alias")}
       spellCheck={false} autoCapitalize="off" autoComplete="off"
       aria-invalid={!!issue} aria-describedby={issue ? id + "-error" : undefined}
       onChange={event => setDraft(event.target.value)}
@@ -56,31 +57,31 @@ export function CommandAliases({ module, state }: { module: ModuleInfo; state: S
   const group = module.alias_group;
   const direct = module.commands.filter(cmd => !cmd.grouped);
   const aliases = direct.length > 0 && <section className="plugin-section">
-    <h2 className="preferences-section-label">Command aliases</h2>
+    <h2 className="preferences-section-label">{t("Command aliases")}</h2>
     <div className="preference-card">{direct.map(cmd =>
       <AliasRow key={cmd.id} label={cmd.name} disabled={state.busy} value={cmd.options.alias}
         validate={value => aliasIssue(state.settings, value, cmd.id)}
         save={value => state.setCommandAlias(cmd.id, value)} />
     )}</div>
-    <p className="plugin-section-hint">Type an alias in Beam to open its command.</p>
+    <p className="plugin-section-hint">{t("Type an alias in Beam to open its command.")}</p>
   </section>;
 
   if (!group) return aliases;
   const prefix = group.alias;
   return <>
     <section className="plugin-section">
-      <h2 className="preferences-section-label">Main alias</h2>
+      <h2 className="preferences-section-label">{t("Main alias")}</h2>
       <div className="preference-card">
         <AliasRow kind="main" label={module.name} disabled={state.busy} value={prefix}
           validate={value => aliasIssue(state.settings, value, module.id)}
           save={alias => state.update({ kind: "group_alias", id: module.id, alias })} />
       </div>
       <p className="plugin-section-hint">{prefix
-        ? <>Type <strong>{prefix}</strong> to see available subcommands.</>
-        : "Set a main alias to enable subcommands."}</p>
+        ? <>{t("Type")} <strong>{prefix}</strong> {t("to see available subcommands.")}</>
+        : t("Set a main alias to enable subcommands.")}</p>
     </section>
     <section className="plugin-section">
-      <h2 className="preferences-section-label">Subcommands</h2>
+      <h2 className="preferences-section-label">{t("Subcommands")}</h2>
       <div className="preference-card">
         {module.commands.map(cmd => {
           const id = cmd.id.split("/")[1];
@@ -93,7 +94,7 @@ export function CommandAliases({ module, state }: { module: ModuleInfo; state: S
             save={value => state.update({ kind: "subcommands", id: module.id, command: id, aliases: parse(value).aliases })} />;
         })}
       </div>
-      <p className="plugin-section-hint">Separate multiple names for the same command with commas.</p>
+      <p className="plugin-section-hint">{t("Separate multiple names for the same command with commas.")}</p>
     </section>
     {aliases}
   </>;

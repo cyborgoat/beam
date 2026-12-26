@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { useLayoutEffect, useState } from "react";
 import { commands } from "./bindings";
 import { errorMessage } from "./preferences-client";
@@ -48,7 +49,7 @@ export function useLauncherLock(
     try {
       localStorage.setItem(preferenceKey, JSON.stringify([...next]));
     } catch {
-      report("Could not save this window preference for next launch.");
+      report(t("Could not save this window preference for next launch."));
     }
   }
   return pluginId ? { keepVisible, toggle } : undefined;

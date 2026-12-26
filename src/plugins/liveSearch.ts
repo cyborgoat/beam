@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useEffect, useMemo, useState } from "react";
 import type { SearchResult } from "@beam/plugin-sdk";
 import { commands, type CommandRow, type LauncherResponse, type LiveBundle, type SearchScope } from "../bindings";
@@ -80,7 +81,7 @@ class Provider {
   async run(row: LiveRow, query: string, argument?: string) {
     const { id, generation, revision } = this.bundle;
     const result = argument === undefined ? row.result : (await this.search(query, row.result.id, argument))[0]?.result;
-    if (this.stopped || !result?.action) throw new Error("Search result expired. Try again.");
+    if (this.stopped || !result?.action) throw new Error(t("Search result expired. Try again."));
     return commands.liveSearchAction(id, result.id, revision, generation, result.action);
   }
 }

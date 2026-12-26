@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { ActionItem, PluginEvent, PluginView } from "@beam/plugin-sdk";
 import type { ModuleInfo } from "../bindings";
@@ -97,8 +98,8 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
       if (!event.repeat) goBack();
     }
   }}>
-    {discard && <ConfirmDialog title="Discard changes?" description="Your unsaved edits will be lost."
-      confirmLabel="Discard" onCancel={() => setDiscard(false)}
+    {discard && <ConfirmDialog title={t("Discard changes?")} description={t("Your unsaved edits will be lost.")}
+      confirmLabel={t("Discard")} onCancel={() => setDiscard(false)}
       onConfirm={() => { setDiscard(false); goBack(true); }} />}
     {error && <Alert>{error}</Alert>}
     {view && (view.kind !== "list" || view.title !== view.sections[0]?.title) && <h2 className="preferences-section-label">{view.title}</h2>}
@@ -107,7 +108,7 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
         urlDrafts={drafts} onUrlDraftChange={(key, value) => setDrafts(d => ({ ...d, [key]: value }))}
         onFieldChange={(fieldId, value) => send({ type: "form_change", fieldId, value })}
         onAction={run} onSubmit={submit}
-        copyTemporary={() => Promise.reject(new Error("Temporary copies require a sensitive launcher view."))}/>
+        copyTemporary={() => Promise.reject(new Error(t("Temporary copies require a sensitive launcher view.")))}/>
       <div className="embedded-actions">{actions(view.actions)}<Button onClick={submit}>{view.submitLabel}</Button></div>
     </div> : view?.kind === "list" ? <div className="preference-card">
       <div className="embedded-actions">
@@ -133,7 +134,7 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
         {actions(selected?.actions, selected?.id)}
         {actions(view.actions?.filter(a => !view.headerActions?.some(h => h.id === a.id)))}
       </div>
-    </div> : view && <Alert>Settings support list and form views.</Alert>}
+    </div> : view && <Alert>{t("Settings support list and form views.")}</Alert>}
     {pending?.action.confirmation && <ConfirmDialog {...pending.action.confirmation}
       onCancel={() => confirm(undefined)}
       onConfirm={() => { run(pending.action, pending.itemId, true); confirm(undefined); }}/>}

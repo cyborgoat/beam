@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { PasswordGenerator } from "./PasswordGenerator";
 import { DateTimeInput } from "./DateTimeInput";
 import { Checklist } from "./Checklist";
@@ -30,11 +31,11 @@ function ColorField({ label, value, onChange }: {
     <div className="ext-color-swatch" style={{ backgroundColor: value }}>
       <span>{value}</span>
     </div>
-    {["Red", "Green", "Blue"].map((name, i) => <div key={name} className="ext-channel" data-channel={i}>
+    {[t("Red"), t("Green"), t("Blue")].map((name, i) => <div key={name} className="ext-channel" data-channel={i}>
       <span>{name}</span>
       <input type="range" min={0} max={255} value={channels[i]} aria-label={name}
         onChange={event => change(i, event.target.valueAsNumber)} />
-      <input type="number" min={0} max={255} step={1} aria-label={name + " value"}
+      <input type="number" min={0} max={255} step={1} aria-label={t("{0} value", name)}
         value={empty === i ? "" : channels[i]}
         onBlur={() => setEmpty(undefined)}
         onChange={event => event.target.value === "" ? setEmpty(i) : change(i, event.target.valueAsNumber)} />
@@ -137,7 +138,7 @@ export function FormBody({
       case "text": {
         const reveal = field.masked && layout && visible === field.id;
         const Visibility = reveal ? EyeOff : Eye;
-        const toggleLabel = (reveal ? "Hide " : "Show ") + field.label;
+        const toggleLabel = (reveal ? t("Hide ") : t("Show ")) + field.label;
         const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? (!title || field === title));
         if (useRefForFocus) boundAutoFocus = true;
         return (
@@ -318,7 +319,7 @@ export function FormBody({
                 />
                 {field.kind === "date" && !value && (
                   <span className="ext-date-empty" aria-hidden="true">
-                    Choose date <CalendarDays size={14} />
+                    {t("Choose date")} <CalendarDays size={14} />
                   </span>
                 )}
               </div>}
@@ -350,10 +351,9 @@ export function FormBody({
               <button
                 type="button"
                 className="toolbar-button ext-attach-btn"
-                onClick={() => onAction({ id: field.addActionId, label: "Add Files" })}
+                onClick={() => onAction({ id: field.addActionId, label: t("Add Files") })}
               >
-                <Paperclip size={13} /> Add Files…
-              </button>
+                <Paperclip size={13} /> {t("Add Files…")} </button>
             </div>
             {field.files.length > 0 && (
               <div className="ext-attachments">
@@ -368,7 +368,7 @@ export function FormBody({
                         field.openActionId &&
                         onAction({
                           id: field.openActionId,
-                          label: "Open",
+                          label: t("Open"),
                           payload: { fileId: file.id },
                         })
                       }
@@ -379,11 +379,11 @@ export function FormBody({
                     <button
                       type="button"
                       className="ext-attachment-remove"
-                      aria-label={`Remove ${file.name}`}
+                      aria-label={t("Remove {0}", file.name)}
                       onClick={() =>
                         onAction({
                           id: field.removeActionId,
-                          label: "Remove",
+                          label: t("Remove"),
                           payload: { fileId: file.id },
                         })
                       }
@@ -402,7 +402,7 @@ export function FormBody({
         const draft = urlDrafts[field.id] ?? "";
         const submitUrl = () => {
           if (!draft.trim()) return;
-          onAction({ id: field.addActionId, label: "Add Link", payload: { url: draft.trim() } });
+          onAction({ id: field.addActionId, label: t("Add Link"), payload: { url: draft.trim() } });
           onUrlDraftChange(field.id, "");
         };
         return (
@@ -429,8 +429,7 @@ export function FormBody({
                 disabled={!draft.trim()}
                 onClick={submitUrl}
               >
-                <Plus size={13} /> Add
-              </button>
+                <Plus size={13} /> {t("Add")} </button>
             </div>
             {field.urls.length > 0 && (
               <div className="ext-attachments">
@@ -445,7 +444,7 @@ export function FormBody({
                         field.openActionId &&
                         onAction({
                           id: field.openActionId,
-                          label: "Open",
+                          label: t("Open"),
                           payload: { url: link.url },
                         })
                       }
@@ -455,11 +454,11 @@ export function FormBody({
                     <button
                       type="button"
                       className="ext-attachment-remove"
-                      aria-label={`Remove ${link.label || link.url}`}
+                      aria-label={t("Remove {0}", link.label || link.url)}
                       onClick={() =>
                         onAction({
                           id: field.removeActionId,
-                          label: "Remove",
+                          label: t("Remove"),
                           payload: { urlId: link.id },
                         })
                       }
@@ -565,7 +564,7 @@ function TagField({ field, value, onChange, error }: {
       <label htmlFor={id}>{field.label}</label>
       <div className="ext-tag-values">
         {tags.map((tag, index) =>
-          <button type="button" className="ext-chip ext-chip-blue" key={tag} aria-label={"Remove " + tag}
+          <button type="button" className="ext-chip ext-chip-blue" key={tag} aria-label={t("Remove ") + tag}
             title={tag} onMouseDown={e => e.preventDefault()} onClick={() => update(tags.filter((_, i) => i !== index), draft)}>
             <span>{tag}</span><X size={11} />
           </button>)}
@@ -573,7 +572,7 @@ function TagField({ field, value, onChange, error }: {
           role="combobox" aria-autocomplete="list" aria-expanded={expanded}
           aria-controls={expanded ? listId : undefined}
           aria-activedescendant={expanded && suggestions[active] ? listId + "-" + active : undefined}
-          autoComplete="off" placeholder={field.placeholder ?? "Add tag…"}
+          autoComplete="off" placeholder={field.placeholder ?? t("Add tag…")}
           onFocus={() => setFocused(true)}
           onBlur={() => { setFocused(false); setActive(-1); if (draft) commit(draft); }}
           onChange={e => update(tags, e.target.value)}

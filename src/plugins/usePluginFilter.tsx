@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FilterOption, PluginView } from "@beam/plugin-sdk";
 import { Check } from "lucide-react";
@@ -136,8 +137,8 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
             ref={filterInputRef}
             type="text"
             value={filterQuery}
-            placeholder={activeFilter.placeholder ?? "Search…"}
-            aria-label={"Search " + activeFilter.label}
+            placeholder={activeFilter.placeholder ?? t("Search…")}
+            aria-label={t("Search ") + activeFilter.label}
             onChange={(event) => {
               setFilterQuery(event.target.value);
               setFilterActiveIndex(0);
@@ -192,7 +193,7 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
               </Fragment>
             ))
           ) : (
-            <div className="action-panel-empty">No matching filters</div>
+            <div className="action-panel-empty">{t("No matching filters")}</div>
           );
         })()}
       </div>

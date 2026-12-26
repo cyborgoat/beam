@@ -1,6 +1,7 @@
+import { applyLocale } from "./i18n.ts";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { commands, MAC_LAUNCHER_SHORTCUTS, WINDOWS_LAUNCHER_SHORTCUTS, type LauncherShortcuts, type Preferences } from "./bindings";
 import { mac } from "./shortcuts";
 import { resetStorage } from "./preferences/resetStorage";
@@ -26,7 +27,11 @@ export function errorMessage(reason: unknown): string {
 }
 
 export function usePreferences() {
-  const [settings, setSettings] = useState<Preferences>();
+  const [settings, updateSettings] = useState<Preferences>();
+  const setSettings = useCallback((next: Preferences) => {
+    applyLocale(next.locale);
+    updateSettings(next);
+  }, []);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -60,7 +65,7 @@ export function usePreferences() {
       active = false;
       stop?.();
     };
-  }, []);
+  }, [setSettings]);
 
   const appearance = settings?.appearance ?? "system";
   const opacity = settings?.opacity ?? DEFAULT_OPACITY;

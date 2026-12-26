@@ -38,13 +38,18 @@ fn popup(window: &WebviewWindow, small: bool) -> tauri::Result<()> {
         CheckMenuItem::with_id(window, id(action), text, true, checked, None::<&str>)
     };
     let menu = MenuBuilder::new(window)
-        .item(&MenuItem::new(window, "Size", false, None::<&str>)?)
-        .item(&check("small", "Small", small)?)
-        .item(&check("medium", "Medium", !small)?)
+        .item(&MenuItem::new(
+            window,
+            crate::i18n::tr("Size"),
+            false,
+            None::<&str>,
+        )?)
+        .item(&check("small", crate::i18n::tr("Small"), small)?)
+        .item(&check("medium", crate::i18n::tr("Medium"), !small)?)
         .separator()
-        .text(id("hide"), "Hide Widget")
+        .text(id("hide"), crate::i18n::tr("Hide Widget"))
         .separator()
-        .text(id("settings"), "Edit Widgets…")
+        .text(id("settings"), crate::i18n::tr("Edit Widgets…"))
         .build()?;
     window.popup_menu(&menu)
 }

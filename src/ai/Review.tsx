@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { ConfirmDialog } from "../ui/controls";
@@ -23,7 +24,7 @@ function Prompt({ review, done }: { review: Review; done: (choice: number[]) => 
       title={review.title}
       description={review.description}
       confirmLabel={review.confirm + (single ? "" : " (" + selected.length + ")")}
-      cancelLabel={review.skip ? "Skip" : undefined}
+      cancelLabel={review.skip ? t("Skip") : undefined}
       initialFocus={review.skip ? "cancel" : undefined}
       neutral={!review.danger}
       confirmDisabled={!selected.length}

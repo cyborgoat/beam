@@ -10,39 +10,56 @@ use tauri::{
     AppHandle, Manager,
 };
 
+struct Labels(Vec<(IconMenuItem<tauri::Wry>, &'static str)>);
+
+pub(crate) fn refresh_language(app: &AppHandle) {
+    if let Some(labels) = app.try_state::<Labels>() {
+        for (item, text) in &labels.0 {
+            let _ = item.set_text(crate::i18n::tr(text));
+        }
+    }
+    plugins::dynamic::widgets::notify(app);
+}
+
 pub(crate) fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let show = tray_menu_item(
-        app,
+    let mut labels = Vec::new();
+    let mut item = |id, title: &'static str, icon| -> tauri::Result<_> {
+        let item = tray_menu_item(app, id, title, icon)?;
+        labels.push((item.clone(), title));
+        Ok(item)
+    };
+    let show = item(
         "show",
         "Open Beam",
         tauri::include_image!("icons/tray/open.png"),
     )?;
-    let preferences = tray_menu_item(
-        app,
+    let preferences = item(
         "preferences",
         "Settings…",
         tauri::include_image!("icons/tray/settings.png"),
     )?;
-    let check_for_updates = tray_menu_item(
-        app,
+    let check_for_updates = item(
         "check_for_updates",
         "Check for Updates…",
         tauri::include_image!("icons/tray/updates.png"),
     )?;
-    let about = tray_menu_item(
-        app,
+    let about = item(
         "about",
         "About Beam",
         tauri::include_image!("icons/tray/about.png"),
     )?;
-    let quit = tray_menu_item(
-        app,
+    let quit = item(
         "quit",
         "Quit Beam",
         tauri::include_image!("icons/tray/quit.png"),
     )?;
-    let widgets =
-        tauri::menu::MenuItem::with_id(app, "widgets", "Hide Widgets", true, None::<&str>)?;
+    let widgets = tauri::menu::MenuItem::with_id(
+        app,
+        "widgets",
+        crate::i18n::tr("Hide Widgets"),
+        true,
+        None::<&str>,
+    )?;
     let menu = build_tray_menu(
         app,
         &[
@@ -57,6 +74,7 @@ pub(crate) fn setup(app: &AppHandle) -> tauri::Result<()> {
             &quit,
         ],
     )?;
+    app.manage(Labels(labels));
     app.manage(updates::UpdateCheck::new(check_for_updates));
     app.manage(plugins::dynamic::widgets::TrayItem(widgets));
 
@@ -153,7 +171,7 @@ fn tray_menu_item(
     title: &str,
     icon: Image<'_>,
 ) -> tauri::Result<IconMenuItem<tauri::Wry>> {
-    let item = IconMenuItem::with_id(app, id, title, true, None, None::<&str>)?;
+    let item = IconMenuItem::with_id(app, id, crate::i18n::tr(title), true, None, None::<&str>)?;
     item.set_icon_templated(Some(icon))?;
     Ok(item)
 }

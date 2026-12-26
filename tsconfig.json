@@ -10,6 +10,8 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "paths": {
       "@beam/plugin-sdk": ["./packages/plugin-sdk/src/index.ts"]
     }

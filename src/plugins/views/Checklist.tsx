@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { useLayoutEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { parseChecklist, type ChecklistItem } from "@beam/plugin-sdk";
@@ -35,7 +36,7 @@ export function Checklist({ value, label, placeholder, onChange }: {
   return <fieldset className="ext-checklist" ref={root}>
     <legend>{label} {rows.length > 0 && <span>{rows.filter(r => r.completed).length}/{rows.length}</span>}</legend>
     {rows.map((row, index) => <div key={row.id}>
-      <input type="checkbox" checked={row.completed} aria-label={"Complete " + (row.title || index + 1)}
+      <input type="checkbox" checked={row.completed} aria-label={t("Complete ") + (row.title || index + 1)}
         onChange={e => { row.completed = e.target.checked; commit(rows); }} />
       <input type="text" value={row.title} maxLength={200} placeholder={placeholder}
         aria-label={label + " " + (index + 1)}
@@ -48,11 +49,11 @@ export function Checklist({ value, label, placeholder, onChange }: {
             e.preventDefault(); move(index, index + (e.key === "ArrowUp" ? -1 : 1));
           }
         }} />
-      <button type="button" tabIndex={-1} title="Move up" disabled={!index} onClick={() => move(index, index-1)}><ArrowUp size={13} /></button>
-      <button type="button" tabIndex={-1} title="Move down" disabled={index === rows.length-1} onClick={() => move(index, index+1)}><ArrowDown size={13} /></button>
-      <button type="button" title="Remove" aria-label={"Remove " + (row.title || index + 1)} onClick={() => remove(index)}><X size={14} /></button>
+      <button type="button" tabIndex={-1} title={t("Move up")} disabled={!index} onClick={() => move(index, index-1)}><ArrowUp size={13} /></button>
+      <button type="button" tabIndex={-1} title={t("Move down")} disabled={index === rows.length-1} onClick={() => move(index, index+1)}><ArrowDown size={13} /></button>
+      <button type="button" title={t("Remove")} aria-label={t("Remove ") + (row.title || index + 1)} onClick={() => remove(index)}><X size={14} /></button>
     </div>)}
     {rows.length < 100 && <button type="button" className="checklist-add" onClick={() => add(rows.length)}>
-      <Plus size={14} />{placeholder || "Add item"}</button>}
+      <Plus size={14} />{placeholder || t("Add item")}</button>}
   </fieldset>;
 }

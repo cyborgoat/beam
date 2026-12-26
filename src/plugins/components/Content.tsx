@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import type { DetailAttachment, RichContent } from "@beam/plugin-sdk";
 import { ExternalLink, FolderOpen, Link2, Paperclip } from "lucide-react";
 import { lazy, Suspense } from "react";
@@ -11,9 +12,9 @@ export function Content({ view, openLink }: { view: RichContent; openLink?: (url
     return <div className="ext-detail-body">{view.body}</div>;
   }
   if (view.body.length > 262144 || new TextEncoder().encode(view.body).length > 262144) {
-    return <p role="alert">Content exceeds 256 KiB. Open a smaller section.</p>;
+    return <p role="alert">{t("Content exceeds 256 KiB. Open a smaller section.")}</p>;
   }
-  return <Suspense fallback={<p role="status">Loading…</p>}>
+  return <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
     <RichBody view={view} openLink={openLink} />
   </Suspense>;
 }
@@ -21,7 +22,7 @@ export function Content({ view, openLink }: { view: RichContent; openLink?: (url
 export function AttachmentList({ attachments, onAction }: { attachments: DetailAttachment[]; onAction: Run }) {
   return attachments.length > 0 && (
     <div className="ext-detail-attachments">
-      <div className="ext-section-label">Attachments ({attachments.length})</div>
+      <div className="ext-section-label">{t("Attachments (")}{attachments.length})</div>
       {attachments.map((att) => (
         <div key={att.id} className="ext-detail-attachment-row">
           {att.kind === "url" ? (
@@ -40,7 +41,7 @@ export function AttachmentList({ attachments, onAction }: { attachments: DetailA
               onClick={() =>
                 onAction({
                   id: att.openActionId,
-                  label: "Open",
+                  label: t("Open"),
                   payload:
                     att.kind === "url"
                       ? { attachmentId: att.id, url: att.meta }
@@ -48,8 +49,7 @@ export function AttachmentList({ attachments, onAction }: { attachments: DetailA
                 })
               }
             >
-              <ExternalLink size={12} /> Open
-            </button>
+              <ExternalLink size={12} /> {t("Open")} </button>
             {att.revealActionId && (
               <button
                 type="button"
@@ -57,13 +57,12 @@ export function AttachmentList({ attachments, onAction }: { attachments: DetailA
                 onClick={() =>
                   onAction({
                     id: att.revealActionId!,
-                    label: "Reveal",
+                    label: t("Reveal"),
                     payload: { attachmentId: att.id, fileId: att.id },
                   })
                 }
               >
-                <FolderOpen size={12} /> Reveal
-              </button>
+                <FolderOpen size={12} /> {t("Reveal")} </button>
             )}
           </div>
         </div>

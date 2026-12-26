@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { connectionMessage, statusMessage } from "../../packages/ai-chat/src/diagnostics";
 import { commands } from "../bindings";
@@ -48,12 +49,12 @@ function Probe({ endpoint, timeout, proxy, proxyUrl, disabled }: Required<Props>
 
   return <section className="plugin-section">
     <div className="scope-section-header">
-      <h2 className="preferences-section-label">Connection check</h2>
-      {running ? <Button variant="ghost" type="button" onClick={() => { cancel(); setRunning(false); }}>Cancel test</Button>
-        : <Button type="button" disabled={!valid || disabled} onClick={() => void test()}>Test Connection</Button>}
+      <h2 className="preferences-section-label">{t("Connection check")}</h2>
+      {running ? <Button variant="ghost" type="button" onClick={() => { cancel(); setRunning(false); }}>{t("Cancel test")}</Button>
+        : <Button type="button" disabled={!valid || disabled} onClick={() => void test()}>{t("Test Connection")}</Button>}
     </div>
     {endpoint && <p className="plugin-section-hint connection-target">{endpoint}</p>}
-    <p className="plugin-section-hint">Checks reachability only. No API key, prompt or model is sent.</p>
-    <div role="status">{running ? "Connecting…" : result}</div>
+    <p className="plugin-section-hint">{t("Checks reachability only. No API key, prompt or model is sent.")}</p>
+    <div role="status">{running ? t("Connecting…") : result}</div>
   </section>;
 }

@@ -4,6 +4,7 @@ mod core;
 mod db;
 mod editor_windows;
 mod icons;
+mod i18n;
 mod index;
 mod launcher;
 mod launcher_window;
@@ -192,6 +193,7 @@ pub fn run() {
             preferences::set_preferred_terminal,
             preferences::open_preferences,
             preferences::open_about_link,
+            preferences::set_language,
             preferences::set_appearance,
             preferences::set_search_ranking,
             preferences::clear_search_history,

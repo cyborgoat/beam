@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { clockTool, localClock } from "../../packages/ai-chat/src/clock";
 import { readPages } from "./pages";
 import { agentRequest, type Provider, type Status } from "./access";
@@ -130,7 +131,7 @@ export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
     for (const { spec, provider } of tools.values()) {
       const { id: pluginId, name: plugin } = provider;
       const group = groups.get(pluginId) ?? [{
-        pluginId, plugin, title: plugin, description: "Any enabled action", aliases: [],
+        pluginId, plugin, title: plugin, description: t("Any enabled action"), aliases: [],
       }];
       const fallback = spec.name.replace(/[_-]+/g, " ").replace(/^./, c => c.toUpperCase());
       const aliases = spec._meta["beam.x21labs.com/aliases"];
@@ -167,12 +168,12 @@ export class Broker {
   undoAction(chatId: string, excluded?: ReadonlySet<string>) {
     const batch = this.batches.get(chatId);
     if (!batch?.length || batch.some(i => excluded?.has(i.provider.id))) return;
-    const label = batch.length === 1 ? "Undo change" : "Undo " + batch.length + " changes";
+    const label = batch.length === 1 ? t("Undo change") : t("Undo {0} changes", batch.length);
     return { label, run: async () => {
       const signal = this.controller.signal;
       const approved = await review({
-        title: label + "?", description: "Restore previous values and remove newly created items. Changed items will be skipped.",
-        text: batch.map(item => item.label).join("\n"), danger: true, confirm: "Undo",
+        title: label + "?", description: t("Restore previous values and remove newly created items. Changed items will be skipped."),
+        text: batch.map(item => item.label).join("\n"), danger: true, confirm: t("Undo"),
       }, signal);
       if (!approved.length || signal.aborted || this.batches.get(chatId) !== batch) return;
       this.batches.delete(chatId);
@@ -185,7 +186,7 @@ export class Broker {
           done++;
         } catch { /* Continue independent changes on conflict. */ }
       }
-      return done === batch.length ? "Changes undone" : "Undid " + done + " of " + batch.length + " · Data or access changed";
+      return done === batch.length ? t("Changes undone") : t("Undid {0} of {1} · Data or access changed", done, batch.length);
     } };
   }
 
@@ -296,8 +297,8 @@ export class Broker {
         if (typeof label !== "string" || !specs.every(s => s === specs[0])) return;
         return label.slice(0, 64).replace("{count}", String(n)).replace(/ 1 (\w+)s$/, " 1 $1") + "…";
       };
-      const changesLabel = (n: number) => n === 1 ? "1 change…" : n + " changes…";
-      update({ count: calls.length, label: writes ? "Preparing " + changesLabel(writes) : progress(calls.length),
+      const changesLabel = (n: number) => n === 1 ? t("1 change…") : t("{0} changes…", n);
+      update({ count: calls.length, label: writes ? t("Preparing ") + changesLabel(writes) : progress(calls.length),
         startedAt: performance.now() });
       const inverses: Inverse[] = [];
       let applied = false;
@@ -392,14 +393,14 @@ export class Broker {
             );
             if (snapshot.revision !== effect.revision) throw Error();
             const trash = effect.action === "trash";
-            const action = trash ? "Trash folder" : "Move folder";
+            const action = trash ? t("Trash folder") : t("Move folder");
             label = action + " · " + effect.folder;
             const destination = [effect.parent, effect.name].filter(Boolean).join("/");
             const verified = toolReview({
               action, title: String(effect.folder),
-              summary: [trash ? "Move to Trash" : "To " + destination,
-                snapshot.items.length + (snapshot.items.length === 1 ? " note" : " notes")],
-              sections: [{ kind: "list", title: "Affected notes", items: snapshot.items.map(label => ({ label })) }],
+              summary: [trash ? t("Move to Trash") : t("To ") + destination,
+                t(snapshot.items.length === 1 ? "{0} note" : "{0} notes", snapshot.items.length)],
+              sections: [{ kind: "list", title: t("Affected notes"), items: snapshot.items.map(label => ({ label })) }],
             });
             preview = verified.review;
             detail = verified.detail;
@@ -439,10 +440,10 @@ export class Broker {
         if (ordinary.length) {
           const selection = await ask(
             {
-              title: "Review changes",
-              description: ordinary.length === 1 ? "Check the proposed change before applying it." :
-                "Uncheck any changes you want to skip.",
-              confirm: "Apply",
+              title: t("Review changes"),
+              description: ordinary.length === 1 ? t("Check the proposed change before applying it.") :
+                t("Uncheck any changes you want to skip."),
+              confirm: t("Apply"),
               entries: ordinary.map(reviewEntry),
             },
             signal,
@@ -462,12 +463,12 @@ export class Broker {
               other.danger && other.provider.id === p.id && calls[other.i].name === calls[i].name &&
               other.effect.key === effect.key && deletionId(other.effect)) : [item];
             const answer = await ask(group.length > 1 ? {
-              title: "Review deletions · " + p.name,
-              description: "Choose which items to delete. This cannot be undone.",
-              entries: group.map(reviewEntry), confirm: "Delete", danger: true,
+              title: t("Review deletions · ") + p.name,
+              description: t("Choose which items to delete. This cannot be undone."),
+              entries: group.map(reviewEntry), confirm: t("Delete"), danger: true,
             } : {
-              title: "Review destructive action", description: "This action cannot be undone in Beam.",
-              entries: [reviewEntry(item)], confirm: "Confirm", danger: true,
+              title: t("Review destructive action"), description: t("This action cannot be undone in Beam."),
+              entries: [reviewEntry(item)], confirm: t("Confirm"), danger: true,
             }, signal);
             for (const entry of group) reviewed.add(entry.i);
             for (const index of answer) chosen.add(group[index].i);
@@ -505,10 +506,10 @@ export class Broker {
                 !sameDeletion && !(
                   await ask(
                     {
-                      title: "Review updated change",
-                      description: "An earlier change was skipped. Check the revised proposal.",
+                      title: t("Review updated change"),
+                      description: t("An earlier change was skipped. Check the revised proposal."),
                       entries: [updated],
-                      confirm: item.danger ? "Confirm" : "Apply",
+                      confirm: item.danger ? t("Confirm") : t("Apply"),
                       danger: item.danger,
                     },
                     signal,
@@ -521,7 +522,7 @@ export class Broker {
               ticket = await stage(p, item.danger ? { ...replacement.effect, undoable: false } : replacement.effect);
             }
             signal.throwIfAborted();
-            if (run) update({ ...run, label: progress(chosen.size) ?? "Applying " + changesLabel(chosen.size) });
+            if (run) update({ ...run, label: progress(chosen.size) ?? t("Applying ") + changesLabel(chosen.size) });
             const notify = k ? storageCommit(p.id, appliedEffect) : undefined;
             const token = await agentRequest<string | null>("commit", ticket, p, status.profile);
             notify?.();

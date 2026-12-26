@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { ArrowUpRight, Copy, Eye, FileText, FolderOpen, Globe, Pin, PinOff, Settings, SlidersHorizontal, Terminal } from "lucide-react";
 import type { ActionPanelEntry } from "./ActionPanel";
 import type { CommandRow, ItemAction, LauncherItem, LauncherShortcuts, SearchItem } from "./bindings";
@@ -32,21 +33,21 @@ interface Context {
 export function launcherActions({ item, query, shortcuts, favorites, widgets, open, run,
   preview, pin, copy, configure, web, scope }: Context): ActionPanelEntry[] {
   const webAction = {
-    id: "search-web", label: "Search Web", group: 0, icon: Globe, keybinding: shortcuts.search_web, run: web,
+    id: "search-web", label: t("Search Web"), group: 0, icon: Globe, keybinding: shortcuts.search_web, run: web,
   };
   if (!item) return query ? [webAction] : [];
-  const folders = { id: "scope", label: "Search Scope…", group: 2, icon: SlidersHorizontal, run: scope };
+  const folders = { id: "scope", label: t("Search Scope…"), group: 2, icon: SlidersHorizontal, run: scope };
   const local = "path" in item;
   if (!local && item.kind === "web") {
     return [
       { ...webAction, label: item.actions[0]?.label ?? webAction.label, shortcut: ["↵"] },
-      { id: "copy-query", label: "Copy Query", group: 1, icon: Copy, run: () => copy(query, "Copied query") },
+      { id: "copy-query", label: t("Copy Query"), group: 1, icon: Copy, run: () => copy(query, t("Copied query")) },
       folders,
     ];
   }
 
   const actions: ActionPanelEntry[] = local ? [
-    { id: "open", label: "Open", group: 0, shortcut: ["↵"], icon: ArrowUpRight, run: () => open("open", item) },
+    { id: "open", label: t("Open"), group: 0, shortcut: ["↵"], icon: ArrowUpRight, run: () => open("open", item) },
   ] : item.actions.map((action, index) => ({
     ...action, group: 0, shortcut: index ? undefined : ["↵"], icon: ArrowUpRight,
     run: () => run(item, action.id),
@@ -57,34 +58,34 @@ export function launcherActions({ item, query, shortcuts, favorites, widgets, op
     actions[0] = { ...actions[0], label: primaryWidget.label, icon: primaryWidget.icon };
   }
   if (canPreview(item)) {
-    actions.push({ id: "preview", label: "Preview", group: 0, keybinding: previewShortcut, icon: Eye,
+    actions.push({ id: "preview", label: t("Preview"), group: 0, keybinding: previewShortcut, icon: Eye,
       run: () => preview(item) });
   }
   if (local || item.kind === "command") {
     const pinned = favorites.has(rowId(item));
-    actions.push({ id: "pin", label: pinned ? "Unpin from Favorites" : "Pin to Favorites", group: 0,
+    actions.push({ id: "pin", label: pinned ? t("Unpin from Favorites") : t("Pin to Favorites"), group: 0,
       icon: pinned ? PinOff : Pin, run: () => pin(item) });
   }
   if (local) {
-    actions.push({ id: "reveal", label: mac ? "Reveal in Finder" : "Reveal in File Explorer", group: 0,
+    actions.push({ id: "reveal", label: mac ? t("Reveal in Finder") : t("Reveal in File Explorer"), group: 0,
       keybinding: shortcuts.reveal, icon: FolderOpen, run: () => open("reveal", item) });
     if (item.category !== "app") {
-      actions.push({ id: "open-in-terminal", label: "Open in Terminal", group: 0,
+      actions.push({ id: "open-in-terminal", label: t("Open in Terminal"), group: 0,
         keybinding: shortcuts.open_in_terminal, icon: Terminal, run: () => open("open_in_terminal", item) });
     }
   }
   if (query) actions.push(webAction);
   if (local) {
-    actions.push({ id: "copy-path", label: "Copy Path", group: 1, keybinding: shortcuts.copy_path,
-      icon: Copy, run: () => copy(item.path, "Copied path") });
+    actions.push({ id: "copy-path", label: t("Copy Path"), group: 1, keybinding: shortcuts.copy_path,
+      icon: Copy, run: () => copy(item.path, t("Copied path")) });
   }
   if (local || item.kind !== "command" || item.plugin === "core") {
-    actions.push({ id: "copy-name", label: "Copy Name", group: 1, icon: FileText,
-      run: () => copy(item.name, "Copied name") }, folders);
+    actions.push({ id: "copy-name", label: t("Copy Name"), group: 1, icon: FileText,
+      run: () => copy(item.name, t("Copied name")) }, folders);
   }
   if (!local && item.plugin !== "core") {
     actions.push(...widgets.filter(action => action !== primaryWidget), {
-      id: "configure", label: "Configure Plugin…", group: 2, icon: Settings, run: () => configure(item.plugin),
+      id: "configure", label: t("Configure Plugin…"), group: 2, icon: Settings, run: () => configure(item.plugin),
     });
   }
   return actions;

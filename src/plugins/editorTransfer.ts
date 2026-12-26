@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ChatDraft, Drafts } from "../ai/chatDraft";
 import type { TabMetadata } from "@beam/plugin-sdk";
@@ -66,7 +67,7 @@ export function useDetach(
     const input = root.current.querySelector<HTMLTextAreaElement>(".ext-prompt textarea");
     if (panel && input?.form?.dataset.reading) {
       busy.current = false;
-      setError("Wait for the files to finish loading.");
+      setError(t("Wait for the files to finish loading."));
       return;
     }
     const sessionId = panel && input?.dataset.sessionId;
@@ -76,7 +77,7 @@ export function useDetach(
     setMoving(true);
     try {
       const { snapshot, tab } = await source.checkpoint(true);
-      if (!tab || snapshot === undefined || source !== session.current) throw new Error("This editor has changed.");
+      if (!tab || snapshot === undefined || source !== session.current) throw new Error(t("This editor has changed."));
       const moved = await commands.openPluginTab(source.pluginId, source.commandId, bundle.revision,
         JSON.stringify({ snapshot, tab, position, draft } satisfies TransferPayload), automatic);
       if (moved && source === session.current) {

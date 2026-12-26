@@ -1,3 +1,4 @@
+import { t, label as uiLabel } from "../i18n.ts";
 import { useEffect, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { ChevronRight, LayoutGrid, Pin } from "lucide-react";
 import { watchWidgets } from "./watchWidgets";
@@ -85,22 +86,22 @@ export function WidgetSettings({ modules, busy, query, expanded, setExpanded, br
     };
   }
 
-  return <section className="widget-settings" aria-label="Widgets" onKeyDown={navigateBranches}>
+  return <section className="widget-settings" aria-label={t("Widgets")} onKeyDown={navigateBranches}>
     <header>
-      <h1>Widgets</h1>
+      <h1>{t("Widgets")}</h1>
       {!!providers.length && <Button disabled={disabled || (!anyOn && !saved?.hidden)}
         onClick={() => void run(() => commands.toggleWidgets())}>
-        {saved?.hidden ? "Show All" : "Hide All"}
+        {saved?.hidden ? t("Show All") : t("Hide All")}
       </Button>}
     </header>
     {error && <Alert>{error}</Alert>}
     {!providers.length ? <div className="preferences-empty">
       <LayoutGrid size={22} aria-hidden="true"/>
-      <p>Install a plugin that offers desktop widgets to get started.</p>
-      <Button onClick={browse}>Browse Plugins</Button>
+      <p>{t("Install a plugin that offers desktop widgets to get started.")}</p>
+      <Button onClick={browse}>{t("Browse Plugins")}</Button>
     </div> : <p className="plugin-section-hint" role="status">
-      {saved?.hidden ? "All widgets are temporarily hidden. Show All restores the ones you had on."
-        : "Pin a widget to keep it above apps on this desktop."}
+      {saved?.hidden ? t("All widgets are temporarily hidden. Show All restores the ones you had on.")
+        : t("Pin a widget to keep it above apps on this desktop.")}
     </p>}
     {providers.map(module => {
       const { id, name, widgets, enabled } = module;
@@ -113,10 +114,10 @@ export function WidgetSettings({ modules, busy, query, expanded, setExpanded, br
           <ChevronRight size={15} aria-hidden="true"/>
           <PluginIcon icon={module.icon} pluginId={id}/>
           <strong>{name}</strong>
-          <small>{enabled ? count + " of " + widgets.length + " on" : "Plugin disabled"}</small>
+          <small>{enabled ? t("{0} of {1} on", count, widgets.length) : t("Plugin disabled")}</small>
         </button>
         <div hidden={!open} id={"branch-" + branch}>
-          {!enabled && <button className="text-button" onClick={() => configure(id)}>Open {name} Settings →</button>}
+          {!enabled && <button className="text-button" onClick={() => configure(id)}>{t("Open")} {name} {t("Settings →")}</button>}
           {widgets.map(spec => {
             const key = id + "/" + spec.id;
             const details = branches[key] ?? (searching && matchesSearch(query, spec.title, spec.description, name + " " + spec.title));
@@ -126,7 +127,7 @@ export function WidgetSettings({ modules, busy, query, expanded, setExpanded, br
             const locked = disabled || !enabled;
             const change = (action: WidgetChange) => void run(() =>
               commands.configureWidget(id, spec.id, module.plugin_revision, action));
-            const pinLabel = pinned ? "Unpin from top" : visible ? "Always on top" : "Show and pin on top";
+            const pinLabel = pinned ? t("Unpin from top") : visible ? t("Always on top") : t("Show and pin on top");
             return <div className="widget-node" key={key}>
               <div className="widget-line">
                 <button type="button" className="widget-branch" {...disclosure(key, details)}>
@@ -136,19 +137,19 @@ export function WidgetSettings({ modules, busy, query, expanded, setExpanded, br
                 <button type="button" className="icon-button widget-pin" aria-pressed={!!current?.pinned}
                   title={pinLabel} aria-label={spec.title + " – " + pinLabel} disabled={locked}
                   onClick={() => change(pinned ? "unpin" : "pin")}><Pin size={15}/></button>
-                <Switch aria-label={"Show " + spec.title + " on desktop"} checked={visible} disabled={locked}
+                <Switch aria-label={t("Show {0} on desktop", spec.title)} checked={visible} disabled={locked}
                   onCheckedChange={on => change(on ? "show" : "hide")}/>
               </div>
               <div className="widget-details" id={"branch-" + key} hidden={!details}>
                 <p>{spec.description}</p>
                 <div>
-                  <span>Size</span>
-                  <Select label={spec.title + " size"} value={current?.small ? "Small" : "Medium"}
-                    options={["Small", "Medium"]} disabled={locked || !current}
+                  <span>{t("Size")}</span>
+                  <Select label={t("{0} size", spec.title)} value={current?.small ? "Small" : "Medium"}
+                    options={["Small", "Medium"]} renderOption={uiLabel} disabled={locked || !current}
                     onChange={size => change(size === "Small" ? "small" : "medium")}/>
-                  <Button variant="ghost" disabled={locked || !current} onClick={() => change("reset")}>Reset Position</Button>
-                  <Button variant="ghost" disabled={locked || !current} title="Forget saved size, position and pin"
-                    onClick={() => change("remove")}>Remove</Button>
+                  <Button variant="ghost" disabled={locked || !current} onClick={() => change("reset")}>{t("Reset Position")}</Button>
+                  <Button variant="ghost" disabled={locked || !current} title={t("Forget saved size, position and pin")}
+                    onClick={() => change("remove")}>{t("Remove")}</Button>
                 </div>
               </div>
             </div>;

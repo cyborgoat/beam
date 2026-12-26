@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { SandboxWorker } from "../plugins/sandbox";
 import { commands } from "../bindings";
 import { agentRequest, type Provider } from "./access";
@@ -39,14 +40,14 @@ export async function connection(provider: Provider, scope: Scope) {
   const { signal, profile } = scope;
   const { id, revision } = provider;
   const bundle = await commands.pluginLoadBundle(id, provider.commands[0].id);
-  if (bundle.revision !== revision) throw Error("Plugin changed.");
+  if (bundle.revision !== revision) throw Error(t("Plugin changed."));
   signal.throwIfAborted();
   const worker = new SandboxWorker("beam-tools-" + id, bundle.code, close, signal);
   const { port1, port2 } = new MessageChannel();
   let seq = 0;
   let closed = false;
   let pending: ((error?: string, result?: Reply) => void) | undefined;
-  function close(message = "Tool unavailable. Start a new turn.") {
+  function close(message = t("Tool unavailable. Start a new turn.")) {
     if (closed) return;
     closed = true;
     port1.onmessage = port1.onmessageerror = null;
@@ -55,7 +56,7 @@ export async function connection(provider: Provider, scope: Scope) {
     worker.close();
     pending?.(message);
   }
-  port1.onmessageerror = () => close("Invalid tool response.");
+  port1.onmessageerror = () => close(t("Invalid tool response."));
   function idle({ data }: MessageEvent) {
     if (data?.jsonrpc === "2.0" && data.method === "notifications/tools/list_changed") close();
   }
@@ -81,16 +82,16 @@ export async function connection(provider: Provider, scope: Scope) {
       );
     if (req.kind === "read_document" && typeof req.id === "string")
       return JSON.parse(await commands.pluginNotes(id, revision, { kind: "read_document", id: req.id }));
-    throw Error("Unsupported tool read.");
+    throw Error(t("Unsupported tool read."));
   }
   function rpc(method: string, params: object = {}, overlay: Overlay = new Map()) {
-    if (closed || pending) throw Error("Tool unavailable. Start a new turn.");
+    if (closed || pending) throw Error(t("Tool unavailable. Start a new turn."));
     const request = ++seq;
     return new Promise<Reply>((resolve, reject) => {
       signal.throwIfAborted();
       let reads = 0;
       pending = finish;
-      const cancel = worker.timeout(() => finish("Tool timed out."), 15000);
+      const cancel = worker.timeout(() => finish(t("Tool timed out.")), 15000);
       function finish(error?: string, result?: Reply) {
         if (pending !== finish) return;
         pending = undefined;
@@ -98,7 +99,7 @@ export async function connection(provider: Provider, scope: Scope) {
         if (!closed) port1.onmessage = idle;
         if (error || !result) {
           close();
-          reject(Error(error || "Missing result"));
+          reject(Error(error || t("Missing result")));
         } else resolve(result);
       }
       port1.onmessage = async ({ data }) => {
@@ -112,13 +113,13 @@ export async function connection(provider: Provider, scope: Scope) {
           return;
         }
         if (data?.jsonrpc !== "2.0" || data.id !== request || data.result?.resultType !== "complete")
-          return finish("Invalid tool response.");
+          return finish(t("Invalid tool response."));
         finish(undefined, data.result);
       };
       try {
         port1.postMessage({ jsonrpc: "2.0", id: request, method, params: { ...params, _meta: meta } });
       } catch {
-        finish("Could not send tool request.");
+        finish(t("Could not send tool request."));
       }
     });
   }
@@ -129,23 +130,23 @@ export async function connection(provider: Provider, scope: Scope) {
     !info.capabilities?.tools
   ) {
     close();
-    throw Error("Incompatible tool server.");
+    throw Error(t("Incompatible tool server."));
   }
   const { tools } = await rpc("tools/list");
   try {
     if (!Array.isArray(tools) || tools.length > 32 || JSON.stringify(tools).length > 64000) {
-      throw Error("Invalid tool catalog.");
+      throw Error(t("Invalid tool catalog."));
     }
   } catch {
     close();
-    throw Error("Invalid tool catalog.");
+    throw Error(t("Invalid tool catalog."));
   }
   return {
     tools,
     async items(query: string, ids?: string[]) {
       if (info.capabilities?.mentionItems !== true) return [];
       const { items } = await rpc("beam/mentionItems", { query: query.slice(0, 512), ids });
-      if (!Array.isArray(items) || items.length > (ids?.length ?? 40)) throw Error("Invalid matches");
+      if (!Array.isArray(items) || items.length > (ids?.length ?? 40)) throw Error(t("Invalid matches"));
       const seen = new Set<string>();
       const valid = (s: unknown, max: number) => typeof s === "string" && s.trim() && s.length <= max && !/[\r\n\0]/.test(s);
       return items.filter(item => {

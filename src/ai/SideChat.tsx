@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { clampWidth, setSideWidth, sideWidth, widthEvent } from "./sideWidth";
 import { listen } from "@tauri-apps/api/event";
 import { Ellipsis, X } from "lucide-react";
@@ -48,8 +49,8 @@ function WidthHandle({ panel }: Pick<Props, "panel">) {
     panel.current?.style.setProperty("--ask-width", width + "px");
   }, [panel, width]);
   return <div className="ext-side-grip" role="separator" aria-orientation="vertical"
-    aria-label="Quick AI width" aria-valuemin={300} aria-valuemax={520} aria-valuenow={width}
-    tabIndex={0} title="Drag or use arrow keys to resize · Double-click to reset"
+    aria-label={t("Quick AI width")} aria-valuemin={300} aria-valuemax={520} aria-valuenow={width}
+    tabIndex={0} title={t("Drag or use arrow keys to resize · Double-click to reset")}
     onDoubleClick={() => setSideWidth(360)}
     onPointerDown={e => {
       if (e.button !== 0 || !panel.current) return;
@@ -161,25 +162,25 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
           if (!enabled) sessionRef.current?.discardUndo(id);
           setFilters(new Map(filters).set(id, next));
         } }} />
-        <button type="button" className="icon-button actions-trigger" ref={actionsTrigger} aria-label="Chat actions"
-          aria-expanded={!!menu} aria-haspopup="menu" title={"Chat actions · " + formatShortcut(actionsShortcut)}
+        <button type="button" className="icon-button actions-trigger" ref={actionsTrigger} aria-label={t("Chat actions")}
+          aria-expanded={!!menu} aria-haspopup="menu" title={t("Chat actions · ") + formatShortcut(actionsShortcut)}
           onClick={() => setMenu(menu === "actions" ? null : "actions")}>
           <Ellipsis size={18} aria-hidden="true" />
         </button>
         {sessions && <History sessions={sessions} inlineDrafts={drafts} aiDrafts={drafts} dispatch={dispatch}
           anchor={actionsTrigger} open={menu === "history"} onClose={closeMenu} />}
       </>}
-      <button className="icon-button" title="Collapse Quick AI (Esc)" aria-label="Collapse Quick AI"
+      <button className="icon-button" title={t("Collapse Quick AI (Esc)")} aria-label={t("Collapse Quick AI")}
         onClick={toggle}><X size={15} /></button>
     </div>
-    {visible && ready && menu === "actions" && <ActionPanel compact title="Chat actions" actionsShortcut={actionsShortcut}
+    {visible && ready && menu === "actions" && <ActionPanel compact title={t("Chat actions")} actionsShortcut={actionsShortcut}
       triggerRef={actionsTrigger} onClose={closeMenu}
       actions={beamChatActions({ sessions, drafts, dispatch, setMenu, detach: openWindow, settings: openSettings })} />}
     {error && <Status status={{ kind: "error", message: error }} />}
     {chat?.setupRequired || (!chat && error) ?
-      <button className="toolbar-button" onClick={openSettings}>Open Beam AI Settings</button>
+      <button className="toolbar-button" onClick={openSettings}>{t("Open Beam AI Settings")}</button>
       : chat ? <Suspense fallback={null}>
-        <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, pluginId, placeholder: placeholder ?? "Ask about " + name + "…", excluded: filters.get(id) }} feedback={null} grip={null}
+        <ChatBody view={chat} toolRun={toolRun} drafts={drafts} ai={{ session: sessionRef, pluginId, placeholder: placeholder ?? t("Ask about ") + name + "…", excluded: filters.get(id) }} feedback={null} grip={null}
           dispatch={dispatch}
           run={(action, itemId) => {
             if (action.id.startsWith("agent.open.") && action.payload) {
@@ -187,6 +188,6 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
                 .catch(reason => setError(errorMessage(reason)));
             } else sessionRef.current?.dispatch({ type: "action", actionId: action.id, itemId });
           }} />
-      </Suspense> : <Status status={{ kind: "loading", message: "Opening Quick AI…" }} />}
+      </Suspense> : <Status status={{ kind: "loading", message: t("Opening Quick AI…") }} />}
   </aside>;
 }

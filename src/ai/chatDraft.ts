@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import type { ChatContext, ChatMention, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "./broker";
 
@@ -76,13 +77,13 @@ export const fileAccept = extensions.map(ext => "." + ext).join(",");
 const maxBytes = 256 * 1024;
 
 export async function readTextFiles(files: File[], existing: ChatTextFile[]) {
-  if (existing.length + files.length > 5) throw Error("Attach up to five files per message.");
+  if (existing.length + files.length > 5) throw Error(t("Attach up to five files per message."));
   const size = [...existing.map(f => f.sizeBytes), ...files.map(f => f.size)].reduce((a, b) => a + b, 0);
-  if (size > maxBytes) throw Error("Attachments must total 256 KiB or less.");
+  if (size > maxBytes) throw Error(t("Attachments must total 256 KiB or less."));
   return Promise.all(files.map(async file => {
     const name = file.name.split(/[\\/]/).pop()!;
     if (!extensions.includes(name.split(".").pop()!.toLowerCase()) || !name.includes(".")) {
-      throw Error("Choose a text, Markdown, CSV, JSON, log or source code file.");
+      throw Error(t("Choose a text, Markdown, CSV, JSON, log or source code file."));
     }
     let text: string;
     try {
@@ -90,7 +91,7 @@ export async function readTextFiles(files: File[], existing: ChatTextFile[]) {
       if (bytes.byteLength !== file.size) throw Error();
       text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
-      throw Error("Cannot read “" + name + "” as UTF-8 text.");
+      throw Error(t("Cannot read “{0}” as UTF-8 text.", name));
     }
     if (/[\x00-\x08\x0e-\x1f\x7f]/.test(text)) throw Error("“" + name + "” contains binary data.");
     return { name, sizeBytes: file.size, text };

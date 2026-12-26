@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { Combobox } from "@base-ui/react/combobox";
 import { Tabs } from "@base-ui/react/tabs";
 import { Toggle } from "@base-ui/react/toggle";
@@ -39,7 +40,7 @@ export default function ChoiceControls({ kind, label, value, options, onChange }
         <Combobox.Positioner sideOffset={4} className="ui-select-positioner">
           <Combobox.Popup className="ui-select-content ui-combobox">
             <Combobox.Input autoFocus className="ui-input" aria-label={label} placeholder={label} />
-            <Combobox.Empty>No matches</Combobox.Empty>
+            <Combobox.Empty>{t("No matches")}</Combobox.Empty>
             <Combobox.List>
               {(item: ChoiceProps["options"][number]) => <Combobox.Item key={item.value} value={item} className="ui-select-item">
                 {item.label}<Combobox.ItemIndicator><Check size={13} /></Combobox.ItemIndicator>
