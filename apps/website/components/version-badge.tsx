@@ -1,14 +1,16 @@
 "use client";
 
+import { translator, type LanguageProps } from "@/lib/i18n";
 import { RELEASES_URL, useLatestRelease } from "@/lib/release";
 
-export function VersionBadge({ prefix }: { prefix?: string }) {
+export function VersionBadge({ locale = "en", prefix }: LanguageProps & { prefix?: string }) {
+  const t = translator(locale);
   const { version } = useLatestRelease();
   return (
     <a
       href={`${RELEASES_URL}/tag/${version}`}
       className="version-badge"
-      aria-label={`Beam latest release ${version}`}
+      aria-label={t("Beam latest release {0}", version)}
     >
       {prefix ? `${prefix} ` : ""}{version}
     </a>

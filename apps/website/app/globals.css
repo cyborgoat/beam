@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: "Geist Variable", Arial, sans-serif;
+  --font-sans: "Geist Variable", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "Geist Mono Variable", monospace;
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -68,8 +68,9 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 
 .nav-toggle, .nav-github-label { display: none; }
 
-@media (width < 760px), (hover: none) and (pointer: coarse) {
+@media (width < 880px), (hover: none) and (pointer: coarse) {
   .nav-toggle { display: grid; }
+  .nav-language { order: -1; }
   .nav-github-label { display: inline; }
 
   .nav-links {
@@ -380,6 +381,11 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   font-weight: 620;
   letter-spacing: -.055em;
   line-height: 1.08;
+}
+
+.hero h1:lang(zh-CN), .section-title:lang(zh-CN) {
+  letter-spacing: -.02em;
+  line-height: 1.18;
 }
 
 .example-layout {

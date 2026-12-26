@@ -1,8 +1,10 @@
+import { translator, type LanguageProps } from "@/lib/i18n";
 import { PluginGallery } from "../../../packages/plugin-gallery";
 import type { SitePlugin } from "@/lib/plugins";
 
-export function PluginPreview({ previews }: Pick<SitePlugin, "previews">) {
-  return <PluginGallery previews={previews} classes={{
+export function PluginPreview({ locale = "en", previews }: LanguageProps & Pick<SitePlugin, "previews">) {
+  const t = translator(locale);
+  return <PluginGallery label={t("Plugin screenshots")} previews={previews} classes={{
     gallery: "min-w-0 @container",
     frame: "launcher-stage",
     image: "h-[clamp(15rem,77cqw,36rem)] w-full max-w-[760px] object-contain px-2 py-4 drop-shadow-2xl @xl:p-8",

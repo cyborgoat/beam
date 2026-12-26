@@ -1,12 +1,15 @@
 "use client";
 
+import { translator, type LanguageProps } from "@/lib/i18n";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Pause, Play } from "lucide-react";
 import { useRef, useState } from "react";
-import { examples } from "@/lib/examples";
+import { getExamples } from "@/lib/examples";
 import { useDemoVideo } from "./use-demo-video";
 
-export function Examples() {
+export function Examples({ locale = "en" }: LanguageProps) {
+  const t = translator(locale);
+  const examples = getExamples(t);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const [selected, select] = useState(examples[0].id);
   const [hovered, setHovered] = useState(false);
@@ -17,7 +20,7 @@ export function Examples() {
 
   return (
     <>
-      <h2 id="features-title" className="section-title">Inside the launcher</h2>
+      <h2 id="features-title" className="section-title">{t("Inside the launcher")}</h2>
       <Tabs.Root
         className="example-layout"
         value={selected}
@@ -30,7 +33,7 @@ export function Examples() {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
         }}
       >
-        <Tabs.List aria-label="Beam examples" className="example-list">
+        <Tabs.List aria-label={t("Beam examples")} className="example-list">
           {examples.map(({ id, title, description, icon: Icon }) => (
             <Tabs.Trigger key={id} value={id} className="example-choice">
               <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
@@ -80,7 +83,7 @@ export function Examples() {
           <button
             type="button"
             className="hero-video-toggle"
-            aria-label={paused ? "Play preview video" : "Pause preview video"}
+            aria-label={paused ? t("Play preview video") : t("Pause preview video")}
             onClick={() => setPaused(value => !value)}
           >
             {paused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}

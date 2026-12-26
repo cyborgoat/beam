@@ -1,5 +1,6 @@
 "use client";
 
+import { localizedPath, translator, type LanguageProps } from "@/lib/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PlatformIcon, type Platform } from "@/components/platform-icon";
 import { getInstallerUrl, useLatestRelease } from "@/lib/release";
@@ -38,7 +39,8 @@ function detectMacArchFromWebGL(): MacArch | undefined {
 const subscribe = () => () => {};
 const serverPlatform = () => undefined;
 
-export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
+export function DownloadButton({ locale = "en", navbar = false }: LanguageProps & { navbar?: boolean }) {
+  const t = translator(locale);
   const platform = useSyncExternalStore(subscribe, detectPlatform, serverPlatform);
   const { release } = useLatestRelease();
   const [macArch, setMacArch] = useState<MacArch>();
@@ -61,10 +63,10 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
     };
   }, [platform]);
 
-  const label = platform ? `Download for ${platform}` : "Download Beam";
+  const label = platform ? t("Download for {0}", platform) : t("Download Beam");
   const suffix =
     platform === "Windows" ? "windows-x64.exe" : platform === "macOS" && macArch ? `macos-${macArch}.dmg` : undefined;
-  const href = suffix ? getInstallerUrl(release, suffix, true).href : "/#download";
+  const href = suffix ? getInstallerUrl(release, suffix, true).href : localizedPath("/#download", locale);
   const appearance = navbar
     ? "nav-download min-h-10 border border-border bg-background px-4 hover:bg-muted"
     : "min-h-12 bg-primary px-5 text-primary-foreground hover:bg-neutral-800";
@@ -76,7 +78,7 @@ export function DownloadButton({ navbar = false }: { navbar?: boolean }) {
       className={`inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black [&_svg]:size-4 ${appearance}`}
     >
       <PlatformIcon platform={platform} />
-      {navbar ? "Download" : label}
+      {navbar ? t("Download") : label}
     </a>
   );
 }

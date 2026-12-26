@@ -5,11 +5,12 @@ import { useState } from "react";
 export type Preview = { url: string; alt: string; label: string };
 
 type Props = {
+  label?: string;
   previews: readonly Preview[];
   classes: { gallery: string; frame: string; image?: string; options: string; button?: string };
 };
 
-export function PluginGallery({ previews, classes }: Props) {
+export function PluginGallery({ previews, classes, label = "Plugin screenshots" }: Props) {
   const [selected, setSelected] = useState<string>();
   const [failed, setFailed] = useState<string[]>([]);
   const available = previews.filter(item => !failed.includes(item.url));
@@ -17,7 +18,7 @@ export function PluginGallery({ previews, classes }: Props) {
   if (!current) return null;
 
   return (
-    <figure className={classes.gallery} aria-label="Plugin screenshots">
+    <figure className={classes.gallery} aria-label={label}>
       <div className={classes.frame}>
         <img key={current.url} src={current.url} alt={current.alt} className={classes.image}
           onError={() => setFailed(previous => [...previous, current.url])} />

@@ -1,12 +1,13 @@
 "use client";
 
+import { translator, type LanguageProps } from "@/lib/i18n";
 import { BeamAIIcon } from "./beam-ai-icon";
 import { ArrowUp, Check, CheckCheck, Circle, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
-const proposed = ["Check the route map", "Approve the cover", "Send the guide to print"];
-
-export function ChatDemo() {
+export function ChatDemo({ locale = "en" }: LanguageProps) {
+  const t = translator(locale);
+  const proposed = [t("Check the route map"), t("Approve the cover"), t("Send the guide to print")];
   const [step, setStep] = useState<"answer" | "review" | "done">("answer");
   const [selected, setSelected] = useState(proposed);
   const reviewing = step === "review";
@@ -23,23 +24,23 @@ export function ChatDemo() {
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <BeamAIIcon size={18} />
           <span className="font-semibold">Beam AI</span>
-          <span className="ml-auto text-xs text-muted-foreground">Demo · Sample webpage</span>
+          <span className="ml-auto text-xs text-muted-foreground">{t("Demo · Sample webpage")}</span>
         </div>
         <div aria-live="polite" aria-atomic="true">
           <div key={step} className="chat-example min-h-55 space-y-4 p-4 sm:p-5">
             <p className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-br-sm bg-muted px-3 py-2">
-              {step === "answer" ? "What’s left on the trail guide checklist?" : "Add the open items to my tasks for tomorrow."}
+              {step === "answer" ? t("What’s left on the trail guide checklist?") : t("Add the open items to my tasks for tomorrow.")}
             </p>
             {step === "answer" ? (
-              <p>The launch page lists three unfinished tasks. Check the map and cover before sending the guide to print.</p>
+              <p>{t("The launch page lists three unfinished tasks. Check the map and cover before sending the guide to print.")}</p>
             ) : reviewing ? (
-              <p>Choose which tasks to add to your Work list.</p>
+              <p>{t("Choose which tasks to add to your Work list.")}</p>
             ) : (
-              <p>Added {added.length} {added.length === 1 ? "task" : "tasks"} to Work for tomorrow.</p>
+              <p>{t(added.length === 1 ? "Added {0} task to Work for tomorrow." : "Added {0} tasks to Work for tomorrow.", added.length)}</p>
             )}
             <fieldset>
               <legend className="mb-1 text-xs font-medium text-muted-foreground">
-                {step === "answer" ? "Trail guide · Launch checklist" : (reviewing ? "Review changes" : "Added") + " · Work · Tomorrow"}
+                {step === "answer" ? t("Trail guide · Launch checklist") : t(reviewing ? "Review changes · Work · Tomorrow" : "Added · Work · Tomorrow")}
               </legend>
               {(step === "done" ? added : proposed).map(task => (
                 <div key={task} className="flex min-h-9 items-center gap-2.5 border-t border-border">
@@ -61,18 +62,17 @@ export function ChatDemo() {
           {step === "answer" ? (
             <button type="button" className="flex w-full cursor-pointer items-center justify-between gap-3 py-1 text-left font-medium hover:underline"
               onClick={() => setStep("review")}>
-              Choose tasks for tomorrow
-              <span className="rounded-full bg-primary p-2 text-primary-foreground"><ArrowUp size={16} aria-hidden="true" /></span>
+              {t("Choose tasks for tomorrow")} <span className="rounded-full bg-primary p-2 text-primary-foreground"><ArrowUp size={16} aria-hidden="true" /></span>
             </button>
           ) : (
             <>
               <button type="button" className="flex cursor-pointer items-center gap-2 py-2 text-muted-foreground hover:text-foreground" onClick={reset}>
-                <RotateCcw size={14} aria-hidden="true" /> {reviewing ? "Cancel" : "Replay demo"}
+                <RotateCcw size={14} aria-hidden="true" /> {reviewing ? t("Cancel") : t("Replay demo")}
               </button>
               {reviewing && (
                 <button type="button" disabled={!selected.length} onClick={() => setStep("done")}
                   className="flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground disabled:cursor-default disabled:opacity-40">
-                  <CheckCheck size={15} aria-hidden="true" /> Apply ({selected.length})
+                  <CheckCheck size={15} aria-hidden="true" /> {t("Apply ({0})", selected.length)}
                 </button>
               )}
             </>

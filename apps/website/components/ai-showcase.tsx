@@ -1,12 +1,15 @@
 "use client";
 
+import { translator, type LanguageProps } from "@/lib/i18n";
 import { ArrowLeft, ArrowUpRight, MousePointerClick } from "lucide-react";
 import { useState } from "react";
-import { aiDemos } from "@/lib/ai-demos";
+import { getAiDemos } from "@/lib/ai-demos";
 import { ChatDemo } from "./chat-demo";
 import { useDemoVideo } from "./use-demo-video";
 
-export function AiShowcase() {
+export function AiShowcase({ locale = "en" }: LanguageProps) {
+  const t = translator(locale);
+  const aiDemos = getAiDemos(t);
   const [index, setIndex] = useState(0);
   const [interactive, setInteractive] = useState(false);
   const demo = aiDemos[index];
@@ -14,9 +17,9 @@ export function AiShowcase() {
 
   return (
     <div className="ai-preview">
-      {interactive ? <ChatDemo /> : (
+      {interactive ? <ChatDemo locale={locale} /> : (
         <div className="ai-player">
-          <div className="ai-chapters" role="group" aria-label="Beam AI demos">
+          <div className="ai-chapters" role="group" aria-label={t("Beam AI demos")}>
             {aiDemos.map(({ id, title }, i) => (
               <button key={id} type="button" aria-pressed={i === index} onClick={() => setIndex(i)}>
                 {title}
@@ -38,9 +41,9 @@ export function AiShowcase() {
       <div className="ai-actions">
         {!interactive && <p>{demo.caption}</p>}
         <button type="button" onClick={() => setInteractive(value => !value)}>
-          {interactive ? <><ArrowLeft size={14} />Back to videos</> : <><MousePointerClick size={14} />Try the review</>}
+          {interactive ? <><ArrowLeft size={14} />{t("Back to videos")}</> : <><MousePointerClick size={14} />{t("Try the review")}</>}
         </button>
-        <a href="/docs/ai-chat">Set up Beam AI <ArrowUpRight size={14} /></a>
+        <a href="/docs/ai-chat">{t("Set up Beam AI")} <ArrowUpRight size={14} /></a>
       </div>
     </div>
   );
