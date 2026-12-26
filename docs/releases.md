@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.1.27` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.1.28` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.1.27` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.27`, the tag is `v0.1.27`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.1.28`, the tag is `v0.1.28`.
 
 ```sh
-git tag -a v0.1.27 -m "Beam v0.1.27"
-git push upstream v0.1.27
+git tag -a v0.1.28 -m "Beam v0.1.28"
+git push upstream v0.1.28
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -47,13 +47,14 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-### Unreleased
+### Beam 0.1.28
 
-- Beam AI now reads public HTTPS pages only. Existing page snapshots stay in their chats.
 - Start a new chat or open chat history directly from the top bar in Beam AI and Quick AI.
-- Collapse a widget to a full-width bar. In **Settings → Widgets**, see descriptions, switches and pins together on each plugin’s card. Use **…** for size and placement.
-- Review short Beam AI edits side by side. Longer passages highlight changed words, with red − for removals and green + for additions. Expand a preview to read the full text.
-- Open plugin views receive confirmed changes and undo updates during startup and across windows. Plugins can also use a read-only index of titles from an authorized notes folder in desktop widgets.
+- Review short AI edits side by side. Longer passages highlight changed words with red − for removals and green + for additions. Expand the preview to read the full text.
+- Open plugin views now stay in sync when you approve or undo an AI edit, including across windows. Update supported plugins to keep unsaved edits and avoid saving confirmed changes twice.
+- Collapse a widget to a full-width bar showing its icon, plugin name and title. In **Settings → Widgets**, each plugin’s card groups its widget descriptions, switches and pin controls. Use **…** for size and placement.
+- Widgets can now show note titles from a folder you’ve authorized. The read-only index excludes note bodies.
+- Beam AI now reads public HTTPS pages only. Existing page snapshots stay in their chats.
 
 ### Beam 0.1.27
 
