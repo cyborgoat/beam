@@ -102,7 +102,7 @@ export function Home({ locale = "en" }: LanguageProps) {
             <p className="hero-kicker">{t("A desktop launcher for macOS and Windows")}</p>
             <h1 id="hero-title">{t("One shortcut.")}<br /> <span>{t("Right to work.")}</span></h1>
             <p className="hero-description">
-              {t("Find a file, run a saved command or ask Beam AI about a webpage. Press Option+Space on Mac or Alt+Space on Windows to start.")}
+              {t("Find files, run commands or turn a plan into tasks with Beam AI. Check them off from a desktop widget. Press Option+Space on Mac or Alt+Space on Windows to start.")}
             </p>
             <div className="hero-actions">
               <DownloadButton locale={locale} />
@@ -118,8 +118,8 @@ export function Home({ locale = "en" }: LanguageProps) {
           <div>
             <p className="ai-label"><BeamAIIcon size={26} />Beam AI <span className="ai-badge">{t("Built in")}</span></p>
             <h2 className="section-title" id="ai-title">{t("Turn a webpage into a task list.")}</h2>
-            <p className="ai-intro">{t("Paste a public checklist and ask what’s unfinished. Open a linked page in chat to check the deadline, then choose which tasks to add through a plugin.")}</p>
-            <p className="ai-note">{t("Connect your own local or hosted model. Beam saves the page text in your chat for follow-ups.")}</p>
+            <p className="ai-intro">{t("Paste a public checklist and ask what’s unfinished. Follow a link to check the deadline, then mention a task plugin with @. Review the proposed tasks and open the list right from chat.")}</p>
+            <p className="ai-note">{t("These videos use sample data and scripted AI replies. To try it in Beam, connect a model and enable the plugin’s AI tools.")}</p>
             <a className="ai-guide" href="/docs/ai-chat#read-webpages">{t("How page sharing works →")}</a>
           </div>
           <AiShowcase locale={locale} />

@@ -52,5 +52,5 @@ export function useDemoVideo() {
     return () => { active = false; };
   }, [el, paused, visible]);
 
-  return { video, paused, setPaused, visible, reduced };
+  return { video, element: el, paused, setPaused, visible, reduced };
 }

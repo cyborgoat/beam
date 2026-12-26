@@ -23,12 +23,12 @@
   <a href="https://beam.x21labs.com/launcher/beam-demo.mp4">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="apps/website/public/launcher/beam-demo-poster.webp">
-      <img src="docs/media/beam-demo.gif" width="800" alt="Beam searches apps, files, saved commands and desktop widgets from the launcher.">
+      <img src="docs/media/beam-demo.gif" width="800" alt="Beam AI creates a list after approval. The user opens it from chat, checks off a task in a desktop widget and reopens the list to see the change.">
     </picture>
   </a>
 </p>
 
-<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 11-second tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch a desktop widget in 6 seconds</a></p>
+<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
 ## What can I do with Beam?
 
@@ -47,13 +47,13 @@ Local file search works offline and matches names and paths. You choose which fo
 
 ## Beam AI
 
-Ask Beam AI to turn a webpage checklist into tomorrow’s tasks. In this [14-second demo](https://beam.x21labs.com/ai/todos.mp4), Beam proposes three tasks. Select just two and Beam adds them to your work list.
+Ask Beam AI to turn a webpage checklist into tomorrow’s tasks. In this [18-second walkthrough](https://beam.x21labs.com/ai/todos.mp4), you mention a task plugin with `@`, approve two of three tasks and open the updated calendar from the reply. The recordings use sample data and scripted AI replies.
 
 <p align="center">
   <a href="https://beam.x21labs.com/ai/todos.mp4">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="apps/website/public/ai/todos-poster.webp">
-      <img src="docs/media/review-tasks.gif" width="720" alt="Beam AI proposes three tasks. The user deselects printing and applies the other two changes.">
+      <img src="docs/media/review-tasks.gif" width="720" alt="The user skips printing, approves two tasks and opens the plugin from the reply. Both tasks appear on tomorrow’s calendar.">
     </picture>
   </a>
 </p>

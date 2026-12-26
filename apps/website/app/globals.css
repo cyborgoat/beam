@@ -231,10 +231,15 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   object-fit: contain;
 }
 
-.hero-video-toggle {
+.demo-controls {
   position: absolute;
   right: 12px;
   bottom: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.demo-controls button {
   display: grid;
   width: 30px;
   height: 30px;
@@ -248,12 +253,12 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   transition: background 140ms ease, color 140ms ease;
 }
 
-.hero-video-toggle:hover {
+.demo-controls button:hover {
   background: rgb(54 54 56 / 86%);
   color: #fff;
 }
 
-.hero-video-toggle:focus-visible {
+.demo-controls button:focus-visible {
   outline: 2px solid #d4d4d8;
   outline-offset: 2px;
 }

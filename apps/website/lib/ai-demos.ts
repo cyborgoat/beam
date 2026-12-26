@@ -15,8 +15,8 @@ export const getAiDemos = (t: Translator) => [
   },
   {
     id: "todos",
-    title: t("Review tasks"),
-    caption: t("Add two tasks and leave printing for later."),
-    description: t("Beam AI proposes three changes through a task plugin. Uncheck printing, apply two changes and see the tasks added to Work."),
+    title: t("Create tasks"),
+    caption: t("Approve two tasks and open them from chat."),
+    description: t("Mention a task plugin with @, skip printing and apply the other two changes. Open the plugin from the reply to see both tasks on tomorrow’s calendar."),
   },
 ];

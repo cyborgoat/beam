@@ -2,7 +2,7 @@
 
 import { translator, type LanguageProps } from "@/lib/i18n";
 import * as Tabs from "@radix-ui/react-tabs";
-import { Pause, Play } from "lucide-react";
+import { DemoControls } from "./demo-controls";
 import { useRef, useState } from "react";
 import { getExamples } from "@/lib/examples";
 import { useDemoVideo } from "./use-demo-video";
@@ -14,13 +14,13 @@ export function Examples({ locale = "en" }: LanguageProps) {
   const [selected, select] = useState(examples[0].id);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const { video, paused, setPaused, reduced } = useDemoVideo();
+  const player = useDemoVideo();
   const index = examples.findIndex(example => example.id === selected);
-  const loop = hovered || focused || reduced;
+  const loop = hovered || focused || player.reduced;
 
   return (
     <>
-      <h2 id="features-title" className="section-title">{t("Inside the launcher")}</h2>
+      <h2 id="features-title" className="section-title">{t("See Beam in action")}</h2>
       <Tabs.Root
         className="example-layout"
         value={selected}
@@ -66,7 +66,7 @@ export function Examples({ locale = "en" }: LanguageProps) {
           {examples.map(({ id, alt }) => (
             <Tabs.Content key={id} value={id} className="example-panel">
               <video
-                ref={selected === id ? video : undefined}
+                ref={selected === id ? player.video : undefined}
                 loop={loop}
                 onEnded={() => { if (!loop) select(examples[(index + 1) % examples.length].id); }}
                 muted
@@ -80,14 +80,8 @@ export function Examples({ locale = "en" }: LanguageProps) {
               </video>
             </Tabs.Content>
           ))}
-          <button
-            type="button"
-            className="hero-video-toggle"
-            aria-label={paused ? t("Play preview video") : t("Pause preview video")}
-            onClick={() => setPaused(value => !value)}
-          >
-            {paused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
-          </button>
+          <DemoControls player={player} play={t("Play preview video")} pause={t("Pause preview video")}
+            fullscreen={t("Watch this example fullscreen")} />
         </div>
       </Tabs.Root>
     </>

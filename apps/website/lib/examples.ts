@@ -1,20 +1,34 @@
 import type { Translator } from "./i18n";
-import { AppWindow, FolderSearch, LayoutGrid, ListFilter, Star } from "lucide-react";
+import { AppWindow, FolderSearch, LayoutGrid, ListFilter, MessageSquareText, Star } from "lucide-react";
 
 export const getExamples = (t: Translator) => [
   {
-    id: "launch",
-    icon: AppWindow,
-    title: t("Find apps, files and commands"),
-    description: t("Type “note” to find a notes app, a plugin command and a Markdown file. Use the arrow keys to choose one and Enter to open it."),
-    alt: t("A search for “note” moves between Notes, a plugin and Notes for launch.md."),
+    id: "widgets",
+    icon: LayoutGrid,
+    title: t("Keep tasks on your desktop"),
+    description: t("Select a plugin and open Actions. Turn on two widgets, move them together and check off a task. Both lists update."),
+    alt: t("The Today and Upcoming widgets appear on the desktop and move as a stack. Completing a task updates both counts. View all opens the calendar."),
+  },
+  {
+    id: "sidebar",
+    icon: MessageSquareText,
+    title: t("Reschedule with Quick AI"),
+    description: t("Press ⌘J on Mac or Ctrl+J on Windows inside a supported plugin. Type @ to select a saved task, then ask for a new date and reminder."),
+    alt: t("Quick AI finds “Approve the cover” through an @ mention. After approval, the calendar shows the task tomorrow with a 9 AM reminder."),
   },
   {
     id: "files",
     icon: FolderSearch,
-    title: t("Narrow a search to PDFs"),
-    description: t("Start with part of the filename. Add “ext:pdf” to filter the results, then press Shift+Space to preview a match."),
-    alt: t("Typing “brief ext:pdf” narrows four matches to two PDFs."),
+    title: t("Find and preview a PDF"),
+    description: t("Add “ext:pdf” to a filename search. Press Shift+Space and flip through the pages without leaving Beam."),
+    alt: t("“brief ext:pdf” narrows four results to two PDFs. The preview opens the trail guide and shows the route checkpoints on page two."),
+  },
+  {
+    id: "launch",
+    icon: AppWindow,
+    title: t("Search inside a notebook"),
+    description: t("Type “note” to find apps, commands and files. Open the notes plugin and search for “print” to read the matching Markdown note."),
+    alt: t("A launcher search opens a notebook. Searching for “print” reveals the Thursday deadline in the note preview."),
   },
   {
     id: "actions",
@@ -29,12 +43,5 @@ export const getExamples = (t: Translator) => [
     title: t("Pin a saved command"),
     description: t("Find a link saved by a plugin and choose Pin to Favorites in Actions. It’s there the next time you open Beam with an empty search field."),
     alt: t("The saved Trail guide link appears at the top of Favorites after it’s pinned."),
-  },
-  {
-    id: "widgets",
-    icon: LayoutGrid,
-    title: t("Keep tasks on your desktop"),
-    description: t("Open Settings → Widgets and expand a plugin to show its widget. Check off a task, then pin the widget above other windows on this desktop."),
-    alt: t("One task is checked off in the Today widget. The count drops from four to three and the pin turns on."),
   },
 ];
