@@ -230,6 +230,8 @@ fn transition(
         if install.is_none_or(|(_, source, _)| source == "file") {
             tx.execute("DELETE FROM plugin_search_access WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
+        }
+        if install.is_none() {
             tx.execute("DELETE FROM widget_placements WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
         }
@@ -244,6 +246,12 @@ fn transition(
             || install.is_some() && !active.is_some_and(|p| p.source == PluginSource::User)
         {
             return Err("Could not activate the requested plugin state.".to_owned());
+        }
+        if let Some(plugin) = active.filter(|_| !had_user) {
+            widgets::install_defaults(&tx, &plugin.manifest).map_err(crate::error_message)?;
+            if plugin.manifest.tools && next.enabled(plugin) {
+                agent::enable_tools_by_default(db).map_err(crate::error_message)?;
+            }
         }
         if let Some(plugin) = active.filter(|p| p.has_permission(PluginPermission::NotesFolder)) {
             tx.execute(
@@ -620,6 +628,66 @@ mod tests {
         assert!(!InstallMode::UpdateOnly.accepts(Some(CatalogAction::Install)));
         assert!(!InstallMode::UpdateOnly.accepts(None));
         assert!(InstallMode::Direct.accepts(Some(CatalogAction::Install)));
+    }
+
+    #[test]
+    fn new_installs_enable_declared_features_and_preserve_user_choices() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            builtin_dir: dir.path().join("resources"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        fs::create_dir_all(&paths.user_dir).unwrap();
+        let mut db = Database::open(Path::new(":memory:")).unwrap();
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        let install = |db: &mut Database, id: &str, source: &str, tools: bool| {
+            let staged = dir.path().join("staged");
+            write_sample_plugin(&staged, id, id, "dist/index.js");
+            let file = staged.join("manifest.json");
+            let mut manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            manifest["tools"] = json!(tools);
+            manifest["widgets"] = json!([
+                {"id":"one","title":"One","description":"First","storageKey":"items"},
+                {"id":"two","title":"Two","description":"Second","storageKey":"items"}
+            ]);
+            fs::write(file, manifest.to_string()).unwrap();
+            transition(&registry, db, id, Some((&staged, source, "1.0.0")), false).unwrap();
+        };
+        let visible = |db: &Database, id: &str| {
+            db.0.query_row(
+                "SELECT count(*) FROM widget_placements WHERE plugin=?1 AND hidden=0",
+                [id],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
+        };
+        let tools = |db: &Database| db.plugin_kv_get("core", "agent.enabled").unwrap();
+        install(&mut db, "first", "file", false);
+        assert_eq!(visible(&db, "first"), 2);
+        assert_eq!(tools(&db), None);
+        install(&mut db, "second", "registry", true);
+        assert_eq!(visible(&db, "second"), 2);
+        assert_eq!(tools(&db).as_deref(), Some("true"));
+        let settings = registry.settings(&registry.config.read().unwrap());
+        for module in &settings.modules {
+            assert_eq!(module.tools, module.id == "second");
+        }
+
+        db.0.execute_batch(
+            "UPDATE widget_placements SET hidden=1 WHERE widget='one';
+             DELETE FROM widget_placements WHERE widget='two';",
+        )
+        .unwrap();
+        db.plugin_kv_set("core", "agent.enabled", "false").unwrap();
+        install(&mut db, "second", "file", true);
+        assert_eq!(visible(&db, "second"), 0);
+        assert_eq!(tools(&db).as_deref(), Some("false"));
+        install(&mut db, "third", "registry", true);
+        assert_eq!(visible(&db, "third"), 2);
+        assert_eq!(tools(&db).as_deref(), Some("false"));
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { ChevronRight, FileText, Link2, Play, Puzzle, SlidersHorizontal, Star, T
 import { AiShowcase } from "@/components/ai-showcase";
 import { BeamAIIcon } from "@/components/beam-ai-icon";
 import { getAiDemos } from "@/lib/ai-demos";
-import { PluginIcon } from "@/components/plugin-icon";
+import { BeamAiBadge, PluginIcon } from "@/components/plugin-icon";
 import { getExamples } from "@/lib/examples";
 import { listSitePlugins } from "@/lib/plugins";
 import { DownloadButton } from "@/components/download-button";
@@ -119,7 +119,7 @@ export function Home({ locale = "en" }: LanguageProps) {
             <p className="ai-label"><BeamAIIcon size={26} />Beam AI <span className="ai-badge">{t("Built in")}</span></p>
             <h2 className="section-title" id="ai-title">{t("Turn a webpage into a task list.")}</h2>
             <p className="ai-intro">{t("Paste a public checklist and ask what’s unfinished. Follow a link to check the deadline, then mention a task plugin with @. Review the proposed tasks and open the list right from chat.")}</p>
-            <p className="ai-note">{t("These videos use sample data and scripted AI replies. To try it in Beam, connect a model and enable the plugin’s AI tools.")}</p>
+            <p className="ai-note">{t("These videos use sample data and scripted AI replies. To try it in Beam, connect a model and install a plugin with the Beam AI tag.")}</p>
             <a className="ai-guide" href="/docs/ai-chat#read-webpages">{t("How page sharing works →")}</a>
           </div>
           <AiShowcase locale={locale} />
@@ -153,7 +153,10 @@ export function Home({ locale = "en" }: LanguageProps) {
                   <a href={localizedPath(plugin.detailPath, locale)} className="group flex items-center gap-3.5 px-1 py-4">
                     <PluginIcon icon={plugin.icon} src={plugin.iconSrc} small />
                     <div className="min-w-0 flex-1 wrap-anywhere">
-                      <h3 className="font-semibold tracking-tight group-hover:underline underline-offset-4">{plugin.name}{plugin.tools && <span className="ml-2 text-xs font-medium tracking-normal text-muted-foreground">{t("AI tools")}</span>}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold tracking-tight group-hover:underline underline-offset-4">{plugin.name}</h3>
+                        {plugin.tools && <BeamAiBadge />}
+                      </div>
                       {plugin.description && <p lang="en" className="mt-1 text-sm text-muted-foreground">{plugin.description}</p>}
                     </div>
                     <ChevronRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />

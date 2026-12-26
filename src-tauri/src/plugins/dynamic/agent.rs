@@ -99,6 +99,13 @@ fn selected(db: &crate::db::Database, id: &str) -> Result<bool, String> {
         != Some("false"))
 }
 
+pub(super) fn enable_tools_by_default(db: &crate::db::Database) -> rusqlite::Result<()> {
+    if db.plugin_kv_get("core", POLICY)?.is_none() {
+        db.plugin_kv_set("core", POLICY, "true")?;
+    }
+    Ok(())
+}
+
 fn tools_enabled(db: &crate::db::Database) -> Result<bool, String> {
     Ok(db
         .plugin_kv_get("core", POLICY)
@@ -166,7 +173,7 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
         .filter(|p| p.source == PluginSource::Builtin)
         .ok_or(STALE)?;
     if req.op != "status" {
-        // Chat may only change declared integrations after the Settings opt-in.
+        // Chat may only change declared integrations while tool calls are enabled.
         let tools = req.op == "integration"
             && config.enabled(ai)
             && tools_enabled(&db)?

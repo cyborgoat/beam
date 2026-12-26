@@ -20,7 +20,7 @@ You can also change shortcuts for Actions, web search, revealing a file, copying
 
 ## Start at login
 
-In the installed app, turn on **General → Startup → Open at login**. Beam starts in the menu bar or tray at sign-in. Use your shortcut to bring up the launcher. The startup switch is disabled in development builds.
+On first launch, the installed app enables **General → Startup → Open at login**. Beam starts in the menu bar or tray at sign-in. Turn the switch off to start Beam manually. Use your shortcut to bring up the launcher. The startup switch is disabled in development builds.
 
 ## Adjust the appearance
 
@@ -52,7 +52,7 @@ Open **Settings → General → Reset Beam**. Save any unsaved work in the launc
 
 | Action | What changes |
 | --- | --- |
-| **Reset Settings…** | Restore default shortcuts, appearance, terminal, startup behavior, search scope and ranking. Clear Favorites, search history, widget placements, the custom catalog address and saved window layouts. Beam rebuilds the index. Installed plugins, aliases, permissions, connection profiles, chats and plugin data stay in place. |
+| **Reset Settings…** | Turn off Open at login and restore default shortcuts, appearance, terminal, search scope and ranking. Clear Favorites, search history, widget placements, the custom catalog address and saved window layouts. Beam rebuilds the index. Installed plugins, aliases, permissions, connection profiles, chats and plugin data stay in place. |
 | **Erase All Data…** | Type `ERASE` and choose **Erase and Restart**. This also removes installed plugins, their records and managed files, reminders, vaults, chat history, connection profiles and their saved keys. Beam AI remains built in. |
 
 Both actions leave files in your search folders and external notebooks alone. Neither action runs as part of an update. If a reset fails, Beam reports the issue. Resolve it and confirm a new reset to retry.

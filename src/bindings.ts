@@ -162,6 +162,7 @@ export type CatalogPlugin_Deserialize = {
 	icon: string,
 	iconWebp?: string,
 	permissions: string[],
+	tools?: boolean,
 	downloadUrl: string,
 	sha256?: string | null,
 	detailPath?: string,
@@ -179,6 +180,7 @@ export type CatalogPlugin_Serialize = {
 	icon: string,
 	iconWebp: string,
 	permissions: string[],
+	tools: boolean,
 	action: CatalogAction | null,
 	downloadUrl: string,
 	detailPath: string,
@@ -469,6 +471,7 @@ export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
 	widgets: WidgetSpec[],
+	tools: boolean,
 	keywords: string[],
 	settings_view?: string | null,
 	live_access: boolean,
@@ -492,6 +495,7 @@ export type ModuleInfo_Deserialize = {
 
 export type ModuleInfo_Serialize = {
 	widgets: WidgetSpec[],
+	tools: boolean,
 	keywords: string[],
 	settings_view: string | null,
 	live_access: boolean,

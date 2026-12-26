@@ -1,7 +1,7 @@
 import { translator, type LanguageProps, localizedPath, type Locale } from "@/lib/i18n";
 import { ChevronRight } from "lucide-react";
 import { PluginDirectory } from "@/components/plugin-directory";
-import { PluginIcon } from "@/components/plugin-icon";
+import { BeamAiBadge, PluginIcon } from "@/components/plugin-icon";
 import { SiteHeader } from "@/components/site-header";
 import { listSitePlugins } from "@/lib/plugins";
 import { pageMetadata, pluginGuidePath } from "@/lib/site";
@@ -11,7 +11,7 @@ export function metadataFor(locale: Locale) {
   return pageMetadata(
     localizedPath("/plugins", locale),
     t("Beam plugins for macOS and Windows"),
-    t("Find Beam plugins by name, command, widget or AI tool support. Explore examples and permissions, then install in Beam or download a plugin file."),
+    t("Find plugins by name, command, widget or Beam AI support. Explore examples and permissions, then install in Beam or download a plugin file."),
   );
 }
 
@@ -28,14 +28,14 @@ export function PluginsPage({ locale = "en" }: LanguageProps) {
         <p className="mt-3 max-w-[62ch] leading-7 text-muted-foreground">
           {t("Install a plugin to add commands,")}{" "}
           <a href="/docs/plugins#desktop-widgets" className="underline underline-offset-4">{t("desktop widgets")}</a> {t("or")}{" "}
-          <a href="/docs/ai-chat#work-with-plugins" className="underline underline-offset-4">{t("AI tools")}</a>
+          <a href="/docs/ai-chat#work-with-plugins" className="underline underline-offset-4">{t("tools for Beam AI")}</a>
           {t(". Search for “widgets” or “saved commands” to see which plugins support them.")}
         </p>
         <PluginDirectory locale={locale} entries={plugins.map(plugin => ({
           id: plugin.id,
           searchText: [
             plugin.name, plugin.description,
-            ...(plugin.tools ? ["AI tools", t("AI tools")] : ["Open in Beam", t("Open in Beam")]),
+            ...(plugin.tools ? ["Beam AI", "AI tools", t("tools for Beam AI")] : ["Open in Beam", t("Open in Beam")]),
             ...(plugin.savedCommands ? ["saved commands", t("Saved commands")] : []),
             ...plugin.widgets.flatMap(widget => ["desktop widgets", t("desktop widgets"), widget.title, widget.description]),
             ...plugin.commands.flatMap(command => [command.name, command.alias, ...(command.shortcuts ?? [])]),
@@ -48,9 +48,7 @@ export function PluginsPage({ locale = "en" }: LanguageProps) {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <h2 className="font-semibold tracking-tight">{plugin.name}</h2>
                   <span className="text-xs text-muted-foreground">v{plugin.version}</span>
-                  <span className={plugin.tools ? "rounded-md bg-primary px-2 py-0.5 text-xs text-primary-foreground" : "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"}>
-                    {plugin.tools ? t("AI tools") : t("Open in Beam")}
-                  </span>
+                  {plugin.tools ? <BeamAiBadge /> : <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t("Open in Beam")}</span>}
                   {plugin.widgets.length > 0 && <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t("Widgets")}</span>}
                   {plugin.savedCommands && <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t("Saved commands")}</span>}
                 </div>

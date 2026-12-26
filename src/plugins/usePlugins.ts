@@ -11,7 +11,7 @@ import { usePluginCatalog } from "./usePluginCatalog";
 export type Transfer = {
   entry: Entry;
   batch: boolean;
-  progress: InstallProgress | { stage: "queued" | "finished" | "complete" } | { stage: "failed"; message: string };
+  progress: InstallProgress | { stage: "queued" | "finished" } | { stage: "failed"; message: string };
 };
 
 export function usePlugins(browsing: boolean) {
@@ -112,11 +112,8 @@ export function usePlugins(browsing: boolean) {
     try {
       const installed = await commands.installPluginFromCatalog(entry.id, entry.version, channel);
       channel.onmessage = () => {};
-      if (!installed) return dismissTransfer(entry.id);
-      await refresh();
-      const complete = { stage: "complete" } as const;
-      report(entry, complete);
-      window.setTimeout(() => setTransfers(current => current.filter(t => t.progress !== complete)), 2500);
+      if (installed) await refresh();
+      dismissTransfer(entry.id);
     } catch (reason) {
       const action = entry.action === "Update" ? t("update") : t("install");
       report(entry, { stage: "failed", message: t("Couldn’t {0} {1} v{2}. ", action, entry.name, entry.version) + errorMessage(reason) });
@@ -126,9 +123,9 @@ export function usePlugins(browsing: boolean) {
     }
   }
 
-  const batching = transfers.some(t => t.batch);
+  const batch = transfers.filter(transfer => transfer.batch);
   async function updateAll(requested: Entry[]) {
-    if (batching) return;
+    if (batch.length) return;
     const entries = start(requested, true);
     if (!entries.length) return;
     setSummary(undefined);
@@ -154,7 +151,7 @@ export function usePlugins(browsing: boolean) {
     return runPluginAction(() => commands.uninstallPlugin(pluginId, purgeData));
   }
 
-  const pending = new Set(transfers.filter(t => !["complete", "failed"].includes(t.progress.stage)).map(t => t.entry.id));
+  const pending = new Map(transfers.filter(t => t.progress.stage !== "failed").map(t => [t.entry.id, t]));
   const catalog = usePluginCatalog(settings?.modules, pending.size > 0, browsing);
   return {
     settings,
@@ -162,7 +159,8 @@ export function usePlugins(browsing: boolean) {
     error,
     busy: exclusive || pending.size > 0,
     canDownload: (id: string) => !exclusive && !pending.has(id),
-    batching,
+    batch,
+    pending,
     transfers,
     dismissTransfer,
     summary,

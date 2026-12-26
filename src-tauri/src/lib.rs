@@ -3,8 +3,8 @@ mod browser;
 mod core;
 mod db;
 mod editor_windows;
-mod icons;
 mod i18n;
+mod icons;
 mod index;
 mod launcher;
 mod launcher_window;
@@ -344,6 +344,9 @@ pub fn run() {
             let (mut db, reset) = reset::open(app.handle(), &data)?;
             if !db.defaults_seeded()? {
                 db.replace_roots(&search_folders::defaults(app.handle()))?;
+                if !reset {
+                    preferences::enable_login_on_first_launch(app.handle());
+                }
             }
             app.manage(PreferenceState::load(app.handle(), &db, reset)?);
             let plugin_paths = plugins::dynamic::PluginPaths::from_app(app.handle())?;

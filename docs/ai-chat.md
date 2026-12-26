@@ -35,7 +35,7 @@ Beam AI has no direct access to the launcher’s file index. Use [file search](f
 
 ## Work with plugins
 
-Start with a model that supports tool calls. [Install a plugin](plugins.md) and enable its commands. In **Settings → Beam AI → Tools**, turn on **Allow agent tool calls**. Each plugin has one switch shared across chats and model profiles.
+Start with a model that supports tool calls. [Install a plugin](plugins.md) tagged **Beam AI**. This turns on **Allow agent tool calls** for all selected integrations unless you previously switched it off. Review access under **Settings → Beam AI → Tools**. Each plugin has one switch shared across chats and model profiles.
 
 - **Integrations** can look up information and propose edits. Try asking what’s due tomorrow with a task plugin that supports AI tools.
 - **Open in Beam** offers a button to open a command, sometimes with fields filled in. You complete the action yourself.

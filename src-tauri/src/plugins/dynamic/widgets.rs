@@ -1,5 +1,5 @@
-//! Desktop cards are opt-in per installation. The window label binds every IPC
-//! call to one manifest declaration. Workers receive no Tauri or command RPC.
+//! The window label binds every IPC call to one manifest declaration.
+//! Workers receive no Tauri or command RPC.
 use super::*;
 use crate::{db::Database, error_message};
 use rusqlite::params;
@@ -180,6 +180,20 @@ impl Placement {
         )
         .map_err(error_message)
     }
+}
+
+pub(super) fn install_defaults(
+    tx: &rusqlite::Transaction<'_>,
+    manifest: &PluginManifest,
+) -> rusqlite::Result<()> {
+    for widget in &manifest.widgets {
+        tx.execute(
+            "INSERT INTO widget_placements(plugin,widget,small) VALUES (?1,?2,0)
+             ON CONFLICT(plugin,widget) DO NOTHING",
+            params![manifest.id, widget.id],
+        )?;
+    }
+    Ok(())
 }
 
 fn saved(db: &Database) -> rusqlite::Result<Vec<Placement>> {
@@ -733,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn widget_edits_are_scoped_versioned_and_opt_in() {
+    fn widget_edits_are_scoped_versioned_and_require_placement() {
         let root = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
             builtin_dir: root.path().join("resources"),

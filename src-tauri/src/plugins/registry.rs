@@ -238,6 +238,7 @@ impl Registry {
         let manifest = &module.manifest;
         ModuleInfo {
             widgets: manifest.widgets.clone(),
+            tools: manifest.tools,
             keywords: manifest
                 .commands
                 .iter()

@@ -39,7 +39,7 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
     },
     {
       question: t("What can Beam AI see or change?"),
-      answer: t("Your model receives your messages, pasted URLs, attached files and text from pages you share. Beam saves snapshots with the chat and resends them on follow-ups. Plugin tools start off. Enabled tools can share private data with the model. You review proposed changes before Beam applies them."),
+      answer: t("Your model receives your messages, pasted URLs, attached files and text from pages you share. Beam saves snapshots with the chat and resends them on follow-ups. Installing a plugin tagged Beam AI enables tool calls unless you turned them off. Enabled tools can share private data with the model. You review proposed changes before Beam applies them."),
       guide: "/docs/ai-chat#what-your-provider-receives",
     },
     {

@@ -23,3 +23,7 @@ export function PluginIcon({ icon, src, small = false }: { icon: string; src?: s
     </span>
   );
 }
+
+export function BeamAiBadge() {
+  return <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary-foreground">Beam AI</span>;
+}

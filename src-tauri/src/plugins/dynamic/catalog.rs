@@ -97,6 +97,8 @@ pub struct CatalogPlugin {
     #[serde(default)]
     pub icon_webp: String,
     pub permissions: Vec<String>,
+    #[serde(default)]
+    pub tools: bool,
     #[serde(skip_deserializing)]
     pub action: Option<CatalogAction>,
     pub download_url: String,

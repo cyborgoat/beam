@@ -63,7 +63,7 @@ export function SettingsOverview({ locale = "en" }: LanguageProps) {
       items: [
         t("Test a connection to a local or hosted model"),
         t("Choose when to archive inactive chats"),
-        t("Turn on agent tool calls and choose which plugins to include"),
+        t("Manage tool calls and choose which plugins can work with Beam AI"),
         t("Revoke access to a plugin or clear local chat history"),
       ],
     },

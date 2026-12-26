@@ -62,7 +62,7 @@ Connect an OpenAI-compatible model in **Settings → Beam AI**. Use **Test Conne
 
 Paste a public HTTPS link into a message to read the page and save its text with the chat. Ask Beam to follow a link by name or expand the source’s links and choose **Read in chat**. Beam asks before opening the linked page.
 
-To work with plugins, enable **Allow agent tool calls** under **Settings → Beam AI → Tools** and choose the integrations to share. Type `@` to mention an action or search saved items in a supported plugin’s Quick AI panel. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
+Installing a plugin tagged **Beam AI** enables tool calls unless you turned them off. Manage access in **Settings → Beam AI → Tools**. Type `@` to mention an action or search saved items in a supported plugin’s Quick AI panel. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
 
 ## Download
 
@@ -114,9 +114,9 @@ If the launcher shortcut is taken, try adding Shift or choose **Open Beam** from
 
 ## Downloadable plugins
 
-[Beam AI](#beam-ai) is built in. New installations start with no downloaded plugins. Upgrading Beam keeps your existing plugins and their data.
+[Beam AI](#beam-ai) is built in. New installations start with **Open at login** enabled and no downloaded plugins. Installing a plugin shows its desktop widgets automatically. Upgrading Beam keeps your existing plugins and their data.
 
-Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases, filter by permission and review new access before updating. A red dot beside **Plugins** in Settings means an installed plugin has an update. Use **Check for Updates** to refresh immediately.
+Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases and review new access before updating. A red dot beside **Plugins** in Settings means an installed plugin has an update. Use **Check for Updates** to refresh immediately.
 
 Beam matches saved plugin commands locally. You can give them aliases and pin them to Favorites without enabling live search.
 

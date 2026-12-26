@@ -6,18 +6,20 @@ Beam includes [Beam AI](ai-chat.md). Choose any additional plugins from the [plu
 
 1. Open **Settings → Plugins → Registry**.
 2. Search for a plugin and open its overview. Review the examples, screenshots and access it requests.
-3. Choose **Install**. Beam checks the package and installs it if validation succeeds.
+3. Choose **Install**. A spinner and download percentage replace the button while Beam downloads and checks the package.
 4. Find the plugin under **Installed**. Try a command from its overview in the launcher.
+
+Beam shows the plugin’s desktop widgets automatically. The **Beam AI** tag means a plugin provides AI tools. Installing one enables tool calls for all selected integrations unless you turned them off. Enabled tools can share private data with your model. Review access in **Settings → Beam AI → Tools**.
 
 For a local build, choose **Install from File…** and select the generated `.beam-plugin` archive. To build one yourself, follow [Build your first plugin](build-a-plugin.md).
 
-## Browse by access or status
+## Search plugins
 
-In **Settings → Plugins**, search for a name, command, shortcut or keyword. Installed and Registry keep separate searches and filters. Use **Updates** to see available versions. **Update All** still includes updates hidden by your filters.
+In **Settings → Plugins**, search for a name, command, shortcut or keyword. Registry opens first. Installed is the second tab. Each tab keeps its own search. **Update All** includes plugins outside the search results.
 
-The permission filter shows what a plugin requests. Choose **Live access** under Installed to see grants. Open the plugin menu to turn off live search, or review and enable it in the plugin’s settings. New permissions appear next to updates.
+Open a plugin to review its requested permissions. Check or change **Allow live search** in the plugin’s Settings tab. You can also turn it off from the plugin menu in **Installed**. New permissions appear next to updates.
 
-Press ↓ in the search field to focus the first match or Enter to open it. Escape or Back returns to the previous plugin view. A nonempty plugin filter clears first. Leaving the detail page restores focus to the plugin row.
+Press ↓ in the search field to focus the first match or Enter to open it. Escape or Back returns to the previous plugin view. Leaving the detail page restores focus to the plugin row.
 
 ## Find a command
 
@@ -37,7 +39,7 @@ Plugins can register saved items as commands. You can find them by name, assign 
 
 ## Desktop widgets
 
-Open **Settings → Widgets** or search Beam for **Widgets**. Each plugin’s card lists its widgets and what they do. Turn one on to show it on the desktop. Open its **…** menu to choose **Small** or **Medium**, reset its position or remove its saved placement. Removing a widget preserves the plugin’s data.
+Open **Settings → Widgets** or search Beam for **Widgets**. Each plugin’s card lists its widgets and what they do. Use the switch to show or hide a widget. Open its **…** menu to choose **Small** or **Medium**, reset its position or remove its saved placement. Removing a widget preserves the plugin’s data.
 
 Scroll inside a widget to see more rows. Hover over a row to highlight it. Use its title to open it or its check button to complete it when available.
 

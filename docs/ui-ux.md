@@ -73,7 +73,7 @@ Open from the tray or menu bar. Show the Dock or taskbar entry while open, then 
 
 | Destination | Search in All or Apps | Layout and behavior |
 | --- | --- | --- |
-| General | `beam settings`, `hotkeys` | Stack Hotkeys, Search Ranking, Startup and Help. Click to record. Put Reset Hotkeys in the header. Learning and search preferences default on independently. Confirm history clearing. Show login registration read-only in development. Include Default terminal and Tutorial. |
+| General | `beam settings`, `hotkeys` | Stack Hotkeys, Search Ranking, Startup and Help. Click to record. Put Reset Hotkeys in the header. Learning and search preferences default on independently. Confirm history clearing. Enable Open at login on first launch of the installed app. Show only the label and switch, read-only in development. Include Default terminal and Tutorial. |
 | Appearance | `theme` | Preview Dark, Light and System in three columns above launcher opacity. |
 | Search Scope | `indexing` | Live counts, Search Folders and Result Types. |
 | Plugins | `plugins` | Show the catalog. A plugin name with `settings` or `configure` opens its settings even when disabled. |
@@ -197,11 +197,11 @@ Switch directly between launcher search and the composer, preserving the query o
 
 | Surface | Design |
 | --- | --- |
-| Installed | Default tab. List built-ins first with a badge. Select a row for its overview. Support per-tab search, offline access, row toggles and Plugin Load Issues. Sidebar search filters installed icons. Sidebar and Configure Plugin go straight to settings. |
+| Registry | First and default tab. Tag plugins that declare tools with **Beam AI**. Allow HTTPS catalog selection, clearing to default and local `.beam-plugin` installation. Cache icons on refresh only for matching IDs and glyphs. Preserve custom badges and manifest or view icons. Clear cache on registry change. |
+| Installed | Second tab. List built-ins first with a badge. Select a row for its overview. Support per-tab search, offline access, row toggles and Plugin Load Issues. Sidebar search filters installed icons. Sidebar and Configure Plugin go straight to settings. |
 | Overview | Start with an optional gallery. Support label clicks, arrows, Home and End. Show packaged examples and images offline. Registry supplies pre-install previews. Link shortcuts to Commands and Customization to Edit Settings. Highlight new permissions. |
 | Commands | Between Overview and Settings when available. Clearing an alias preserves search by name. Disabled items release aliases but keep values. Identify conflicts by owner. **Fix alias** lets users replace or clear before enabling. |
 | Settings | Put preferences above Management. Mirror settings, reset, eligible restore and uninstall options in **⋯**. Custom actions above Management and in **⋯** open launcher views. |
-| Registry | Allow HTTPS catalog selection, clearing to default and local `.beam-plugin` installation. Cache icons on refresh only for matching IDs and glyphs. Preserve custom badges and manifest or view icons. Clear cache on registry change. |
 
 Separate **Main alias** from **Subcommands** with live previews and comma-separated synonyms. Reject duplicates and invalid tokens inline without changing saved values. List in manifest order, filter partial input and group synonyms per command. Selecting a suggestion opens its command. Only complete subcommands take arguments.
 
@@ -211,9 +211,9 @@ List registered and manifest commands together in **Commands**. Resolve pinned c
 
 ### Installs and updates
 
-Show one red dot beside **Plugins** in the Settings sidebar when any installed plugin has an update. Include a localized tooltip and accessible label. Keep the dot until no updates remain, regardless of search filters.
+Show one red dot beside **Plugins** in the Settings sidebar when any installed plugin has an update. Include a localized tooltip and accessible label. Keep the dot until no updates remain, regardless of the search query.
 
-**Check for Updates** refreshes the registry immediately. **Update All** includes filtered-out eligible items and skips active downloads. Show up to three concurrent progress bars below the list, queued count above, bytes and percentage when size is known. Allow more requests during transfer. Show download, verification and installation.
+**Check for Updates** refreshes the registry immediately. **Update All** includes eligible plugins outside the search results and skips active downloads. Replace each Install or Update button with a spinner and download percentage in the row and overview. Show just the spinner when the size is unknown. Keep it spinning through verification and activation. Allow more requests during transfer.
 
 Registry and website updates require a newer version. Same-version local reinstalls refresh artwork. Install automatically after validation. Failure preserves the installed copy and other transfers. Offer **Retry Failed** for available updates, or identify a single plugin and version with Retry and Dismiss.
 
@@ -252,7 +252,7 @@ Use **Beam AI** for the chat title and settings. **Quick AI** is the shortcut fo
 
 Open with ⌘J / Ctrl+J in tool-enabled views, including detached editors. Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 360 px). Support drag and arrows. Preserve original plugin height. Esc restores focus while requests continue.
 
-Place **New Chat** and **Chat History** in the top bar. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on with tools off. Settings manages global access and open-only shortcuts. Enabling restores previous plugin selections. Count selected integrations only.
+Place **New Chat** and **Chat History** in the top bar. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on. Installing a plugin with tools enables tool calls unless the user turned them off. Settings manages global access and open-only shortcuts. Enabling restores previous plugin selections. Count selected integrations only.
 
 Launcher and full-window switches apply across profiles. Disabling cancels that plugin’s pending edits. The side panel can narrow access per conversation. [Enabled tools may share private results](ai-chat.md#what-your-provider-receives) without another prompt.
 

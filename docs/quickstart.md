@@ -12,7 +12,7 @@ If the shortcut opens another app, choose **Open Beam** from the menu bar or sys
 
 ## Try a plugin
 
-Open **Settings → Plugins → Installed** and select a plugin. Try an example from its Overview in the launcher.
+Open **Settings → Plugins** and install a plugin from the **Registry** tab. Try an example from its Overview in the launcher.
 
 ## Find a file
 
@@ -26,7 +26,7 @@ Try `ext:pdf in:downloads` if you have a PDF in Downloads. You can also type par
 
 ## Ask a quick question
 
-[Connect a local or hosted model](ai-chat.md), then type `ai How can I shorten this meeting?` and press **Enter**. Chat is optional. Plugin tools stay off until you enable them.
+[Connect a local or hosted model](ai-chat.md), then type `ai How can I shorten this meeting?` and press **Enter**. Chat is optional. Plugins tagged **Beam AI** enable tool calls by default. Manage access in **Settings → Beam AI → Tools**.
 
 ## Make it yours
 

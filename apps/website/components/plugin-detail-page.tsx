@@ -5,7 +5,7 @@ import { Download } from "lucide-react";
 import { LocalInstall } from "@/components/local-install";
 import { SiteHeader } from "@/components/site-header";
 import { getSitePlugin } from "@/lib/plugins";
-import { PluginIcon } from "@/components/plugin-icon";
+import { BeamAiBadge, PluginIcon } from "@/components/plugin-icon";
 import { PluginPreview } from "@/components/plugin-preview";
 
 export function detailMetadata(id: string, locale: Locale) {
@@ -50,7 +50,10 @@ export function PluginDetailPage({ id, locale = "en" }: LanguageProps & { id: st
           <div className="flex items-center gap-4">
             <PluginIcon icon={plugin.icon} src={plugin.iconSrc} />
             <div>
-              <h1 className="text-4xl font-semibold tracking-tight">{plugin.name}</h1>
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-4xl font-semibold tracking-tight">{plugin.name}</h1>
+                {plugin.tools && <BeamAiBadge />}
+              </div>
               <p lang="en" className="mt-1 text-muted-foreground">{plugin.description}</p>
             </div>
           </div>
@@ -107,9 +110,9 @@ export function PluginDetailPage({ id, locale = "en" }: LanguageProps & { id: st
             <p>{t("Version")} {plugin.version}</p>
             <p>{t("Requires")} <a href={localizedPath("/", locale)} className="underline">{t("Beam for macOS or Windows")}</a></p>
             <div className="border-t border-border pt-5">
-              <h3 className="font-medium"><a className="underline underline-offset-4" href="/docs/ai-chat">Beam AI</a> · {plugin.tools ? t("AI tools") : t("Open in Beam")}</h3>
+              <h3 className="font-medium"><a className="underline underline-offset-4" href="/docs/ai-chat">{plugin.tools ? "Beam AI" : t("Open in Beam")}</a></h3>
               <p className="mt-2 leading-6 text-muted-foreground">{plugin.tools
-                ? t("Enable agent tool calls and this integration in Settings to let chat look up items and propose edits. You review changes before they apply.")
+                ? t("Beam AI can look up items and propose edits by default. You review changes before they apply. Manage access in Settings → Beam AI → Tools.")
                 : t("Chat can suggest a command. Select Open to finish the task yourself in Beam.")}</p>
             </div>
             <h3 className="border-t border-border pt-5 font-medium">{t("Permissions")}</h3>

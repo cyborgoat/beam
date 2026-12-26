@@ -206,14 +206,8 @@ export function GeneralPreferences({ settings, matches, shortcuts, busy, error, 
           <div className="preference-card">
             {showOpenAtLogin && (
               <div className="toggle-row is-first">
-                <span>
-                  <strong>{t("Open at login")}</strong>
-                  {!settings.can_set_open_at_login && (
-                    <small id="login-hint">{t("Change this setting in the installed Beam app.")}</small>
-                  )}
-                </span>
+                <strong>{t("Open at login")}</strong>
                 <Switch aria-label={t("Open at login")} checked={settings.open_at_login}
-                  aria-describedby={settings.can_set_open_at_login ? undefined : "login-hint"}
                   disabled={!settings.can_set_open_at_login || busy || recording} onCheckedChange={(enabled) => {
                     void run(
                       () => commands.setOpenAtLogin(enabled),

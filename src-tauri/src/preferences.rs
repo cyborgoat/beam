@@ -123,6 +123,15 @@ pub struct Preferences {
 // Autostart registers the current executable. A dev server won't be running at login.
 const CAN_SET_OPEN_AT_LOGIN: bool = !tauri::is_dev();
 
+pub(crate) fn enable_login_on_first_launch(app: &AppHandle) {
+    use tauri_plugin_autostart::ManagerExt;
+    if CAN_SET_OPEN_AT_LOGIN {
+        if let Err(error) = app.autolaunch().enable() {
+            eprintln!("Could not enable Open at login: {error}");
+        }
+    }
+}
+
 fn open_at_login_enabled(app: &AppHandle) -> bool {
     use tauri_plugin_autostart::ManagerExt;
     app.autolaunch().is_enabled().unwrap_or(false)
