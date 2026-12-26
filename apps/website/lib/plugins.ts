@@ -14,6 +14,8 @@ export interface SitePlugin {
   commands: { name: string; subtitle: string; alias: string; shortcuts?: string[] }[];
   version: string;
   tools: boolean;
+  widgets: { title: string; description: string }[];
+  savedCommands: boolean;
   downloadUrl: string;
   installUrl: string;
 }

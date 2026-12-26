@@ -78,6 +78,18 @@ export default async function PluginDetailPage({ params }: { params: Promise<{ i
                 <p className="mt-2 text-muted-foreground">{example.description}</p>
               </div>)}
             </section>}
+            {plugin.widgets.length > 0 && <section>
+              <h2 className="text-xl font-semibold">Desktop widgets</h2>
+              {plugin.widgets.map(widget => <div key={widget.title} className="mt-4">
+                <h3 className="font-medium">{widget.title}</h3>
+                <p className="mt-1 text-muted-foreground">{widget.description}</p>
+              </div>)}
+              <a className="mt-3 inline-block text-sm underline underline-offset-4" href="/docs/plugins#desktop-widgets">Set up widgets →</a>
+            </section>}
+            {plugin.savedCommands && <section>
+              <h2 className="text-xl font-semibold">Saved commands</h2>
+              <p className="mt-3 text-muted-foreground">Search for saved items by name or alias and pin them to Favorites. These commands work with live search access turned off.</p>
+            </section>}
             {plugin.commands.length > 0 && <section>
               <h2 className="text-xl font-semibold">Commands</h2>
               {plugin.commands.map(command => <div className="flex items-center justify-between gap-3 border-b border-border py-4" key={command.name}>

@@ -4,8 +4,7 @@ import { BeamAIIcon } from "./beam-ai-icon";
 import { ArrowUp, Check, CheckCheck, Circle, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
-const existing = ["Review the launch brief", "Send the team update"];
-const proposed = ["Check the download links", "Publish release notes"];
+const proposed = ["Check the route map", "Approve the cover", "Send the guide to print"];
 
 export function ChatDemo() {
   const [step, setStep] = useState<"answer" | "review" | "done">("answer");
@@ -24,25 +23,25 @@ export function ChatDemo() {
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <BeamAIIcon size={18} />
           <span className="font-semibold">Beam AI</span>
-          <span className="ml-auto text-xs text-muted-foreground">Demo · Sample tasks</span>
+          <span className="ml-auto text-xs text-muted-foreground">Demo · Sample webpage</span>
         </div>
         <div aria-live="polite" aria-atomic="true">
           <div key={step} className="chat-example min-h-55 space-y-4 p-4 sm:p-5">
             <p className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-br-sm bg-muted px-3 py-2">
-              {step === "answer" ? "What’s due tomorrow?" : "Add link checks and release notes for tomorrow."}
+              {step === "answer" ? "What’s left on the trail guide checklist?" : "Add the open items to my tasks for tomorrow."}
             </p>
             {step === "answer" ? (
-              <p>You have two tasks due tomorrow. I’d start with the brief so you can include any changes in the update.</p>
+              <p>The launch page lists three unfinished tasks. Check the map and cover before sending the guide to print.</p>
             ) : reviewing ? (
               <p>Choose which tasks to add to your Work list.</p>
             ) : (
-              <p>Added {added.length === 1 ? "one task" : "two tasks"} to Work. You now have {2 + added.length} tasks due tomorrow.</p>
+              <p>Added {added.length} {added.length === 1 ? "task" : "tasks"} to Work for tomorrow.</p>
             )}
             <fieldset>
               <legend className="mb-1 text-xs font-medium text-muted-foreground">
-                {reviewing ? "Review changes" : step === "done" ? "Added to Todos" : "Todos"} · Work · Tomorrow
+                {step === "answer" ? "Trail guide · Launch checklist" : (reviewing ? "Review changes" : "Added") + " · Work · Tomorrow"}
               </legend>
-              {(reviewing ? proposed : step === "answer" ? existing : added).map(task => (
+              {(step === "done" ? added : proposed).map(task => (
                 <div key={task} className="flex min-h-9 items-center gap-2.5 border-t border-border">
                   {reviewing ? (
                     <label className="flex w-full cursor-pointer items-center gap-2.5 py-2">
@@ -62,7 +61,7 @@ export function ChatDemo() {
           {step === "answer" ? (
             <button type="button" className="flex w-full cursor-pointer items-center justify-between gap-3 py-1 text-left font-medium hover:underline"
               onClick={() => setStep("review")}>
-              Try adding two tasks
+              Choose tasks for tomorrow
               <span className="rounded-full bg-primary p-2 text-primary-foreground"><ArrowUp size={16} aria-hidden="true" /></span>
             </button>
           ) : (

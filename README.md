@@ -23,12 +23,12 @@
   <a href="https://beam.x21labs.com/launcher/beam-demo.mp4">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="apps/website/public/launcher/beam-demo-poster.webp">
-      <img src="docs/media/beam-demo.gif" width="800" alt="Beam calculates a total, finds Project Brief.pdf with a file filter and copies its path from Actions.">
+      <img src="docs/media/beam-demo.gif" width="800" alt="Beam searches apps, files, saved commands and desktop widgets from the launcher.">
     </picture>
   </a>
 </p>
 
-<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 11-second tour</a> · <a href="https://beam.x21labs.com/examples/documents.mp4">Preview PDFs and Markdown in 6 seconds</a></p>
+<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 11-second tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch a desktop widget in 6 seconds</a></p>
 
 ## What can I do with Beam?
 
@@ -47,7 +47,7 @@ Local file search works offline and matches names and paths. You choose which fo
 
 ## Beam AI
 
-Ask Beam AI to plan tomorrow’s work. In this [14-second demo](https://beam.x21labs.com/ai/todos.mp4), Beam proposes three tasks. Select just two and Beam adds them to your work list.
+Ask Beam AI to turn a webpage checklist into tomorrow’s tasks. In this [14-second demo](https://beam.x21labs.com/ai/todos.mp4), Beam proposes three tasks. Select just two and Beam adds them to your work list.
 
 <p align="center">
   <a href="https://beam.x21labs.com/ai/todos.mp4">

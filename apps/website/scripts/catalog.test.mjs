@@ -34,6 +34,17 @@ test("catalog distinguishes AI tools from commands and uses fresh versioned path
   assert.equal((await inspectArchive(archive(), "fixture")).entry.tools, false);
 });
 
+test("publish widget descriptions and saved command support without internal storage keys", async () => {
+  const { entry } = await inspectArchive(archive({
+    permissions: ["storage"],
+    widgets: [{ id: "day", title: "Day", description: "See today’s records", storageKey: "data" }],
+    registeredCommands: { commandId: "show-record" },
+  }), "fixture");
+  assert.deepEqual(entry.widgets, [{ title: "Day", description: "See today’s records" }]);
+  assert.equal(entry.savedCommands, true);
+  assert.equal((await inspectArchive(archive(), "fixture")).entry.savedCommands, false);
+});
+
 test("published versions are semantic and immutable", async () => {
   const { entry } = await inspectArchive(archive(), "fixture");
   assert.match(entry.sha256, /^[0-9a-f]{64}$/);

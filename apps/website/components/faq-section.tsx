@@ -18,7 +18,7 @@ const faqs = [
   },
   {
     question: "Does Beam work offline?",
-    answer: "Yes. You can launch apps, search local files, preview documents and run local plugin commands offline. Web searches, hosted models, plugin downloads and update checks need an internet connection.",
+    answer: "Yes. You can launch apps, search local files, preview documents and run local plugin commands offline. Public webpage reading, web searches, hosted models, plugin downloads and update checks need an internet connection.",
   },
   {
     question: "Do I need an AI account to use Beam?",
@@ -26,8 +26,17 @@ const faqs = [
     guide: "/docs/ai-chat",
   },
   {
+    question: "Do I need a browser extension to read webpages?",
+    answer: "Beam reads public HTTPS links when you send them in chat. For signed-in pages, set up the optional Beam Reader extension locally in Chrome or Edge. Allow the site, leave the exact tab open and approve each page before sharing it.",
+    guide: "/docs/ai-chat#read-webpages",
+  },
+  {
+    question: "What comes with Beam?",
+    answer: "Search, file previews, Favorites and Beam AI are built in. Install plugins separately for extra commands, desktop widgets and AI tools. Saved plugin commands can appear in search without giving a plugin access to everything you type.",
+  },
+  {
     question: "What can Beam AI see or change?",
-    answer: "Your provider receives conversation text, including the names and contents of attached files. Beam saves those snapshots with the chat and sends them again on follow-ups. Tools start off. When you enable them, Beam sends tool definitions and command names. Enabled integrations can share results, including private text, with the active model in any chat or profile. You choose which changes to apply. Destructive actions need separate confirmation.",
+    answer: "Your model receives your messages, pasted URLs, attached files and text from pages you share. Beam saves snapshots with the chat and resends them on follow-ups. Plugin tools start off. Enabled tools can share private data with the model. You review proposed changes before Beam applies them.",
     guide: "/docs/ai-chat#what-your-provider-receives",
   },
   {

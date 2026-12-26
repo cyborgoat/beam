@@ -67,6 +67,18 @@ const shortcuts: ShortcutRow[] = [
     win: ["Ctrl", "Shift", "C"],
   },
   {
+    action: "Ask Beam AI",
+    detail: "Type a question in the launcher and review it in chat before sending",
+    mac: ["Tab"],
+    win: ["Tab"],
+  },
+  {
+    action: "Quick AI in a plugin",
+    detail: "Open the chat panel in a supported plugin",
+    mac: ["⌘", "J"],
+    win: ["Ctrl", "J"],
+  },
+  {
     action: "Go back",
     detail: "Leave a plugin search, command prompt or Actions when the field is empty",
     mac: ["⌫"],

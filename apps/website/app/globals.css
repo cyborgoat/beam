@@ -137,6 +137,17 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   text-wrap: pretty;
 }
 
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.4rem; }
+.watch-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 44px;
+  font-size: .9375rem;
+  font-weight: 550;
+}
+.watch-ai:hover, .ai-guide:hover { text-decoration: underline; text-underline-offset: 4px; }
+
 .hero-availability {
   display: flex;
   flex-wrap: wrap;
@@ -246,9 +257,14 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   outline-offset: 2px;
 }
 
+.ai-section { display: grid; align-items: center; gap: 1.75rem clamp(2rem, 4vw, 4rem); }
+.ai-section h2 { text-wrap: balance; }
+.ai-label { display: flex; align-items: center; gap: .65rem; margin-bottom: 1.2rem; font-weight: 600; }
+.ai-intro, .ai-note { max-width: 48ch; margin-top: 1rem; color: var(--muted-foreground); line-height: 1.55; }
+.ai-note { font-size: .9rem; }
+.ai-guide { display: inline-block; margin-top: 1rem; font-size: .9rem; font-weight: 550; }
 .ai-badge {
   display: inline-block;
-  margin-left: .65rem;
   padding: .13rem .5rem;
   border: 1px solid #d7def5;
   border-radius: 999px;
@@ -304,6 +320,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   .ai-actions p { width: 100%; text-align: center; text-wrap: balance; }
 }
 
+.ai-section,
 .examples-section,
 .plugin-section,
 .shortcuts-section,
@@ -471,11 +488,12 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   height: 100%;
 }
 
-@media (max-width: 899px) {
-  .ai-preview { grid-row: 1; }
+@container (max-width: 25rem) {
+  .ai-chapters button { padding-inline: .4rem; font-size: .75rem; }
 }
 
 @media (min-width: 900px) {
+  .ai-section { grid-template-columns: minmax(0, 36fr) minmax(0, 64fr); }
   .example-layout {
     grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
     gap: clamp(2rem, 4vw, 4rem);
@@ -490,6 +508,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   .example-panel { transition: opacity 240ms ease; }
 }
 
+.ai-section,
 .examples-section,
 .shortcuts-section,
 .settings-section,
@@ -756,11 +775,20 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
 @media (max-width: 639px) {
-  .hero-stage {
-    min-height: 0;
-    padding: .75rem .4rem;
+  .hero-actions { gap: 1rem; }
+  .watch-ai {
+    order: -1;
+    padding-inline: 1rem;
+    color: var(--background);
+    background: var(--primary);
+    border-radius: .5rem;
   }
-
+  .hero-actions a:not(.watch-ai) {
+    min-height: 44px;
+    padding-inline: 0;
+    background: transparent;
+    color: var(--foreground);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -768,8 +796,4 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
   @keyframes chat-arrive {
     from { opacity: .4; transform: translateY(4px); }
   }
-}
-
-@media (min-width: 900px) {
-  .settings-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }

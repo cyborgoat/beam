@@ -1,4 +1,6 @@
-import { ChevronRight, FileText, Link2, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
+import { ChevronRight, FileText, Link2, Play, Puzzle, SlidersHorizontal, Star, Terminal } from "lucide-react";
+import { AiShowcase } from "@/components/ai-showcase";
+import { BeamAIIcon } from "@/components/beam-ai-icon";
 import { aiDemos } from "@/lib/ai-demos";
 import { PluginIcon } from "@/components/plugin-icon";
 import { examples } from "@/lib/examples";
@@ -40,8 +42,8 @@ const highlights = [
   },
   {
     icon: FileText,
-    title: "Check a file’s source",
-    description: <>Select a <code>.md</code> file or a source file and press Shift+Space to read the text. Press Enter to open it in your usual app.</>,
+    title: "Preview a file",
+    description: <>Press Shift+Space to preview a PDF, image, Markdown file or source code. Press Enter to open it in your usual app.</>,
   },
   {
     icon: Link2,
@@ -94,14 +96,27 @@ export default function Home() {
             <p className="hero-kicker">A desktop launcher for macOS and Windows</p>
             <h1 id="hero-title">One shortcut.<br /> <span>Right to work.</span></h1>
             <p className="hero-description">
-              Launch an app, find a file or run a command without leaving the keyboard. Add plugins for the tasks you repeat every day.
+              Find a file, run a saved command or ask Beam AI about a webpage. Press Option+Space on Mac or Alt+Space on Windows to start.
             </p>
-            <DownloadButton />
+            <div className="hero-actions">
+              <DownloadButton />
+              <a href="#ai" className="watch-ai"><Play size={15} fill="currentColor" aria-hidden="true" /> Watch Beam AI</a>
+            </div>
             <p className="hero-availability">
               <VersionBadge /> <span aria-hidden="true">·</span> Free and open source
             </p>
           </div>
           <HeroShowcase />
+        </section>
+        <section id="ai" aria-labelledby="ai-title" className="ai-section">
+          <div>
+            <p className="ai-label"><BeamAIIcon size={26} />Beam AI <span className="ai-badge">Built in</span></p>
+            <h2 className="section-title" id="ai-title">Turn a webpage into a task list.</h2>
+            <p className="ai-intro">Paste a public checklist and ask what’s unfinished. Open a linked page in chat to check the deadline, then choose which tasks to add through a plugin.</p>
+            <p className="ai-note">Connect your own local or hosted model. Beam saves the page text in your chat for follow-ups.</p>
+            <a className="ai-guide" href="/docs/ai-chat#read-webpages">How page sharing works →</a>
+          </div>
+          <AiShowcase />
         </section>
         <section id="features" aria-labelledby="features-title" className="examples-section">
           <Examples />
@@ -122,7 +137,7 @@ export default function Home() {
         <section aria-labelledby="plugins-title" className="plugin-section">
           <div>
             <h2 id="plugins-title" className="section-title">Plugins</h2>
-            <p className="mt-2 max-w-[42ch] text-muted-foreground">Give commands short aliases, then choose which plugins Beam AI can use.</p>
+            <p className="mt-2 max-w-[42ch] text-muted-foreground">Install the tools you want. Plugins can add saved commands, desktop widgets and tools for Beam AI. You choose which plugins can see live searches or work with your model.</p>
             <a className="mt-6 inline-block text-sm font-medium underline underline-offset-4" href="/plugins">Browse plugins →</a>
           </div>
           {plugins.length > 0 && (

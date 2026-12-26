@@ -1,5 +1,5 @@
 import { BeamAIIcon } from "./beam-ai-icon";
-import { Puzzle, FolderTree, Palette, Settings2 } from "lucide-react";
+import { Puzzle, FolderTree, Palette, Settings2, LayoutGrid } from "lucide-react";
 
 const sections = [
   {
@@ -8,8 +8,18 @@ const sections = [
     summary: "Install plugins and customize their commands.",
     items: [
       "Browse the Registry or install a .beam-plugin file",
-      "Review screenshots and commands offline under Installed",
-      "Edit aliases and preferences or disable a plugin",
+      "Review permissions before installing or updating",
+      "Give commands aliases and control access to live searches",
+    ],
+  },
+  {
+    icon: LayoutGrid,
+    title: "Widgets",
+    summary: "Manage desktop widgets from all your plugins.",
+    items: [
+      "Expand a plugin to see its available widgets",
+      "Choose a size, reset the position or pin a widget above apps",
+      "Use Hide All and Show All to put widgets away temporarily",
     ],
   },
   {
@@ -47,7 +57,8 @@ const sections = [
     title: "Beam AI",
     summary: "Connect a model and manage chat access.",
     items: [
-      "Switch between local and hosted model profiles",
+      "Test a connection to a local or hosted model",
+      "Manage signed-in sites under Web Pages",
       "Turn on agent tool calls and choose which plugins to include",
       "Revoke access to a plugin or clear local chat history",
     ],

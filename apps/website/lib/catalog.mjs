@@ -62,6 +62,8 @@ export async function inspectArchive(bytes, folder) {
       id, name, description, icon, iconWebp, version, permissions, detailPath, sha256,
       downloadUrl: download.href,
       tools: spec.tools === true,
+      widgets: (spec.widgets ?? []).map(({ title, description }) => ({ title, description })),
+      savedCommands: !!spec.registeredCommands,
       about: showcase.about ?? "",
       examples: showcase.examples ?? [],
       previews,

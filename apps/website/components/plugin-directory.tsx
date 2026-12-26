@@ -18,7 +18,7 @@ export function PluginDirectory({ entries }: { entries: Entry[] }) {
     <>
       <label className="mt-6 flex items-center gap-3 rounded-xl border border-border bg-surface px-4 focus-within:outline-2 focus-within:outline-offset-2">
         <Search size={18} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-        <input type="search" aria-label="Search plugins and commands" placeholder="Search plugins and commands"
+        <input type="search" aria-label="Search plugins, commands and widgets" placeholder="Search plugins, commands and widgets"
           className="h-12 min-w-0 flex-1 outline-none placeholder:text-muted-foreground"
           value={query} onChange={event => setQuery(event.target.value)} />
       </label>

@@ -8,7 +8,7 @@ import { pageMetadata, pluginGuidePath } from "@/lib/site";
 export const metadata = pageMetadata(
   "/plugins",
   "Beam plugins for macOS and Windows",
-  "Search Beam plugins by name or command. Explore examples and permissions, then install in Beam or download a plugin file.",
+  "Find Beam plugins by name, command, widget or AI tool support. Explore examples and permissions, then install in Beam or download a plugin file.",
 );
 
 export default function PluginsPage() {
@@ -21,12 +21,18 @@ export default function PluginsPage() {
       <main id="main" className="site-wrap max-w-3xl py-10 sm:py-16">
         <h1 className="section-title">Plugins</h1>
         <p className="mt-3 max-w-[62ch] leading-7 text-muted-foreground">
-          Plugins with <strong className="font-medium text-foreground">AI tools</strong> can answer questions and propose changes.
-          For other plugins, <a href="/docs/ai-chat" className="underline underline-offset-4">Beam AI</a> can offer a shortcut to open a command in Beam.
+          Install a plugin to add commands, <a href="/docs/plugins#desktop-widgets" className="underline underline-offset-4">desktop widgets</a> or
+          {" "}<a href="/docs/ai-chat#work-with-plugins" className="underline underline-offset-4">AI tools</a>.
+          Search for “widgets” or “saved commands” to see which plugins support them.
         </p>
         <PluginDirectory entries={plugins.map(plugin => ({
           id: plugin.id,
-          searchText: [plugin.name, plugin.description, plugin.tools ? "AI tools" : "Open in Beam", ...plugin.commands.flatMap(command => [command.name, command.alias, ...(command.shortcuts ?? [])])].join("\n").toLowerCase(),
+          searchText: [
+            plugin.name, plugin.description, plugin.tools ? "AI tools" : "Open in Beam",
+            plugin.savedCommands ? "saved commands" : "",
+            ...plugin.widgets.flatMap(widget => ["desktop widgets", widget.title, widget.description]),
+            ...plugin.commands.flatMap(command => [command.name, command.alias, ...(command.shortcuts ?? [])]),
+          ].join("\n").toLowerCase(),
           row: (
             <a href={plugin.detailPath}
               className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-5 transition-colors hover:bg-muted focus-visible:bg-muted sm:-mx-4 sm:gap-4 sm:px-4">
@@ -38,6 +44,8 @@ export default function PluginsPage() {
                   <span className={plugin.tools ? "rounded-md bg-primary px-2 py-0.5 text-xs text-primary-foreground" : "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"}>
                     {plugin.tools ? "AI tools" : "Open in Beam"}
                   </span>
+                  {plugin.widgets.length > 0 && <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">Widgets</span>}
+                  {plugin.savedCommands && <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">Saved commands</span>}
                 </div>
                 {plugin.description && <p className="mt-1 text-sm leading-5 text-muted-foreground">{plugin.description}</p>}
               </div>
