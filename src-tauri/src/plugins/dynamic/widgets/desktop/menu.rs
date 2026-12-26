@@ -1,0 +1,64 @@
+//! Native popups can extend beyond a widget, including its collapsed button.
+use super::*;
+use tauri::menu::{CheckMenuItem, MenuBuilder, MenuEvent, MenuItem};
+
+fn action_for<'a>(label: &str, id: &'a str) -> Option<&'a str> {
+    let (target, action) = id.split_once('/')?;
+    (target == label).then_some(action)
+}
+
+// Menu events are app-wide. Only the originating widget handles a selection.
+pub(super) fn selected(window: &tauri::Window, event: MenuEvent) {
+    let label = window.label();
+    if let Some(action) = action_for(label, event.id.as_ref()) {
+        let _ = window.emit_to(label, "beam://widget-menu", action);
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn widget_menu(window: WebviewWindow) -> Result<(), String> {
+    // Opening a menu can block until dismissal. Release the DB and never
+    // hold the desktop layout lock while the user is choosing an action.
+    tauri::async_runtime::spawn_blocking(move || {
+        let small = {
+            let index = window.state::<Index>();
+            let db = index.db.lock().unwrap();
+            placement(&window, &db)?.small
+        };
+        popup(&window, small).map_err(error_message)
+    })
+    .await
+    .map_err(error_message)?
+}
+
+fn popup(window: &WebviewWindow, small: bool) -> tauri::Result<()> {
+    let id = |action: &str| format!("{}/{action}", window.label());
+    let check = |action: &str, text: &str, checked: bool| {
+        CheckMenuItem::with_id(window, id(action), text, true, checked, None::<&str>)
+    };
+    let menu = MenuBuilder::new(window)
+        .item(&MenuItem::new(window, "Size", false, None::<&str>)?)
+        .item(&check("small", "Small", small)?)
+        .item(&check("medium", "Medium", !small)?)
+        .separator()
+        .text(id("hide"), "Hide Widget")
+        .separator()
+        .text(id("settings"), "Edit Widgets…")
+        .build()?;
+    window.popup_menu(&menu)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_selection_is_scoped_to_the_exact_widget() {
+        let label = "widget-fixture:one";
+        assert_eq!(action_for(label, "widget-fixture:one/hide"), Some("hide"));
+        assert_eq!(action_for(label, "widget-fixture:one-more/hide"), None);
+        assert_eq!(action_for(label, "widget-other:one/hide"), None);
+        assert_eq!(action_for(label, "quit"), None);
+    }
+}

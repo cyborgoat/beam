@@ -51,6 +51,7 @@ export const commands = {
 	widgetDrag: (offsetX: number | null, offsetY: number | null, independent: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_drag", { offsetX, offsetY, independent }, options),
 	widgetSetGrouped: (grouped: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("widget_set_grouped", { grouped }, options),
 	widgetCollapse: (collapse: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_collapse", { collapse }, options),
+	widgetMenu: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_menu", undefined, options),
 	widgetInput: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetInput_Serialize>("widget_input", undefined, options),
 	widgetCommit: (revision: number, before: string | null, after: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_commit", { revision, before, after }, options),
 	widgetOpen: (revision: number, commandId: string, argument: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_open", { revision, commandId, argument }, options),

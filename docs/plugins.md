@@ -51,7 +51,9 @@ Hiding one member closes the gap until it returns. **Reset Position** detaches t
 
 To free up space temporarily, click **Collapse widget** in the header. Drag the letter button to move it or click it to expand. A collapsed widget stays on, keeps its pin setting and takes up one small slot in its group. Reopening a hidden widget or restarting Beam restores the full card.
 
-Click the pin to keep a widget above other apps on this desktop. Click **Hide** to put it away until you show it again. Beam remembers visibility, size, position and pinning across restarts. Anyone who can see your screen can read a visible widget.
+Right-click the card or its collapsed letter to open the native widget menu. You can also Control-click on macOS. Choose **Small** or **Medium** under **Size**. A checkmark shows the current size. Each widget keeps its own size, even in a group. Other widgets in the group may move to make room. Use **Edit Widgets…** to open Settings.
+
+Click the pin to keep a widget above other apps on this desktop. Choose **Hide Widget** from the right-click menu to put it away until you show it again. Beam remembers visibility, size, position and pinning across restarts. Anyone who can see your screen can read a visible widget.
 
 Search for the widget’s name or **Toggle Always on Top**. Open **Actions** (⌘K on macOS or Ctrl+K on Windows) in the plugin or on a launcher result. Under **Widgets**, click the name or switch to show or hide a widget. The pin keeps it above other apps and also shows it if hidden. The menu stays open so you can adjust several widgets. With the search field empty, use ↑ and ↓ to choose a row, ← and → to choose the switch or pin, and Enter to toggle it.
 

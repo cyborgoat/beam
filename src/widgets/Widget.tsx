@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { ArrowUpRight, Check, EyeOff, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { ArrowUpRight, Check, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
 import type { WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
 import { commands, type WidgetInput_Serialize as Input } from "../bindings";
 import { mac } from "../shortcuts";
@@ -16,6 +16,8 @@ async function nextPage(input: Input, view: WidgetView, signal: AbortSignal) {
 }
 
 type Card = { input: Input; view?: WidgetView; generation: number };
+type WidgetMenuAction = "small" | "medium" | "hide" | "settings";
+type WidgetAction = WidgetMenuAction | "pin" | "unpin" | "connect" | "detach" | "collapse" | "expand";
 
 export default function Widget() {
   const [card, setCard] = useState<Card>();
@@ -34,6 +36,7 @@ export default function Widget() {
   const [snapping, setSnapping] = useState(false);
   const [revision, refresh] = useState(0);
   const reload = () => refresh(n => n + 1);
+  const menuSelection = useEffectEvent((action: WidgetMenuAction) => void change(action));
 
   useEffect(() => {
     // A sleeping or occluded webview can miss a calendar boundary or display change.
@@ -55,11 +58,14 @@ export default function Widget() {
       offset = zone;
       previous = screenId;
     }, 60000);
+    // Global Tauri listeners also receive events addressed to other widgets.
+    const widget = getCurrentWebviewWindow();
     const subscriptions = [
-      listen("beam://widget-refresh", reload),
-      listen<boolean>("beam://widget-snap", event => setSnapping(event.payload)),
-      listen<boolean>("beam://widget-grouped", event => setGrouped(event.payload)),
-      listen<boolean>("beam://widget-pinned", event => setPinned(event.payload)),
+      widget.listen("beam://widget-refresh", reload),
+      widget.listen<boolean>("beam://widget-snap", event => setSnapping(event.payload)),
+      widget.listen<boolean>("beam://widget-grouped", event => setGrouped(event.payload)),
+      widget.listen<boolean>("beam://widget-pinned", event => setPinned(event.payload)),
+      widget.listen<WidgetMenuAction>("beam://widget-menu", event => menuSelection(event.payload)),
     ];
     void Promise.all(subscriptions).then(reload, () => setError("Couldn’t watch widget changes"));
     return () => {
@@ -164,18 +170,21 @@ export default function Widget() {
   const title = input?.spec.title ?? "Widget";
   const pinLabel = pinned ? "Unpin from top" : "Always on top";
   const groupLabel = grouped ? "Detach widget" : "Connect to nearest widget";
-  async function change(action: "hide" | "pin" | "unpin" | "group" | "collapse" | "expand") {
+  async function change(action: WidgetAction) {
     if (completion.current || changing) return;
     setChanging(true);
     setNoTarget(false);
     try {
-      if (action === "collapse" || action === "expand") await commands.widgetCollapse(action === "collapse");
-      else if (action === "group") {
-        const connected = await commands.widgetSetGrouped(!grouped);
+      if (action === "settings") await commands.openPreferences("widgets");
+      else if (action === "collapse" || action === "expand") await commands.widgetCollapse(action === "collapse");
+      else if (action === "connect" || action === "detach") {
+        const connected = await commands.widgetSetGrouped(action === "connect");
         setGrouped(connected);
-        setNoTarget(!grouped && !connected);
+        setNoTarget(action === "connect" && !connected);
+      } else if (input) {
+        if ((action === "small" && input.small) || (action === "medium" && !input.small)) return;
+        await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
       }
-      else if (input) await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
     } catch { setError("Couldn’t update widget"); }
     finally { setChanging(false); }
   }
@@ -194,11 +203,15 @@ export default function Widget() {
   // Keep the header draggable while the previous card's actions are stale.
   const refreshing = !!card && card.generation !== revision;
   return <main className="desktop-widget" data-snapping={snapping || undefined} aria-busy={refreshing}
-    data-small={input?.small || undefined} onContextMenu={event => event.preventDefault()}
-    onMouseDown={event => event.preventDefault()}>
+    data-small={input?.small || undefined} onContextMenu={event => {
+      event.preventDefault();
+      if (changing || saving || dragging.current) return;
+      void commands.widgetMenu().catch(() => setError("Couldn’t open widget menu"));
+    }}
+    onMouseDown={event => { if (event.button === 0 && !(mac && event.ctrlKey)) event.preventDefault(); }}>
     <button className="widget-expand" title={`Expand ${title} · Drag to move`} aria-label={`Expand ${title}`}
       disabled={changing} onPointerDown={event => {
-        if (!event.isPrimary || event.button !== 0) return;
+        if (!event.isPrimary || event.button !== 0 || (mac && event.ctrlKey)) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         collapsedPress.current = { x: event.clientX, y: event.clientY, independent: event.altKey };
       }} onPointerMove={event => {
@@ -214,7 +227,7 @@ export default function Widget() {
       {title.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase() ?? "W"}
     </button>
     <header onPointerDown={event => {
-      if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
+      if (!event.isPrimary || event.button !== 0 || (mac && event.ctrlKey) || (event.target as Element).closest("button")) return;
       event.preventDefault();
       void drag(event.clientX, event.clientY, event.altKey);
     }}>
@@ -223,15 +236,13 @@ export default function Widget() {
       {input && <>
         <button className="widget-group-toggle" aria-label={groupLabel} aria-pressed={grouped}
           title={grouped ? `${groupLabel} · ${mac ? "Option" : "Alt"}-drag the header to move independently` : groupLabel}
-          disabled={changing || !!saving} onClick={() => void change("group")}>
+          disabled={changing || !!saving} onClick={() => void change(grouped ? "detach" : "connect")}>
           {grouped ? <Link2 size={16}/> : <Unlink size={14}/>}
         </button>
         <button aria-label={pinLabel} title={pinLabel} aria-pressed={pinned} disabled={refreshing || changing || !!saving}
           onClick={() => void change(pinned ? "unpin" : "pin")}><Pin size={14}/></button>
         <button aria-label="Collapse widget" title="Collapse widget" disabled={changing || !!saving}
           onClick={() => void change("collapse")}><Minimize2 size={14}/></button>
-        <button aria-label="Hide widget" title="Hide widget" disabled={refreshing || changing || !!saving}
-          onClick={() => void change("hide")}><EyeOff size={14}/></button>
       </>}
     </header>
     {noTarget && !grouped && <div className="widget-notice" role="status">No available widget to connect to</div>}

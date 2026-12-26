@@ -3,7 +3,10 @@ use tauri::{PhysicalPosition, WebviewWindowBuilder};
 
 mod groups;
 mod layout;
+mod menu;
 mod snap;
+
+pub use menu::*;
 
 const MEDIUM: (f64, f64) = (324., 258.);
 const SMALL: (f64, f64) = (266., 178.);
@@ -119,6 +122,7 @@ pub(super) fn reconcile(
             }
             None => WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::default())
                 .title("Beam Widget")
+                .on_menu_event(menu::selected)
                 .visible(false)
                 .focused(false)
                 .focusable(false)
@@ -270,26 +274,22 @@ pub async fn widget_restore(window: WebviewWindow) -> Result<(), String> {
     let Ok(_guard) = SYNC.try_lock() else {
         return Ok(());
     };
-    let (placements, grouped) = {
+    let (slot, p, grouped) = {
         let index = window.state::<Index>();
         let db = index.db.lock().unwrap();
-        (
-            saved(&db).map_err(error_message)?,
-            groups::read(&db)
-                .map_err(error_message)?
-                .iter()
-                .any(|g| g.contains(window.label())),
-        )
+        let (slot, p) = saved(&db)
+            .map_err(error_message)?
+            .into_iter()
+            .enumerate()
+            .find(|(_, p)| p.label() == window.label())
+            .ok_or("Invalid widget.")?;
+        let grouped = p.grouped(&db)?;
+        (slot, p, grouped)
     };
-    let (slot, p) = placements
-        .iter()
-        .enumerate()
-        .find(|(_, p)| p.label() == window.label())
-        .ok_or("Invalid widget.")?;
     if grouped {
         groups::reflow(window.app_handle(), None, None)
     } else {
-        position(&window, p, slot).map_err(error_message)
+        position(&window, &p, slot).map_err(error_message)
     }
 }
 

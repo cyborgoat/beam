@@ -167,6 +167,15 @@ impl Placement {
     fn label(&self) -> String {
         format!("{PREFIX}{}:{}", self.plugin, self.widget)
     }
+
+    fn grouped(&self, db: &Database) -> Result<bool, String> {
+        db.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM widget_group_members WHERE plugin=?1 AND widget=?2)",
+            params![self.plugin, self.widget],
+            |row| row.get(0),
+        )
+        .map_err(error_message)
+    }
 }
 
 fn saved(db: &Database) -> rusqlite::Result<Vec<Placement>> {
@@ -394,7 +403,7 @@ pub async fn configure_widget(
         matches!(change, Show | Hide | Pin | Unpin)
     } else {
         window.label() == format!("{PREFIX}{plugin}:{widget}")
-            && matches!(change, Hide | Pin | Unpin)
+            && matches!(change, Hide | Pin | Unpin | Small | Medium)
     };
     if !allowed {
         return Err("Invalid widget action.".into());
@@ -502,14 +511,7 @@ pub async fn widget_input(window: WebviewWindow) -> Result<WidgetInput, String> 
         .collect();
     Ok(WidgetInput {
         spec: spec.clone(),
-        grouped: db
-            .0
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM widget_group_members WHERE plugin=?1 AND widget=?2)",
-                params![p.plugin, p.widget],
-                |row| row.get(0),
-            )
-            .map_err(error_message)?,
+        grouped: p.grouped(&db)?,
         small: p.small,
         pinned: p.pinned,
         revision: plugin.fingerprint,
