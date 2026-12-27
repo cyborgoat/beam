@@ -329,3 +329,30 @@ test("editing branches only the preceding turns and restores the prompt and file
   await sessions.action("select", original);
   assert.equal(textOf(sessions.current.messages[2]), "@Board add");
 });
+
+test("search belongs to a conversation across handoff and history, thinking only survives a live handoff", async () => {
+  const { load, values } = fixture();
+  const quick = await load({}, "inline");
+  const active = sessions => sessions.view.items.find(item => item.id === sessions.activeId);
+  assert.ok(!active(quick).webSearch);
+  await quick.action("chat.search", quick.activeId, false, true);
+  assert.equal(active(quick).webSearch, true);
+  assert.equal(values.size, 0);
+  await send(quick, "Look up a public source");
+  const reply = quick.current.messages.at(-1).id;
+  quick.current.thinking.set(reply, "transient provider text");
+  const panel = await load({}, "tab");
+  await panel.openPanel(quick.transfer());
+  assert.equal(active(panel).webSearch, true);
+  assert.equal(panel.current.thinking.get(reply), "transient provider text");
+  await panel.finish();
+  assert.equal(panel.current.thinking.size, 0);
+  assert.doesNotMatch(JSON.stringify([...values]), /transient provider text/);
+  const restored = await load();
+  assert.equal(active(restored).webSearch, true);
+  assert.equal(restored.current.thinking.size, 0);
+  await restored.action("chat.search", restored.activeId, false, false);
+  assert.equal(active(await load()).webSearch, false);
+  await restored.action("new");
+  assert.ok(!active(restored).webSearch);
+});

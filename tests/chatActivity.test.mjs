@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeStage, formatElapsed, groupActivity } from "../src/plugins/views/chatActivity.ts";
+import { activeStage, chatIndicators, formatElapsed, groupActivity } from "../src/plugins/views/chatActivity.ts";
 
 test("tool time shows whole seconds, minutes and hours", () => {
   assert.equal(formatElapsed(999), "00:00");
@@ -13,6 +13,34 @@ test("tool time shows whole seconds, minutes and hours", () => {
 
 const search = { kind: "tool", name: "Todo · Search tasks", state: "success", input: "", output: "Read tasks" };
 const thought = { kind: "thinking", text: "Checking dates", active: false };
+
+test("the live Thinking disclosure replaces both the progress line and loading footer", () => {
+  const status = { kind: "loading", message: "Thinking…" };
+  const reply = { role: "assistant", activity: [{ ...thought, active: true }] };
+  const view = { stopAction: { id: "stop" }, messages: [reply], status };
+  const indicators = chatIndicators(view, true);
+  assert.equal(groupActivity(reply.activity).length, 1);
+  assert.equal(indicators.progress, undefined);
+  assert.equal(indicators.status, undefined);
+
+  const waiting = chatIndicators({ ...view, messages: [] }, true);
+  assert.equal(waiting.progress.label, status.message);
+  assert.equal(waiting.status, undefined);
+  const writing = chatIndicators({ ...view, messages: [{ ...reply, activity: [thought] }],
+    status: { kind: "loading", message: "Writing response…" } }, true);
+  assert.equal(writing.progress.label, "Writing response…");
+  assert.equal(writing.status, undefined);
+});
+
+test("thinking keeps errors, active tool runs and plugin status visible", () => {
+  const status = { kind: "loading", message: "Thinking…" };
+  const view = { stopAction: { id: "stop" }, messages: [{ activity: [{ ...thought, active: true }] }], status };
+  const run = { count: 1, startedAt: 10, label: "Searching the web…" };
+  const error = { kind: "error", message: "Could not save" };
+  assert.equal(chatIndicators({ ...view, status: error }, true).status, error);
+  assert.equal(chatIndicators(view, true, run).progress.run, run);
+  assert.equal(chatIndicators(view, false).status, status);
+});
 
 test("only the active step is highlighted, including repeated calls and approval pauses", () => {
   const thinking = groupActivity([{ ...thought, active: true }]);

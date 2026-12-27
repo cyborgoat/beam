@@ -1,6 +1,6 @@
 import { t } from "../i18n.ts";
 import { RowMenu } from "../ui/RowMenu";
-import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
+import { ChatWindowLock, PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
 import { mergeDocuments, type DataChange } from "../ai/dataChanges";
 import { SideChat } from "../ai/SideChat";
@@ -163,9 +163,10 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
 
   const dispatch = useCallback<Dispatch>(event => sessionRef.current?.dispatch(event), [sessionRef]);
   const thumbnail = useCallback((fileId: string) => sessionRef.current?.thumbnail(fileId), [sessionRef]);
-  const openLink = bundle?.permissions.includes("open_url")
-    ? (url: string) => void sessionRef.current?.openLink(url).catch(reason => setError(errorMessage(reason)))
-    : undefined;
+  const openUrl = useCallback((url: string) => {
+    void sessionRef.current?.openLink(url).catch(reason => setError(errorMessage(reason)));
+  }, [sessionRef, setError]);
+  const openLink = bundle?.permissions.includes("open_url") ? openUrl : undefined;
   const table = useTablePage(view?.kind === "table" ? view : undefined);
   const searchable = view?.kind === "list" || view?.kind === "grid" ? view : undefined;
   const chat = view?.kind === "chat";
@@ -528,7 +529,9 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={sideBusy && !sideOpen} onClick={toggleSide} />;
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
-  const lockButton = windowLock && <WindowLock {...windowLock} />;
+  const lockButton = tab && panel && target.pluginId === AI_CHAT_ID
+    ? <ChatWindowLock report={setError}/>
+    : windowLock && <WindowLock {...windowLock} />;
   const actionsLabel = chat ? t("Chat actions") : t("Actions");
   const actionsTrigger = (
     <button
@@ -628,7 +631,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
         )}
         {list?.headerActions?.map(action => <InlineAction key={action.id} action={action} run={dispatchAction} />)}
         {askButton}
-        {beamChat && <ChatTools />}
+        {beamChat && <ChatTools sessions={chatSessions} dispatch={dispatch}/>}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
           <Select label={t("Connection profile")} options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
             disabled={!!view.stopAction}

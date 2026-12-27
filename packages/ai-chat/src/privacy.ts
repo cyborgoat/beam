@@ -60,23 +60,27 @@ function visibleToken(token: string) {
 
 // Hold an incomplete identifier until the next delta. Also handle providers
 // that embed private reasoning in the content channel.
-export function answerFilter(refs: References) {
+export function answerFilter(refs: References, onThinking?: (text: string) => void) {
   let pending = "";
   let hidden = false;
   return (chunk: string, end = false) => {
     pending += chunk;
     let output = "";
+    function flush(value: string) {
+      if (hidden) onThinking?.(refs.visible(value));
+      else output += refs.visible(value);
+    }
     while (pending) {
       const tag = hidden ? "</think>" : "<think>";
       const index = pending.toLowerCase().indexOf(tag);
       if (index >= 0) {
-        if (!hidden) output += refs.visible(pending.slice(0, index));
+        flush(pending.slice(0, index));
         pending = pending.slice(index + tag.length);
         hidden = !hidden;
         continue;
       }
       const tail = end ? "" : pending.match(/(?:<[\/a-z]*|[a-z0-9_:/-]+)$/i)?.[0] ?? "";
-      if (!hidden) output += refs.visible(pending.slice(0, pending.length - tail.length));
+      flush(pending.slice(0, pending.length - tail.length));
       pending = tail;
       break;
     }

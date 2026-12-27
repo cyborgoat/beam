@@ -7,6 +7,9 @@ import { pluginSources } from "./scripts/plugin-sources.mjs";
 const pluginsRoot = process.env.BEAM_PLUGINS_DIR && normalizePath(pluginSources(__dirname)) + "/";
 
 export default defineConfig({
+  worker: { format: "es" },
+  // Beam's CSP permits local font files. Keep even the smallest KaTeX fonts out of data URLs.
+  build: { assetsInlineLimit: file => /\.(?:woff2?|ttf)$/i.test(file) ? false : undefined },
   plugins: [
     react(),
     {

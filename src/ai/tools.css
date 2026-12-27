@@ -9,3 +9,12 @@
 .ai-integration-info { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
 .ai-integration-info small { display: block; font-size: 12px; color: var(--muted); }
 .ai-integrations .plugin-row[data-off] .plugin-icon { opacity: .55; }
+.ai-search-settings .ai-search-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-block: 7px;
+}
+.ai-search-actions [role="status"] { order: -1; flex: 1; }
+.ai-search-actions [role="status"]:not([data-state]) { font-size: 12px; color: var(--muted); }
+.ai-search-actions .ui-button { flex: none; }

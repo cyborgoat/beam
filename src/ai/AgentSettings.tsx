@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { PluginIcon } from "../PluginIcon";
 import { Alert, Select, Switch } from "../ui/controls";
 import { agentRequest, useAgentStatus } from "./access";
+import { WebSearchSettings } from "./WebSearchSettings";
 import "./tools.css";
 
 export function AgentTools({ enabled }: { enabled: boolean }) {
@@ -28,6 +29,7 @@ export function AgentTools({ enabled }: { enabled: boolean }) {
             {t("Enabled integrations can share private text with the active model across all chats and profiles. New plugins start selected. You still review changes.")} </p>
         )}
       </section>
+      <WebSearchSettings enabled={enabled}/>
       {active && !state.providers.length && (
         <p className="ai-hint">{t("Enable a plugin in Beam to use it here.")}</p>
       )}

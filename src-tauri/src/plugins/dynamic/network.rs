@@ -51,7 +51,7 @@ fn endpoint(raw: &str, domains: &[String]) -> Result<Url, String> {
     Ok(url)
 }
 
-fn loopback(url: &Url) -> bool {
+pub(super) fn loopback(url: &Url) -> bool {
     matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
 }
 
@@ -93,7 +93,7 @@ pub(in crate::plugins) fn proxy_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn endpoint_client(
+pub(super) fn endpoint_client(
     url: &Url,
     timeout: &str,
     mode: &str,
@@ -336,7 +336,12 @@ fn request_token<'a>(
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-fn grant(id: &str, domain: &str, operation: &str, value: &str) -> Result<Option<String>, String> {
+pub(super) fn grant(
+    id: &str,
+    domain: &str,
+    operation: &str,
+    value: &str,
+) -> Result<Option<String>, String> {
     let fail = |error: keyring::Error| match error {
         keyring::Error::NoStorageAccess(_) | keyring::Error::PlatformFailure(_) => {
             "Unlock the system credential store and allow Beam access, then try again.".to_string()
@@ -360,7 +365,12 @@ fn grant(id: &str, domain: &str, operation: &str, value: &str) -> Result<Option<
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn grant(_: &str, slot: &str, operation: &str, _: &str) -> Result<Option<String>, String> {
+pub(super) fn grant(
+    _: &str,
+    slot: &str,
+    operation: &str,
+    _: &str,
+) -> Result<Option<String>, String> {
     if slot.starts_with("endpoint:") && operation != "save" {
         return Ok(None);
     }

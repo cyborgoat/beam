@@ -2,8 +2,8 @@
 //! Changing the owner's Objective-C class breaks AppKit/WebKit observer teardown.
 use objc2::{rc::Retained, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSFloatingWindowLevel, NSPanel, NSWindow, NSWindowCollectionBehavior,
-    NSWindowStyleMask,
+    NSBackingStoreType, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel, NSWindow,
+    NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use std::cell::RefCell;
 
@@ -13,6 +13,28 @@ thread_local! {
 
 pub fn current() -> Option<Retained<NSPanel>> {
     PANEL.with_borrow(Clone::clone)
+}
+
+fn set_panel_level(panel: &NSPanel, pinned: bool) {
+    panel.setFloatingPanel(pinned);
+    panel.setLevel(if pinned {
+        NSFloatingWindowLevel
+    } else {
+        NSNormalWindowLevel
+    });
+}
+
+// The WebView can move between its owner and a nonactivating panel. Update
+// both in place so locking never changes the active Space or first responder.
+pub fn set_always_on_top(owner: &NSWindow, pinned: bool) {
+    owner.setLevel(if pinned {
+        NSFloatingWindowLevel
+    } else {
+        NSNormalWindowLevel
+    });
+    if let Some(panel) = current() {
+        set_panel_level(&panel, pinned);
+    }
 }
 
 pub fn attach(owner: &NSWindow) -> Result<Retained<NSPanel>, String> {
@@ -34,9 +56,8 @@ pub fn attach(owner: &NSWindow) -> Result<Retained<NSPanel>, String> {
     unsafe { panel.setReleasedWhenClosed(false) };
     panel.setTitle(&owner.title());
     panel.setContentMinSize(owner.contentMinSize());
-    panel.setLevel(NSFloatingWindowLevel);
+    set_panel_level(&panel, owner.level() == NSFloatingWindowLevel);
     panel.setHidesOnDeactivate(false);
-    panel.setFloatingPanel(true);
     panel.setBecomesKeyOnlyIfNeeded(false);
     panel.setCollectionBehavior(chat_window_behavior(owner.collectionBehavior()));
 

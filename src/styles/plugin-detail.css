@@ -1,25 +1,5 @@
 .ext-detail-meta:empty { display: none; }
 .ext-detail-body, .rich-body { user-select: text; }
-.rich-body { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; color: var(--text); }
-.rich-body .contains-task-list { padding-left: 0; }
-.rich-body .task-list-item { list-style: none; }
-.rich-body .task-list-item input { margin: 0 6px 0 0; vertical-align: -1px; }
-.rich-body > :first-child { margin-top: 0; }
-.rich-body h1 { font-size: 21px; }
-.rich-body h2 { font-size: 17px; }
-.rich-body blockquote { margin-inline: 0; border-left: 3px solid var(--accent); color: var(--muted); padding-left: 12px; }
-.rich-body table { display: block; overflow-x: auto; border-collapse: collapse; }
-.rich-body :is(td,th) { border: 1px solid var(--divider); padding: 5px 9px; }
-.rich-body :not(pre) > code { background: var(--raised); padding: 2px 4px; border-radius: 4px; }
-.reader-code { margin-block: 10px; background: var(--raised); border-radius: 10px; }
-.reader-code > div { display: flex; justify-content: space-between; padding: 6px 12px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--divider); }
-.reader-code button, .reader-code .hljs-keyword { color: var(--accent); }
-.reader-code pre { margin: 0; padding: 12px; overflow: auto; font: 12px/1.6 ui-monospace, monospace; }
-.reader-code .hljs-string { color: light-dark(#087358,#76debb); }
-.reader-code .hljs-number { color: light-dark(#9c4616,#ffbc86); }
-.reader-code .hljs-comment, .line-numbers { color: var(--muted); }
-.line-numbers { display: inline-block; text-align: right; vertical-align: top; user-select: none; margin-right: 16px; }
-.reader-code pre code { display: inline-block; vertical-align: top; font: inherit; }
 
 .ext-list-only { display: contents; }
 .ext-split {

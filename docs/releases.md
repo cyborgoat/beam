@@ -49,6 +49,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ### Unreleased
 
+- Read Mermaid diagrams, LaTeX equations and highlighted code in Beam AI and plugin Markdown. Expand diagrams, inspect their source and wrap long code lines.
+- Open **Thinking** when your provider supplies it. Thinking text stays in memory while the conversation is open.
+- Enable **Web Search** under **Beam AI → Tools** and choose Brave Search, Tavily, Exa or a custom endpoint. Turn it on per conversation to search, read top results and open numbered sources.
+- Use the lock beside the composer to keep the expanded Beam AI window above other windows.
+- See progress and color-coded results when testing model or search connections.
 - Open **Tools** in Beam AI to turn tool calls on or off for all chats and profiles. Turning them back on restores your plugin selections.
 
 ### Beam 0.2.0

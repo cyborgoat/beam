@@ -225,6 +225,7 @@ function chatSessions(value: unknown): boolean {
     if (!object(item) || typeof item.id !== "string" || !item.id || ids.has(item.id) ||
         !text(item.title) || !range(item.updatedAt, 0, 8.64e15) ||
         !optional(item.lastActiveAt, n => range(n, 0, 8.64e15)) ||
+        !optional(item.webSearch, b => typeof b === "boolean") ||
         !optional(item.pinned, b => typeof b === "boolean") ||
         !optional(item.busy, b => typeof b === "boolean") ||
         (item.state !== "open" && item.state !== "closed" && item.state !== "archived")) return false;

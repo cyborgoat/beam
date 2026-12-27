@@ -1,5 +1,5 @@
 import { t } from "../../i18n.ts";
-import type { ChatActivity } from "@beam/plugin-sdk";
+import type { ChatActivity, ChatView } from "@beam/plugin-sdk";
 import type { ToolRun } from "../../ai/broker";
 
 export function formatElapsed(milliseconds: number) {
@@ -23,6 +23,18 @@ export type ActivityGroup = Exclude<ChatActivity, Tool> | ToolGroup;
 
 export type ChatProgress = { label: string; run?: ToolRun };
 export type ActiveStage = ChatProgress & { target?: ActivityGroup; paused?: boolean };
+
+// The expandable Thinking row already shows progress. Hiding the extra
+// progress line must not bring back the generic loading footer.
+export function chatIndicators({ status, stopAction, messages }: ChatView, ai: boolean, run?: ToolRun) {
+  if (!ai || !stopAction) return { status };
+  const loading = status?.kind === "loading";
+  const thinking = messages.at(-1)?.activity?.some(row => row.kind === "thinking" && row.active);
+  return {
+    status: loading ? undefined : status,
+    progress: thinking && !run ? undefined : { label: loading ? status.message : t("Working…"), run },
+  };
+}
 
 // A batch can contain several pending tools. Highlight one stage, without
 // implying that every queued call is executing or awaiting its own approval.

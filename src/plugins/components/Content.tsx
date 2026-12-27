@@ -6,7 +6,13 @@ import type { Run } from "./ViewTools";
 
 const RichBody = lazy(() => import("./RichBody"));
 
-export function Content({ view, openLink }: { view: RichContent; openLink?: (url: string) => void }) {
+export type ContentProps = {
+  view: RichContent;
+  openLink?: (url: string) => void;
+  citations?: { label: string; url: string }[];
+};
+
+export function Content({ view, openLink, citations }: ContentProps) {
   if (!view.body) return null;
   if (view.bodyFormat !== "markdown" && view.bodyFormat !== "code") {
     return <div className="ext-detail-body">{view.body}</div>;
@@ -15,7 +21,7 @@ export function Content({ view, openLink }: { view: RichContent; openLink?: (url
     return <p role="alert">{t("Content exceeds 256 KiB. Open a smaller section.")}</p>;
   }
   return <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
-    <RichBody view={view} openLink={openLink} />
+    <RichBody view={view} openLink={openLink} citations={citations} />
   </Suspense>;
 }
 

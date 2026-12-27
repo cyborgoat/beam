@@ -261,6 +261,7 @@ impl Plugin for Core {
 pub use registry::{PluginNotification, Registry};
 
 pub(crate) fn clear_credentials(db: &Database, paths: &PluginPaths) -> Result<(), String> {
+    dynamic::web_search::clear_keys(db)?;
     for (id, slot) in profiles::saved_slots(&db.0)? {
         dynamic::disconnect(&id, &slot)?;
     }

@@ -5,7 +5,7 @@ use tauri::Url;
 const MAX_BODY: usize = 2 * 1024 * 1024;
 const BLOCKED: &str = "Only public HTTPS pages can be read";
 
-pub(super) fn validate(url: &Url) -> Result<(), String> {
+pub(crate) fn validate(url: &Url) -> Result<(), String> {
     let host = url.host_str().unwrap_or("").trim_end_matches('.');
     if url.scheme() != "https"
         || url.port().is_some()

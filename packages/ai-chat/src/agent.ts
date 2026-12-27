@@ -20,6 +20,7 @@ export interface Result {
   error?: string;
   summary: string;
   value?: unknown;
+  sources?: { label: string; url: string }[];
   open?: {
     id: string;
     command: string;

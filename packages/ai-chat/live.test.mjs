@@ -31,6 +31,7 @@ test("streams split reasoning and tool deltas, sending only visible text on foll
   const [thinking, answer, tool] = conversation.messages[1].parts;
   assert.equal(thinking.type, "reasoning");
   assert.equal(thinking.state, "done");
+  assert.equal(conversation.thinking.get(conversation.messages[1].id), "Checking.");
   assert.equal(answer.text, "Answer");
   assert.equal(tool.type, "dynamic-tool");
   assert.equal(tool.state, "input-available");

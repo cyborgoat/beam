@@ -154,7 +154,7 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
         <small title={name}>{name}</small>
       </div>
       {visible && ready && <>
-        <ChatTools local={{ excluded, busy, toggle(providerId, enabled) {
+        <ChatTools sessions={sessions} dispatch={dispatch} local={{ excluded, busy, toggle(providerId, enabled) {
           const next = new Set(excluded);
           if (enabled) next.delete(providerId);
           else next.add(providerId);

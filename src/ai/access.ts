@@ -15,7 +15,10 @@ export type Provider = {
   tools: boolean;
   commands: { id: string; title: string; argument: boolean }[];
 };
+export type SearchProvider = "brave" | "tavily" | "exa" | "custom";
+export type SearchStatus = { provider: SearchProvider; host: string; revision: number };
 export type Status = {
+  search?: SearchStatus | null;
   profile: string;
   enabled: boolean;
   providers: Provider[];

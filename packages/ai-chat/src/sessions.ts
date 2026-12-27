@@ -12,6 +12,8 @@ type Session = {
   lastActiveAt?: number;
   pinned?: boolean;
   pinChangedAt?: number;
+  webSearch?: boolean;
+  searchChangedAt?: number;
   archivedAt?: number;
   archiveOrigin?: "manual" | "auto";
   stateChangedAt?: number;
@@ -116,7 +118,19 @@ export class Sessions {
     if (this.current.busy) throw new Error("Finish or stop the reply before opening the chat window.");
     if (this.quickWrites) throw new Error("Chat is still saving. Try again.");
     if (!this.key || this.saveError) throw new Error(this.saveError ?? "Chat history is unavailable.");
-    return { scope: this.key, id: this.activeId, empty: !this.current.messages.length };
+    // The direct window handoff is transient. Keep it well below the host's
+    // payload limit even for long chats with many provider summaries.
+    const thinking: [string, string][] = [];
+    let remaining = 512 * 1024;
+    for (const entry of [...this.current.thinking].reverse()) {
+      remaining -= new TextEncoder().encode(JSON.stringify(entry)).length;
+      if (remaining < 0) break;
+      thinking.push(entry);
+    }
+    thinking.reverse();
+    return { scope: this.key, id: this.activeId, empty: !this.current.messages.length,
+      ...(this.items.find(item => item.id === this.activeId)?.webSearch && { webSearch: true }),
+      ...(thinking.length && { thinking }) };
   }
 
   // Browsing history never changes the full window's active tab.
@@ -141,7 +155,7 @@ export class Sessions {
   }
 
   async openPanel(snapshot?: unknown) {
-    const incoming = snapshot as { scope: string; id?: string; empty?: boolean } | undefined;
+    const incoming = snapshot as { scope: string; id?: string; empty?: boolean; webSearch?: boolean; thinking?: [string, string][] } | undefined;
     if (!incoming && !this.key) return;
     if (incoming && (!this.key || incoming.scope !== this.key)) throw new Error("The connection changed. Reopen Beam AI.");
     const prefix = this.key + ":quick:";
@@ -167,8 +181,15 @@ export class Sessions {
           existing.pinned = item.pinned;
           existing.pinChangedAt = item.pinChangedAt;
         }
+        if ((item.searchChangedAt ?? 0) > (existing.searchChangedAt ?? 0)) {
+          existing.webSearch = item.webSearch;
+          existing.searchChangedAt = item.searchChangedAt;
+        }
         const chat = this.conversations.get(item.id);
-        if (chat) chat.messages.splice(0, chat.messages.length, ...messages);
+        if (chat) {
+          chat.thinking.clear();
+          chat.messages.splice(0, chat.messages.length, ...messages);
+        }
       } else {
         this.items.push({ ...item, state: item.state === "archived" ? "archived" : "closed" });
       }
@@ -177,6 +198,7 @@ export class Sessions {
     if (incoming?.id && incoming.empty) {
       // Keep the launcher session ID so the host can restore an unsent draft.
       const item: Session = { id: incoming.id, title: "New chat", state: "open", updatedAt: 0 };
+      if (incoming.webSearch) item.webSearch = true;
       this.items.push(item);
       this.conversation(item);
       this.activeId = item.id;
@@ -184,6 +206,10 @@ export class Sessions {
       const selected = this.items.find(item => item.id === incoming.id);
       if (!selected) throw new Error("Chat is still saving. Try again.");
       await this.activate(selected);
+      for (const [id, text] of incoming.thinking ?? []) {
+        if (typeof text === "string" && this.current.messages.some(m => m.id === id && m.role === "assistant"))
+          this.current.thinking.set(id, text);
+      }
     }
     if (imported.length || incoming?.id) {
       await this.save();
@@ -273,6 +299,7 @@ export class Sessions {
     const item = this.items.find(item => item.id === this.activeId)!;
     if (!item.updatedAt) item.title = Array.from(value.trim().replace(/\s+/g, " ")).slice(0, 64).join("");
     item.lastActiveAt = item.updatedAt = Date.now();
+    if (item.webSearch && !item.searchChangedAt) item.searchChangedAt = item.updatedAt;
     void this.current.send(value, context, false, selectedLink);
     void this.save(item);
   }
@@ -287,6 +314,7 @@ export class Sessions {
 
   async finish() {
     for (const item of this.items) this.stop(item);
+    for (const chat of this.conversations.values()) chat.thinking.clear();
     await this.pending;
   }
 
@@ -321,6 +349,8 @@ export class Sessions {
       item.title = row.title;
       item.pinned = row.pinned;
       item.pinChangedAt = row.pinChangedAt;
+      item.webSearch = row.webSearch;
+      item.searchChangedAt = row.searchChangedAt;
       item.lastActiveAt = Math.max(item.lastActiveAt ?? 0, row.lastActiveAt ?? row.updatedAt);
       item.archivedAt = row.archivedAt;
       item.archiveOrigin = row.archiveOrigin;
@@ -333,7 +363,7 @@ export class Sessions {
 
   // Inline chat can see chats from other windows. Patch just the requested row
   // and its pending quick copy, keeping unrelated tabs and their focus intact.
-  private async editHistory(item: Session, operation: "rename" | "archive" | "restore" | "delete" | "pin" | "unpin" | "read", title?: string) {
+  private async editHistory(item: Session, operation: "rename" | "archive" | "restore" | "delete" | "pin" | "unpin" | "read" | "search", title?: string, search?: boolean) {
     const id = item.id;
     if (operation === "archive" || operation === "delete") this.stop(item);
     await this.pending;
@@ -345,6 +375,10 @@ export class Sessions {
     const now = Date.now();
     const update = (row: Session) => {
       if (operation === "rename" && title) row.title = title;
+      if (operation === "search") {
+        row.webSearch = search;
+        row.searchChangedAt = now;
+      }
       if (operation === "read" || operation === "restore") row.lastActiveAt = now;
       if (operation === "pin" || operation === "unpin") {
         row.pinned = operation === "pin";
@@ -389,6 +423,12 @@ export class Sessions {
   }
 
   async action(action: string, id?: string, confirmed?: boolean, payload?: unknown) {
+    if (action === "chat.search" && id === this.activeId && typeof payload === "boolean" && !this.current.busy) {
+      const item = this.items.find(item => item.id === id)!;
+      if (item.updatedAt) return this.editHistory(item, "search", undefined, payload);
+      item.webSearch = payload;
+      return;
+    }
     if (action === "chat.draftReceived" && id === this.activeId) {
       this.current.branchDraft = undefined;
       return;

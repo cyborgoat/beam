@@ -1,11 +1,11 @@
-import { t } from "../../i18n.ts";
+import { t, label as uiLabel } from "../../i18n.ts";
 import { commands, type PageLink } from "../../bindings";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
 import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, Clock3, ListTree, LoaderCircle, MessageSquareText, Wrench } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ToolRun } from "../../ai/broker";
-import { activeStage, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
+import { activeStage, chatIndicators, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
 import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
 import type { Drafts } from "../../ai/chatDraft";
 import { FileChips, FilePreview, MentionText, type AiComposer } from "../components/ChatContext";
@@ -65,7 +65,7 @@ function Activity({ group, stage }: { group: ActivityGroup; stage?: ActiveStage 
   const current = stage?.target === group;
   const heading = <>
     <Icon size={13} className={busy ? "spin" : undefined} aria-hidden />
-    {current ? <StageLabel stage={stage}/> : <span>{label}</span>}
+    {current ? <StageLabel stage={stage}/> : <span role={thinking && busy ? "status" : undefined}>{label}</span>}
     {!thinking && group.count > 1 && <small>×{group.count}</small>}
     {issue && <small className="ext-activity-issue">{group.failed} {t("skipped or failed")}</small>}
     {current && stage.run && <ToolTimer run={stage.run}/>}
@@ -90,17 +90,35 @@ function Activity({ group, stage }: { group: ActivityGroup; stage?: ActiveStage 
   </details>;
 }
 
-function ChatActivityGroup({ message, progress }: { message: ChatMessage; progress?: ChatProgress }) {
-  const groups = groupActivity(message.activity ?? []);
+function ChatActivityGroup({ message, progress, ai }: { message: ChatMessage; progress?: ChatProgress; ai?: boolean }) {
+  const all = groupActivity(message.activity ?? []);
+  if (ai) for (const group of all) {
+    if (group.kind !== "tool") continue;
+    const search = group.name === "Web Search";
+    if (search || group.name === "Read webpage") {
+      group.name = uiLabel(group.name);
+      group.details = group.details.map(call => {
+        if (!call.output) return call;
+        if (call.state === "error" || search && call.output === "No results")
+          return { ...call, output: uiLabel(call.output) };
+        const count = search && /^(\d+) results?$/.exec(call.output)?.[1];
+        return count ? { ...call, output: count === "1" ? t("1 result") : t("{0} results", count) } : call;
+      });
+    }
+  }
+  // A summary remains accessible in one click after the tool group closes.
+  const thought = ai && all.find(item => item.kind === "thinking");
+  const thinking = thought && <Activity group={thought}/>;
+  const groups = thought ? all.filter(item => item !== thought) : all;
   const stage = progress && activeStage(groups, progress);
   const rows = groups.map(group => <Activity key={group.kind === "thinking" ? "thinking" : "tool:" + group.name} group={group} stage={stage} />);
-  if (!message.activityLabel) return rows;
+  if (!message.activityLabel) return <>{thinking}{rows}</>;
   const pending = groups.some(group => group.kind === "tool" && group.pending);
   const issue = groups.some(group => group.kind === "tool" && group.failed);
   const Icon = stage ? ListTree : pending ? Wrench : issue ? CircleAlert : Check;
   // React changes the native disclosure only on entry/exit. A manual toggle
   // survives token updates for the rest of this turn.
-  return <details className="ext-activity ext-activity-group" open={!!stage}>
+  return <>{thinking}<details className="ext-activity ext-activity-group" open={!!stage}>
     <summary>
       <Icon size={14} aria-hidden />
       {stage ? <>
@@ -113,7 +131,7 @@ function ChatActivityGroup({ message, progress }: { message: ChatMessage; progre
       {rows}
       {stage && !stage.target && <ProgressLine stage={stage}/>}
     </div>
-  </details>;
+  </details></>;
 }
 
 function DestinationCards({message, run}: {message: ChatMessage; run: Run}) {
@@ -131,22 +149,45 @@ function DestinationCards({message, run}: {message: ChatMessage; run: Run}) {
 }
 
 // Only the native chat supplies captured navigation alongside its sources.
+function openSource(url: string) {
+  void commands.openSource(url).catch(() => {});
+}
+
+function SearchSources({ sources }: { sources: NonNullable<ChatMessage["sources"]> }) {
+  const [expanded, setExpanded] = useState(false);
+  const cards = sources.map(({ label, url }, i) => {
+    let host: string;
+    try { host = new URL(url).hostname.replace(/^www\./, ""); }
+    catch { return null; }
+    return <button type="button" key={url} title={label + "\n" + url} onClick={() => openSource(url)}>
+      <small><span>{i + 1}</span>{host}<ArrowUpRight size={12} aria-hidden/></small>
+      <span dir="auto">{label}</span>
+    </button>;
+  });
+  return <section className="ai-citations" aria-label={t("Sources")}>
+    <div>{cards.slice(0, 3)}</div>
+    {cards.length > 3 && <details onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>{expanded ? t("Show less") : t("Show {0} more sources", cards.length - 3)}</summary>
+      <div>{cards.slice(3)}</div>
+    </details>}
+  </section>;
+}
+
 function PageSource({ source, enabled, follow }: {
   source: { label: string; url: string; links?: PageLink[] };
   enabled: boolean;
   follow: (index: number) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const open = (url: string) => void commands.openSource(url).catch(() => {});
   return <div className="ai-page">
-    <button type="button" className="ai-page-source" title={source.url} onClick={() => open(source.url)}>
+    <button type="button" className="ai-page-source" title={source.url} onClick={() => openSource(source.url)}>
       <ArrowUpRight size={13}/><span dir="auto">{source.label}</span>
     </button>
     {!!source.links?.length && <details onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary>{source.links.length} {source.links.length === 1 ? "link" : "links"}</summary>
       <div className="ai-page-links">
         {expanded && source.links.map((link, index) => <div key={link.url}>
-          <button type="button" title={link.url} onClick={() => open(link.url)}>
+          <button type="button" title={link.url} onClick={() => openSource(link.url)}>
             <ArrowUpRight size={13}/><span dir="auto">{link.label}</span><small>{new URL(link.url).hostname}</small>
           </button>
           <button type="button" className="text-button" disabled={!enabled}
@@ -168,22 +209,24 @@ type MessageProps = Pick<ChatProps, "run" | "openLink" | "dispatch" | "ai"> & {
 
 function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry, progress }: MessageProps) {
   const user = message.role === "user";
+  const citations = ai && message.role === "assistant" && message.sources?.length ? message.sources : undefined;
   // Generic plugin chats can request a summary below the response.
   const footerActivity = !ai && !!message.activityLabel;
   return <MessageScroller.Item messageId={message.id} scrollAnchor={anchor} data-role={message.role}>
     <article aria-label={message.author ?? (user ? t("You") : message.role)}>
       {(message.author || message.role === "system") && <strong>{message.author ?? t("System")}</strong>}
-      {!footerActivity && <ChatActivityGroup message={message} progress={progress}/>}
+      {!footerActivity && <ChatActivityGroup message={message} progress={progress} ai={!!ai}/>}
       {user && message.mentions?.length
         ? <div className="ext-detail-body ext-mentioned"><MentionText text={message.body ?? ""} mentions={message.mentions} /></div>
-        : <Content view={message} openLink={openLink} />}
+        : <Content view={message} citations={citations} openLink={citations ? openSource : openLink} />}
+      {citations && <SearchSources sources={citations}/>}
       {!!message.textFiles?.length && <FileChips files={message.textFiles} preview={index =>
         dispatch({ type: "action", actionId: "chat.preview", itemId: message.id, payload: index })} />}
       {message.attachments && <AttachmentList attachments={message.attachments} onAction={a => run(a, message.id)} />}
       <DestinationCards message={message} run={run}/>
       <div className={footerActivity ? "ext-activity-footer" : "ext-inline-actions"}>
         {footerActivity && <ChatActivityGroup message={message}/>}
-        {message.sources?.map((source, page) => ai && user
+        {!citations && message.sources?.map((source, page) => ai && user
           ? <PageSource key={source.url} source={source} enabled={editable}
               follow={index => dispatch({ type: "action", actionId: "chat.follow", itemId: message.id, payload: [page, index] })}/>
           : <button className="text-button" key={source.url}
@@ -235,11 +278,9 @@ export default function ChatBody(props: ChatProps) {
   // The scroller then looks for the first unhandled anchor, including history.
   let anchorIndex = view.messages.length - 1;
   while (anchorIndex >= 0 && view.messages[anchorIndex].role !== "user") anchorIndex--;
-  const progress = props.ai && view.stopAction
-    ? { label: view.status?.kind === "loading" ? view.status.message : t("Working…"), run: props.toolRun }
-    : undefined;
+  const { status, progress } = chatIndicators(view, !!props.ai, props.toolRun);
   const grouped = last?.role === "assistant" && !!last.activityLabel;
-  const pinned = !props.ai && view.status?.kind === "loading" && view.stopAction && last?.activityLabel;
+  const pinned = !props.ai && status?.kind === "loading" && view.stopAction && last?.activityLabel;
   const welcome = empty && (!view.status || view.status.kind === "empty");
   return <div className="ext-chat">
     {view.textPreview && <FilePreview file={view.textPreview}
@@ -264,14 +305,14 @@ export default function ChatBody(props: ChatProps) {
               if (text && activeId) setNotice({ id: activeId, text });
             }}><Undo2 size={13}/>{undo.label}</button>}
             {notice && notice.id === activeId && <div role="status" className="ext-status">{notice.text}</div>}
-            {view.status && !welcome && !pinned && !(progress && view.status.kind === "loading") && <Status status={view.status} />}
+            {status && !welcome && !pinned && <Status status={status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
         <MessageScroller.Button className="ext-jump" aria-label={t("Latest message")} render={<Button />}>
           <ArrowDown size={13} /> {t("Latest")} </MessageScroller.Button>
       </MessageScroller.Root>
     </MessageScroller.Provider>
-    {pinned && view.status && <Status status={view.status} />}
+    {pinned && status && <Status status={status} />}
     {feedback}
     <ChatPrompt onDirty={setDirtyId} key={"prompt:" + activeId} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}

@@ -424,7 +424,7 @@ Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader
 
 - Use `iconPicker("badge", "Badge icon", state.icon)` from `@x21labs/beam-plugin-sdk` in a form. Handle its string value with `form_change`. It is a select with `style: "icons"`. `builtinIcons` lists available names. Ordinary dropdowns and segmented controls also accept an optional `icon` on each option.
 - Set `DetailView.bodyFormat` to `"markdown"`, `"code"` or the default `"text"`. Split rich bodies into sections up to 256 KiB each. Code accepts `language` and `lineNumbers`. Unknown languages and blocks longer than 32,768 JS string units use plain code. Users can copy a block directly.
-- Markdown supports tables, lists and fenced code. Raw HTML is skipped and images display alt text. Only absolute HTTP(S) links with the plugin's `open_url` permission are interactive.
+- Markdown supports tables, task lists, footnotes and fenced code. Label code fences with the language for syntax highlighting. Use a `mermaid` fence for an inert diagram or a `math` fence for an equation. Inline math accepts `$…$` or `\(…\)`. Display math accepts `$$…$$` or `\[…\]`. Mermaid configuration directives are disabled. Invalid diagrams fall back to source. Raw HTML is skipped and images display alt text. Only absolute HTTP(S) links with the plugin's `open_url` permission are interactive.
 - Pass `status: { kind: "loading", message: "Loading…" }` to replace the body temporarily. Other kinds are `empty` and `error`. Provide a retry action when appropriate and clear the status when content is available.
 
 ### Workspace views and controls

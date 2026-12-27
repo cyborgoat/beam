@@ -59,6 +59,10 @@ fn merge(row: &mut Value, saved: &Value) {
     if stamp(saved, "lastActiveAt") > stamp(row, "lastActiveAt") {
         row["lastActiveAt"] = saved["lastActiveAt"].clone();
     }
+    if stamp(saved, "searchChangedAt") > stamp(row, "searchChangedAt") {
+        row["webSearch"] = saved["webSearch"].clone();
+        row["searchChangedAt"] = saved["searchChangedAt"].clone();
+    }
     if stamp(saved, "pinChangedAt") > stamp(row, "pinChangedAt") {
         row["pinned"] = saved["pinned"].clone();
         row["pinChangedAt"] = saved["pinChangedAt"].clone();

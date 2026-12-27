@@ -157,7 +157,9 @@ export class PluginSession {
         if (this.broker && message?.type === "agent" && message.chatId && event.ports.length) {
           const { chatId } = message;
           this.broker.attach(event.ports[0], this.sideContext?.(chatId),
-            run => this.callbacks.onToolRun?.(chatId, run), chatId);
+            run => this.callbacks.onToolRun?.(chatId, run), chatId, () =>
+              this.latest?.kind === "chat" && this.latest.sessions?.items.some(item =>
+                item.id === chatId && item.state === "open" && item.webSearch === true) === true);
           return;
         }
         this.handleWorkerMessage(event.data);

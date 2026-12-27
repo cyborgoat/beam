@@ -112,6 +112,19 @@ test("an unsupported model gets one clean chat fallback", async () => {
   assert.equal(seen[1].tools, undefined);
 });
 
+test("a model rejecting web search gets a text-only retry with the limitation", async () => {
+  const requests = [];
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    return requests.length === 1 ? { status: 422, body: "" } : reply({ content: "Search unavailable." });
+  }, cfg, () => ({ list: async () => [{ function: { name: "web_search" } }], execute: assert.fail, close() {} })), () => {});
+  await chat.send("Search for today's news");
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].tools, undefined);
+  assert.match(requests[1].messages[0].content, /Web search is unavailable/);
+  assert.equal(textOf(chat.messages[1]), "Search unavailable.");
+});
+
 test("cut-off and filtered calls never reach the broker, even with complete arguments", async () => {
   for (const finish_reason of ["length", "content_filter"]) {
     for (const stream of [true, false]) {
@@ -206,6 +219,8 @@ test("local clock and temporary references survive tool execution without leakin
   assert.match(requests[0].messages[0].content, /"time":"\d\d:\d\d:\d\d".*"timeZone":.*"utcOffset":/);
   assert.doesNotMatch(JSON.stringify(requests), /opaque-771/);
   assert.equal(textOf(chat.messages[1]), "See Report, the action, the action.");
+  assert.equal(chat.thinking.get(chat.messages[1].id), "private scratch");
+  assert.doesNotMatch(JSON.stringify(chat.messages), /private scratch/);
 });
 
 test("clock reports local midnight and the date on both sides of a day boundary", () => {
@@ -234,4 +249,28 @@ test("result handles are scoped and restored activity never replays private fiel
   assert.equal(textOf(prompt), "opaque-771");
   assert.doesNotMatch(textOf(answer), /opaque|beam_ref/);
   assert.doesNotMatch(JSON.stringify(answer), /private|opaque/);
+});
+
+test("search evidence goes to the current model turn and only source references persist", async () => {
+  const requests = [];
+  const sources = [{ label: "Example", url: "https://example.org/news" }];
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    if (requests.length === 1) return reply({tool_calls: [
+      { id:"find", function:{name:"web_search", arguments:'{"query":"private query"}'} },
+    ]});
+    return reply({ content: "Answer [1]" });
+  }, cfg, () => ({
+    list: async () => [{function:{name:"web_search"}}],
+    execute: async () => [{summary:"1 result",value:[{source:1, snippet:"transient excerpt"}], sources}],
+    close() {},
+  })), () => {});
+  await chat.send("Look it up.");
+  assert.match(JSON.stringify(requests[1]), /transient excerpt/);
+  const stored = restoreMessages(structuredClone(chat.messages));
+  assert.deepEqual(stored[1].parts[0].output.sources, sources);
+  assert.doesNotMatch(JSON.stringify(stored), /transient excerpt|private query/);
+  assert.equal(textOf(stored[1]), "Answer [1]");
+  await chat.send("Continue");
+  assert.doesNotMatch(JSON.stringify(requests[2]), /transient excerpt|private query/);
 });

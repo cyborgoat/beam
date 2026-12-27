@@ -93,6 +93,7 @@ export const commands = {
 	openPluginTab: (pluginId: string, commandId: string, revision: number, payload: string, onlyExisting: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_plugin_tab", { pluginId, commandId, revision, payload, onlyExisting }, options),
 	takePluginTab: (options?: InvokeOptions) => __TAURI_INVOKE<TabTransfer | null>("take_plugin_tab", undefined, options),
 	finishPluginTab: (token: number, error: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_plugin_tab", { token, error }, options),
+	setChatAlwaysOnTop: (pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_always_on_top", { pinned }, options),
 	closePluginWindow: (cancel: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_plugin_window", { cancel }, options),
 	reminderList: (options?: InvokeOptions) => __TAURI_INVOKE<Alert[]>("reminder_list", undefined, options),
 	reminderAction: (id: number, action: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reminder_action", { id, action }, options),

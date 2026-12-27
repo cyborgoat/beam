@@ -27,6 +27,9 @@ export function remainingBytes(messages: UIMessage[]) {
 // The worker consumes the SDK stream directly. Never block Beam's event queue on a reply.
 export class Conversation {
   readonly messages: UIMessage[] = [];
+  // Only this live conversation owns provider thinking. The message list is
+  // also used for autosaves, branching, and follow-up requests.
+  readonly thinking = new Map<string, string>();
   // A text-only retry carries old tool results alongside the new stream.
   // Only parts received in this request can be active.
   liveParts: UIMessage["parts"] = [];
@@ -168,7 +171,13 @@ export class Conversation {
         if ((message.metadata as { retryable?: boolean } | undefined)?.retryable)
           this.retryId = history.at(-1)?.id;
         this.liveParts = message.parts;
-        this.messages[index] = activity.length ? { ...message, parts: [...activity, ...message.parts] } : message;
+        const thoughts = message.parts.filter(part => part.type === "reasoning");
+        const text = thoughts.map(part => part.text).filter(Boolean).join("\n\n");
+        if (text) this.thinking.set(message.id, text);
+        else this.thinking.delete(message.id);
+        const parts = thoughts.length ? message.parts.map(part =>
+          part.type === "reasoning" ? { ...part, text: "" } : part) : message.parts;
+        this.messages[index] = { ...message, parts: activity.length ? [...activity, ...parts] : parts };
         this.onChange();
       }
     } catch (error) {

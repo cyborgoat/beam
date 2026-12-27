@@ -6,7 +6,7 @@ mod chat_panel;
 
 #[cfg(target_os = "macos")]
 fn main() {
-    use objc2_app_kit::NSWindow;
+    use objc2_app_kit::{NSFloatingWindowLevel, NSNormalWindowLevel, NSWindow};
     use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
     let mut context = tauri::generate_context!();
@@ -15,7 +15,7 @@ fn main() {
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     let mut closed = 0;
     let mut requests = 0;
-    let open = |app: &tauri::AppHandle| {
+    let open = |app: &tauri::AppHandle, pinned: bool| {
         let window = WebviewWindowBuilder::new(
             app,
             "chat-test",
@@ -28,8 +28,24 @@ fn main() {
         .unwrap();
         // SAFETY: The native owner is alive throughout this main-thread callback.
         let owner = unsafe { &*window.ns_window().unwrap().cast::<NSWindow>() };
+        chat_panel::set_always_on_top(owner, pinned);
         let panel = chat_panel::attach(owner).unwrap();
         chat_panel::order_chat(&panel);
+        assert_eq!(panel.isFloatingPanel(), pinned);
+        assert_eq!(panel.level(), owner.level());
+        let view = panel.contentView().unwrap();
+        for pinned in [false, true, false] {
+            chat_panel::set_always_on_top(owner, pinned);
+            let level = if pinned {
+                NSFloatingWindowLevel
+            } else {
+                NSNormalWindowLevel
+            };
+            assert_eq!(panel.level(), level);
+            assert_eq!(owner.level(), level);
+            assert_eq!(panel.isFloatingPanel(), pinned);
+            assert_eq!(panel.contentView().unwrap(), view);
+        }
         assert!(panel.isVisible() && panel.canBecomeKeyWindow());
         assert!(!owner.isVisible());
         panel.performClose(None);
@@ -40,7 +56,7 @@ fn main() {
         std::process::exit(1);
     });
     let code = app.run_return(move |app, event| match event {
-        RunEvent::Ready => open(app),
+        RunEvent::Ready => open(app, false),
         RunEvent::WindowEvent {
             event: WindowEvent::CloseRequested { api, .. },
             ..
@@ -70,7 +86,7 @@ fn main() {
         } => {
             closed += 1;
             if closed == 1 {
-                open(app);
+                open(app, true);
             } else {
                 assert_eq!((requests, closed), (3, 2));
                 app.exit(0);

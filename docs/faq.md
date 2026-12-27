@@ -96,6 +96,14 @@ Search for part of the file name without filters. Check that its folder and file
 
 [Check open issues](https://github.com/x21labs/beam/issues) for an existing report. Include your Beam version, operating system, steps to reproduce, expected behavior and actual result. Remove personal data and private file paths from screenshots or logs.
 
+## Can Beam AI search the web?
+
+Yes. [Set up Web Search](ai-chat.md#search-the-web) with Brave Search, Tavily, Exa or a compatible custom service, including SearXNG JSON. Use a model that supports tool calls. Turn on **Web Search** under **Settings → Beam AI → Tools** and in the chat’s **Tools** menu. Beam can send model-generated queries and read top results automatically. The launcher’s browser search works without a provider key.
+
+## Why is Thinking missing from a reply?
+
+Only providers that return thinking text can show it. Click **Thinking** to expand it during or after the reply. Beam keeps this text in memory while the chat is open and leaves it out of saved history.
+
 ## Can I follow links from a page in Beam AI?
 
 Ask for a destination by name or expand the links beside the source and choose **Read in chat**. Beam asks before reading the linked page. If the list misses a menu item, open the page yourself and paste its exact URL. Scripted controls without a link address may be missing.

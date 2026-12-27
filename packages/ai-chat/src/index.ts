@@ -25,10 +25,12 @@ function activityOf(message: UIMessage, liveParts?: UIMessage["parts"]) {
         kind: "tool",
         name: part.toolName === "suggest_open" ? "Plugin shortcut" :
           part.toolName === "get_current_time" ? "Local time" :
-          part.toolName === "follow_link" ? "Read webpage" : "Plugin action",
+          part.toolName === "web_search" ? "Web Search" :
+          part.toolName === "follow_link" || part.toolName === "read_search_result" ? "Read webpage" : "Plugin action",
         input: "",
         output: part.state === "output-available" ? (part.output as Result)?.summary :
-          part.state === "output-error" ? "Action skipped or unsuccessful" : undefined,
+          part.state === "output-error" ? (part.toolName === "web_search" || part.toolName === "read_search_result"
+            ? part.errorText : "Action skipped or unsuccessful") : undefined,
         state:
           part.state === "output-available"
             ? "success"
@@ -108,11 +110,18 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
         const body = textOf(message);
         const context = contextOf(message);
         const activity = activityOf(message, generating ? sessions.current.liveParts : undefined);
+        const thinking = sessions.current.thinking.get(message.id);
+        if (thinking?.trim()) activity.unshift({
+          kind: "thinking", text: thinking, active: generating && progress === "Thinking…",
+        });
         return {
           id: message.id,
           role: message.role,
           mentions: context?.mentions,
-          sources: context?.pages?.map(({ url, title, error, truncated, links }) => ({
+          sources: message.role === "assistant" ? message.parts.flatMap(part =>
+            part.type === "dynamic-tool" && part.toolName === "web_search" && part.state === "output-available"
+              ? (part.output as Result)?.sources ?? [] : []) :
+            context?.pages?.map(({ url, title, error, truncated, links }) => ({
             url, links, label: (title || new URL(url).hostname) + (error ? " · " + error : truncated ? " · Partial" : ""),
           })),
           textFiles: context?.textFiles?.map(({ name, sizeBytes }) => ({ name, sizeBytes })),

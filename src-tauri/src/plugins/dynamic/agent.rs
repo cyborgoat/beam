@@ -106,7 +106,7 @@ pub(super) fn enable_tools_by_default(db: &crate::db::Database) -> rusqlite::Res
     Ok(())
 }
 
-fn tools_enabled(db: &crate::db::Database) -> Result<bool, String> {
+pub(super) fn tools_enabled(db: &crate::db::Database) -> Result<bool, String> {
     Ok(db
         .plugin_kv_get("core", POLICY)
         .map_err(crate::error_message)?
@@ -258,7 +258,8 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
         let _ = app.emit("beam://agent-settings", ());
     }
     let enabled = config.enabled(ai) && tools_enabled(&db)?;
-    Ok(json!({"enabled":enabled,"profile":profile,"providers":providers}))
+    Ok(json!({"enabled":enabled,"profile":profile,"providers":providers,
+        "search": web_search::status(&db)?}))
 }
 
 fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Value, String> {
@@ -338,6 +339,9 @@ pub async fn agent_request(
         return Err("The proposed change is too large.".into());
     }
     let req: Request = serde_json::from_str(&request).map_err(crate::error_message)?;
+    if req.op.starts_with("search.") {
+        return web_search::request(&app, window.label(), &req.op, req.value, &req.profile).await;
+    }
     if req.op == "open" {
         let cmd = req.value["command"].as_str().ok_or(STALE)?;
         let title = {

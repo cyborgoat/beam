@@ -512,6 +512,8 @@ export interface ChatSessions {
     updatedAt: number;
     /** Reading a chat counts as activity without changing the last message timestamp. */
     lastActiveAt?: number;
+    /** Optional per-conversation web search preference in Beam AI. */
+    webSearch?: boolean;
     pinned?: boolean;
     state: "open" | "closed" | "archived";
     busy?: boolean;

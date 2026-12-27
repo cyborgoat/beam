@@ -265,6 +265,7 @@ pub fn run() {
             editor_windows::open_plugin_tab,
             editor_windows::take_plugin_tab,
             editor_windows::finish_plugin_tab,
+            editor_windows::set_chat_always_on_top,
             editor_windows::close_plugin_window,
             plugins::dynamic::reminders::reminder_list,
             plugins::dynamic::reminders::reminder_action,

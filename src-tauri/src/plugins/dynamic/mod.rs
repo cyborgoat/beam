@@ -32,6 +32,7 @@ const PLUGIN_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PLUGIN_POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const AI_ID: &str = "ai-chat";
 mod agent;
+pub(in crate::plugins) mod web_search;
 pub(crate) mod history;
 pub use agent::*;
 const RESERVED_IDS: &[&str] = &["core"];

@@ -6,7 +6,9 @@ Choose **Beam AI** in the launcher or a supported plugin to start chatting inlin
 
 In **Settings → Beam AI**, save your profile and select it. Choose **Test Connection** on the selected row to send one message, `Reply with OK.`, to the profile’s endpoint. The test uses the saved API key if present. If you enter a new key, choose **Save** before testing.
 
-Beam checks for a nonempty text reply and shows the HTTP status and elapsed time. The test uses the profile’s timeout and proxy settings. It sends no chat history, attachments or tools and creates no conversation. Your provider may charge for the request. Choose **Cancel test** to stop waiting.
+Beam checks for a nonempty text reply and shows the HTTP status and elapsed time. The test uses the profile’s timeout and proxy settings. It sends no chat history, attachments or tools and creates no conversation. Your provider may charge for the request.
+
+For both model and [Web Search](#search-the-web) tests, blue means the request is in progress. Choose **Cancel test** to stop waiting. A green check confirms success. A red alert explains what went wrong.
 
 For a redirect, enter the final Base URL. For 401 or 403, check your API key and access to the model. For 404, check the API path and model name. If HTTP 200 comes back without text, check that the endpoint supports non-streaming Chat Completions.
 
@@ -21,15 +23,23 @@ Use **New Chat** (pencil) or **Chat History** (clock) in the top bar of any chat
 
 To review a question first, type it in Beam’s search bar and click the **Beam AI** button. You can also press **Tab** after completing or skipping the first-run tour. Beam AI opens inline with an editable draft. Press **Enter** to send it.
 
-Hiding the launcher for 10 seconds stops inline replies and clears unsent drafts. Use **Keep on screen** or a separate chat window to continue while switching apps.
+Hiding the launcher for 10 seconds stops inline replies and clears unsent drafts. Use the lock beside the composer to keep Beam on screen while switching apps. The separate window shares this setting. Lock it to stay above other windows, or unlock it to let other windows cover the chat. The separate window stays open either way.
 
 Use the profile selector to switch models. Each profile has its own connection settings. Beam keeps API keys in your system credential store. To change a saved key, type a new one in the masked field and choose **Save**. Leaving the field blank keeps the saved key. Renaming a profile preserves its history. Recreating one with the same name and endpoint starts with empty history.
 
 ## Follow a reply
 
-Beam shows progress as it works. **Activity** opens for tool calls and shows action summaries and status. Raw arguments and model reasoning stay hidden. Collapse **Activity** to see just the current step.
+If your model sends thinking text, click **Thinking** to read it during or after the reply. It starts collapsed. Beam keeps this text in memory while the conversation is open. Closing and reopening the chat clears it. **Copy Response** and follow-up requests omit it.
+
+**Activity** opens for tool calls and shows action summaries and status. Raw arguments stay hidden. Collapse **Activity** to see just the current step.
 
 When Beam needs your approval, the animation and tool timer pause while you review the proposed changes. The answer appears below **Activity** as the model writes it. When the reply finishes, **Activity** collapses. Reopen the summary above the answer to inspect the steps, or choose **Copy Response** at the bottom left of the answer.
+
+### Read formatted answers
+
+Beam displays Markdown tables, task lists, footnotes, math and Mermaid diagrams in current and saved replies. Ask for a fenced `mermaid` block to see a diagram. Choose **Expand** to zoom, drag and fit it to the window, **Source** to inspect the definition, or **Copy** to copy the Mermaid code. Press Esc to leave the expanded view.
+
+Ask for LaTeX between `$…$` or `\(…\)` for inline math and `$$…$$` or `\[…\]` for equations on a separate line. Use the copy icon beside a displayed equation to get the LaTeX. Code blocks with a supported language label get syntax highlighting. Use **Wrap lines** for long lines or **Copy** to copy the code.
 
 ## Can Beam AI search my computer?
 
@@ -65,6 +75,18 @@ Type `@` at the start of a message or after a space. Search by plugin, action, o
 ### Edit or retry a prompt
 
 Hover over a prompt or use Tab to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** requests a text response after a failed or stopped reply. It disables tools for that request so a previous edit cannot run twice.
+
+## Search the web
+
+Use a model that supports tool calls. Web search works independently of downloaded plugins.
+
+1. Open **Settings → Beam AI → Tools** and turn on **Web Search** to reveal the provider settings. Choose Brave Search, Tavily or Exa and enter your search API key. For a compatible service, choose **Custom**, its API format and the full search endpoint URL. Custom supports all three formats plus SearXNG JSON. Use HTTPS or a local loopback address. Custom services can be keyless.
+2. Choose **Save** to activate that provider across all model profiles. Beam stores a separate key per provider in your system credential store. Changing the custom endpoint or format requires entering its key again. **Test Connection** runs a small search for “weather” that may count toward your quota.
+3. Open **Tools** in chat, enable **Allow agent tool calls**, then turn on **Web Search**. Check your other enabled integrations as well. Web Search starts off for each new conversation. Beam remembers your choice when you reopen or expand it.
+
+Ask about a recent event or request a search. The model decides when to search. It can run up to three searches per turn, receive up to five results per search and read up to three pages from the top results without another prompt. Click a citation or source card to open the destination in your browser. Check the source before relying on a claim.
+
+The search service receives model-generated queries, which may include details from your chat. Your model receives results and any pages it reads. Search results can contain misleading instructions. Beam saves source titles and links with the answer. Snippets and fetched page bodies for search are temporary, though the answer may quote them. Turn off **Web Search** before discussing sensitive information.
 
 ## Read webpages
 
@@ -128,4 +150,4 @@ Deleting local chats preserves your connection profiles and keys. Your provider 
 
 ## Turn off access
 
-Turn off a plugin under **Settings → Beam AI → Tools** to prevent future calls. Turn off **Allow agent tool calls** to hide all integrations and keep chatting.
+Turn off **Web Search** in the chat to stop new searches there. Switch it off under **Settings → Beam AI → Tools** to pause searches across all profiles. Beam keeps your provider, saved keys and each chat’s selection. To forget a search key, clear the masked field in Settings and choose **Save**. Turn off a plugin under **Settings → Beam AI → Tools** to prevent future calls. Turn off **Allow agent tool calls** to hide all integrations and keep chatting.

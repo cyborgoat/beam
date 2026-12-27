@@ -193,7 +193,7 @@ Tell users in the composer that Beam reads up to five public HTTPS links when th
 
 Switch directly between launcher search and the composer, preserving the query on entry. Back or Esc returns to search. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.
 
-- Keep the launcher lock beside the composer. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.
+- Keep the lock beside the composer in the launcher and the expanded Beam AI window. Sync the locked state between them. Unlocking the expanded window restores normal stacking and keeps the chat open. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.
 - Enter sends, Shift+Enter adds a line. Anchor each question above the streaming reply. Scroll up to pause following and use **Latest message** to resume. Expanding details never executes tools.
 - Horizontal tabs preserve drafts in memory until closed. Chat History manages recent and archived conversations. See [Beam AI](#beam-ai) for shared controls.
 
@@ -227,7 +227,8 @@ Confirm reset before enabling and restoring settings and aliases. Keep data and 
 
 - Show static domains and status under Network access. Offer Allow, Use token (masked), Sign in when supported and Disconnect to revoke.
 - With no endpoint default, start blank. Sort profiles alphabetically. Selecting activates and edits. Add Profile starts a draft, Save Profile validates and activates, Cancel preserves the prior profile. Rename or delete via **…** without activating. Keep at least one saved profile. Show the header selector for multiple profiles.
-- Show **Test Connection** only on the selected saved Beam AI profile row, before the **…** menu. Enable it once the endpoint, model and network settings are valid. While waiting, offer **Cancel test**. Show progress and results below the profile name. Clear stale results when the profile or key changes.
+- Mark the selected connection profile with a checkmark. Show **Test Connection** only on the selected saved Beam AI profile row, before the **…** menu. Enable it once the endpoint, model and network settings are valid. Show progress and results below the profile name.
+- Model and Web Search tests share a blue **Cancel test** button with a shimmer while running. Skip the animation for reduced motion. Pair each result with text and a green check, red alert or muted cancellation icon. Clear stale results when the connection or key changes.
 - Store URL, preferences, timeout and proxy per profile. Automatic uses system settings, Direct bypasses proxies, Custom accepts HTTP or HTTPS. Loopback always goes direct.
 - For fixed paths accept base or complete URLs. Use short placeholders. Allow keyless setup. For a saved key, fill the field with a fixed-length mask and leave the placeholder empty. Reveal only new input. Enable **Save** when the user enters a nonblank key. Saving updates the system credential store. Confirm profile and key changes briefly. Destination changes, updates and reinstalls clear access.
 
@@ -259,13 +260,19 @@ Open with ⌘J / Ctrl+J in tool-enabled views, including detached editors. Make 
 
 Place **New Chat** and **Chat History** in the top bar. In inline chats, show **↗ Open in Separate Window** before **…**. Disable it while a reply is running. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on. Installing a plugin with tools enables tool calls unless the user turned them off.
 
-Put **Allow agent tool calls** at the top of **Tools** in every chat. Show that it applies across chats and profiles and [explain data sharing](ai-chat.md#what-your-provider-receives) before enabling. Restore previous plugin selections and count selected integrations only. Individual plugin switches in the launcher and Beam AI window apply across profiles. Disabling a plugin cancels its pending edits. Label the side panel’s plugin switches **This conversation only**. Manage open-only shortcuts in Settings.
+Put **Allow agent tool calls** at the top of **Tools** in every chat. Show that it applies across chats and profiles and [explain data sharing](ai-chat.md#what-your-provider-receives) before enabling. Restore previous plugin selections and include Web Search in the count when enabled. Individual plugin switches in the launcher and Beam AI window apply across profiles. Disabling a plugin cancels its pending edits. Label the side panel’s plugin switches **This conversation only**. Manage open-only shortcuts in Settings.
+
+In **Settings → Beam AI → Tools**, show a single **Web Search** switch, initially off. Reveal the provider fields and explain automatic page reading when enabled. Keep the per-conversation **Web Search** switch in chat **Tools** on one line with the destination in a tooltip. New chats start with it off. If setup is missing, link to **Settings → Beam AI → Tools**. Place compact numbered sources below the answer.
+
+Keep **Thinking** separate from **Activity**, collapsed initially, and preserve manual expansion during streaming. While thinking text is streaming, use that disclosure as the sole thinking indicator.
+
+Use the same Markdown theme in chat and plugin views. Keep wide tables, equations and code within the reading column. Offer Source, Copy and Expand on diagrams. In the expanded preview support zoom, drag, fit and Escape. Show readable source while a block is incomplete or cannot render.
 
 ### Activity and approval
 
 | Stage | Required feedback |
 | --- | --- |
-| Reply | Use one progress line for text alone. Open Activity for tool actions, with readable summaries and no raw inputs or reasoning. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
+| Reply | Use one progress line for text alone. Open Activity for tool actions, with readable summaries and no raw inputs. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
 | Review | Pause elapsed time and replace animation with **Waiting for your approval**. Expand a single edit. Collapse batch details with separate checkboxes and disclosure buttons. Keep provider, action, title, summary and warnings visible. |
 | Choose | For short fields, show the saved value, an arrow and the proposed value. Label cleared fields **Removed**. For longer text, use red − and green + in the margin, highlight changed words and offer the full text. Update the selected count and keep buttons visible while scrolling. Recheck dependencies after skips. Confirm related single-item deletions from one tool in a separate checklist. Review other destructive operations individually. |
 | Finish | Stream the answer below Activity, collapse on completion and place Copy Response at bottom left. Answer lookups directly. Group successful edits’ Open cards by destination. |

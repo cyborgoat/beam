@@ -1,6 +1,8 @@
 import { t } from "../i18n.ts";
 import { clockTool, localClock } from "../../packages/ai-chat/src/clock";
 import { readPages } from "./pages";
+import { commands } from "../bindings";
+import { SearchTurn, searchFailure, searchTools, type SearchHit } from "./webSearch";
 import { agentRequest, type Provider, type Status } from "./access";
 import { toolReview, validToolReview, type ToolReview } from "@beam/plugin-sdk";
 import { publishChange, type DataChange } from "./dataChanges";
@@ -202,11 +204,20 @@ export class Broker {
     this.controller.abort();
   }
 
-  attach(port: MessagePort, side?: SideContext, report?: (run?: ToolRun) => void, chatId = "") {
+  attach(port: MessagePort, side?: SideContext, report?: (run?: ToolRun) => void, chatId = "",
+    searchAllowed: () => boolean = () => false) {
     const controller = new AbortController();
     const signal = controller.signal;
     const tools = new Map<string, Tool>();
     let status: Status;
+    let search: SearchTurn | undefined;
+    let searchUsed = false;
+    const checkSearch = async () => {
+      const now = await agentRequest("status");
+      signal.throwIfAborted();
+      if (!now.enabled || !searchAllowed() || now.profile !== status.profile ||
+          !now.search || now.search.revision !== status.search?.revision) throw Error(inactive);
+    };
     let count = 0,
       round = 0;
     let busy = false;
@@ -245,6 +256,18 @@ export class Broker {
       status.providers = scopedProviders(status.providers, side);
       const current = side && status.providers.find(p => p.id === side.pluginId);
       const definitions: unknown[] = [clockTool];
+      if (searchAllowed() && status.search) {
+        const { revision } = status.search;
+        search = new SearchTurn(async query => {
+          const requestId = crypto.randomUUID();
+          const stop = () => void commands.cancelPage(requestId).catch(() => {});
+          signal.addEventListener("abort", stop, { once: true });
+          try {
+            return await agentRequest<SearchHit[]>("search.run", { query, requestId, revision }, undefined, status.profile);
+          } finally { signal.removeEventListener("abort", stop); }
+        }, async url => (await readPages([url], "chats:" + status.profile, signal))[0]);
+        definitions.push(...searchTools);
+      }
       await discoverTools(tools, status.providers, signal, status.profile);
       for (const [name, { spec }] of tools) {
         definitions.push({
@@ -296,6 +319,8 @@ export class Broker {
       const specs = calls.map(c => tools.get(c.name)?.spec);
       const writes = specs.filter(s => s && ["write", "destructive"].includes(s._meta["beam.x21labs.com/access"])).length;
       const progress = (n: number) => {
+        if (calls.every(call => call.name === "web_search")) return t("Searching the web…");
+        if (calls.every(call => call.name === "read_search_result")) return t("Reading pages…");
         const label = specs[0]?._meta["beam.x21labs.com/progress"];
         if (typeof label !== "string" || !specs.every(s => s === specs[0])) return;
         return label.slice(0, 64).replace("{count}", String(n)).replace(/ 1 (\w+)s$/, " 1 $1") + "…";
@@ -313,6 +338,17 @@ export class Broker {
         signal.throwIfAborted();
         try {
           const args = JSON.parse(c.args || "{}");
+          if (search && (c.name === "web_search" || c.name === "read_search_result")) {
+            searchUsed = true;
+            await checkSearch();
+            try {
+              results[i] = await search.execute(c.name, args);
+            } catch (reason) {
+              signal.throwIfAborted();
+              results[i] = searchFailure(reason);
+            }
+            continue;
+          }
           if (c.name === clockTool.function.name) {
             results[i] = Object.keys(args).length ? failed("Invalid clock request.") :
               { summary: "Checked local time", value: localClock() };
@@ -580,6 +616,7 @@ export class Broker {
           if (
             !now.enabled ||
             now.profile !== status.profile ||
+            (searchUsed && (!searchAllowed() || now.search?.revision !== status.search?.revision)) ||
             status.providers.some(
               (p) =>
                 !now.providers.some(
