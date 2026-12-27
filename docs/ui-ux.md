@@ -251,7 +251,7 @@ Show one **Beam AI** launcher command with the default alias `ai`. Keep “Quick
 ### Composer and history
 
 - Keep mentions inline. Show saved item titles and distinguishing details alongside plugin and action suggestions. **All actions** selects the whole plugin. Navigate with arrows, choose with Enter or Tab, dismiss suggestions first with Esc.
-- Paperclip and drop create removable preview chips. Preserve text, mentions and attachments when switching chats or transferring a draft.
+- Support the paperclip, file drops and pasting screenshots. Show removable thumbnails alongside text files in the draft. Preview the prepared image at fit or actual size from the draft or sent message. Allow sending an image without text. Preserve text, mentions and attachments when switching chats or transferring a draft.
 - List pins first. Select reveals checkboxes and a count. Select All skips pins, drafts and running replies. Esc exits selection. Switching Recent and Archived clears it. Confirm deletion once and warn for selected pins.
 
 ### Side panel and access

@@ -1,5 +1,6 @@
 import { linkId, pageUrls, fitPages, pageReferences, type PageReader, type MessageContext } from "./pages.ts";
-import type { ChatTextFile } from "@x21labs/beam-plugin-sdk";
+import type { ChatImage, ChatTextFile } from "@x21labs/beam-plugin-sdk";
+import { imageBudget, imageBytes, textBytes } from "./images.ts";
 import { readUIMessageStream, type ChatTransport, type UIMessage } from "ai";
 
 export function textOf(message: UIMessage) {
@@ -16,12 +17,15 @@ export function contextOf(message: UIMessage): MessageContext | undefined {
 // Reserve room for tool definitions and the system prompt. The transport still
 // checks the exact serialized size before each network request.
 export function remainingBytes(messages: UIMessage[]) {
-  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
   const history = messages.map(m => {
     const context = contextOf(m);
     return { role: m.role, content: textOf(m) + (context?.pages?.length ? pageReferences(context.pages, m.id) : ""), files: context?.textFiles };
   });
-  return Math.max(0, Math.min(960 * 1024 - bytes(history), 2 * 1024 * 1024 - 4096 - bytes(messages)));
+  return Math.max(0, Math.min(960 * 1024 - textBytes(history), 2 * 1024 * 1024 - 4096 - textBytes(messages)));
+}
+
+export function remainingImageBytes(messages: UIMessage[]) {
+  return Math.max(0, messages.reduce((left, m) => left - imageBytes(contextOf(m)?.images), imageBudget));
 }
 
 // The worker consumes the SDK stream directly. Never block Beam's event queue on a reply.
@@ -38,6 +42,7 @@ export class Conversation {
   readPages?: PageReader;
   error?: string;
   textPreview?: ChatTextFile;
+  imagePreview?: ChatImage;
   branchDraft?: MessageContext & { text: string };
   branchPages?: MessageContext["pages"];
   retryId?: string;
@@ -89,7 +94,12 @@ export class Conversation {
   async send(value: string, context?: MessageContext, retry = false, selectedLink?: string) {
     // Mention offsets refer to the untrimmed composer text.
     const text = context?.mentions?.length ? value : value.trim();
-    if (!text.trim() || this.busy) return;
+    if ((!text.trim() && !context?.images?.length) || this.busy) return;
+    if (!retry && imageBytes(context?.images) > remainingImageBytes(this.messages)) {
+      this.error = "Image limit reached. Remove images or start a new chat.";
+      this.onChange();
+      return;
+    }
     this.error = undefined;
     const request = (this.request = new AbortController());
     this.retryId = undefined;

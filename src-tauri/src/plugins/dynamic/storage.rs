@@ -62,7 +62,15 @@ pub fn plugin_storage_set(
     if key.is_empty() || key.len() > 128 {
         return Err("Invalid storage key.".into());
     }
-    if value.len() > MAX_KV_VALUE_BYTES {
+    let limit = if plugin_id == AI_ID {
+        history::value_limit(&key)
+    } else {
+        MAX_KV_VALUE_BYTES
+    };
+    if value.len() > limit {
+        if limit > MAX_KV_VALUE_BYTES {
+            return Err("Chat history exceeds the storage limit.".into());
+        }
         return Err("Storage value exceeds the 2 MB limit.".into());
     }
     let index = app.state::<Index>();

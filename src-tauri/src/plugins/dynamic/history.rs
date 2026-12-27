@@ -37,6 +37,18 @@ fn valid_scope(key: &str) -> bool {
         .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 
+pub(super) fn value_limit(key: &str) -> usize {
+    if key.get(..70).is_some_and(valid_scope)
+        && key
+            .get(70..)
+            .is_some_and(|suffix| suffix.starts_with(':') && suffix.len() > 1)
+    {
+        MAX_KV_VALUE_BYTES + CHAT_IMAGE_BYTES
+    } else {
+        MAX_KV_VALUE_BYTES
+    }
+}
+
 fn days(db: &Database) -> Result<i64, String> {
     Ok(db
         .plugin_kv_get("core", POLICY)
@@ -160,7 +172,7 @@ fn store(db: &Database, live: &Live, key: &str, value: &str) -> Result<(), Strin
         merge(&mut next["item"], &old["item"]);
     }
     let value = next.to_string();
-    if value.len() > MAX_KV_VALUE_BYTES {
+    if value.len() > value_limit(key) {
         return Err("Chat history exceeds the storage limit.".into());
     }
     db.plugin_kv_set(AI_ID, key, &value).map_err(error_message)
@@ -400,6 +412,21 @@ mod tests {
         let key = format!("chats:{}", "a".repeat(64));
         (db, key, Live::default())
     }
+    #[test]
+    fn image_allowance_is_scoped_to_chat_messages() {
+        let (_, key, _) = fixture();
+        assert_eq!(value_limit(&key), MAX_KV_VALUE_BYTES);
+        assert_eq!(value_limit("chats:other:abc"), MAX_KV_VALUE_BYTES);
+        assert_eq!(
+            value_limit(&format!("{key}:abc")),
+            MAX_KV_VALUE_BYTES + CHAT_IMAGE_BYTES
+        );
+        assert_eq!(
+            value_limit(&format!("{key}:quick:abc")),
+            MAX_KV_VALUE_BYTES + CHAT_IMAGE_BYTES
+        );
+    }
+
     #[test]
     fn archive_boundary_and_protections() {
         let (db, key, mut live) = fixture();

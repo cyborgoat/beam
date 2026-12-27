@@ -1,6 +1,6 @@
 import { defineCommand, definePlugin, type CommandContext, type PluginEvent } from "@x21labs/beam-plugin-sdk";
 import type { UIMessage } from "ai";
-import { contextOf, remainingBytes, textOf } from "./chat";
+import { contextOf, remainingBytes, remainingImageBytes, textOf } from "./chat";
 import { Sessions } from "./sessions";
 import { connect, type Result } from "./agent";
 import { liveTransport } from "./live";
@@ -92,7 +92,9 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       branchDraft: sessions.current.branchDraft,
       retryId: sessions.current.retryId,
       remainingBytes: busy ? undefined : remainingBytes(messages),
+      remainingImageBytes: busy ? undefined : remainingImageBytes(messages),
       textPreview: sessions.current.textPreview,
+      imagePreview: sessions.current.imagePreview,
       sessions: sessions.view,
       placeholder: messages.length ? "Ask a follow-up…" : "Message Beam AI…",
       stopAction: busy ? { id: "stop", label: "Stop generating" } : undefined,
@@ -125,6 +127,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
             url, links, label: (title || new URL(url).hostname) + (error ? " · " + error : truncated ? " · Partial" : ""),
           })),
           textFiles: context?.textFiles?.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
+          images: context?.images?.map(({ name, thumbnail, width, height }) => ({ name, thumbnail, width, height })),
           body,
           bodyFormat: message.role === "assistant" ? "markdown" : "text",
           activity,
@@ -167,10 +170,12 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       }
       return;
     }
-    if (event.actionId === "chat.preview") {
+    if (event.actionId === "chat.preview" || event.actionId === "chat.previewImage") {
       const message = sessions.current.messages.find(m => m.id === event.itemId);
-      sessions.current.textPreview = message && typeof event.payload === "number"
-        ? contextOf(message)?.textFiles?.[event.payload] : undefined;
+      const context = message && contextOf(message);
+      const index = typeof event.payload === "number" ? event.payload : -1;
+      sessions.current.textPreview = event.actionId === "chat.preview" ? context?.textFiles?.[index] : undefined;
+      sessions.current.imagePreview = event.actionId === "chat.previewImage" ? context?.images?.[index] : undefined;
       return;
     }
     if (event.actionId === "copy") {

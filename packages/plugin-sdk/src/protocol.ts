@@ -252,6 +252,21 @@ function formComposition(value: unknown, fields: unknown): boolean {
       row.every(id => remaining.delete(id)))) && !remaining.size;
 }
 
+function still(value: unknown, limit: number) {
+  return typeof value === "string" && value.length <= limit &&
+    /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+}
+
+function chatImage(value: unknown, full = false) {
+  return object(value) && text(value.name) && range(value.width, 1, 2048) && range(value.height, 1, 2048) &&
+    still(value.thumbnail, 128 * 1024) && (!full || still(value.dataUrl, 448 * 1024));
+}
+
+function chatTextFile(value: unknown) {
+  return object(value) && !("dataUrl" in value) && text(value.name) &&
+    typeof value.text === "string" && Number.isSafeInteger(value.sizeBytes);
+}
+
 function view(v: unknown): boolean {
   if (
     !object(v) ||
@@ -278,7 +293,12 @@ function view(v: unknown): boolean {
     case "chat":
       return text(v.title) && strings(v, "placeholder") && optional(v.setupRequired, flag => typeof flag === "boolean") &&
         optional(v.remainingBytes, n => Number.isSafeInteger(n) && Number(n) >= 0) &&
-        optional(v.textPreview, f => object(f) && text(f.name) && typeof f.text === "string" && Number.isSafeInteger(f.sizeBytes)) &&
+        optional(v.remainingImageBytes, n => Number.isSafeInteger(n) && Number(n) >= 0) &&
+        optional(v.imagePreview, f => chatImage(f, true)) &&
+        optional(v.branchDraft, d => object(d) && text(d.text) &&
+          optional(d.textFiles, a => array(a, chatTextFile)) &&
+          optional(d.images, a => Array.isArray(a) && a.length <= 5 && a.every(f => chatImage(f, true)))) &&
+        optional(v.textPreview, chatTextFile) &&
         optional(v.sessions, chatSessions) && optional(v.stopAction, validAction) && optional(v.attachAction, validAction) &&
         array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author", "activityLabel") &&
           (m.role === "user" || m.role === "assistant" || m.role === "system") &&
@@ -289,6 +309,7 @@ function view(v: unknown): boolean {
             Number.isInteger(entry.start) && Number.isInteger(entry.end) && Number(entry.start) >= 0 &&
             Number(entry.end) > Number(entry.start) && Number(entry.end) <= String(m.body).length)) &&
           optional(m.textFiles, a => array(a, f => object(f) && text(f.name) && Number.isSafeInteger(f.sizeBytes))) &&
+          optional(m.images, a => m.role === "user" && Array.isArray(a) && a.length <= 5 && a.every(f => chatImage(f))) &&
           optional(m.attachments, a => array(a, attachment)) &&
           optional(m.sources, a => array(a, s => object(s) && text(s.label) && text(s.url))));
     case "transform":

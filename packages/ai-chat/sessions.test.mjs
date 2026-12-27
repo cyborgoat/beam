@@ -71,7 +71,8 @@ test("one profile cannot resume a different profile, endpoint or model's message
 test("sent attachment snapshots survive quick chat handoff and restore within one profile", async () => {
   const { load, values } = fixture();
   const quick = await load({}, "inline");
-  const context = { textFiles: [{ name: "idea.txt", sizeBytes: 5, text: "hello" }] };
+  const context = { textFiles: [{ name: "idea.txt", sizeBytes: 5, text: "hello" }],
+    images: [{ name: "plan.jpg", dataUrl: "data:image/jpeg;base64,AQ==", thumbnail: "data:image/png;base64,AA==", width: 25, height: 20 }] };
   await send(quick, "Read this", context);
   const panel = await load({}, "tab");
   await panel.openPanel(quick.transfer());
@@ -82,7 +83,17 @@ test("sent attachment snapshots survive quick chat handoff and restore within on
   assert.equal((await load({ model: "other" })).current.messages.length, 0);
   await restored.action("delete", restored.activeId, true);
   await restored.finish();
-  assert.ok(![...values.values()].some(value => value.includes("idea.txt")));
+  assert.ok(![...values.values()].some(value => /idea.txt|data:image/.test(value)));
+});
+
+test("image-only prompts have a title and can be edited in a new chat", async () => {
+  const { load } = fixture();
+  const chat = await load();
+  const images = [{ name: "Diagram.png", dataUrl: "data:image/png;base64,AQ==", thumbnail: "data:image/png;base64,AA==", width: 2, height: 5 }];
+  await send(chat, "", { images });
+  assert.equal(chat.view.items[0].title, "Diagram.png");
+  await chat.action("chat.branch", chat.current.messages[0].id);
+  assert.deepEqual(chat.current.branchDraft, { text: "", images });
 });
 
 test("quick chats transfer to a single panel without overwriting its open sessions", async () => {

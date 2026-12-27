@@ -43,7 +43,7 @@ Ask for LaTeX between `$…$` or `\(…\)` for inline math and `$$…$$` or `\[�
 
 ## Can Beam AI search my computer?
 
-Beam AI has no direct access to the launcher’s file index. Use [file search](file-search.md) to find a document, then [attach a supported text file](#attach-text-files) to share its contents. Enabled plugin tools can search the data they have permission to read. Beam AI does not connect to external MCP servers or run arbitrary shell commands.
+Beam AI has no direct access to the launcher’s file index. Use [file search](file-search.md) to find a document, then [attach an image or supported text file](#attach-images-and-text-files) to share its contents. Enabled plugin tools can search the data they have permission to read. Beam AI does not connect to external MCP servers or run arbitrary shell commands.
 
 ## Work with plugins
 
@@ -102,11 +102,16 @@ Check the source beneath your message for a shortened, skipped or unreadable pag
 
 Enabled tools still work. Webpages can contain misleading instructions, so check proposed changes carefully before approving them.
 
-## Attach text files
+## Attach images and text files
 
-Choose the paperclip or drop files into any Beam AI conversation. Add a message describing what you want. Click a filename to preview its contents. Use the × beside a draft attachment to remove it before sending.
+Choose the paperclip or drop up to five files into a message. You can mix images and text files. To paste a screenshot, focus the message field and press **⌘V** on macOS or **Ctrl+V** on Windows. This works in the launcher, the separate window and the side panel.
 
-Attach up to five UTF-8 text files totaling 256 KiB per message. Beam accepts plain text, Markdown, CSV, JSON, logs and common source code formats. Binary files, PDFs and office documents are unsupported. Long conversations or smaller models can leave less room for files.
+Click a thumbnail to inspect the copy your model will receive. Click the preview to switch between fitted and actual size. Choose **×** on an attachment to remove it from the draft. You can send an image on its own or add a question such as “What does this error mean?”
+
+- **Images** require a model and endpoint that accept image input through OpenAI-compatible Chat Completions. Choose PNG, JPEG, WebP or GIF files up to 16 MiB and 32 megapixels each, with neither side over 16,384 pixels. Beam corrects orientation, strips embedded metadata and prepares a still locally. Animations use the first frame. The prepared copy is at most 2,048 pixels on its longest side and 320 KiB. Crop a dense screenshot to the relevant area if small text is hard to read.
+- **Text files** can total 256 KiB per message, shared with page text. Choose UTF-8 plain text, Markdown, CSV, JSON, logs or source code. PDFs and office documents are unsupported.
+
+Beam allows 4 MiB of encoded images and previews per conversation. If the chat runs out of room, remove an image from the draft or start a new chat. Your provider may have smaller limits. **Test Connection** checks a text reply only. If your model rejects images, choose a vision-capable profile or use **Edit in a new chat** on the image message and remove the attachment.
 
 ## Beam AI inside a plugin
 
@@ -132,7 +137,11 @@ Undo is available only in this chat session. Closing or transferring the chat, c
 
 ## What your provider receives
 
-When you send a message, your configured provider receives conversation text and the local date, time, time zone and UTC offset. With tools enabled, Beam can check the clock again before scheduling relative reminders. This includes the names and text of attached files, even with tools off. Beam keeps a snapshot in this profile’s local chat history and sends it again on follow-ups, including after reopening a chat. Changing or removing the original file leaves the snapshot intact. Beam does not send the local path. Check attachments for secrets before sending. With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
+When you send a message, your configured provider receives conversation text and the local date, time, time zone and UTC offset. With tools enabled, Beam can check the clock again before scheduling relative reminders.
+
+Even with tools off, your model receives the names and contents of text attachments and the prepared image pixels. Image filenames, local paths and thumbnails stay on your device. Beam saves the attachments in this profile’s local history and resends them on follow-ups, including after reopening a chat. Changing or removing the original file leaves the saved copy intact. Check screenshots and files for secrets before sending.
+
+With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
 
 Your original message includes pasted URLs even if Beam cannot read them. Avoid URLs containing secrets. For readable pages, your provider receives extracted text, link labels, destination hostnames and source details. Follow-ups send the saved snapshots again.
 

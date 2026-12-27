@@ -60,6 +60,7 @@ export const commands = {
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	openPluginSettingsAction: (pluginId: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plugin_settings_action", { pluginId, revision }, options),
 	testAiConnection: (requestId: string, revision: number, endpoint: string, model: string, profileId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionCheck>("test_ai_connection", { requestId, revision, endpoint, model, profileId }, options),
+	prepareChatImage: (data: string, options?: InvokeOptions) => __TAURI_INVOKE<PreparedChatImage>("prepare_chat_image", { data }, options),
 	readPage: (requestId: string, scope: string, url: string, previewLink: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Page_Serialize>("read_page", { requestId, scope, url, previewLink }, options),
 	cancelPage: (requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_page", { requestId }, options),
 	openSource: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_source", { url }, options),
@@ -802,6 +803,13 @@ export type Preferences_Serialize = {
 	tutorial_completed: boolean,
 	reset_ui: boolean,
 	section: PreferencesSection,
+};
+
+export type PreparedChatImage = {
+	dataUrl: string,
+	thumbnail: string,
+	width: number,
+	height: number,
 };
 
 export type Preview = { kind: "text"; text: string; truncated: boolean } | { kind: "image"; url: string } | { kind: "pdf"; data: string };

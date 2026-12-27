@@ -35,6 +35,23 @@ test("review metadata and its plain-text fallback show only changed fields", () 
 });
 
 const render = view => validMessage({ type: "render", view });
+test("image previews and thumbnails only admit bounded inline stills", () => {
+  const thumbnail = { name: "test.png", thumbnail: "data:image/png;base64,AAAA", width: 10, height: 10 };
+  const image = { ...thumbnail, dataUrl: "data:image/jpeg;base64,AQ==" };
+  const chat = { kind: "chat", title: "Chat", imagePreview: image, remainingImageBytes: 100,
+    messages: [{ role: "user", id: "u", body: "", images: [thumbnail] }] };
+  assert.ok(render(chat));
+  const file = { name: "notes.txt", text: "test", sizeBytes: 4 };
+  assert.ok(render({ ...chat, imagePreview: undefined, textPreview: file }));
+  for (const url of ["https://example.org/picture.png", "file:///tmp/private", "data:image/svg+xml;base64,AAAA"]) {
+    assert.ok(!render({ ...chat, imagePreview: undefined, textPreview: { ...file, dataUrl: url } }));
+    assert.ok(!render({ ...chat, branchDraft: { text: "", textFiles: [{ ...file, dataUrl: url }] } }));
+    assert.ok(!render({ ...chat, imagePreview: { ...image, dataUrl: url } }));
+    assert.ok(!render({ ...chat, branchDraft: { text: "", images: [{ ...image, thumbnail: url }] } }));
+    assert.ok(!render({ ...chat, messages: [{ ...chat.messages[0], images: [{ ...thumbnail, thumbnail: url }] }] }));
+  }
+});
+
 test("agenda, sampler, generator and recovery are opt-in and type checked", () => {
   const field = { kind: "text", label: "Value", id: "value", value: "" };
   const form = { kind: "form", title: "Edit", fields: [field], submitLabel: "Save", submitActionId: "save" };

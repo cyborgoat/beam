@@ -1,4 +1,5 @@
 //! Built-in chat only. The worker resolves navigation IDs to saved destinations.
+pub(crate) mod images;
 mod public;
 pub(crate) use public::validate as validate_source;
 
@@ -81,7 +82,7 @@ fn chat_window(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == "main" || window.label().starts_with("editor-") {
         Ok(())
     } else {
-        Err("Open Beam AI to read a page".into())
+        Err("Open Beam AI to use this feature.".into())
     }
 }
 

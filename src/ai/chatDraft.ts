@@ -1,5 +1,5 @@
 import { t } from "../i18n.ts";
-import type { ChatContext, ChatMention, ChatTextFile } from "@beam/plugin-sdk";
+import type { ChatContext, ChatImage, ChatMention, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "./broker";
 
 export type ChatDraft = ChatContext & { text: string };
@@ -73,17 +73,42 @@ export function searchOptions(options: MentionOption[], query: string, activePlu
 }
 
 const extensions = "txt text md markdown mdx csv tsv json jsonc jsonl ndjson log yaml yml toml xml html htm css scss less js jsx mjs cjs ts tsx mts cts vue svelte py pyi rb rs go c h cpp cxx cc hpp cs java kt kts swift m mm php sh zsh bash fish ps1 bat cmd sql lua r dart ex exs erl scala clj zig hs pl groovy ini cfg conf properties rst tex diff patch graphql proto ipynb".split(" ");
-export const fileAccept = extensions.map(ext => "." + ext).join(",");
+const imageExtensions = ["png", "jpg", "jpeg", "webp", "gif"];
+export const fileAccept = [...imageExtensions, ...extensions].map(ext => "." + ext).join(",");
 const maxBytes = 256 * 1024;
+
+export function isImage(file: File) {
+  return file.type.startsWith("image/") ||
+    (file.name.includes(".") && imageExtensions.includes(file.name.split(".").pop()!.toLowerCase()));
+}
+
+// Validate the whole selection first. A failed batch leaves the original draft intact.
+export async function readAttachments(
+  files: File[], { images = [], textFiles = [] }: ChatContext,
+  prepare: (file: File) => Promise<Omit<ChatImage, "name">>,
+) {
+  if (files.length + images.length + textFiles.length > 5) throw Error(t("Attach up to five files per message."));
+  const pictures = files.filter(isImage);
+  for (const file of pictures) {
+    if (file.size > 16 * 1024 * 1024) throw Error(t("Each image must be 16 MiB or smaller."));
+  }
+  const addedText = await readTextFiles(files.filter(file => !isImage(file)), textFiles);
+  const addedImages: ChatImage[] = [];
+  for (const file of pictures) {
+    const name = file.name.split(/[\\/]/).pop()?.slice(0, 255) || t("Image");
+    addedImages.push({ name, ...await prepare(file) });
+  }
+  return { textFiles: addedText, images: addedImages };
+}
 
 export async function readTextFiles(files: File[], existing: ChatTextFile[]) {
   if (existing.length + files.length > 5) throw Error(t("Attach up to five files per message."));
   const size = [...existing.map(f => f.sizeBytes), ...files.map(f => f.size)].reduce((a, b) => a + b, 0);
-  if (size > maxBytes) throw Error(t("Attachments must total 256 KiB or less."));
+  if (size > maxBytes) throw Error(t("Text attachments must total 256 KiB or less."));
   return Promise.all(files.map(async file => {
     const name = file.name.split(/[\\/]/).pop()!;
     if (!extensions.includes(name.split(".").pop()!.toLowerCase()) || !name.includes(".")) {
-      throw Error(t("Choose a text, Markdown, CSV, JSON, log or source code file."));
+      throw Error(t("Choose a PNG, JPEG, WebP, GIF or supported text file."));
     }
     let text: string;
     try {

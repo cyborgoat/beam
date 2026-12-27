@@ -25,6 +25,8 @@ use super::{
 use crate::{core::search::SearchScope, db::PluginFileRecord, index::Index};
 
 const MAX_KV_VALUE_BYTES: usize = 2 * 1024 * 1024;
+// Additional encoded stills in Beam AI requests and message records only.
+const CHAT_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_PACKAGE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024;
@@ -32,8 +34,8 @@ const PLUGIN_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PLUGIN_POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const AI_ID: &str = "ai-chat";
 mod agent;
-pub(in crate::plugins) mod web_search;
 pub(crate) mod history;
+pub(in crate::plugins) mod web_search;
 pub use agent::*;
 const RESERVED_IDS: &[&str] = &["core"];
 mod registered;

@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.0` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.1` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.0` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.0`, the tag is `v0.2.0`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.1`, the tag is `v0.2.1`.
 
 ```sh
-git tag -a v0.2.0 -m "Beam v0.2.0"
-git push upstream v0.2.0
+git tag -a v0.2.1 -m "Beam v0.2.1"
+git push upstream v0.2.1
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -47,8 +47,9 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
-### Unreleased
+### Beam 0.2.1
 
+- **Ask Beam AI about a screenshot.** Paste it with **⌘V** or **Ctrl+V**, drag an image into chat or use the paperclip. Preview the image before sending it to a vision-capable model. Beam saves the prepared image with the chat and includes it in follow-ups.
 - Read Mermaid diagrams, LaTeX equations and highlighted code in Beam AI and plugin Markdown. Expand diagrams, inspect their source and wrap long code lines.
 - Open **Thinking** when your provider supplies it. Thinking text stays in memory while the conversation is open.
 - Enable **Web Search** under **Beam AI → Tools** and choose Brave Search, Tavily, Exa or a custom endpoint. Turn it on per conversation to search, read top results and open numbered sources.

@@ -8,7 +8,7 @@ import type { ToolRun } from "../../ai/broker";
 import { activeStage, chatIndicators, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
 import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
 import type { Drafts } from "../../ai/chatDraft";
-import { FileChips, FilePreview, MentionText, type AiComposer } from "../components/ChatContext";
+import { FileChips, FilePreview, ImageChips, MentionText, type AiComposer } from "../components/ChatContext";
 import { useHistoryProtection } from "../../ai/history";
 import { ChatPrompt } from "../components/ChatPrompt";
 import type { EditorTab } from "../editorTransfer";
@@ -216,6 +216,8 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
     <article aria-label={message.author ?? (user ? t("You") : message.role)}>
       {(message.author || message.role === "system") && <strong>{message.author ?? t("System")}</strong>}
       {!footerActivity && <ChatActivityGroup message={message} progress={progress} ai={!!ai}/>}
+      {ai && user && !!message.images?.length && <ImageChips images={message.images} preview={index =>
+        dispatch({ type: "action", actionId: "chat.previewImage", itemId: message.id, payload: index })} />}
       {user && message.mentions?.length
         ? <div className="ext-detail-body ext-mentioned"><MentionText text={message.body ?? ""} mentions={message.mentions} /></div>
         : <Content view={message} citations={citations} openLink={citations ? openSource : openLink} />}
@@ -235,8 +237,8 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
       </div>
     </article>
     {user && editable && <div className="ext-prompt-actions">
-      <button className="icon-button" title={t("Copy prompt")} aria-label={t("Copy prompt")}
-        onClick={() => dispatch({ type: "action", actionId: "copy", itemId: message.id })}><Copy size={13}/></button>
+      {message.body && <button className="icon-button" title={t("Copy prompt")} aria-label={t("Copy prompt")}
+        onClick={() => dispatch({ type: "action", actionId: "copy", itemId: message.id })}><Copy size={13}/></button>}
       <button className="icon-button" title={t("Edit in a new chat")} aria-label={t("Edit in a new chat")}
         onClick={() => dispatch({ type: "action", actionId: "chat.branch", itemId: message.id })}><Pencil size={13}/></button>
       {retry && <button className="text-button" title={t("Retry response without running tools")}
@@ -283,6 +285,8 @@ export default function ChatBody(props: ChatProps) {
   const pinned = !props.ai && status?.kind === "loading" && view.stopAction && last?.activityLabel;
   const welcome = empty && (!view.status || view.status.kind === "empty");
   return <div className="ext-chat">
+    {props.ai && view.imagePreview && <FilePreview file={view.imagePreview}
+      close={() => props.dispatch({ type: "action", actionId: "chat.previewImage" })} />}
     {view.textPreview && <FilePreview file={view.textPreview}
       close={() => props.dispatch({ type: "action", actionId: "chat.preview" })} />}
     {view.sessions && (!props.ai || props.tab) && <SessionTabs sessions={view.sessions} run={run} />}

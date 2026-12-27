@@ -730,7 +730,17 @@ pub async fn plugin_http(
     request: HttpRequest,
     on_chunk: Channel<String>,
 ) -> Result<String, String> {
-    if request.url.len() > 8192 || request.body.as_ref().is_some_and(|s| s.len() > 1024 * 1024) {
+    let image_bytes = if plugin_id == AI_ID && request.stream {
+        CHAT_IMAGE_BYTES
+    } else {
+        0
+    };
+    if request.url.len() > 8192
+        || request
+            .body
+            .as_ref()
+            .is_some_and(|s| s.len() > 1024 * 1024 + image_bytes)
+    {
         return Err("Request too large.".into());
     }
     let profile_id = request.profile_id.as_deref().unwrap_or("");

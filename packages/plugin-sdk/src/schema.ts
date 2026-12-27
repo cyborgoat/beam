@@ -485,11 +485,14 @@ export type ChatActivity =
 /** UTF-16 offsets in the user's original text. tool is the plugin-local MCP name. */
 export type ChatMention = { start: number; end: number; pluginId: string; tool?: string; item?: AiItem };
 export type ChatTextFile = { name: string; sizeBytes: number; text: string };
-export type ChatContext = { mentions?: ChatMention[]; textFiles?: ChatTextFile[] };
+/** Prepared stills only. Both URLs are inline PNG or JPEG data, never remote resources. */
+export type ChatImage = { name: string; dataUrl: string; thumbnail: string; width: number; height: number };
+export type ChatContext = { mentions?: ChatMention[]; textFiles?: ChatTextFile[]; images?: ChatImage[] };
 
 export interface ChatMessage extends RichContent {
   mentions?: ChatMention[];
   textFiles?: Omit<ChatTextFile, "text">[];
+  images?: Omit<ChatImage, "dataUrl">[];
   id: string;
   role: "user" | "assistant" | "system";
   author?: string;
@@ -532,7 +535,9 @@ export interface ChatView extends Workspace {
   retryId?: string;
   /** Only the currently requested preview includes the file contents. */
   textPreview?: ChatTextFile;
+  imagePreview?: ChatImage;
   remainingBytes?: number;
+  remainingImageBytes?: number;
   /** Show a link to this plugin’s settings instead of the composer. */
   setupRequired?: boolean;
   sessions?: ChatSessions;

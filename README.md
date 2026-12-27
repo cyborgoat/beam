@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second file search tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.0](docs/releases.md#beam-020)** · Look for the tangerine app icon and the matching symbol in search. Retry a failed search with your filters intact, and see which files you can preview directly in Beam.
+**New in [Beam 0.2.1](docs/releases.md#beam-021)** · Paste a screenshot into Beam AI and ask a vision model about it. Turn on Web Search for a conversation, follow cited sources and read diagrams, equations and highlighted code directly in chat.
 
 ## What can I do with Beam?
 
@@ -62,7 +62,9 @@ Ask Beam AI to turn a webpage checklist into tomorrow’s tasks. In this [18-sec
   </a>
 </p>
 
-Connect an OpenAI-compatible model in **Settings → Beam AI**. Use [Test Connection](docs/ai-chat.md#test-a-connection) to send a short prompt and verify that the model replies. Your provider may charge for the test. Type `ai` followed by a question and press **Enter** to send it. To review first, type the question alone and press **Tab**. Choose **↗** to continue the chat in a separate window. You can attach text files. Their contents stay in the conversation and go to your provider again on follow-ups.
+Connect an OpenAI-compatible model in **Settings → Beam AI**. Use [Test Connection](docs/ai-chat.md#test-a-connection) to send a short prompt and verify that the model replies. Your provider may charge for the test. Type `ai` followed by a question and press **Enter** to send it. To review first, type the question alone and press **Tab**. Choose **↗** to continue the chat in a separate window.
+
+[Attach images or text files](docs/ai-chat.md#attach-images-and-text-files) with the paperclip or drag them into chat. With a vision-capable model, you can also paste a screenshot and ask what an error means. Beam saves the attachments with the conversation and sends them to your model again on follow-ups.
 
 Paste a public HTTPS link into a message to read the page and save its text with the chat. Ask Beam to follow a link by name or expand the source’s links and choose **Read in chat**. Beam asks before opening the linked page.
 

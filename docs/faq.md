@@ -144,9 +144,13 @@ Beam returns the selected color as a hex value. Press Escape to cancel. On Windo
 
 With the same Beam AI profile selected, open **Chat History → Archived** from the top bar and choose a chat to restore it. Beam archives inactive conversations after three days by default and never deletes them automatically. Pin a chat to keep it in Recent, or change the interval in **Settings → Beam AI → Auto-archive inactive chats**.
 
+## Can I paste screenshots into Beam AI?
+
+Yes. Focus the message field and press **⌘V** or **Ctrl+V**. Click the thumbnail to preview the image before sending. Choose a model that supports vision. A successful **Test Connection** verifies text replies only. [See supported formats and limits](ai-chat.md#attach-images-and-text-files).
+
 ## What can an AI model see?
 
-Your provider receives conversation text and attached filenames and contents, including on follow-ups. Installing a plugin tagged **Beam AI** enables tool calls for all selected integrations unless you turned them off. Enabled tools also share definitions, command names and potentially private results without another prompt. Edits still require review. [Check what your provider receives](ai-chat.md#what-your-provider-receives) before sharing sensitive data.
+Your provider receives conversation text, text file names and contents, and prepared images, including on follow-ups. Image names and thumbnails stay local. Installing a plugin tagged **Beam AI** enables tool calls for all selected integrations unless you turned them off. Enabled tools also share definitions, command names and potentially private results without another prompt. Edits still require review. [Check what your provider receives](ai-chat.md#what-your-provider-receives) before sharing sensitive data.
 
 Open **Tools** in chat and switch **Allow agent tool calls** on or off for all chats and profiles. The [plugin side panel](ai-chat.md#beam-ai-inside-a-plugin) also lets you narrow access under **This conversation only**. Type `@` in the panel to search saved items in supported plugins. Selecting an item shares its title and a temporary reference when you send. Unsaved edits stay in the editor.
 

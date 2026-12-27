@@ -4,7 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { FileText, X } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { ChatMention, ChatTextFile } from "@beam/plugin-sdk";
+import type { ChatImage, ChatMention, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "../../ai/broker";
 import type { PluginSession } from "../runtime";
 
@@ -106,14 +106,39 @@ export function FileChips({ files, preview, remove }: {
     </div>)}</div>;
 }
 
-export function FilePreview({ file, close }: { file: ChatTextFile; close: () => void }) {
+export function ImageChips({ images, preview, remove }: {
+  images: Omit<ChatImage, "dataUrl">[]; preview: (index: number) => void; remove?: (index: number) => void;
+}) {
+  return <div className="ext-chat-images">{images.map((image, i) =>
+    <div key={i}>
+      <button type="button" className="ext-image-tile" style={{ aspectRatio: image.width / image.height }} onClick={() => preview(i)}
+        title={image.name + " · " + image.width + " × " + image.height} aria-label={t("Preview ") + image.name}>
+        <img src={image.thumbnail} alt={image.name} draggable={false} />
+      </button>
+      {remove && <button type="button" className="ext-image-remove" aria-label={t("Remove ") + image.name}
+        onClick={() => remove(i)}><X size={12} strokeWidth={2.4}/></button>}
+    </div>)}</div>;
+}
+
+export function FilePreview({ file, close }: { file: ChatTextFile | ChatImage; close: () => void }) {
+  const [actualSize, setActualSize] = useState(false);
+  const image = !("text" in file);
   return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
     <Dialog.Portal>
       <Dialog.Backdrop className="ui-dialog-overlay" />
-      <Dialog.Popup className="ui-dialog ext-file-preview">
-        <Dialog.Title>{file.name}</Dialog.Title>
+      <Dialog.Popup className="ui-dialog ext-file-preview" data-image={image || undefined}>
+        <Dialog.Title><span dir="auto">{file.name}</span>
+          {image && <small>{file.width} × {file.height}</small>}
+        </Dialog.Title>
         <Dialog.Close className="icon-button" aria-label={t("Close preview")}><X size={16}/></Dialog.Close>
-        <pre tabIndex={0} dir="auto">{file.text || t("Empty file")}</pre>
+        {image
+          ? <div className="ext-image-viewport" tabIndex={actualSize ? 0 : -1}>
+              <button type="button" aria-label={actualSize ? t("Fit image to window") : t("Show actual size")}
+                data-zoom={actualSize || undefined} onClick={() => setActualSize(!actualSize)}>
+                <img src={file.dataUrl} alt={file.name} draggable={false}/>
+              </button>
+            </div>
+          : <pre tabIndex={0} dir="auto">{file.text || t("Empty file")}</pre>}
       </Dialog.Popup>
     </Dialog.Portal>
   </Dialog.Root>;

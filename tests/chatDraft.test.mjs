@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changeText, insertMention, mentionQuery, readTextFiles, searchOptions, unavailable } from "../src/ai/chatDraft.ts";
+import { changeText, insertMention, mentionQuery, readAttachments, readTextFiles, searchOptions, unavailable } from "../src/ai/chatDraft.ts";
 
 const plugin = { title: "Board", pluginId: "board", plugin: "Board", aliases: [] };
 const add = { ...plugin, title: "Add card", tool: "create_card", aliases: ["new ticket"] };
@@ -29,6 +29,23 @@ test("attachment snapshots preserve UTF-8 and reject binary, unsupported and exc
   }
   await assert.rejects(readTextFiles([file], Array(5).fill(snapshot)), /five/);
   await assert.rejects(readTextFiles([new File(["x".repeat(262144)], "file.rs")], [snapshot]), /256/);
+});
+
+test("pasted images and files share five slots with separate size limits", async () => {
+  const screenshot = new File(["screenshot"], "clipboard", { type: "image/png" });
+  const photo = new File(["photo"], "folder/PHOTO.JPEG");
+  const picture = { width: 10, height: 20, dataUrl: "data:image/png;base64,AQ==", thumbnail: "data:image/png;base64,Ag==" };
+  const prepared = [];
+  const prepare = async file => { prepared.push(file); return picture; };
+  const draft = await readAttachments([screenshot, new File(["abc"], "info.txt"), photo], {}, prepare);
+  assert.deepEqual(prepared, [screenshot, photo]);
+  assert.deepEqual(draft.images.map(f => f.name), ["clipboard", "PHOTO.JPEG"]);
+  assert.equal(draft.textFiles[0].text, "abc");
+  assert.deepEqual(changeText({ ...draft, text: "" }, "Describe").images, draft.images);
+  await assert.rejects(readAttachments([photo, screenshot, photo], draft, prepare), /five/);
+  await assert.rejects(readAttachments([photo, new File(["x".repeat(262144)], "a.py")], draft, prepare), /256/);
+  await assert.rejects(readAttachments([{ type: "image/png", size: 16 * 1024 * 1024 + 1 }], draft, prepare), /16 MiB/);
+  assert.equal(prepared.length, 2);
 });
 
 test("a title mention is bound to a saved identity and exact matches outrank active plugin hints", () => {

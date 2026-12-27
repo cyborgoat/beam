@@ -1,14 +1,26 @@
-import { t } from "../../i18n.ts";
-import { ArrowUp, Paperclip, Square } from "lucide-react";
+import { label, t } from "../../i18n.ts";
+import { ArrowUp, LoaderCircle, Paperclip, Square } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ChatMention, ChatView, ChatTextFile } from "@beam/plugin-sdk";
+import type { ChatImage, ChatMention, ChatView, ChatTextFile } from "@beam/plugin-sdk";
+import { commands } from "../../bindings";
 import type { MentionOption } from "../../ai/broker";
-import { changeText, fileAccept, insertMention, mentionQuery, readTextFiles, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
+import { changeText, fileAccept, insertMention, isImage, mentionQuery, readAttachments, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
+import { imageBudget, imageBytes, textBytes } from "../../../packages/ai-chat/src/images";
 import { ignoreKey } from "../../useLauncherFocus";
 import { Button } from "../../ui/controls";
 import { InlineAction } from "./InlineAction";
-import { FileChips, FilePreview, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
+import { FileChips, FilePreview, ImageChips, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
 import type { Dispatch, Run } from "./ViewTools";
+
+async function prepareImage(file: File) {
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = reader.onabort = () => reject(Error(t("Could not read image.")));
+    reader.readAsDataURL(file);
+  });
+  return commands.prepareChatImage(data);
+}
 
 export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDraft, ai, onDirty }: {
   onDirty: (id?: string) => void;
@@ -19,15 +31,16 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
   const [draft, setDraft] = useState<ChatDraft>(() => initialDraft ?? drafts.get(id) ?? { text: "" });
   const [range, setRange] = useState<ReturnType<typeof mentionQuery>>();
   const [active, setActive] = useState(0);
-  const [preview, setPreview] = useState<ChatTextFile>();
+  const [preview, setPreview] = useState<ChatTextFile | ChatImage>();
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
+  const preparing = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const listId = useId();
   const { stopAction } = view;
-  const { text, textFiles = [], mentions = [] } = draft;
+  const { text, textFiles = [], images = [], mentions = [] } = draft;
   const catalog = useMentionCatalog(ai, id, !!range || !!mentions.length, range?.query);
   const options = range && catalog.options ? searchOptions([...catalog.rows, ...catalog.options], range.query, ai?.pluginId) : [];
   const index = Math.min(active, Math.max(0, options.length - 1));
@@ -37,10 +50,12 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
   useEffect(() => () => validation.current?.abort(), [id, ai?.excluded]);
   const missing = (stale && mentions.includes(stale) ? stale : undefined) ??
     (catalog.options && unavailable(mentions.filter(m => !m.item), catalog.options));
-  const blocked = checking || !!missing || (!!mentions.length && !catalog.options) || reading;
+  const overLimit = imageBytes(images) > (view.remainingImageBytes ?? imageBudget);
+  const canSend = !!(text.trim() || (ai && images.length));
+  const blocked = checking || !!missing || (!!mentions.length && !catalog.options) || reading || overLimit;
   const [dragging, setDragging] = useState(false);
   const canAttach = !!ai;
-  const dirty = !!(text || textFiles.length || reading);
+  const dirty = !!(text || textFiles.length || images.length || reading);
   useLayoutEffect(() => {
     onDirty(dirty ? id : undefined);
   }, [dirty, id, onDirty]);
@@ -54,7 +69,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
 
   function edit(next: ChatDraft) {
     if (id) {
-      if (next.text || next.textFiles?.length) drafts.set(id, next);
+      if (next.text || next.textFiles?.length || next.images?.length) drafts.set(id, next);
       else drafts.delete(id);
     }
     setError("");
@@ -64,19 +79,23 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
   }
 
   async function attach(files: File[]) {
-    if (!files.length || reading || checking) return;
+    if (!files.length || preparing.current || checking) return;
+    preparing.current = true;
+    setError("");
     setReading(true);
     setRange(undefined);
     try {
-      const added = await readTextFiles(files, textFiles);
+      const added = await readAttachments(files, draft, prepareImage);
       if (input.current) {
         const latest = drafts.get(id) ?? { text: "" };
-        edit({ ...latest, textFiles: [...(latest.textFiles ?? []), ...added] });
+        edit({ ...latest, textFiles: [...(latest.textFiles ?? []), ...added.textFiles],
+          images: [...(latest.images ?? []), ...added.images] });
         input.current.focus();
       }
     } catch (reason) {
-      setError((reason as Error).message);
+      setError(label(reason instanceof Error ? reason.message : String(reason)));
     } finally {
+      preparing.current = false;
       setReading(false);
     }
   }
@@ -119,29 +138,36 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
   const status = catalog.searching ? t("Finding items…") : catalog.itemError ? t("Couldn’t load items.") : catalog.error ? t("Couldn’t load tools.") : !catalog.options ? t("Finding tools…")
     : !catalog.options.length ? t("No enabled integrations. Check Tools.") : t("No matching items or tools");
   return <>
-    {dragging && <div className="ext-file-drop">{t("Drop text files here")}</div>}
+    {dragging && <div className="ext-file-drop">{t("Drop images or text files here")}</div>}
     {preview && <FilePreview file={preview} close={() => setPreview(undefined)} />}
     {ai && /\bhttps?:\/\//i.test(text) && <small className="ai-link-hint">{t("Beam reads up to five public HTTPS links on send and saves page text with this chat.")}</small>}
-    {!!textFiles.length && <div className="ext-draft-files">
-      <FileChips files={textFiles} preview={i => setPreview(textFiles[i])}
-        remove={i => edit({ ...draft, textFiles: textFiles.filter((_, n) => n !== i) })} />
-      <small>{t("Sent to your model and saved with this chat.")}</small>
+    {!!(textFiles.length || images.length || reading) && <div className="ext-draft-files">
+      <div className="ext-draft-items">
+        {!!images.length && <ImageChips images={images} preview={i => setPreview(images[i])}
+          remove={i => edit({ ...draft, images: images.filter((_, n) => n !== i) })} />}
+        {!!textFiles.length && <FileChips files={textFiles} preview={i => setPreview(textFiles[i])}
+          remove={i => edit({ ...draft, textFiles: textFiles.filter((_, n) => n !== i) })} />}
+      </div>
+      <small role="status">{reading ? t("Preparing attachments…") : images.length
+        ? t("Sent to your vision model and saved with this chat. Animations use the first frame.")
+        : t("Sent to your model and saved with this chat.")}</small>
     </div>}
-    {(error || missing) && <div role="alert" className="ext-file-error">
+    {(error || missing || overLimit) && <div role="alert" className="ext-file-error">
       {missing ? <>{missing.item ? t("This saved item changed or is unavailable. Select it again") : t("{0} is unavailable. Check Tools", text.slice(missing.start, missing.end))} {t("or")}{" "}
         <button type="button" className="text-button" onClick={() =>
-          edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>{t("remove mention")}</button>.</> : error}
+          edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>{t("remove mention")}</button>.</>
+        : overLimit ? t("Image limit reached. Remove images or start a new chat.") : error}
     </div>}
     <div className="ext-compose-row">
       {range && <MentionMenu id={listId} rows={options} active={index} choose={choose} status={status} />}
       {view.attachAction && <InlineAction action={{ ...view.attachAction, icon: view.attachAction.icon ?? "paperclip" }} run={run} />}
-      <form className="ext-prompt" data-dirty={!!(text || textFiles.length) || undefined}
+      <form className="ext-prompt" data-dirty={dirty || undefined}
         data-reading={reading || undefined} onSubmit={async event => {
           event.preventDefault();
-          if (!text.trim() || stopAction || blocked) return;
-          const context = ai && (mentions.length || textFiles.length) ? { mentions, textFiles } : undefined;
-          if (ai && view.remainingBytes !== undefined &&
-              new TextEncoder().encode(JSON.stringify({ text, context })).length > view.remainingBytes) {
+          if (!canSend || stopAction || blocked || preparing.current) return;
+          const context = ai && (mentions.length || textFiles.length || images.length)
+            ? { mentions, textFiles, ...(images.length && { images }) } : undefined;
+          if (ai && view.remainingBytes !== undefined && textBytes({ text, context }) > view.remainingBytes) {
             setError(t("This message is too large for the remaining chat. Remove files or start a new chat."));
             return;
           }
@@ -179,8 +205,10 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
             void attach(Array.from(event.target.files ?? []));
             event.target.value = "";
           }} />
-          <button type="button" className="icon-button ext-attach" title={t("Attach text files")} aria-label={t("Attach text files")}
-            disabled={reading || checking} onClick={() => picker.current?.click()}><Paperclip size={16}/></button>
+          <button type="button" className="icon-button ext-attach" title={t("Attach images or text files")} aria-label={t("Attach images or text files")}
+            disabled={reading || checking} onClick={() => picker.current?.click()}>
+            {reading ? <LoaderCircle className="spin" size={16}/> : <Paperclip size={16}/>}
+          </button>
         </>}
         <div className="ext-message-input">
           {!!mentions.length && <div className="ext-mention-mirror" dir="auto" aria-hidden ref={mirror}>
@@ -190,6 +218,19 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
             aria-autocomplete={ai ? "list" : undefined} aria-controls={range ? listId : undefined}
             aria-activedescendant={options.length ? listId + "-" + index : undefined}
             rows={Math.min(5, text.split("\n").length)} value={text}
+            onPaste={event => {
+              if (!ai) return;
+              const files = Array.from(event.clipboardData.files).filter(isImage);
+              if (!files.length) {
+                for (const item of Array.from(event.clipboardData.items)) {
+                  const file = item.kind === "file" && item.getAsFile();
+                  if (file && isImage(file)) files.push(file);
+                }
+              }
+              if (!files.length) return;
+              event.preventDefault();
+              void attach(files);
+            }}
             onBlur={() => setRange(undefined)}
             onScroll={e => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }}
             onSelect={e => {
@@ -232,7 +273,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
         {stopAction ? <Button type="button" aria-label={stopAction.label} title={stopAction.label}
           onClick={() => { run(stopAction); input.current?.focus(); }}>
           <Square size={12} fill="currentColor" />
-        </Button> : <Button type="submit" aria-label={t("Send")} disabled={!text.trim() || blocked}><ArrowUp size={17} /></Button>}
+        </Button> : <Button type="submit" aria-label={t("Send")} disabled={!canSend || blocked}><ArrowUp size={17} /></Button>}
       </form>
       {lockButton}
     </div>

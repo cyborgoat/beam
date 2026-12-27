@@ -232,6 +232,7 @@ pub fn run() {
             plugins::dynamic::plugin_load_bundle,
             plugins::dynamic::open_plugin_settings_action,
             plugins::dynamic::test_ai_connection,
+            ai::images::prepare_chat_image,
             ai::read_page,
             ai::cancel_page,
             ai::open_source,

@@ -295,9 +295,9 @@ export class Sessions {
   }
 
   send(value: string, context?: ChatContext, selectedLink?: string) {
-    if (!value.trim() || this.current.busy) return;
+    if ((!value.trim() && !context?.images?.length) || this.current.busy) return;
     const item = this.items.find(item => item.id === this.activeId)!;
-    if (!item.updatedAt) item.title = Array.from(value.trim().replace(/\s+/g, " ")).slice(0, 64).join("");
+    if (!item.updatedAt) item.title = Array.from((value.trim() || context?.images?.[0]?.name || "Image").replace(/\s+/g, " ")).slice(0, 64).join("");
     item.lastActiveAt = item.updatedAt = Date.now();
     if (item.webSearch && !item.searchChangedAt) item.searchChangedAt = item.updatedAt;
     void this.current.send(value, context, false, selectedLink);
