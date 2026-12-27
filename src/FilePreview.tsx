@@ -1,4 +1,5 @@
 import { t } from "./i18n.ts";
+import { Notice } from "./ui/feedback";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CornerDownLeft, ArrowLeft } from "lucide-react";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
@@ -57,7 +58,9 @@ function PdfPages({ data }: { data: string }) {
   </>;
 }
 
-export function FilePreview({ file, back, open }: { file: SearchItem; back: () => void; open: () => void }) {
+export function FilePreview({ file, back, open, openError }: {
+  file: SearchItem; back: () => void; open: () => void; openError: string;
+}) {
   const panel = useRef<HTMLElement>(null);
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState("");
@@ -92,8 +95,9 @@ export function FilePreview({ file, back, open }: { file: SearchItem; back: () =
       {error || !preview ? <div className="beam-empty">{error || t("Loading preview…")}</div>
         : preview.kind === "image" ? <img src={preview.url} alt={file.name} onError={() => setError(t("Couldn’t display this image."))} />
         : preview.kind === "pdf" ? <PdfPages data={preview.data} />
-        : <pre tabIndex={0}>{preview.text || t("Empty file")}{preview.truncated && "\n\n… Preview limited to 128 KB"}</pre>}
+        : <pre tabIndex={0}>{preview.text || t("Empty file")}{preview.truncated && "\n\n… " + t("Preview limited to 128 KB")}</pre>}
     </div>
+    {openError && <Notice>{openError}</Notice>}
     <footer className="footer"><span>{t("Space or Esc to close")}</span><span className="preview-path" title={file.path}>{file.path}</span></footer>
   </section>;
 }

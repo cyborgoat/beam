@@ -63,6 +63,7 @@ pub struct SearchItem {
     pub name: String,
     pub path: String,
     pub category: FileCategory,
+    pub previewable: bool,
     #[serde(skip)]
     pub match_tier: MatchTier,
 }
@@ -138,7 +139,40 @@ pub enum MatchTier {
     Exact,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewKind {
+    Image,
+    Pdf,
+    Text,
+}
+
+// Use the same decision for the launcher hints and the native reader. A custom
+// extension can still be source code, so probe unknown files for UTF-8 on demand.
+pub fn preview_kind(category: FileCategory, ext: &str) -> Option<PreviewKind> {
+    match (category, ext) {
+        (FileCategory::Image, "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "avif") => {
+            Some(PreviewKind::Image)
+        }
+        (FileCategory::Document, "pdf") => Some(PreviewKind::Pdf),
+        (FileCategory::Text | FileCategory::Other, _) | (FileCategory::Document, "csv") => {
+            Some(PreviewKind::Text)
+        }
+        _ => None,
+    }
+}
+
 impl IndexedItem {
+    pub fn search_item(&self, match_tier: MatchTier) -> SearchItem {
+        SearchItem {
+            name: self.record.name.clone(),
+            path: self.record.path.clone(),
+            category: self.category,
+            previewable: preview_kind(self.category, self.extension.as_deref().unwrap_or(""))
+                .is_some(),
+            match_tier,
+        }
+    }
+
     fn file_stem(&self) -> Option<&str> {
         self.extension.as_ref()?;
         self.title.lower.rsplit_once('.').map(|(stem, _)| stem)
@@ -494,15 +528,7 @@ pub fn search<'a>(
     ranked.sort_unstable();
     let items = ranked
         .into_iter()
-        .map(|Reverse(candidate)| {
-            let entry = &entries[candidate.index.0];
-            SearchItem {
-                name: entry.record.name.clone(),
-                path: entry.record.path.clone(),
-                category: entry.category,
-                match_tier: candidate.tier,
-            }
-        })
+        .map(|Reverse(candidate)| entries[candidate.index.0].search_item(candidate.tier))
         .collect();
     SearchResponse { query_id, items }
 }

@@ -161,6 +161,7 @@ mod tests {
             path: path.into(),
             name: path.into(),
             category,
+            previewable: false,
             match_tier,
         }
     }

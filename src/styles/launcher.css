@@ -677,6 +677,9 @@ kbd {
   font-size: 12px;
 }
 
+.search-failure { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.search-failure span { max-height: 50px; overflow: auto; }
+
 .spin { animation: spin 1.3s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

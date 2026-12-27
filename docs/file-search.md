@@ -26,7 +26,7 @@ Press **Shift+Space** on a selected file or choose **Actions → Preview**. Afte
 
 Beam shows the first 128 KiB of UTF-8 text or code, including Markdown source. It can preview PDFs and common images up to 16 MiB. In a PDF, use the page arrows to move through the document.
 
-The Videos filter finds video files, including MP4. Press **Enter** to open a video in your default player. Beam has no built-in video player.
+For files Beam can’t preview, such as ZIP archives, Office documents and MP4 videos, **Shift+Space** shows a hint. Press **Enter** to open the file in its usual app. Beam still checks unfamiliar file extensions for UTF-8 text when you request a preview.
 
 ## Find the containing folder
 
@@ -39,6 +39,8 @@ Type `search scope` in Beam. By default Beam includes Desktop, Documents, Downlo
 Choose **Add Folder** or the pencil beside a path. Browse or paste a path and save it. On Windows, choose **Browse Roaming** to locate an app’s downloads or paste a path such as `%APPDATA%\MyApp\Downloads`. Replace MyApp with the app’s folder name.
 
 ## Why is a file missing?
+
+If Beam shows a search error, choose **Retry** to repeat the same search in the same scope. When no results are selectable, **Enter** also retries.
 
 1. Check that Beam watches the folder containing the file.
 2. In **Result Types**, enable the file category or add the extension, such as `.blend`.

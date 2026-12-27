@@ -47,6 +47,11 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- Retry a failed search without retyping the query or changing scopes. Apps searches no longer suggest adding a file search folder.
+- Search and Favorites show Preview only for formats Beam can try to display. Shift+Space gives an opening hint for unsupported formats. If opening a file fails, the error appears in the preview.
+
 ### Beam 0.1.31
 
 - Beam AI and Quick AI now share one launcher command. Type `ai` to start inline. Choose **↗ Open in Separate Window** to continue with the same chat and unsent draft. Existing chat aliases and Favorites carry over.

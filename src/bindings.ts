@@ -837,6 +837,7 @@ export type SearchItem = {
 	name: string,
 	path: string,
 	category: FileCategory,
+	previewable: boolean,
 };
 
 export type SearchScope = "all" | "apps" | "files" | "images" | "audio" | "videos";

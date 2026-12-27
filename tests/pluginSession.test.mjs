@@ -538,11 +538,11 @@ test("widget actions share a row and remain individually searchable", async t =>
 
 test("launcher shortcuts and Actions use the same result and respect pending searches", async t => {
   const server = await fixture(t);
-  const { launcherActions } = await server.ssrLoadModule("/src/launcherActions.ts");
+  const { launcherActions, previewHint } = await server.ssrLoadModule("/src/launcherActions.ts");
   const { runBoundAction } = await server.ssrLoadModule("/src/shortcuts.ts");
   const { WINDOWS_LAUNCHER_SHORTCUTS: shortcuts } = await server.ssrLoadModule("/src/bindings.ts");
   const calls = [];
-  const item = { name: "Example", path: "/fixture", category: "text" };
+  const item = { name: "Example", path: "/fixture", category: "text", previewable: true };
   const context = {
     query: "example", favorites: new Set(), widgets: [], shortcuts, item,
     open: (action, row) => calls.push([action, row.path]), copy: text => calls.push(["copy", text]),
@@ -563,13 +563,20 @@ test("launcher shortcuts and Actions use the same result and respect pending sea
     assert.deepEqual(calls[1], calls[0]);
   }
   assert.deepEqual(launcherActions({ ...context, item: undefined }).map(a => a.id), ["search-web"]);
-  const app = launcherActions({ ...context, item: { ...item, category: "app" } });
+  const app = launcherActions({ ...context, item: { ...item, category: "app", previewable: false } });
   assert.ok(!app.some(a => a.id === "preview" || a.id === "open-in-terminal"));
-  const video = launcherActions({ ...context, item: { name: "Demo.mp4", path: "/Demo.mp4", category: "video" } });
-  assert.ok(video.some(a => a.id === "open"));
-  assert.ok(!video.some(a => a.id === "preview"));
-  const gif = launcherActions({ ...context, item: { name: "Demo.gif", path: "/Demo.gif", category: "image" } });
-  assert.ok(gif.some(a => a.id === "preview"));
+  for (const [name, category, previewable] of [
+    ["Demo.mp4", "video", false], ["song.mp3", "audio", false], ["archive.zip", "archive", false],
+    ["photo.heic", "image", false], ["Demo.gif", "image", true], ["report.pdf", "document", true],
+    ["report.docx", "document", false], ["code.custom", "other", true],
+  ]) {
+    const file = { name, path: "/" + name, category, previewable };
+    const menu = launcherActions({ ...context, item: file });
+    assert.ok(menu.some(a => a.id === "open"));
+    assert.equal(menu.some(a => a.id === "preview"), previewable, name);
+    assert.equal(Boolean(previewHint(file)), !previewable, name);
+  }
+  assert.equal(previewHint({ ...item, category: "folder", previewable: false }), undefined);
   const command = { kind: "command", plugin: "fixture", id: "beam.fixture/widget/test/pin", actions: [{ id: "run", label: "Toggle" }] };
   const menu = launcherActions({ ...context, item: command, widgets: [{ id: command.id, label: "Pin", run: assert.fail }],
     run: (row, action) => calls.push([row.id, action]) });

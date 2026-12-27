@@ -6,7 +6,9 @@ use specta::Type;
 use tauri::{AppHandle, Manager};
 
 use crate::{
-    core::search::{in_scope, prepare, FileCategory, ItemKind, MatchTier, SearchItem},
+    core::search::{
+        in_scope, prepare, preview_kind, FileCategory, ItemKind, MatchTier, PreviewKind,
+    },
     error_message,
     index::Index,
     plugins::{LauncherResponse, Registry, COMMAND_NAMESPACE},
@@ -34,12 +36,7 @@ pub async fn favorites(app: AppHandle) -> Result<Favorites, String> {
         let items = prepare(records)
             .iter()
             .filter(|item| filters.matches(item) && in_scope(&item.record, &roots))
-            .map(|item| SearchItem {
-                name: item.record.name.clone(),
-                path: item.record.path.clone(),
-                category: item.category,
-                match_tier: MatchTier::Path,
-            })
+            .map(|item| item.search_item(MatchTier::Path))
             .collect();
         let results = app
             .state::<Registry>()
@@ -125,10 +122,8 @@ pub async fn preview_file(app: AppHandle, path: String) -> Result<Preview, Strin
 }
 
 fn read_preview(path: &Path, category: FileCategory, ext: &str) -> Result<Preview, String> {
-    let binary = matches!(
-        ext,
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "avif" | "pdf"
-    );
+    let kind = preview_kind(category, ext).ok_or("Preview unavailable for this file type.")?;
+    let binary = kind != PreviewKind::Text;
     let limit = if binary { 16 * 1024 * 1024 } else { 128 * 1024 };
     let mut bytes = Vec::new();
     File::open(path)
@@ -142,7 +137,7 @@ fn read_preview(path: &Path, category: FileCategory, ext: &str) -> Result<Previe
             return Err("Image and PDF previews are limited to 16 MB.".into());
         }
         let data = STANDARD.encode(bytes);
-        if ext == "pdf" {
+        if kind == PreviewKind::Pdf {
             return Ok(Preview::Pdf { data });
         }
         let mime = if ext == "jpg" { "jpeg" } else { ext };
@@ -150,7 +145,7 @@ fn read_preview(path: &Path, category: FileCategory, ext: &str) -> Result<Previe
             url: format!("data:image/{mime};base64,{data}"),
         });
     }
-    if category == FileCategory::Image || bytes.contains(&0) {
+    if bytes.contains(&0) {
         return Err("Preview unavailable for this file type.".into());
     }
     bytes.truncate(limit as usize);
@@ -167,6 +162,50 @@ fn read_preview(path: &Path, category: FileCategory, ext: &str) -> Result<Previe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launcher_only_offers_previews_the_reader_can_attempt() {
+        use crate::core::search::ItemRecord;
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), "sample").unwrap();
+        for (name, supported) in [
+            ("demo.GIF", true),
+            ("demo.mp4", false),
+            ("song.mp3", false),
+            ("book.PDF", true),
+            ("table.csv", true),
+            ("table.xlsx", false),
+            ("photo.heic", false),
+            ("image.svg", false),
+            ("notes.md", true),
+            ("config.custom", true),
+            ("archive.zip", false),
+        ] {
+            let item = prepare(vec![ItemRecord {
+                name: name.into(),
+                path: format!("/test/{name}"),
+                kind: ItemKind::File,
+            }])
+            .pop()
+            .unwrap();
+            assert_eq!(
+                item.search_item(MatchTier::Path).previewable,
+                supported,
+                "{name}"
+            );
+            assert_eq!(
+                read_preview(
+                    file.path(),
+                    item.category,
+                    item.extension.as_deref().unwrap()
+                )
+                .is_ok(),
+                supported,
+                "{name}"
+            );
+        }
+    }
+
     #[test]
     fn previews_limit_text_and_reject_binary_data() {
         let file = tempfile::NamedTempFile::new().unwrap();

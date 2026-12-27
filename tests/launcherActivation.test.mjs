@@ -1,6 +1,38 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createLauncherReset, PendingOpen } from "../src/launcherActivation.ts";
+import { initialIndexStatus, searchFeedback } from "../src/search-client.ts";
+
+test("failed searches suppress folder setup and retries ignore the previous error", () => {
+  const search = { term: "report", scope: "all" };
+  const index = { ...initialIndexStatus, indexing: false };
+  const failed = { search, error: "Search unavailable" };
+  assert.deepEqual(searchFeedback(search, failed, index), {
+    awaiting: false, error: failed.error, offerFolder: false,
+  });
+  const retry = { ...search };
+  assert.deepEqual(searchFeedback(retry, failed, index), {
+    awaiting: true, error: undefined, offerFolder: false,
+  });
+  const reply = { search: retry, result: { query_id: 2, rows: [], web: null } };
+  assert.deepEqual(searchFeedback(retry, reply, index), {
+    awaiting: false, error: undefined, offerFolder: true,
+  });
+});
+
+test("folder setup only appears for file-capable searches without roots", () => {
+  function offered(scope, status = {}) {
+    const search = { term: "report", scope };
+    const result = { query_id: 1, rows: [], web: null };
+    return searchFeedback(search, { search, result }, { ...initialIndexStatus, indexing: false, ...status }).offerFolder;
+  }
+  assert.equal(offered("apps"), false);
+  assert.equal(offered("all", { available_scopes: ["all", "apps"] }), false);
+  assert.equal(offered("files", { roots: ["/reports"] }), false);
+  assert.equal(offered("files", { indexing: true }), false);
+  assert.equal(offered("files"), true);
+  assert.equal(offered("images"), true);
+});
 
 test("only ten continuous seconds hidden reset the launcher", t => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"] });

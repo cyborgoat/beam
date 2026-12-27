@@ -87,7 +87,7 @@ The panel’s close button uses the original window delegate. Cancelling leaves 
 
 The [query parser](../src-tauri/src/core/filters.rs) separates extension, type, parent folder and local modification date operators from the words passed to the matcher. Filters run before the per-chunk cutoff. File modification timestamps load on demand and live on the indexed object. File change events invalidate those objects. Explicit aliases and the browser action remain available during filtered searches.
 
-[Launcher commands](../src-tauri/src/launcher.rs) store favorite paths or command IDs and names in SQLite. Empty searches resolve installed command titles by stable ID so favorites survive renames. They recheck scope, file types and command availability. Preview validates the indexed file and resolved root and reads a bounded byte range. Text renders as plain UTF-8. PDF.js loads only for local PDF previews and renders one page at a time.
+[Launcher commands](../src-tauri/src/launcher.rs) store favorite paths or command IDs and names in SQLite. Empty searches resolve installed command titles by stable ID so favorites survive renames. They recheck scope, file types and command availability. Search and Favorites derive each item's `previewable` flag from the same category and extension rules as the native preview reader. On request, the reader validates the indexed file and resolved root and reads a bounded byte range. Text renders as plain UTF-8. PDF.js loads only for local PDF previews and renders one page at a time.
 
 ## Persistence and IPC
 

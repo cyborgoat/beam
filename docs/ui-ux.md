@@ -47,7 +47,7 @@ Use self-hosted Geist Sans (`geist`) with light weights and Lucide icons. Round 
 | Typing | Expand `launcher-shell` downward with a composited transition. Keep the last results visible until replacements arrive. Offer All, Apps and Files. Keep Search Scope in Settings and Actions. |
 | Beam AI | The **Beam AI** button, ⌘J or Ctrl+J turns the query into an unsent draft. Tab also works outside the first-run tour. |
 | Blur | Clear ordinary search, selection, prompts and scope. [Plugin sessions](#plugins) have separate retention rules. |
-| Feedback | Distinguish indexing, searching, no matches and errors. Place alerts above the footer or inside the collapsed bar. Differentiate disabled controls. Respect reduced motion. |
+| Feedback | Distinguish indexing, searching, no matches and errors. Offer Retry on search failure. Suggest adding a folder only for a completed search that includes files and has no search folders. Place alerts above the footer or inside the collapsed bar. Differentiate disabled controls. Respect reduced motion. |
 
 ### Results
 
@@ -239,7 +239,7 @@ Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to creat
 
 The empty launcher shows Favorites when pins are available. Pin or unpin from Actions. Active searches keep their regular ranking and show a pin beside saved items. Filters such as `ext:pdf`, `in:downloads`, `type:folder` and `modified:today` work alongside search words.
 
-Shift+Space previews a supported file. After keyboard selection, Space also previews it. For video results, omit the preview action and shortcut hints. Shift+Space explains how to open the video in the default player. While typing normally, Space separates words. Space or Esc closes the preview without resetting the query. PDFs have previous and next page controls.
+Shift+Space previews a supported file. After keyboard selection, Space also previews it. For known unsupported formats, omit the preview action and shortcut hints. Shift+Space explains how to open the file in its default app. While typing normally, Space separates words. Space or Esc closes the preview without resetting the query. PDFs have previous and next page controls. If opening a file fails, show the error inside the preview.
 
 ## Beam AI
 

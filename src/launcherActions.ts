@@ -9,7 +9,13 @@ export function rowId(item: LauncherItem) {
 }
 
 export function canPreview(item?: LauncherItem): item is SearchItem {
-  return !!item && "path" in item && item.category !== "app" && item.category !== "folder" && item.category !== "video";
+  return !!item && "path" in item && item.previewable;
+}
+
+export function previewHint(item?: LauncherItem) {
+  if (!item || !("path" in item) || item.previewable || item.category === "app" || item.category === "folder") return;
+  return item.category === "video" ? t("Press Enter to open this video in your default player.")
+    : t("Press Enter to open this file in its default app.");
 }
 
 interface Context {

@@ -7,7 +7,7 @@ import { resultName, ResultTitle, ResultIcon } from "./Result";
 import { useLauncherLock } from "./useLauncherLock";
 import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut, runBoundAction } from "./shortcuts";
-import { canPreview, launcherActions, rowId } from "./launcherActions";
+import { canPreview, launcherActions, previewHint, rowId } from "./launcherActions";
 import { createLauncherReset, oneShotArgument, PendingOpen } from "./launcherActivation";
 import { AskAIButton, askShortcut } from "./ai/AskAIButton";
 import { AI_CHAT_ID } from "./ai/access";
@@ -28,14 +28,13 @@ import {
   type FileCategory,
   type ItemAction,
   type LauncherItem as Row,
-  type LauncherResponse,
   type Preferences,
   type SearchItem,
   type SearchScope,
 } from "./bindings";
 import { defaultLauncherShortcuts, errorMessage, formatShortcut, formatShortcutParts, isEmptyBackspace, mac, matchesShortcut } from "./preferences-client";
 import type { ActivePluginTarget } from "./plugins/usePluginSession";
-import { initialIndexStatus } from "./search-client";
+import { initialIndexStatus, searchFeedback, type Search, type SearchReply } from "./search-client";
 
 const Tutorial = lazy(() => import("./Tutorial"));
 const PluginView = lazy(() => import("./plugins/PluginView"));
@@ -63,8 +62,6 @@ const categoryShortLabels: Record<FileCategory, string> = {
 };
 let querySequence = Number(sessionStorage.getItem("beam.searchSequence")) || 0;
 
-type Search = { term: string; scope: SearchScope };
-
 function isWebSearchItem(item?: Row) {
   return item && "kind" in item && item.kind === "web";
 }
@@ -86,7 +83,7 @@ export function App({
   const [index, setIndex] = useState(initialIndexStatus);
   const [revision, setRevision] = useState(0);
   const [iconRevision, setIconRevision] = useState(0);
-  const [response, setResponse] = useState<{ search: Search; result: LauncherResponse }>();
+  const [response, setResponse] = useState<SearchReply>();
   const [prompt, setPrompt] = useState<{ row: CommandRow; label: string; action: string }>();
   const [argument, setArgument] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
@@ -125,7 +122,8 @@ export function App({
   const searchTerm = query.trim();
   const hasQuery = searchTerm.length > 0;
   // Returning to a previous query still needs a fresh result (A → B → A).
-  const search = useMemo(() => ({ term: searchTerm, scope: activeScope }), [searchTerm, activeScope]);
+  const [attempt, setAttempt] = useState(0);
+  const search = useMemo(() => ({ term: searchTerm, scope: activeScope }), [searchTerm, activeScope, attempt]);
   useEffect(() => {
     if (!native) return;
     let active = true;
@@ -144,7 +142,9 @@ export function App({
   const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
   const selected = orderedItems[selectedPosition];
   const actionItem = actionRowId === null ? undefined : orderedItems.find((item) => rowId(item) === actionRowId);
-  const awaitingResults = native && hasQuery && response?.search !== search;
+  const { awaiting, error: searchError, offerFolder } = searchFeedback(search, response, index);
+  const awaitingResults = native && awaiting;
+  const retryOnEnter = !!searchError && !selected;
   const selectedId = selected && rowId(selected);
   const openLabel = selected && "actions" in selected ? selected.actions[0]?.label : t("Open");
 
@@ -262,14 +262,14 @@ export function App({
       }
     }).catch((reason: unknown) => {
       if (active) {
-        setResponse({ search, result: { query_id: id, rows: [], web: null } });
+        pendingOpen.cancel();
+        setResponse({ search, error: errorMessage(reason) || t("Couldn’t search. Try again.") });
         setSelection(null);
-        setError(errorMessage(reason));
       }
     });
 
     return () => { active = false; };
-  }, [search, revision]);
+  }, [search, revision, pendingOpen]);
 
   const surface = activePlugin ? "plugin" : preview ? "preview" : actionItem ? "actions" : prompt ? "prompt" : "search";
   const previousFocus = useRef({ surface, summonTick, showTutorial });
@@ -332,6 +332,14 @@ export function App({
     if (!trimmed) setResponse(undefined);
     setActionRowId(null);
     setError("");
+  }
+
+  function retrySearch() {
+    pendingOpen.cancel();
+    setSelection(null);
+    setError("");
+    setAttempt(value => value + 1);
+    input.current?.focus();
   }
 
   function popPluginView() {
@@ -464,6 +472,7 @@ export function App({
 
   function openSelection() {
     if (actionPending.current || surface !== "search") return;
+    if (retryOnEnter) return retrySearch();
     if (awaitingResults || (livePending && !selection)) {
       pendingOpen.queue(search, selection);
       return;
@@ -478,6 +487,7 @@ export function App({
   }, [surface, awaitingResults, livePending, selection, search, selectedId, pendingOpen]);
 
   function backToSearch() {
+    setError("");
     setPreview(undefined);
   }
 
@@ -496,6 +506,7 @@ export function App({
   const widgetActions = useWidgetActions(actionPlugin?.plugin, actionPlugin?.version, showToast);
   function previewItem(item: SearchItem) {
     closeMenu();
+    setError("");
     setPreview(item);
   }
 
@@ -537,11 +548,13 @@ export function App({
     }
 
     if (!actionItem && (inSearch || !matchesShortcut(event, previewShortcut)) && runBoundAction(event, allActions)) return;
-    if (!actionItem && inSearch && !awaitingResults && selected && "path" in selected &&
-        selected.category === "video" && matchesShortcut(event, previewShortcut)) {
-      event.preventDefault();
-      if (!event.repeat) showToast(t("Press Enter to open this video in your default player."));
-      return;
+    if (!actionItem && inSearch && !awaitingResults && matchesShortcut(event, previewShortcut)) {
+      const hint = previewHint(selected);
+      if (hint) {
+        event.preventDefault();
+        if (!event.repeat) showToast(hint);
+        return;
+      }
     }
 
     if (event.key === "Escape") {
@@ -584,13 +597,13 @@ export function App({
     }
   }
 
-  const resultsPending = native && (index.indexing || awaitingResults);
+  const resultsPending = native && (index.indexing || awaitingResults || livePending);
   const localCount = rows.length;
+  const showAddFolder = native && !livePending && offerFolder;
   const noResultsTitle = index.indexing ? t("Indexing…")
-    : awaitingResults ? t("Searching…")
-    : activeScope !== "all" && activeScope !== "apps" && index.roots.length === 0 ? t("Add a folder to search files")
+    : resultsPending ? t("Searching…")
+    : showAddFolder && activeScope !== "all" ? t("Add a folder to search files")
     : t("No local results");
-  const showAddFolder = native && !resultsPending && index.roots.length === 0;
   const displayError = error || index.error;
   const notice = displayError && <Notice>{displayError}</Notice>;
   let optionCursor = 0;
@@ -615,7 +628,7 @@ export function App({
             />
           </Suspense>
         ) : preview ? (
-          <FilePreview file={preview} back={backToSearch} open={() => void execute("open", preview)} />
+          <FilePreview file={preview} openError={error} back={backToSearch} open={() => void execute("open", preview)} />
         ) : (
           <>
         <div className="search-field">
@@ -677,8 +690,7 @@ export function App({
                         onClick={() => changeScope(option)}>{scopeLabels[option]}</button>
                     ))}
                   </div>
-                  {index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> {t("Indexing")}</span>}
-                  {!index.indexing && feedback}
+                  {feedback || (index.indexing && <span className="index-status" role="status"><LoaderCircle size={13} className="spin" /> {t("Indexing")}</span>)}
                 </div>}
 
                 <ul
@@ -736,7 +748,7 @@ export function App({
                       </Fragment>
                     );
                   })}
-                  {localCount === 0 && (resultsPending || showAddFolder) && (
+                  {localCount === 0 && !searchError && (resultsPending || showAddFolder || !webItem) && (
                     <li role="presentation" className={resultsPending ? "empty-state delayed-loading" : "empty-state"}>
                       {resultsPending && <LoaderCircle size={18} className="spin" aria-hidden="true" />}
                       <p role="status">{noResultsTitle}</p>
@@ -775,8 +787,16 @@ export function App({
                   })()}
                 </ul>
 
-                {notice}
-                <footer className="footer">
+                {searchError && <Notice>
+                  <div className="search-failure">
+                    <span>{searchError}</span>
+                    <button type="button" className="text-button" onClick={retrySearch}>
+                      {t("Retry")} {retryOnEnter && <kbd><CornerDownLeft size={12} /></kbd>}
+                    </button>
+                  </div>
+                </Notice>}
+                {displayError !== searchError && notice}
+                {!retryOnEnter && <footer className="footer">
                   <div className="navigation-hint">
                     <kbd><ArrowUp size={11} /></kbd>
                     <kbd><ArrowDown size={11} /></kbd>
@@ -792,7 +812,7 @@ export function App({
                       ref={actionsTriggerRef}
                       type="button"
                       className={"actions-trigger" + (actionItem ? " is-open" : "")}
-                      disabled={!selected}
+                      disabled={!selected || awaitingResults}
                       aria-haspopup="menu"
                       aria-expanded={Boolean(actionItem)}
                       aria-keyshortcuts={launcherShortcuts.actions}
@@ -801,7 +821,7 @@ export function App({
                       {t("Actions")} <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd>
                     </button>
                   </div>
-                </footer>
+                </footer>}
 
                 {actionItem && (
                   <ActionPanel
