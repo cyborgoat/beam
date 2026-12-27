@@ -226,6 +226,8 @@ The SDK has no general-purpose file editor with shared undo and redo or incremen
 
 ### Local Markdown libraries
 
+Editors that opt into the folder explorer share one [metadata index](../src/plugins/notebook.ts) and change subscription per plugin revision and notebook in a window. Each worker reads its own document and maintains its own draft. Native moves check the saved revision, preserve the file bytes and publish the old and new IDs through the same change event used by AI edits. The window stores only sidebar layout preferences and expanded group paths in local storage.
+
 The native notes host stores a folder grant per plugin and checks the active session and permission on requests. Disconnecting, uninstalling or replacing a plugin from a different source revokes access. A local file reinstall also requires reconnecting. The grant enables search inside the plugin. Launcher file results depend only on the configured search scope and file types.
 
 The Markdown host scans recursively without following symlinks. It caches lowercase text in memory and uses file metadata to reuse unchanged entries. The worker receives relative paths and opaque IDs. File reads and writes validate paths against the grant. Saves check a SHA-256 content revision and replace the file using a temporary file in the same directory. Creation refuses name collisions. External file watchers signal the plugin to refresh.

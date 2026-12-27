@@ -106,7 +106,12 @@ export function FormBody({
     options.sort((a, b) => order(a) - order(b));
   }
   const destination = documentForm && view.fields.find(field => field.kind === "select");
-  const words = documentForm && body ? fieldValue(body).match(/\S+/g)?.length ?? 0 : 0;
+  const markdown = documentForm && view.markdownDocument;
+  const text = documentForm && body ? fieldValue(body) : "";
+  const words = text.match(/\S+/g)?.length ?? 0;
+  const characters = markdown ? Array.from(text).length : 0;
+  const tags = markdown && view.fields.find(field => field.kind === "tags");
+  const saveStatus = view.tab?.dirty || view.dirty ? t("Unsaved") : view.tab?.documentId ? t("Saved") : t("New draft");
 
   function renderField(field: FormField) {
     const fieldError = view.errors?.[field.id];
@@ -515,6 +520,14 @@ export function FormBody({
         {!checklistComposer && renderField(body)}
         <div className="ext-composer-options">{options.map(renderField)}</div>
         {checklistComposer && renderField(body)}
+      </> : markdown && title && body ? <>
+        {renderField(title)}
+        <div className="ext-document-meta">
+          {destination && renderField(destination)}
+          {tags && renderField(tags)}
+        </div>
+        {renderField(body)}
+        {view.fields.filter(field => field !== title && field !== destination && field !== tags && field !== body).map(renderField)}
       </> : view.fields.map(field => field === destination ? null : renderField(field))}
       {centered && !!view.toolbar?.length && <div className="ext-centered-actions">
         {view.toolbar.map(action => <InlineAction key={action.id} action={action} run={onAction} />)}
@@ -528,8 +541,13 @@ export function FormBody({
         )}
       </div>}
       {documentForm && <div className="ext-document-status">
-        {destination && renderField(destination)}
-        {body && <span>{body.label} · {words} {words === 1 ? "word" : "words"}</span>}
+        {markdown && title && body ? <>
+          <span>{words === 1 ? t("1 word") : t("{0} words", words)} · {characters === 1 ? t("1 character") : t("{0} characters", characters)}</span>
+          <span>{saveStatus}</span>
+        </> : <>
+          {destination && renderField(destination)}
+          {body && <span>{body.label} · {words} {words === 1 ? "word" : "words"}</span>}
+        </>}
       </div>}
     </form>
   );

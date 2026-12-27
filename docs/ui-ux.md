@@ -236,6 +236,8 @@ Confirm reset before enabling and restoring settings and aliases. Keep data and 
 
 **Pop Out** moves a supported editor into a standard window. Keep the native title bar and place the horizontal tab strip, new tab button and document picker above the content. Label unnamed drafts **Untitled** and number additional unnamed drafts. A dot marks unsaved changes. Keep inactive editors mounted and restore focus, selection and scroll when switching. The standalone editor fills its window without a launcher resize grip.
 
+Folder-backed editors can show a resizable **Files** sidebar. Put groups before files at every level. A click opens or focuses a tab. Right-clicking a file offers Open, Move to, Reveal in Folder and Open in Default Editor. Right-click a group or empty space to create a note or group there. Drop files onto a group or back onto the header for the root. Keep the sidebar toggle visible when Beam AI needs the space. Let the user reopen the tree over the document. Keep Beam AI at the right edge of the toolbar and the window lock at the right edge of the footer.
+
 Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to create, S to save, W to close the active tab and 1–9 to select a tab. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs on both platforms. Escape dismisses the picker or nested view. Closing the last tab closes the window. Save, Discard and Cancel resolve pending edits before a tab, window or Beam itself closes. Confirmation dialogs focus the primary action. Enter confirms and Esc cancels. For editable documents the default is Save. Tab to another button to use it instead.
 
 ## Favorites and file previews

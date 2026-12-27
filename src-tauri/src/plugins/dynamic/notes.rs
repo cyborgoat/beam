@@ -38,6 +38,7 @@ struct Notebook {
 }
 struct Entry {
     relative: String,
+    revision: Option<String>,
     modified: SystemTime,
     len: u64,
     search: String,
@@ -247,15 +248,20 @@ impl Notebook {
                 .remove(&id)
                 .filter(|old| old.modified == modified && old.len == len)
                 .unwrap_or_else(|| {
+                    let mut revision = None;
                     let (search, tags, metadata_error, problem) = match read(&self.root, path) {
-                        Ok(text) => match Document::parse(&text) {
-                            Ok(doc) => (doc.body.to_lowercase(), doc.tags, None, None),
-                            Err(error) => (text.to_lowercase(), vec![], Some(error), None),
-                        },
+                        Ok(text) => {
+                            revision = Some(digest(text.as_bytes()));
+                            match Document::parse(&text) {
+                                Ok(doc) => (doc.body.to_lowercase(), doc.tags, None, None),
+                                Err(error) => (text.to_lowercase(), vec![], Some(error), None),
+                            }
+                        }
                         Err(e) => (String::new(), vec![], None, Some(e)),
                     };
                     Entry {
                         relative: relative.to_owned(),
+                        revision,
                         modified,
                         len,
                         search,
@@ -295,7 +301,7 @@ impl Notebook {
                         .duration_since(UNIX_EPOCH)
                         .unwrap_or_default();
                     json!({
-                        "id": id, "path": entry.relative, "tags": entry.tags,
+                        "id": id, "path": entry.relative, "tags": entry.tags, "revision": entry.revision,
                         "problem": entry.problem, "metadataError": entry.metadata_error,
                         "modified": modified.as_secs_f64() * 1000.0
                     })
@@ -350,6 +356,7 @@ impl Notebook {
         let id = match &req {
             NoteRequest::Read { id }
             | NoteRequest::ReadDocument { id }
+            | NoteRequest::MoveDocument { id, .. }
             | NoteRequest::UpdateDocument { id, .. }
             | NoteRequest::Save { id, .. }
             | NoteRequest::Rename { id, .. }
@@ -391,6 +398,26 @@ impl Notebook {
                 return Ok(
                     json!({"body":doc.body,"header":doc.header,"tags":doc.tags,"revision":rev}),
                 );
+            }
+            NoteRequest::MoveDocument {
+                notebook,
+                folder,
+                revision,
+                ..
+            } if revision == rev => {
+                self.validate_folder(&notebook, &folder)?;
+                let to = self
+                    .root
+                    .join(folder)
+                    .join(path.file_name().ok_or(CONFLICT)?);
+                if to != path {
+                    if fs::symlink_metadata(&to).is_ok() {
+                        return Err("A file with this name already exists in that folder.".into());
+                    }
+                    // A move must never serialize the editor draft or normalize the file.
+                    move_document(&self.root, &path, &to, &rev, &content)?;
+                }
+                return Ok(json!(digest(to.as_os_str().as_encoded_bytes())));
             }
             NoteRequest::UpdateDocument {
                 revision,
@@ -461,6 +488,12 @@ pub enum NoteRequest {
         body: String,
         tags: Vec<String>,
         header: String,
+    },
+    MoveDocument {
+        notebook: String,
+        id: String,
+        revision: String,
+        folder: String,
     },
     UpdateDocument {
         notebook: String,
@@ -857,6 +890,13 @@ pub async fn plugin_notes(
                 | NoteRequest::ReadDocument { .. }
                 | NoteRequest::Open { .. }
         );
+        let previous = match &request {
+            NoteRequest::MoveDocument { id, .. }
+            | NoteRequest::UpdateDocument { id, .. }
+            | NoteRequest::Rename { id, .. }
+            | NoteRequest::Trash { id, .. } => Some(id.clone()),
+            _ => None,
+        };
         let result = with_notebook(&app, &plugin_id, session, |book| {
             if writing {
                 book.stale.store(true, Ordering::Release);
@@ -864,8 +904,12 @@ pub async fn plugin_notes(
             book.handle(request, Some(&app))
         })?;
         // Other WebViews also need invalidation if filesystem watching isn't available.
-        if writing && result.is_some() {
-            notify_views(&app, &plugin_id);
+        if let Some(value) = result.as_ref().filter(|_| writing) {
+            if let Some(old) = previous {
+                notify_write(&app, &plugin_id, session, Some(old), value.clone());
+            } else {
+                notify_views(&app, &plugin_id);
+            }
         }
         match result {
             Some(value) => Ok(value.to_string()),
@@ -1031,6 +1075,46 @@ mod tests {
         assert!(book.matches("milestone").is_empty());
         assert!(book.matches("#launch").is_empty());
         assert_eq!(book.matches("budget").len(), 1);
+    }
+
+    #[test]
+    fn move_preserves_exact_bytes_and_checks_source_and_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let path = root.join("Plan.MARKDOWN");
+        let text = "\u{feff}---\r\n# custom\r\ntags: [work]\r\n---\r\nBody\n";
+        fs::write(&path, text).unwrap();
+        fs::create_dir_all(root.join("Work/Team")).unwrap();
+        let mut book = Notebook::new(root.clone());
+        book.scan().unwrap();
+        let id = digest(path.as_os_str().as_encoded_bytes());
+        let request = |id: &str, folder: &str| NoteRequest::MoveDocument {
+            notebook: digest(root.as_os_str().as_encoded_bytes()),
+            id: id.into(),
+            folder: folder.into(),
+            revision: digest(text.as_bytes()),
+        };
+        let dir = Path::new("Work").join("Team");
+        let group = dir.to_str().unwrap();
+        let target = root.join(group).join("Plan.MARKDOWN");
+        assert!(book.handle(request(&id, ".."), None).is_err());
+        fs::write(&path, "external").unwrap();
+        assert!(book.handle(request(&id, group), None).is_err());
+        fs::write(&path, text).unwrap();
+        fs::write(&target, "occupied").unwrap();
+        assert!(book.handle(request(&id, group), None).is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "occupied");
+        fs::remove_file(&target).unwrap();
+        let next = book.handle(request(&id, group), None).unwrap();
+        assert!(!path.exists());
+        assert_eq!(fs::read_to_string(&target).unwrap(), text);
+        book.scan().unwrap();
+        assert_eq!(
+            book.handle(request(next.as_str().unwrap(), ""), None)
+                .unwrap(),
+            id
+        );
+        assert_eq!(fs::read_to_string(path).unwrap(), text);
     }
 
     #[test]

@@ -94,7 +94,7 @@ export const commands = {
 	openPluginTab: (pluginId: string, commandId: string, revision: number, payload: string, onlyExisting: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_plugin_tab", { pluginId, commandId, revision, payload, onlyExisting }, options),
 	takePluginTab: (options?: InvokeOptions) => __TAURI_INVOKE<TabTransfer | null>("take_plugin_tab", undefined, options),
 	finishPluginTab: (token: number, error: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_plugin_tab", { token, error }, options),
-	setChatAlwaysOnTop: (pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_always_on_top", { pinned }, options),
+	setEditorAlwaysOnTop: (pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_editor_always_on_top", { pinned }, options),
 	closePluginWindow: (cancel: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_plugin_window", { cancel }, options),
 	reminderList: (options?: InvokeOptions) => __TAURI_INVOKE<Alert[]>("reminder_list", undefined, options),
 	reminderAction: (id: number, action: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reminder_action", { id, action }, options),
@@ -523,7 +523,7 @@ export type ModuleInfo_Serialize = {
 	plugin_revision: number,
 };
 
-export type NoteRequest = { kind: "read_document"; id: string } | { kind: "create_folder"; notebook: string; parent: string; name: string } | { kind: "create_document"; notebook: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "update_document"; notebook: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "read"; id: string } | { kind: "create"; notebook: string; folder: string; title: string; body: string } | { kind: "save"; id: string; revision: string; body: string } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
+export type NoteRequest = { kind: "read_document"; id: string } | { kind: "create_folder"; notebook: string; parent: string; name: string } | { kind: "create_document"; notebook: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "move_document"; notebook: string; id: string; revision: string; folder: string } | { kind: "update_document"; notebook: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "read"; id: string } | { kind: "create"; notebook: string; folder: string; title: string; body: string } | { kind: "save"; id: string; revision: string; body: string } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
 
 export type OAuthConfig = {
 	domain: string,

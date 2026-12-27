@@ -3,7 +3,7 @@ import { Notice } from "../ui/feedback";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Component } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { PanelLeft, Plus, Search, X } from "lucide-react";
 import type { TabMetadata } from "@beam/plugin-sdk";
 import { commands, type LauncherShortcuts, type PluginBundle, type PluginNotification, type TabTransfer } from "../bindings";
 import { errorMessage } from "../preferences-client";
@@ -14,6 +14,8 @@ import PluginView from "./PluginView";
 import type { EditorTab, TransferPayload } from "./editorTransfer";
 import type { PluginSession } from "./runtime";
 import type { ActivePluginTarget } from "./usePluginSession";
+import { NotebookIndex } from "./notebook";
+import { NotebookExplorer } from "./NotebookExplorer";
 import "./editorWindow.css";
 
 interface Page {
@@ -34,14 +36,19 @@ interface State {
   error?: string;
   revision: number;
   closing: boolean;
+  sideOpen: boolean;
+  showFilesOverlay: boolean;
   prompt?: { page: Page; decide: (choice: "save" | "discard" | "cancel") => void };
 }
 
 const label = (page: Page) => page.meta?.title.trim() || page.fallback;
 const native = getCurrentWebviewWindow();
+// Reserve 160px for the tree, 520px for the editor and 360px for the optional chat.
+const compactEditor = window.matchMedia("(width < 680px)");
+const compactChat = window.matchMedia("(width < 1040px)");
 
 export default class EditorWindow extends Component<{ launcherShortcuts: LauncherShortcuts }, State> {
-  state: State = { tabs: [], revision: 0, closing: false };
+  state: State = { tabs: [], revision: 0, closing: false, sideOpen: false, showFilesOverlay: false };
   private next = 0;
   private bundle?: PluginBundle;
   private listeners: Promise<() => void>[] = [];
@@ -49,6 +56,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
 
   componentDidMount() {
     window.addEventListener("keydown", this.keyDown, true);
+    for (const query of [compactEditor, compactChat]) query.addEventListener("change", this.closeFilesOverlay);
     this.listeners = [
       native.listen<boolean>("beam://editor-close", ({ payload }) => {
         void this.close(payload ? this.state.picker ?? this.state.active : undefined);
@@ -63,6 +71,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
 
   componentWillUnmount() {
     window.removeEventListener("keydown", this.keyDown, true);
+    for (const query of [compactEditor, compactChat]) query.removeEventListener("change", this.closeFilesOverlay);
     for (const stop of this.listeners) void stop.then(unlisten => unlisten());
   }
 
@@ -111,7 +120,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         await commands.finishPluginTab(request.token, null);
         return;
       }
-      this.add("tab", undefined, request, payload);
+      this.add("tab", { request, payload });
     } catch (reason) {
       await commands.finishPluginTab(request.token, errorMessage(reason)).catch(this.report);
     }
@@ -132,7 +141,29 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     this.setState({ active: page, picker: undefined, error: undefined });
   }
 
-  private add(kind: "tab" | "picker", documentId?: string, request?: TabTransfer, payload?: TransferPayload) {
+  private closeFilesOverlay = () => this.setState({ showFilesOverlay: false });
+
+  private sideChanged = (sideOpen: boolean) => this.setState({ sideOpen, showFilesOverlay: false });
+
+  private get compact() {
+    return this.state.sideOpen ? compactChat.matches : compactEditor.matches;
+  }
+
+  private toggleFiles = () => {
+    const index = this.state.active?.mount.index;
+    if (!index) return;
+    if (this.compact) {
+      this.setState(s => ({ showFilesOverlay: !s.showFilesOverlay }));
+      return;
+    }
+    index.collapsed = !index.collapsed;
+    localStorage.setItem(index.key + ":collapsed", String(index.collapsed));
+    this.forceUpdate();
+  };
+
+  private add(kind: "tab" | "picker", { documentId, request, payload, folder }: {
+    documentId?: string; request?: TabTransfer; payload?: TransferPayload; folder?: string;
+  } = {}) {
     const bundle = this.bundle;
     if (!request && !bundle?.presentation) return;
     if (documentId) {
@@ -143,9 +174,15 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const commandId = request?.commandId ?? (picker || documentId
       ? bundle!.presentation!.openTabCommand : bundle!.presentation!.newTabCommand);
     const key = ++this.next;
+    const pluginId = request?.pluginId ?? bundle!.plugin_id;
+    const revision = request?.revision ?? bundle!.revision;
+    const notebook = request ? payload?.tab.notebook : this.state.active?.mount.index?.notebook;
+    const index = notebook && !picker ? this.state.tabs.find(t => t.target.pluginId === pluginId &&
+      t.mount.revision === revision && t.mount.index?.notebook === notebook)?.mount.index
+      ?? new NotebookIndex(pluginId, revision, notebook) : undefined;
     const mount: EditorTab = {
       presentation: kind,
-      revision: request?.revision ?? bundle!.revision,
+      revision, index,
       documentId: documentId ?? payload?.tab.documentId,
       openDocuments: picker ? this.state.tabs.flatMap(t => t.meta?.documentId ? [t.meta.documentId] : []) : undefined,
       snapshot: payload?.snapshot,
@@ -155,13 +192,16 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       onAction: (action, id) => {
         if (this.closing || (this.state.picker ?? this.state.active) !== page) return;
         if (action === "tabs.close") void this.close(page);
-        else if (action === "tabs.create" || id) this.add("tab", id);
+        else if (action === "tabs.create" || id) this.add("tab", { documentId: id });
       },
       onReady: (session, meta, loaded) => {
         if (payload?.tab.panel && !meta?.panel) return this.fail(page, t("The command did not return a chat panel."));
         if (!picker && !meta) return this.fail(page, t("The editor did not return a document."));
         if (!page.session && mount.documentId && meta?.documentId !== mount.documentId) {
           return this.fail(page, t("The document changed while opening."));
+        }
+        if (index && (!loaded.permissions.includes("notes:folder") || meta?.notebook !== index.notebook)) {
+          return this.fail(page, t("Reconnect your notes folder."));
         }
         this.bundle = loaded;
         page.target.title = loaded.name;
@@ -181,7 +221,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const fallback = this.nextUntitled();
     const page: Page = {
       key, mount, fallback, pending: request?.token, meta: payload?.tab,
-      target: { pluginId: request?.pluginId ?? bundle!.plugin_id, commandId, argument: null,
+      target: { pluginId, commandId, argument: folder === undefined ? null : JSON.stringify({ notebook, folder }),
         title: bundle?.name ?? t("Editor"), icon: bundle?.icon ?? "" },
     };
     if (picker) this.setState({ picker: page });
@@ -261,7 +301,16 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const match = (keys: string) => matchesShortcut(event, keys);
     let run: () => void;
     if (active.meta?.panel && !match("mod+KeyW")) return;
+    if (this.state.showFilesOverlay && !picker && event.key === "Escape" &&
+        !(event.target instanceof Element && event.target.closest("input, [role=menu]"))) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeFilesOverlay();
+      return;
+    }
     if (match("mod+KeyW")) run = () => void this.close(picker ?? active);
+    else if (match("mod+KeyB") && active.mount.index && !picker) run = this.toggleFiles;
+    else if (match("mod+KeyP")) run = () => { if (!picker) this.add("picker"); };
     else if (match("mod+KeyT") || match("mod+KeyN")) run = () => this.add("tab");
     else if (match("control+Tab") || match("control+shift+Tab")) {
       run = () => this.activate(tabs[(tabs.indexOf(active) + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
@@ -275,14 +324,20 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   };
 
   private content(page: Page, active: boolean) {
-    return <PluginView target={page.target} tab={page.mount} active={active} revision={this.state.revision}
+    return <PluginView onSideChat={page.mount.index && page === this.state.active ? this.sideChanged : undefined}
+      target={page.target} tab={page.mount} active={active} revision={this.state.revision}
       summonTick={0} launcherShortcuts={this.props.launcherShortcuts} onPop={() => void this.close(page)} />;
   }
 
   render() {
     const { tabs, active, picker, prompt, closing, error } = this.state;
+    const index = active && !active.stopped && this.bundle?.permissions.includes("notes:folder") ? active.mount.index : undefined;
+    const filesVisible = !!index && (this.compact ? this.state.showFilesOverlay : !index.collapsed);
     return <main className="editor-window">
       {!active?.meta?.panel && <div className="editor-strip" inert={closing || !!picker}>
+        {index && <button className="icon-button editor-files-toggle" aria-label={t("Toggle file sidebar")}
+          title={t("Toggle file sidebar") + " · " + formatShortcut("mod+KeyB")} aria-pressed={filesVisible}
+          onClick={this.toggleFiles}><PanelLeft size={16}/></button>}
         <div role="tablist" aria-label={t("Documents")} className="editor-tabs">
           {tabs.map((page, index) => <div key={page.key} className="editor-tab" data-active={active === page || undefined}>
             <button role="tab" id={"tab-" + page.key} aria-selected={page === active} aria-controls={"page-" + page.key}
@@ -302,15 +357,23 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         </div>
         <button className="icon-button" aria-label={t("New tab")} title={t("New tab · ") + formatShortcut("mod+KeyT")}
           onClick={() => this.add("tab")}><Plus size={17}/></button>
-        <button className="icon-button" aria-label={t("Open document")} title={t("Open document")}
+        <button className="icon-button" aria-label={t("Open document")} title={t("Open document") + " · " + formatShortcut("mod+KeyP")}
           onClick={() => this.add("picker")}><Search size={16}/></button>
       </div>}
       {error && <Notice>{error}<button onClick={() => this.setState({error: undefined})}>{t("Dismiss")}</button></Notice>}
-      {tabs.map(page => <section key={page.key} role={page.meta?.panel ? "region" : "tabpanel"} id={"page-" + page.key}
-        aria-label={page.meta?.panel ? label(page) : undefined} aria-labelledby={page.meta?.panel ? undefined : "tab-" + page.key}
-        className="editor-page" hidden={page !== active} inert={closing || !!picker}>
-        {this.content(page, page === active && !picker && !closing)}
-      </section>)}
+      <div className="editor-workspace" data-files-overlay={this.compact || undefined} data-chat={this.state.sideOpen || undefined}>
+        {index && <NotebookExplorer key={index.key} index={index} visible={filesVisible}
+          active={active?.meta ? active.meta.documentId : active?.mount.documentId}
+          dirty={new Set(tabs.flatMap(p => p.meta?.dirty && p.meta.documentId ? [p.meta.documentId] : []))}
+          disabled={closing || !!picker} open={id => { this.closeFilesOverlay(); this.add("tab", { documentId: id }); }}
+          create={folder => { this.closeFilesOverlay(); this.add("tab", { folder }); }} report={this.report} />}
+        {tabs.map(page => <section key={page.key} role={page.meta?.panel ? "region" : "tabpanel"} id={"page-" + page.key}
+          aria-label={page.meta?.panel ? label(page) : undefined} aria-labelledby={page.meta?.panel ? undefined : "tab-" + page.key}
+          onPointerDownCapture={this.state.showFilesOverlay ? this.closeFilesOverlay : undefined}
+          className="editor-page" hidden={page !== active} inert={closing || !!picker}>
+          {this.content(page, page === active && !picker && !closing)}
+        </section>)}
+      </div>
       {picker && <div className="editor-shade" onMouseDown={e => { if (e.target === e.currentTarget) this.remove(picker); }}>
         <section role="dialog" aria-modal aria-label={t("Open document")} className="editor-picker">
           {this.content(picker, true)}

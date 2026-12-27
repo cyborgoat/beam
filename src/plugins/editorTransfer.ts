@@ -53,7 +53,7 @@ export function restorePosition(root: HTMLElement, position: EditorPosition) {
 export function useDetach(
   enabled: boolean, panel: boolean, bundle: PluginBundle | null, session: RefObject<PluginSession | null>,
   root: RefObject<HTMLElement | null>, onTransferred: () => void, setError: (message: string) => void,
-  drafts: Drafts,
+  drafts: Drafts, openInWindow = false,
 ) {
   const attempted = useRef(false);
   const busy = useRef(false);
@@ -79,7 +79,7 @@ export function useDetach(
       const { snapshot, tab } = await source.checkpoint(true);
       if (!tab || snapshot === undefined || source !== session.current) throw new Error(t("This editor has changed."));
       const moved = await commands.openPluginTab(source.pluginId, source.commandId, bundle.revision,
-        JSON.stringify({ snapshot, tab, position, draft } satisfies TransferPayload), automatic);
+        JSON.stringify({ snapshot, tab, position, draft } satisfies TransferPayload), automatic && !openInWindow);
       if (moved && source === session.current) {
         onTransferred();
         return;
@@ -94,14 +94,14 @@ export function useDetach(
       if (root.current && position) restorePosition(root.current, position);
       else root.current?.querySelector<HTMLElement>("textarea,input")?.focus();
     });
-  }, [enabled, panel, bundle, session, root, onTransferred, setError, drafts]);
+  }, [enabled, panel, bundle, session, root, onTransferred, setError, drafts, openInWindow]);
 
   useLayoutEffect(() => {
     if (!enabled) attempted.current = false;
     else if (!attempted.current) {
       attempted.current = true;
-      if (!panel && bundle?.window_open) void detach(true);
+      if (!panel && (openInWindow || bundle?.window_open)) void detach(true);
     }
-  }, [enabled, panel, bundle, detach]);
+  }, [enabled, panel, bundle, detach, openInWindow]);
   return { moving, detach, lastField };
 }

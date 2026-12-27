@@ -66,7 +66,7 @@ Click the padlock beside **Actions** to keep the window on screen. Click it agai
 
 ## Can I keep an editor open while searching?
 
-Choose **Pop Out** in a supported plugin. Beam opens a separate window that stays visible while you search or switch applications. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
+Some plugins open documents in a separate window automatically. For inline editors, choose **Pop Out**. In folder-backed editors, click the lock at the bottom right to keep the editor above other windows. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
 
 ## Why does Beam AI report HTTP 301?
 

@@ -454,22 +454,22 @@ pub async fn finish_plugin_tab(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_chat_always_on_top(window: WebviewWindow, pinned: bool) -> Result<(), String> {
-    if window.label().strip_prefix(PREFIX) != Some(AI_ID) {
-        return Err("Only the Beam AI window can change its level.".into());
+pub async fn set_editor_always_on_top(window: WebviewWindow, pinned: bool) -> Result<(), String> {
+    if !window.label().starts_with(PREFIX) {
+        return Err("Not an editor window.".into());
     }
+    // Only the detached AI window can own the auxiliary macOS chat panel.
     #[cfg(target_os = "macos")]
-    {
-        on_editor_thread(window, move |window| {
+    if window.label().strip_prefix(PREFIX) == Some(AI_ID) {
+        return on_editor_thread(window, move |window| {
             let ptr = window.ns_window().map_err(error_message)?;
             // SAFETY: The editor owns the NSWindow throughout this main-thread callback.
             let owner = unsafe { &*ptr.cast::<objc2_app_kit::NSWindow>() };
             chat_panel::set_always_on_top(owner, pinned);
             Ok(())
         })
-        .await
+        .await;
     }
-    #[cfg(not(target_os = "macos"))]
     window.set_always_on_top(pinned).map_err(error_message)
 }
 

@@ -1,6 +1,6 @@
 import { t } from "../i18n.ts";
 import { RowMenu } from "../ui/RowMenu";
-import { ChatWindowLock, PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
+import { EditorWindowLock, PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
 import { mergeDocuments, type DataChange } from "../ai/dataChanges";
 import { SideChat } from "../ai/SideChat";
@@ -117,8 +117,14 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
     };
   }, []);
-  const { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
+  const { sessionRef, view: currentView, windowView, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
     usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden, onDataChange);
+  const [inlineFallback, setInlineFallback] = useState(false);
+  const openInWindow = !!windowView;
+  useLayoutEffect(() => {
+    if (!openInWindow) setInlineFallback(false);
+  }, [openInWindow]);
+  const view = inlineFallback && windowView ? windowView : currentView;
 
   const formDirty = useCallback(() => view?.kind === "form" &&
     (view.dirty || !!contentRef.current?.querySelector(".ext-form[data-edited]")), [view]);
@@ -137,8 +143,13 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const inlineChat = panel && !tab && !setupRequired;
   const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
   const popOutLabel = panel ? t("Open in Separate Window") : t("Pop Out");
-  const detachable = showPopOut && !(panel && view.stopAction);
+  const detachable = openInWindow || (showPopOut && !(panel && view.stopAction));
   function finishTransfer() {
+    // Keep the launcher worker and its side conversation alive after the handoff.
+    if (openInWindow && side !== "new") {
+      sessionRef.current?.dispatch({ type: "action", actionId: "transferred" });
+      return;
+    }
     if (inlineChat && target.pluginId === AI_CHAT_ID && view.sessions) {
       drafts.delete(view.sessions.activeId);
       if (drafts.size || view.sessions.items.some(item => item.busy)) {
@@ -148,7 +159,12 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     }
     (onTransferred ?? onPop)();
   }
-  const { detach, moving, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, finishTransfer, setError, drafts);
+  const { detach, moving: transferring, lastField } = useDetach(detachable, panel, bundle, sessionRef, contentRef, finishTransfer,
+    message => {
+      if (openInWindow) setInlineFallback(true);
+      setError(message);
+    }, drafts, openInWindow);
+  const moving = transferring || (openInWindow && !inlineFallback);
   useLayoutEffect(() => {
     if (tab && stopped) tab.onFailure(error);
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
@@ -493,6 +509,9 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   });
 
   const documentForm = view?.kind === "form" && view.layout === "document";
+  const documentToolbar = documentForm || view?.kind === "detail" ? view.toolbar : undefined;
+  // Keep the primary shortcut active without repeating a toolbar button in the footer.
+  const footerPrimary = activePrimaryAction && !documentToolbar?.some(action => action.id === activePrimaryAction.action.id);
   const statusBadge = view?.kind === "form" ? view.statusBadge : undefined;
   const StatusIcon = statusBadge?.icon && resolveIconGlyph(statusBadge.icon);
   const badgeIcon = view?.badge?.icon ?? bundle?.icon ?? target.icon;
@@ -529,8 +548,8 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={sideBusy && !sideOpen} onClick={toggleSide} />;
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
-  const lockButton = tab && panel && target.pluginId === AI_CHAT_ID
-    ? <ChatWindowLock report={setError}/>
+  const lockButton = tab?.presentation === "tab" && ((panel && target.pluginId === AI_CHAT_ID) || (tab.index && active))
+    ? <EditorWindowLock pluginId={target.pluginId} report={setError}/>
     : windowLock && <WindowLock {...windowLock} />;
   const actionsLabel = chat ? t("Chat actions") : t("Actions");
   const actionsTrigger = (
@@ -630,7 +649,6 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
           </button>
         )}
         {list?.headerActions?.map(action => <InlineAction key={action.id} action={action} run={dispatchAction} />)}
-        {askButton}
         {beamChat && <ChatTools sessions={chatSessions} dispatch={dispatch}/>}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
           <Select label={t("Connection profile")} options={bundle.connection_profiles} value={bundle.connection_profiles[0]}
@@ -651,7 +669,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
         {!beamChat && chatSessions && <History sessions={chatSessions} dispatch={dispatch} anchor={actionsTriggerRef}
           inlineDrafts={inlineChat ? drafts : undefined}
           open={actionMenu === "history"} onClose={closeActions} />}
-        {documentForm && view.toolbar?.map(action => {
+        {documentToolbar?.map(action => {
           const Icon = action.icon && resolveIconGlyph(action.icon);
           return <button key={action.id} type="button" className="toolbar-button ext-document-action"
             onClick={() => dispatchAction(action)}>
@@ -659,6 +677,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
             {action.label}
           </button>;
         })}
+        {askButton}
       </div>}
 
       <RowMenu generation={view && hasSelectableRows(view) ? generation + ":" + screen : undefined}
@@ -782,7 +801,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
           </div>
           {grip}
           <div className="footer-actions">
-            {activePrimaryAction && (
+            {footerPrimary && (
               <button
                 type="button"
                 className="open-button"
@@ -804,7 +823,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
                 </button>
               </>
             )}
-            {activePrimaryAction && <span className="footer-divider" aria-hidden="true" />}
+            {footerPrimary && <span className="footer-divider" aria-hidden="true" />}
             {actionsTrigger}
             {lockButton}
           </div>

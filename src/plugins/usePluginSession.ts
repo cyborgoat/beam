@@ -30,6 +30,7 @@ export function usePluginSession(
 
   const [runs, setRuns] = useState(() => new Map<string, ToolRun>());
   const [view, setView] = useState<PluginView | null>(null);
+  const [windowView, setWindowView] = useState<PluginView | null>(null);
   const [bundle, setBundle] = useState<PluginBundle | null>(null);
   const [stopped, setStopped] = useState(false);
   const [error, setError] = useState("");
@@ -37,7 +38,9 @@ export function usePluginSession(
   const [acknowledgedEvent, setAcknowledgedEvent] = useState(0);
 
   useEffect(() => {
+    let canOpenWindow = false;
     setView(null);
+    setWindowView(null);
     setError("");
     setBundle(null);
     setAcknowledgedEvent(0);
@@ -45,11 +48,15 @@ export function usePluginSession(
       onLoading() {
         setStopped(false);
         setView(null);
+        setWindowView(null);
         setError("");
         setAcknowledgedEvent(0);
         setGeneration((value) => value + 1);
       },
-      onLoaded: setBundle,
+      onLoaded(bundle) {
+        canOpenWindow = !!bundle.presentation && !tab && !sideContext;
+        setBundle(bundle);
+      },
       onDataChange,
       onToolRun(chatId, run) {
         setRuns(previous => {
@@ -61,7 +68,13 @@ export function usePluginSession(
       },
       onRender(nextView, eventId) {
         if (eventId !== undefined) setAcknowledgedEvent(eventId);
-        setView(nextView);
+        // The worker checkpoints the new document while the launcher keeps its current list.
+        if (canOpenWindow && nextView.tab?.openInWindow) {
+          setWindowView(nextView);
+        } else {
+          setWindowView(null);
+          setView(nextView);
+        }
         setError("");
       },
       onError(message, fatal, eventId) {
@@ -71,6 +84,7 @@ export function usePluginSession(
           setStopped(true);
         } else if (fatal) {
           setView(null);
+          setWindowView(null);
           setGeneration((value) => value + 1);
         }
       },
@@ -106,18 +120,18 @@ export function usePluginSession(
   // A suspended WebView can miss notifications. Reconcile silently on resume
   // without treating an unchanged snapshot as an AI edit in the UI.
   useEffect(() => {
-    if (!bundle?.tools && !bundle?.has_widgets) return;
+    if (tab?.index || (!bundle?.tools && !bundle?.has_widgets)) return;
     const resume = () => {
       if (!document.hidden) sessionRef.current?.dispatch({ type: "agent_data_change", documents: {} });
     };
     document.addEventListener("visibilitychange", resume);
     return () => document.removeEventListener("visibilitychange", resume);
-  }, [bundle?.tools, bundle?.has_widgets]);
+  }, [bundle?.tools, bundle?.has_widgets, tab]);
 
   // Private views lock immediately on hide, before the launcher's session timeout.
   useLayoutEffect(() => {
     const session = sessionRef.current;
-    if (!session || tab || !view?.sensitiveSession) return;
+    if (!session || tab || !(view?.sensitiveSession || windowView?.sensitiveSession)) return;
     const idleMs = 5 * 60_000;
     let deadline = Date.now() + idleMs;
     let ended = false;
@@ -127,6 +141,7 @@ export function usePluginSession(
       ended = true;
       session?.terminate();
       setView(null);
+      setWindowView(null);
       if (onLock) onLock();
       else onPopRef.current();
     }
@@ -158,9 +173,9 @@ export function usePluginSession(
       for (const event of events) window.removeEventListener(event, activity, true);
       window.removeEventListener("focus", onFocus);
     };
-  }, [view?.sensitiveSession, tab, generation, onLock, hidden]);
+  }, [view?.sensitiveSession, windowView?.sensitiveSession, tab, generation, onLock, hidden]);
 
   const toolRun = view?.kind === "chat" && view.stopAction
     ? runs.get(view.sessions?.activeId ?? view.navigationKey ?? "") : undefined;
-  return { sessionRef, view, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun };
+  return { sessionRef, view, windowView, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun };
 }

@@ -69,9 +69,12 @@ Open the plugin’s **Settings** tab to grant or revoke access. Recheck this per
 
 ## Edit in a separate window
 
-In a supported editor, choose **Pop Out** or press **Command+Shift+Enter** on Mac or **Ctrl+Shift+Enter** on Windows. The window stays open while you use Beam for another search.
+Some plugins open documents directly in a separate window. For inline editors, choose **Pop Out** or press **Command+Shift+Enter** on Mac or **Ctrl+Shift+Enter** on Windows. The window stays open while you use Beam for another search.
 
-- Click **+** to create a tab or the magnifying glass to open a saved document.
+- In supported Markdown editors, use **Files** or ⌘B (Windows Ctrl+B) to toggle the file tree. Click a file to open its tab. Right-click a folder to create a note or subgroup. Drag a file to a folder or the sidebar header to move the saved file immediately. Unsaved edits stay in the tab.
+
+- Click **+** to create a tab or the magnifying glass to open a saved document. **⌘P** on Mac or **Ctrl+P** on Windows also opens the document picker.
+- In folder-backed editors, click the lock in the bottom-right corner to keep the window above other apps. Click again to unpin it. When Beam AI needs more room, the file sidebar closes temporarily. Its toggle stays in the tab strip.
 - Click a tab to switch documents. Opening the same document twice selects the existing tab.
 - Move or resize the window as needed. Beam remembers its position and size.
 

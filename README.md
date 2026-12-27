@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second file search tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.1](docs/releases.md#beam-021)** · Paste a screenshot into Beam AI and ask a vision model about it. Turn on Web Search for a conversation, follow cited sources and read diagrams, equations and highlighted code directly in chat.
+**New in [Beam 0.2.2](docs/releases.md#beam-022)** · Browse folders in supported Markdown editors, move notes between groups and switch between writing and preview. Zoom Mermaid diagrams with a trackpad pinch or Ctrl+scroll.
 
 ## What can I do with Beam?
 

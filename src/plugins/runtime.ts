@@ -14,6 +14,7 @@ import type {
 import { commands, type PluginBundle, type PluginPermission } from "../bindings";
 import { errorMessage } from "../preferences-client";
 
+import type { NotebookIndex } from "./notebook";
 import { SandboxWorker } from "./sandbox";
 
 export interface TabMount {
@@ -21,6 +22,7 @@ export interface TabMount {
   revision: number;
   documentId?: string;
   openDocuments?: string[];
+  index?: NotebookIndex;
   snapshot?: string;
   onAction: (action: "tabs.open" | "tabs.create" | "tabs.close", documentId?: string) => void;
 }
@@ -131,14 +133,18 @@ export class PluginSession {
       // mount is included in that read. Later events queue behind it in the SDK.
       const notes = this.permissions.has("notes:folder");
       if (!this.settings && (bundle.tools || bundle.has_widgets || notes)) {
-        this.changes = watchChanges(this.pluginId, bundle.revision, change => {
+        const receive = (change: DataChange) => {
           const documents = mergeDocuments(this.pendingDocuments?.documents, change.documents);
           const eventId = this.dispatch({ type: "agent_data_change", documents,
             affectedIds: change.affectedIds, changeType: change.changeType });
           if (eventId === undefined) return;
           this.pendingDocuments = { documents, eventId };
           this.callbacks.onDataChange?.(change, eventId);
-        }, notes ? () => this.dispatch({ type: "notes_change" }) : undefined);
+        };
+        const changed = () => this.dispatch({ type: "notes_change" });
+        this.changes = notes && this.tab?.index
+          ? this.tab.index.watch(receive, changed)
+          : watchChanges(this.pluginId, bundle.revision, receive, notes ? changed : undefined);
         await this.changes.ready;
         if (this.disposed || request !== this.request) return;
       }
@@ -356,6 +362,7 @@ export class PluginSession {
         snapshot: this.tab?.snapshot,
         capabilities: [
           ...standardCapabilities,
+          ...(this.permissions.has("notes:folder") ? ["notebookExplorer"] : []),
           ...(this.broker ? ["agent"] : []),
           ...(!this.tab && !this.settings ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
           ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : []),
@@ -486,8 +493,15 @@ export class PluginSession {
           break;
         case "notes.request": {
           const request = JSON.parse(String(args.request));
+          const index = this.tab?.index;
+          if (index && request.kind === "search" && request.query === "" && !request.refresh) {
+            result = await index.read();
+            break;
+          }
           const response = commands.pluginNotes(this.pluginId, revision, request);
-          result = await (["search", "read", "read_document", "open"].includes(request.kind) ? response : this.trackWrite(response));
+          const writing = !["search", "read", "read_document", "open"].includes(request.kind);
+          result = await (writing ? this.trackWrite(response) : response);
+          if (writing || request.refresh) index?.invalidate();
           break;
         }
         case "search.items":

@@ -67,10 +67,14 @@ export interface PluginPresentation {
 }
 
 export interface TabMetadata {
+  /** Open an inline editor or document preview in the plugin window, creating it if necessary. */
+  openInWindow?: boolean;
   /** A single detached chat panel owns its own sessions. Requires a stable documentId. */
   panel?: boolean;
   title: string;
   documentId?: string;
+  /** Opt in to the notes:folder explorer. Use the notebook token from notes.search(). */
+  notebook?: string;
   dirty: boolean;
 }
 
@@ -376,6 +380,8 @@ export interface FormView extends ViewLayout {
   editor?: boolean;
   /** Document uses a destination selector. Composer keeps extra form fields below the body. */
   layout?: "document" | "composer";
+  /** Group Markdown metadata below the title and show document counts and save status. */
+  markdownDocument?: boolean;
   dirty?: boolean;
   notice?: string;
   toolbar?: ActionItem[];
@@ -426,6 +432,7 @@ export interface DetailView extends ViewLayout {
   metadata: DetailMetadataItem[];
   metadataStyle?: "inline";
   attachments?: DetailAttachment[];
+  toolbar?: ActionItem[];
   primaryAction?: ActionItem;
   actions?: ActionItem[];
 }

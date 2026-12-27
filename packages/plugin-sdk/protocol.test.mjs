@@ -206,6 +206,20 @@ test("tab metadata and state transfer messages are bounded and typed", () => {
   const view = { kind: "detail", title: "Fixture", metadata: [], body: "Text" };
   const tab = { title: "Draft", documentId: "doc-a", dirty: true };
   assert.ok(render({ ...view, tab }));
+  assert.ok(render({ ...view, toolbar: [{ id: "edit", label: "Edit" }] }));
+  assert.equal(render({ ...view, toolbar: [{ label: "Edit" }] }), false);
+  assert.equal(render({ ...view, tab: { ...tab, notebook: "book" } }), true);
+  assert.equal(render({ ...view, tab: { ...tab, notebook: "" } }), false);
+  assert.equal(render({ ...view, tab: { ...tab, notebook: 1 } }), false);
+  const auto = { ...tab, openInWindow: true };
+  const editor = { kind: "form", title: "Fixture", editor: true, layout: "document", tab: auto,
+    markdownDocument: true, submitLabel: "Save", submitActionId: "save", fields: [] };
+  assert.ok(render({ ...view, tab: auto }));
+  assert.ok(render(editor));
+  assert.equal(render({ ...editor, editor: false }), false);
+  assert.equal(render({ ...editor, layout: "composer" }), false);
+  assert.equal(render({ ...editor, markdownDocument: "yes" }), false);
+  assert.equal(render({ ...view, tab: { ...tab, openInWindow: "yes" } }), false);
   const panel = { kind: "chat", title: "Chat", messages: [], tab: { ...tab, panel: true } };
   assert.ok(render(panel));
   assert.ok(render({ ...panel, setupRequired: true }));

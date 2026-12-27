@@ -278,7 +278,10 @@ function view(v: unknown): boolean {
     !optional(v.sensitiveSession, s => typeof s === "boolean") ||
     !optional(v.preferredHeight, validHeight) ||
     !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&
+      optional(t.openInWindow, flag => typeof flag === "boolean" && (!flag || v.kind === "detail" ||
+        (v.kind === "form" && v.editor === true))) &&
       optional(t.panel, flag => typeof flag === "boolean" && (!flag || (v.kind === "chat" && !!t.documentId))) &&
+      optional(t.notebook, key => !t.panel && typeof key === "string" && !!key && key.length <= 256) &&
       optional(t.documentId, id => typeof id === "string" && !!id && id.length <= 1024)) ||
     !strings(v, "title", "subtitle", "navigationKey", "aiPlaceholder") ||
     !optional(v.controls, a => array(a, c => tool(c) ||
@@ -363,6 +366,7 @@ function view(v: unknown): boolean {
         optional(v.dirty, b => typeof b === "boolean") &&
         optional(v.editor, b => typeof b === "boolean") &&
         optional(v.layout, validLayout) &&
+        optional(v.markdownDocument, flag => typeof flag === "boolean" && (!flag || v.layout === "document")) &&
         strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
         optional(v.outputs, rows => array(rows, r => object(r) && option(r) &&
           optional(r.action, validAction) && optional(r.highlighted, h => typeof h === "boolean"))) &&
@@ -383,6 +387,7 @@ function view(v: unknown): boolean {
       return (
         text(v.title) &&
         rich(v) &&
+        optional(v.toolbar, a => array(a, validAction)) &&
         optional(v.metadataStyle, style => style === "inline") &&
         optional(v.composition, c => object(c) && (c.kind === "inspector" || c.kind === "centered") &&
           text(c.icon) && strings(c, "footnote") && optional(c.actions, a => array(a, validAction))) &&

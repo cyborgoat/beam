@@ -8,10 +8,11 @@ import { errorMessage } from "../preferences-client";
 import { Button } from "../ui/controls";
 import type { ActivePluginTarget } from "./usePluginSession";
 
-export function ChatWindowLock({ report }: { report: (message: string) => void }) {
-  const pin = usePluginPin(AI_CHAT_ID, report);
+export function EditorWindowLock({ pluginId, report }: { pluginId: string; report: (message: string) => void }) {
+  // Chat shares its launcher preference. Pinning a document window leaves its launcher list independent.
+  const pin = usePluginPin(pluginId === AI_CHAT_ID ? pluginId : "editor:" + pluginId, report);
   useLayoutEffect(() => {
-    void commands.setChatAlwaysOnTop(pin.keepVisible).catch(reason => report(errorMessage(reason)));
+    void commands.setEditorAlwaysOnTop(pin.keepVisible).catch(reason => report(errorMessage(reason)));
   }, [pin.keepVisible, report]);
   return <WindowLock {...pin} expanded/>;
 }

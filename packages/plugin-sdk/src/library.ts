@@ -4,6 +4,7 @@ export interface NoteItem {
   id: string;
   path: string;
   modified: number;
+  revision?: string | null;
   tags?: string[];
   metadataError?: string | null;
   problem: string | null;
@@ -61,6 +62,8 @@ export function notesApi(choose: () => Promise<boolean>, send: (request: string)
       request<string>({ kind: "create_folder", notebook, parent, name }),
     createDocument: (input: MarkdownInput, header = "") =>
       request<string>({ ...input, kind: "create_document", header }),
+    moveDocument: (notebook: string, id: string, revision: string, folder: string) =>
+      request<string>({ kind: "move_document", notebook, id, revision, folder }),
     updateDocument: (id: string, revision: string, input: MarkdownInput) =>
       request<string>({ ...input, kind: "update_document", id, revision }),
     read: (id: string) => request<NoteDocument>({ kind: "read", id }),
