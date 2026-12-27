@@ -31,6 +31,8 @@ On macOS the non-activating `NSPanel` uses `NSFloatingWindowLevel` to leave inpu
 
 ### Platform integration
 
+The launcher uses the [shared SVG mark](../src/ui/beam-mark.svg) as a CSS mask. The [icon generator](../scripts/build-icons.mjs) renders the desktop, macOS menu bar and website assets from that same source. Builds use the checked-in exports.
+
 - **macOS** uses accessory mode and `trayTemplate@2x.png`. Development binaries set the Dock PNG via `setApplicationIconImage` when Settings opens. Scan `/Applications`, `/System/Applications`, `/System/Library/CoreServices/Applications` and `~/Applications`.
 - **Windows** uses the common and per-user Start Menu folders plus separately saved application folders. [Discovery](../src-tauri/src/core/indexer/windows_apps/native.rs) also reads App Paths and installation records from both registry views for the current user and machine. It checks local executable paths, including secondary drives, and can match a unique product executable in the installation directory or its `bin` subfolder. It never uses uninstall commands. All sources share maintenance filtering and deduplication by target and arguments, with Start Menu shortcuts preferred.
 - **Both** put Open Beam first in the tray. Tray and About check GitHub Releases and link to [downloads](https://beam.x21labs.com/#download) for updates. Settings shows live index counts. Rust validates paths against scope and index before Tauri delegates Open and Reveal to the OS.

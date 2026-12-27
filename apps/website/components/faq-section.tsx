@@ -18,6 +18,7 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
       question: t("Why do I see a security warning when installing Beam?"),
       answer: t("Beam is still in development. Apple hasn’t notarized the Mac app, and the Windows installer is unsigned. Only continue if you trust the download source. Stop if the warning mentions malware or a damaged file."),
       guide: installGuidePath,
+      linkText: t("See installation steps"),
     },
     {
       question: t("Can I skip the first-run tour?"),
@@ -35,11 +36,13 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
       question: t("Do I need an AI account to use Beam?"),
       answer: t("No. Beam works without an AI account. To use Beam AI, connect a local or hosted OpenAI-compatible model in Settings → Beam AI. Your provider may charge for test prompts and chat messages."),
       guide: "/docs/ai-chat",
+      linkText: t("Read the Beam AI guide"),
     },
     {
       question: t("Which webpages can Beam AI read?"),
       answer: t("Beam reads up to five public HTTPS links in each message. It can’t access content behind a login. Beam asks before following a link from a page it has read."),
       guide: "/docs/ai-chat#read-webpages",
+      linkText: t("Read the Beam AI guide"),
     },
     {
       question: t("What comes with Beam?"),
@@ -49,10 +52,17 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
       question: t("What can Beam AI see or change?"),
       answer: t("Your model receives your messages, pasted URLs, attached files and text from pages you share. Beam saves snapshots with the chat and resends them on follow-ups. Installing a plugin tagged Beam AI enables tool calls unless you turned them off. Enabled tools can share private data with the model. You review proposed changes before Beam applies them."),
       guide: "/docs/ai-chat#what-your-provider-receives",
+      linkText: t("Read the Beam AI guide"),
     },
     {
       question: t("What does Beam search on my computer?"),
       answer: t("Beam finds installed apps automatically. Beam searches file and folder names and paths. Document contents stay out of the search index. Choose folders and file types in Settings → Search Scope."),
+    },
+    {
+      question: t("What if a search fails?"),
+      answer: t("Choose Retry to repeat the search with the same words and filters. If there’s no selectable result, press Enter to retry."),
+      guide: guidePath + "#why-is-a-file-missing",
+      linkText: t("File search guide"),
     },
     {
       question: t("Can I turn off search history?"),
@@ -85,7 +95,7 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
         </p>
       </div>
       <div className="faq-list">
-        {faqs.map(({ question, answer, guide }) => (
+        {faqs.map(({ question, answer, guide, linkText }) => (
           <details key={question} className="faq-item">
             <summary className="faq-summary">
               <span>{question}</span>
@@ -93,7 +103,7 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
             </summary>
             <p className="faq-answer">
               {answer}
-              {guide && <> <a href={guide} className="underline underline-offset-4">{guide === installGuidePath ? t("See installation steps") : t("Read the Beam AI guide")}</a>{t(".")}</>}
+              {guide && <> <a href={guide} className="underline underline-offset-4">{linkText}</a>{t(".")}</>}
             </p>
           </details>
         ))}

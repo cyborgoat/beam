@@ -18,7 +18,7 @@ export function HeroShowcase({ locale = "en" }: LanguageProps) {
         playsInline
         preload="metadata"
         poster="/launcher/beam-demo-poster.webp"
-        aria-label={t("Beam AI creates a list and two tasks after approval. Open the list from chat, show its desktop widget and complete a task. The list updates when reopened.")}
+        aria-label={t("A search for “brief ext:pdf” finds two PDFs. The user previews both pages of the trail guide and chooses Copy Path in Actions.")}
       >
         <source src="/launcher/beam-demo.webm" type="video/webm" />
         <source src="/launcher/beam-demo.mp4" type="video/mp4" />

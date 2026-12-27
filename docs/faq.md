@@ -48,6 +48,14 @@ A plugin with **Keep on screen** enabled stays in the Space where you opened it.
 
 Look for Beam in the menu bar or system tray. If it isn’t there, launch Beam from your applications. If **Open Beam** works from the menu, [record a different shortcut](configuration.md#change-a-shortcut) and try again.
 
+## Can I retry a failed search?
+
+Choose **Retry** to run the same search again with your filters and scope intact. If nothing is selectable, **Enter** also retries. If the search succeeds but a file is missing, [check which folders and file types Beam searches](file-search.md#why-is-a-file-missing).
+
+## Why is Preview missing from Actions?
+
+Beam offers **Preview** for files it can try to show, including PDFs, common images and text. For videos and other unsupported formats, **Shift+Space** explains how to open the file. Press **Enter** to use its default app. See [preview limits](file-search.md#preview-a-file).
+
 ## What if a plugin and an app have the same name?
 
 In **All**, an exact plugin name or alternate name puts its main command ahead of the app. Explicit shortcuts still take priority. Use **Apps** to find just the application. Shorter searches follow the usual ranking.

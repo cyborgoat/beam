@@ -23,12 +23,14 @@
   <a href="https://beam.x21labs.com/launcher/beam-demo.mp4">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="apps/website/public/launcher/beam-demo-poster.webp">
-      <img src="docs/media/beam-demo.gif" width="800" alt="Beam AI creates a list after approval. The user opens it from chat, checks off a task in a desktop widget and reopens the list to see the change.">
+      <img src="docs/media/beam-demo.gif" width="800" alt="Beam filters a search for brief to two PDFs. The user previews both pages of the trail guide and copies its path from Actions.">
     </picture>
   </a>
 </p>
 
-<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
+<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second file search tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
+
+**New in [Beam 0.2.0](docs/releases.md#beam-020)** · Look for the tangerine app icon and the matching symbol in search. Retry a failed search with your filters intact, and see which files you can preview directly in Beam.
 
 ## What can I do with Beam?
 
@@ -115,7 +117,7 @@ On Windows, Beam finds registered apps across local drives. If an app is missing
 
 - [Pin a favorite](docs/using-beam.md#pin-a-favorite) to see it when search is empty.
 - [Combine filters](docs/file-search.md#filter-your-results) to narrow a search. Try `type:image modified:today`.
-- [Preview a file](docs/file-search.md#preview-a-file) with **Shift+Space**. Press **Esc** to return or **Enter** to open it.
+- [Preview a supported file](docs/file-search.md#preview-a-file) with **Shift+Space**. Press **Esc** to return or **Enter** to open it. For videos, **Enter** opens your default player.
 
 ## Downloadable plugins
 

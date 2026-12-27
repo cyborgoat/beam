@@ -15,7 +15,9 @@ This spec describes `main`. See [release notes](releases.md#release-notes) for s
 
 ## Design tokens
 
-Use the five-ray mark without a dot. The [app icon](../src-tauri/icons/icon.png) uses a dark squircle, the [macOS tray glyph](../src-tauri/icons/trayTemplate@2x.png) uses an alpha mask and the search bar uses a muted mask without a background.
+The [Beam mark](../src/ui/beam-mark.svg) defines the same three 45° beams and right-angle opening for every icon. Keep its 16-pixel silhouette centered on a transparent 22-pixel canvas. The [app icon](../src-tauri/icons/icon.png) uses solid tangerine (`#FF800A`) on charcoal (`#16141C`). Keep both fills flat. The search bar uses the primary text color and macOS tints the [menu bar template](../src-tauri/icons/trayTemplate@2x.png).
+
+After editing the mark, run `node scripts/build-icons.mjs` from the repository root to regenerate the desktop icons, menu bar template and website icons. Refresh the website link preview separately so its launcher and app icon match.
 
 Default to System. Fill primary actions and checked switches with the theme accent. Give active scope pills a soft tint. Use muted rose for destructive actions and errors. Pair index status text with a checkmark, spinner or alert.
 

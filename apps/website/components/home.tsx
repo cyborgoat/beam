@@ -51,7 +51,7 @@ export function Home({ locale = "en" }: LanguageProps) {
     {
       icon: FileText,
       title: t("Preview a file"),
-      description: t("Press Shift+Space to preview a PDF, image, Markdown file or source code. Press Enter to open it in your usual app."),
+      description: t("Press Shift+Space to check a PDF, image or text file. For videos, press Enter to open your default player."),
     },
     {
       icon: Link2,
@@ -83,6 +83,7 @@ export function Home({ locale = "en" }: LanguageProps) {
             publisher: { "@type": "Organization", name: "x21labs", url: "https://www.x21labs.com" },
             image: site + "/beam-icon.png",
             screenshot: [
+              site + "/launcher/beam-demo-poster.webp",
               ...examples.map(({ id }) => site + "/examples/" + id + "-poster.webp"),
               ...aiDemos.map(({ id }) => site + "/ai/" + id + "-poster.webp"),
             ],
@@ -100,13 +101,13 @@ export function Home({ locale = "en" }: LanguageProps) {
         <section aria-labelledby="hero-title" className="hero">
           <div className="hero-intro">
             <p className="hero-kicker">{t("A desktop launcher for macOS and Windows")}</p>
-            <h1 id="hero-title">{t("One shortcut.")}<br /> <span>{t("Right to work.")}</span></h1>
+            <h1 id="hero-title">{t("Find a file.")}<br /> <span>{t("See inside.")}</span></h1>
             <p className="hero-description">
-              {t("Find files, run commands or turn a plan into tasks with Beam AI. Check them off from a desktop widget. Press Option+Space on Mac or Alt+Space on Windows to start.")}
+              {t("Press Option+Space on Mac or Alt+Space on Windows. Type part of a filename, flip through a PDF and copy its path, all from the launcher.")}
             </p>
             <div className="hero-actions">
               <DownloadButton locale={locale} />
-              <a href="#ai" className="watch-ai"><Play size={15} fill="currentColor" aria-hidden="true" /> {t("Watch Beam AI")}</a>
+              <a href="/launcher/beam-demo.mp4" className="watch-tour"><Play size={15} fill="currentColor" aria-hidden="true" /> {t("Watch the tour")}</a>
             </div>
             <p className="hero-availability">
               <VersionBadge locale={locale} /> <span aria-hidden="true">·</span> {t("Free and open source")}

@@ -632,9 +632,7 @@ export function App({
         ) : (
           <>
         <div className="search-field">
-          <span className="search-logo" aria-hidden="true">
-            <span className="search-logo-glyph" />
-          </span>
+          <span className="search-logo" aria-hidden="true" />
           {prompt && <span className="argument-title">{prompt.row.name}</span>}
           <input ref={input} type="text" role="combobox"
             autoComplete="off" spellCheck={false} maxLength={256}

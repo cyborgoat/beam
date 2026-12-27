@@ -10,6 +10,8 @@ Click once to select a result, even if it’s already highlighted. Click the sam
 - Switch from **All** to **Apps** or **Files** to narrow the list. For a recent screenshot, try `type:image modified:today`.
 - Type `appearance`, `search scope` or `plugins` to jump directly to a settings page.
 
+If a search fails, choose **Retry** to keep the query and current scope. **Enter** retries when there’s no selectable result.
+
 Search matches file names and paths. To search a particular folder or extension, see [file search and previews](file-search.md).
 
 ## Keep a plugin open
@@ -26,7 +28,7 @@ Use **Back** or **Esc** to step back through a plugin and return to empty search
 
 ## Open Actions
 
-Select a result and press **Command+K** on Mac or **Ctrl+K** on Windows. You can also right-click a result. Type part of an action name to filter the menu. Use the arrow keys to move through the list and press **Enter** to run the highlighted action. For files, **Shift+Space** opens Preview directly from Actions.
+Select a result and press **Command+K** on Mac or **Ctrl+K** on Windows. You can also right-click a result. Type part of an action name to filter the menu. Use the arrow keys to move through the list and press **Enter** to run the highlighted action. For supported files, **Shift+Space** opens Preview directly from Actions.
 
 | To do this | Choose |
 | --- | --- |
@@ -35,7 +37,7 @@ Select a result and press **Command+K** on Mac or **Ctrl+K** on Windows. You can
 | Start a shell in a project directory | Open in Terminal |
 | Check a file without leaving the launcher | Preview |
 
-The available actions depend on the item. For a file, **Open in Terminal** starts in the containing folder.
+Search and Favorites show **Preview** only for formats Beam can try to display. For other files, press **Enter** to open the default app. For a file, **Open in Terminal** starts in the containing folder.
 
 ## Pin a favorite
 

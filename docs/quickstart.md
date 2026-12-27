@@ -1,10 +1,10 @@
 # Quickstart
 
-Beam is a keyboard launcher for macOS and Windows. Start with one search, then try a plugin command and a file preview.
+Beam is a keyboard launcher for macOS and Windows. Start with an app, then find and preview a file.
 
 ## Open the launcher
 
-1. [Install Beam](install.md) and open the app.
+1. [Install Beam](install.md) and open the app with the tangerine icon. Look for the same symbol beside the search field.
 2. Type the name of an app, such as `Calculator`. Use the arrow keys to select the app and press **Enter**.
 3. Press **Option+Space** on Mac or **Alt+Space** on Windows to return to Beam.
 
@@ -16,19 +16,19 @@ The tour sits below the search bar. Start a search or select **Next** to move fr
 
 In **Extend Beam**, choose **Browse plugins** or **Set up Beam AI** to open Settings. Both are optional. Summon Beam again to return to the same step. Choose **Skip** or **Done** to finish and keep your changes.
 
+## Find a file
+
+In the [24-second tour](https://beam.x21labs.com/launcher/beam-demo.mp4), typing `brief ext:pdf` narrows the results to two PDFs. Try it with part of a file name you remember, or use `ext:pdf in:downloads` to see PDFs in Downloads. The first scan may take a moment.
+
+1. Choose a PDF with the arrow keys. Press **Shift+Space** to preview it.
+2. Use the page arrows to check the document. Press **Esc** to return to the results.
+3. Press **Command+K** on Mac or **Ctrl+K** on Windows. Type `copy` and choose **Copy Path**.
+
+[File search and previews](file-search.md) explains filters, watched folders and missing results.
+
 ## Try a plugin
 
 Open **Settings → Plugins** and install a plugin from the **Registry** tab. Try an example from its Overview in the launcher.
-
-## Find a file
-
-Try `ext:pdf in:downloads` if you have a PDF in Downloads. You can also type part of any file name you remember. The first scan may take a moment.
-
-- Press **Shift+Space** to preview the selected file and **Esc** to return.
-- Press **Command+K** on Mac or **Ctrl+K** on Windows to open Actions. Type `reveal` to show the file in Finder or File Explorer.
-- Choose **Pin to Favorites** in Actions. Clear the search field to see the pinned file.
-
-[File search and previews](file-search.md) explains filters, watched folders and missing results.
 
 ## Ask a quick question
 
