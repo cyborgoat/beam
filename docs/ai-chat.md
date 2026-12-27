@@ -37,7 +37,9 @@ When Beam needs your approval, the animation and tool timer pause while you revi
 
 ### Read formatted answers
 
-Beam displays Markdown tables, task lists, footnotes, math and Mermaid diagrams in current and saved replies. Ask for a fenced `mermaid` block to see a diagram. Choose **Expand** to zoom, drag and fit it to the window, **Source** to inspect the definition, or **Copy** to copy the Mermaid code. Press Esc to leave the expanded view.
+Beam displays Markdown tables, task lists, footnotes, math and Mermaid diagrams in current and saved replies. Ask for a fenced `mermaid` block to see a diagram. Diagrams open at 100%. Spread two fingers on the trackpad to zoom in or pinch to zoom out. With a mouse, hold **Ctrl** and turn the scroll wheel over the diagram. Two-finger swipes and the wheel alone scroll normally. Drag to pan or choose **Show full diagram** to see its full height in the conversation. Use **−** and **+** to zoom in steps, **Fit** to see the whole diagram, or click the percentage to return to 100%.
+
+Choose **Expand** to zoom, drag and fit the diagram to the window, **Source** to inspect the definition, or **Copy** to copy the Mermaid code. Press Esc to leave the expanded view.
 
 Ask for LaTeX between `$…$` or `\(…\)` for inline math and `$$…$$` or `\[…\]` for equations on a separate line. Use the copy icon beside a displayed equation to get the LaTeX. Code blocks with a supported language label get syntax highlighting. Use **Wrap lines** for long lines or **Copy** to copy the code.
 

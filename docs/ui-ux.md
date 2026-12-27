@@ -266,7 +266,7 @@ In **Settings → Beam AI → Tools**, show a single **Web Search** switch, init
 
 Keep **Thinking** separate from **Activity**, collapsed initially, and preserve manual expansion during streaming. While thinking text is streaming, use that disclosure as the sole thinking indicator.
 
-Use the same Markdown theme in chat and plugin views. Keep wide tables, equations and code within the reading column. Offer Source, Copy and Expand on diagrams. In the expanded preview support zoom, drag, fit and Escape. Show readable source while a block is incomplete or cannot render.
+Use the same Markdown theme in chat and plugin views. Keep wide tables, equations and code within the reading column. Show diagrams at natural size in a scrollable area up to 65% of the window height. Offer inline zoom, Fit and a full-height toggle for tall diagrams alongside Source, Copy and Expand. Support trackpad pinch, Ctrl+wheel zoom and drag to pan both inline and in the expanded preview. Preserve normal scrolling for two-finger swipes and unmodified wheel input. Escape closes the preview. Show readable source while a block is incomplete or cannot render.
 
 ### Activity and approval
 
