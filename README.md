@@ -66,7 +66,7 @@ Connect an OpenAI-compatible model in **Settings → Beam AI**. Use [Test Connec
 
 Paste a public HTTPS link into a message to read the page and save its text with the chat. Ask Beam to follow a link by name or expand the source’s links and choose **Read in chat**. Beam asks before opening the linked page.
 
-Installing a plugin tagged **Beam AI** enables tool calls unless you turned them off. Manage access in **Settings → Beam AI → Tools**. Type `@` to mention an action or search saved items in a supported plugin’s Beam AI panel. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
+Installing a plugin tagged **Beam AI** enables tool calls unless you turned them off. In chat, open **Tools** and switch **Allow agent tool calls** on or off for all chats and profiles. Manage individual plugins in **Settings → Beam AI → Tools**. Type `@` to mention an action or search saved items in a supported plugin’s Beam AI panel. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
 
 ## Download
 

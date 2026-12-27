@@ -154,12 +154,37 @@ fn available_commands(p: &DynamicPlugin, config: &Config) -> Vec<Value> {
         .collect()
 }
 
-fn can_change_access(label: &str, op: &str, tools: bool) -> bool {
-    label == crate::preferences::WINDOW_LABEL
-        || (op == "integration"
-            && tools
-            && (label == "main"
-                || label.strip_prefix(crate::editor_windows::PREFIX) == Some(AI_ID)))
+fn can_change_access(
+    label: &str,
+    req: &Request,
+    config: &Config,
+    db: &crate::db::Database,
+) -> Result<bool, String> {
+    if label == crate::preferences::WINDOW_LABEL {
+        return Ok(true);
+    }
+    if config.enabled_plugin(AI_ID).is_none() {
+        return Ok(false);
+    }
+    let editor = label.strip_prefix(crate::editor_windows::PREFIX);
+    let chat = label == "main" || editor == Some(AI_ID);
+    Ok(match req.op.as_str() {
+        // A detached editor can also host Beam's side chat. Its individual
+        // plugin switches are conversation filters and never write policy.
+        "enable" => {
+            chat || editor
+                .and_then(|id| config.enabled_plugin(id))
+                .is_some_and(|p| p.manifest.tools && p.manifest.presentation.is_some())
+        }
+        "integration" => {
+            chat && tools_enabled(db)?
+                && req.id != AI_ID
+                && config
+                    .enabled_plugin(&req.id)
+                    .is_some_and(|p| p.manifest.tools)
+        }
+        _ => false,
+    })
 }
 
 fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> {
@@ -172,18 +197,8 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
         .plugin(AI_ID)
         .filter(|p| p.source == PluginSource::Builtin)
         .ok_or(STALE)?;
-    if req.op != "status" {
-        // Chat may only change declared integrations while tool calls are enabled.
-        let tools = req.op == "integration"
-            && config.enabled(ai)
-            && tools_enabled(&db)?
-            && req.id != AI_ID
-            && config
-                .enabled_plugin(&req.id)
-                .is_some_and(|p| p.manifest.tools);
-        if !can_change_access(label, &req.op, tools) {
-            return Err("Open AI settings to change access.".into());
-        }
+    if req.op != "status" && !can_change_access(label, req, &config, &db)? {
+        return Err("Open AI settings to change access.".into());
     }
     let mut providers = vec![];
     for p in config
@@ -215,12 +230,9 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
         }));
     }
     if req.op == "enable" {
-        db.plugin_kv_set(
-            "core",
-            POLICY,
-            if req.value == true { "true" } else { "false" },
-        )
-        .map_err(crate::error_message)?;
+        let enabled = req.value.as_bool().ok_or(STALE)?;
+        db.plugin_kv_set("core", POLICY, if enabled { "true" } else { "false" })
+            .map_err(crate::error_message)?;
     }
     if req.op == "clear" {
         if config.enabled(ai) {
@@ -522,15 +534,60 @@ pub async fn agent_request(
 mod tests {
     use super::*;
     #[test]
-    fn chat_can_only_toggle_integrated_plugins() {
-        for label in ["main", "editor-ai-chat"] {
-            assert!(can_change_access(label, "integration", true));
-            assert!(!can_change_access(label, "integration", false));
-            assert!(!can_change_access(label, "enable", true));
-            assert!(!can_change_access(label, "clear", true));
+    fn chat_can_toggle_tools_but_only_settings_can_clear_history() {
+        let db = crate::db::Database::open(Path::new(":memory:")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut plugins = vec![];
+        for (id, source) in [
+            (AI_ID, PluginSource::Builtin),
+            ("fixture", PluginSource::User),
+            ("plain", PluginSource::User),
+        ] {
+            let path = dir.path().join(id);
+            super::super::tests::write_sample_plugin(&path, id, id, "dist/index.js");
+            let mut plugin = load_plugin_dir(&path, source).unwrap();
+            plugin.manifest.tools = id == "fixture";
+            plugin.manifest.presentation = Some(serde_json::from_value(json!({
+                "mode": "detachable", "newTabCommand": "list", "openTabCommand": "list",
+                "window": {"layout": "tabs", "width": 900, "height": 720, "minWidth": 560, "minHeight": 420}
+            })).unwrap());
+            plugins.push(plugin);
         }
-        assert!(!can_change_access("editor-fixture", "integration", true));
-        assert!(can_change_access("preferences", "integration", false));
+        let mut config = Config::from_snapshot(&db.0, plugins, vec![]).unwrap();
+        let allowed = |config: &Config, label: &str, op: &str, id: &str| {
+            let req = serde_json::from_value(json!({"op": op, "id": id, "value": true})).unwrap();
+            can_change_access(label, &req, config, &db).unwrap()
+        };
+        for label in ["main", "editor-ai-chat", "editor-fixture"] {
+            assert!(allowed(&config, label, "enable", ""));
+            assert!(!allowed(&config, label, "integration", "fixture"));
+            assert!(!allowed(&config, label, "clear", ""));
+        }
+        for label in [
+            "editor-plain",
+            "editor-missing",
+            "widget-fixture",
+            "reminders",
+        ] {
+            assert!(!allowed(&config, label, "enable", ""));
+        }
+        enable_tools_by_default(&db).unwrap();
+        for label in ["main", "editor-ai-chat"] {
+            assert!(allowed(&config, label, "integration", "fixture"));
+            assert!(!allowed(&config, label, "integration", "plain"));
+        }
+        assert!(!allowed(
+            &config,
+            "editor-fixture",
+            "integration",
+            "fixture"
+        ));
+        config.disabled.insert("fixture".into());
+        assert!(!allowed(&config, "editor-fixture", "enable", ""));
+        config.disabled.insert(AI_ID.into());
+        assert!(!allowed(&config, "main", "enable", ""));
+        assert!(allowed(&config, "preferences", "clear", ""));
+        assert!(allowed(&config, "preferences", "integration", "plain"));
     }
 
     #[test]

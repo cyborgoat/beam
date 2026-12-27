@@ -47,6 +47,10 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 
 ## Release notes
 
+### Unreleased
+
+- Open **Tools** in Beam AI to turn tool calls on or off for all chats and profiles. Turning them back on restores your plugin selections.
+
 ### Beam 0.2.0
 
 Beam has a new look. The tangerine app icon, search bar and macOS menu bar now share the same three-beam shape. Look for the monochrome version when you open the launcher.

@@ -37,7 +37,9 @@ Beam AI has no direct access to the launcher’s file index. Use [file search](f
 
 ## Work with plugins
 
-Start with a model that supports tool calls. [Install a plugin](plugins.md) tagged **Beam AI**. This turns on **Allow agent tool calls** for all selected integrations unless you previously switched it off. Review access under **Settings → Beam AI → Tools**. Each plugin has one switch shared across chats and model profiles.
+Start with a model that supports tool calls. [Install a plugin](plugins.md) tagged **Beam AI**. This enables tool calls unless you previously switched them off.
+
+If the chat toolbar says **Tools off**, open it and turn on **Allow agent tool calls**. This restores your previous plugin selections across all chats and model profiles. Selected plugins can share private data with the model. Review access under **Settings → Beam AI → Tools**.
 
 - **Integrations** can look up information and propose edits. Try asking what’s due tomorrow with a task plugin that supports AI tools.
 - **Open in Beam** offers a button to open a command, sometimes with fields filled in. You complete the action yourself.
@@ -92,7 +94,7 @@ In a plugin with AI tools, select **Beam AI** in the toolbar or Actions menu, or
 | --- | --- |
 | Enabled integration | Plugin name, ID and view type. Automatic context excludes the search query, selection and unsaved drafts. |
 | Saved item | Type `@` and choose an item by title, even outside the current filter. The model receives the title and a temporary reference when you send. |
-| Tools | Enabled integrations can read saved data. Use **Tools** to limit this conversation to a subset. |
+| Tools | **Allow agent tool calls** applies to all chats and profiles. The plugin switches under **This conversation only** limit which integrations this chat can use. |
 
 To transfer the conversation and draft, finish or stop the reply and select **↗ Open in Separate Window**. **Chat History** in the top bar shows recent and archived chats for the current profile. A chat’s menu lets you rename, archive, restore or confirm local deletion. Each chat retains its unsent draft during the session.
 

@@ -257,9 +257,9 @@ Show one **Beam AI** launcher command with the default alias `ai`. Keep “Quick
 
 Open with ⌘J / Ctrl+J in tool-enabled views, including detached editors. Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 360 px). Support drag and arrows. Preserve original plugin height. Esc restores focus while requests continue.
 
-Place **New Chat** and **Chat History** in the top bar. In inline chats, show **↗ Open in Separate Window** before **…**. Disable it while a reply is running. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on. Installing a plugin with tools enables tool calls unless the user turned them off. Settings manages global access and open-only shortcuts. Enabling restores previous plugin selections. Count selected integrations only.
+Place **New Chat** and **Chat History** in the top bar. In inline chats, show **↗ Open in Separate Window** before **…**. Disable it while a reply is running. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on. Installing a plugin with tools enables tool calls unless the user turned them off.
 
-Launcher and full-window switches apply across profiles. Disabling cancels that plugin’s pending edits. The side panel can narrow access per conversation. [Enabled tools may share private results](ai-chat.md#what-your-provider-receives) without another prompt.
+Put **Allow agent tool calls** at the top of **Tools** in every chat. Show that it applies across chats and profiles and [explain data sharing](ai-chat.md#what-your-provider-receives) before enabling. Restore previous plugin selections and count selected integrations only. Individual plugin switches in the launcher and Beam AI window apply across profiles. Disabling a plugin cancels its pending edits. Label the side panel’s plugin switches **This conversation only**. Manage open-only shortcuts in Settings.
 
 ### Activity and approval
 
