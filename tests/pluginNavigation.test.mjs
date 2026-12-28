@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectEditorTab } from "../src/plugins/editorTabs.ts";
+import { selectEditorTab, sidebarDrafts } from "../src/plugins/editorTabs.ts";
 import { backStep, moveSelection } from "../src/plugins/navigation.ts";
 
 test("Back skips the open AI sidebar and preserves unsaved work", () => {
@@ -56,4 +56,27 @@ test("switching files never replaces edits, failed workers, drafts or pending tr
   ]) {
     assert.deepEqual(selectEditorTab([keep], next), [keep, next]);
   }
+});
+
+test("unsaved sidebar rows follow their own tabs, folder and workspace until saved or discarded", () => {
+  const tab = key => ({
+    key, fallback: key === 1 ? "Untitled" : "Untitled " + key,
+    mount: { revision: 1 }, target: { pluginId: "fixture" },
+    meta: { workspace: "a", sidebarDraft: { sectionId: "tree", folder: "", untitledSuffix: ".txt" } },
+  });
+  const a = tab(1), b = tab(2), saved = tab(3), other = tab(4);
+  saved.meta = { workspace: "a", documentId: "disk" };
+  other.meta.workspace = "b";
+  const pages = [a, b, saved, other];
+  assert.deepEqual(sidebarDrafts(pages, saved).map(d => d.title), ["Untitled.txt", "Untitled 2.txt"]);
+  Object.assign(b.meta.sidebarDraft, { folder: "Team\\Design", parentId: "subfolder", filename: "work.txt" });
+  const row = sidebarDrafts(pages, b)[1];
+  assert.equal(row.active, true);
+  assert.equal(row.parentId, "subfolder");
+  assert.equal(row.path, "Team/Design/work.txt");
+  a.meta.sidebarDraft = { ...b.meta.sidebarDraft };
+  assert.deepEqual(sidebarDrafts(pages, b).map(d => d.key), [1, 2]);
+  b.meta = { workspace: "a", documentId: "new" };
+  assert.deepEqual(sidebarDrafts(pages, b).map(d => d.key), [1]);
+  assert.deepEqual(sidebarDrafts(pages.slice(1), b), []);
 });

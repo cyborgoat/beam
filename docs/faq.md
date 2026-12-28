@@ -72,15 +72,23 @@ Some plugins open documents in a separate window automatically. For inline edito
 
 You can give a plugin its own [workspace folder](plugins.md#workspace-folders). Check the file types and read or write access when choosing the folder. **Settings → Plugins** lets you disconnect it independently of file search. Beam AI’s workspace tools require a Markdown-only grant and keep the existing review step for changes.
 
+## Why does a draft appear in the sidebar before I save?
+
+In supported editors, the **Draft** badge shows where the new file will go. Hover over the row to check the path. The file appears on disk when you save. Pasted images can already be on disk because the editor saves them separately.
+
 ## Do I need to choose my workspace folder again after updating?
 
 Beam keeps your [folder choice](plugins.md#workspace-folders) for compatible updates and reinstalls. If the install source or local plugin code changes, Beam asks before reusing the saved folder. If you disconnected it, deleted saved data, or an earlier version already cleared the folder, choose it once in Settings. A change to file types or write permission also requires a new choice.
 
 ## Where do pasted Markdown images go?
 
-By default Beam saves them immediately in `assets/` at the root of the connected folder. A plugin can choose a different subfolder. Undoing the insertion or discarding the draft leaves the image on disk. Choosing an existing workspace image links to it in place.
+Beam saves pasted pictures immediately beside the document, even in a draft. **Insert Image** links to images in the same folder and copies images from elsewhere. Plugins may choose a shared folder instead. Undoing the insertion or discarding the draft leaves the image on disk. Existing image folders and links are unchanged.
 
 You can also [write a local path](plugins.md#edit-markdown-and-insert-images) in Source. Beam displays supported pictures outside the workspace without an extra permission prompt. The plugin sees the link text. Displaying the image does not give the plugin or Beam AI the file contents.
+
+## What happens when I move an attachment?
+
+In supported file trees, drag an attachment to another folder or choose **Move to** from its context menu. The file keeps its name and the source folder no longer contains a copy. Beam leaves document text unchanged, so update links to the new location manually. If a file with that name already exists, both files stay in place.
 
 ## Why does Beam AI report HTTP 301?
 

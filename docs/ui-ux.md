@@ -240,6 +240,10 @@ Plugin sidebars appear on the left and dock when the center view has room. Other
 
 When a sidebar supports temporary tabs, a single click opens a file with an italic tab label. Switching to another file replaces the preview. Double-clicking the file or its tab keeps it open. Protect the first edit immediately, even before the worker confirms it.
 
+Show unsaved files in their proposed location with an italic name and a **Draft** badge. Expand the destination and keep keyboard focus in the editor. Clicking the row returns to its tab. Keep rejected names editable with the reason beside the field. Prefill rename prompts and select the current name.
+
+When dragging files, highlight the destination and show its relative path. Label a drag from another app as a copy and an attachment drag within the tree as a move. Use the workspace root for blank space. Offer **Move to** in the attachment context menu and disable the current folder. Report failures with the filename and reason. Use image and paperclip icons to distinguish previewable images from other attachments. Keep the active editor and conversation open while previewing an image.
+
 Open Markdown documents in Rich text. Keep the title, metadata, status and footer in place when switching to Source. Center a spinner in the body while the editor loads. Use the same body bounds and base typography for both modes. Give the document 94% of the space left after sidebars, with at least 16 px of padding on each side. Preserve the editor selection and scroll each mode independently. Keep Insert Image and the Source toggle available at narrow widths. Show local pictures at up to their natural size within the document width. Escape dismisses a zoomed picture first.
 
 Highlight supported fenced code as the user types. Fit Mermaid diagrams to the available width. Only **Edit diagram** opens the code above the drawing. Clicking, dragging, zooming and moving focus leave the editing state unchanged. Update the drawing while the user types and close the code field on **Done** or Escape.

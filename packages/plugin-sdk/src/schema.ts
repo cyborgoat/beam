@@ -76,6 +76,18 @@ export interface TabMetadata {
   documentId?: string;
   /** Opt in to the workspace:read explorer. Use the token from workspace.list(). */
   workspace?: string;
+  /** Default command argument for the tab bar's New Tab action. */
+  newTabArgument?: string;
+  /** A virtual leaf owned by this unsaved tab. Never used as a document ID. */
+  sidebarDraft?: {
+    sectionId: string;
+    parentId?: string;
+    /** Relative directory for the destination tooltip. */
+    folder: string;
+    /** Omit while untitled to use the host's numbered tab label. */
+    filename?: string;
+    untitledSuffix?: string;
+  };
   dirty: boolean;
 }
 
@@ -305,6 +317,8 @@ export interface SidebarAction {
   label: string;
   icon?: string;
   prompt?: string;
+  promptValue?: string;
+  style?: "destructive";
   chooseTarget?: boolean;
 }
 export interface SidebarItem {
@@ -318,6 +332,8 @@ export interface SidebarItem {
   actions?: SidebarAction[];
   draggable?: boolean;
   dropTarget?: boolean;
+  /** A tree folder's exact path from workspace.list(). Used by workspaceFiles. */
+  workspaceFolder?: string;
   children?: SidebarItem[];
 }
 /** Reuse the same immutable model when the sidebar has not changed. */
@@ -326,7 +342,12 @@ export interface Sidebar {
   title: string;
   /** Optional top-level choice for target menus. Its action value is an empty string. */
   rootLabel?: string;
+  /** Beam lists attachments outside the plugin's extensions in this tree.
+   * With workspace:write, acceptDrops allows external copies and internal attachment moves. */
+  workspaceFiles?: { workspace: string; sectionId: string; acceptDrops?: boolean };
   selected?: string;
+  /** Carry expansion state across changed row IDs. Null removes the old ID. */
+  remappedIds?: Record<string, string | null>;
   search?: string;
   actions?: SidebarAction[];
   sections: {id:string;kind:"tree"|"list"; title?:string; items:SidebarItem[]}[];
@@ -426,7 +447,7 @@ export interface MarkdownImages {
   workspace: string;
   /** Workspace-relative directory containing the document. Empty at the root. */
   folder: string;
-  /** Workspace-relative directory for pasted and imported files. Defaults to assets. */
+  /** Optional shared directory relative to the workspace root. Defaults to the document's own folder. */
   assetFolder?: string;
 }
 
@@ -659,6 +680,12 @@ export interface TableView extends Workspace {
 
 export type PluginView = ListView | FormView | DetailView | ChatView | TransformView | GridView | CalendarView | TableView;
 
+export interface WorkspaceFolderChange {
+  workspace: string;
+  from: string;
+  /** New relative folder path, or null after moving the subtree to Trash. */
+  to: string | null;
+}
 export type PluginEvent =
   | SidebarEvent
   | { type: "panel_open"; snapshot?: string }
@@ -674,7 +701,7 @@ export type PluginEvent =
   | { type: "selection_change"; itemId: string }
   | { type: "workspace_change" }
   /** A reviewed tool write committed. Refresh saved data without replacing unsaved edits. */
-  | { type: "agent_data_change"; affectedIds?: string[]; changeType?: "create" | "update" | "delete"; documents?: Record<string, string | null> }
+  | { type: "agent_data_change"; affectedIds?: string[]; changeType?: "create" | "update" | "delete"; documents?: Record<string, string | null>; folder?: WorkspaceFolderChange }
   | { type: "search_change"; value: string }
   | { type: "filter_change"; filterId: string; value: string }
   | { type: "action"; actionId: string; itemId?: string; itemIds?: string[]; payload?: unknown; confirmed?: true }

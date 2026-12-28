@@ -10,7 +10,7 @@ import { IconPicker } from "../../IconPicker";
 import { Choices } from "../../ui/choices";
 import { Select } from "../../ui/controls";
 import { PluginIcon, resolveIconGlyph } from "../../PluginIcon";
-import { useId, useState, type RefObject } from "react";
+import { useEffect, useId, useState, type RefObject } from "react";
 import { InlineAction } from "../components/InlineAction";
 import { MarkdownField, type MarkdownHost } from "./MarkdownField";
 
@@ -68,6 +68,12 @@ export function FormBody({
   onSubmit: () => void;
 }) {
   const prefix = useId();
+  const invalidText = view.fields.find(field => field.kind === "text" && view.errors?.[field.id])?.id;
+  useEffect(() => {
+    if (!invalidText) return;
+    const field = document.getElementById(`${prefix}-ext-field-${invalidText}`);
+    if (field?.getClientRects().length && !field.closest("[inert]")) field.focus();
+  }, [prefix, invalidText]);
   const layout = view.composition;
   const [visible, setVisible] = useState<string>();
   const centered = layout?.kind === "centered";
@@ -157,6 +163,7 @@ export function FormBody({
               id={`${prefix}-ext-field-${field.id}`}
               type={field.masked && !reveal ? "password" : "text"}
               aria-invalid={!!fieldError || undefined}
+              aria-describedby={fieldError ? `${prefix}-error-${field.id}` : undefined}
               data-masked-field={field.masked ? field.id : undefined}
               autoComplete={field.masked || view.sensitiveSession ? "off" : undefined}
               autoCapitalize={field.masked || view.sensitiveSession ? "off" : undefined}
@@ -203,7 +210,7 @@ export function FormBody({
             {!!field.suggestions?.length && <datalist id={`${prefix}-ext-suggestions-${field.id}`}>
               {field.suggestions.map(item => <option key={item} value={item}/>)}
             </datalist>}
-            {fieldError && <span role="alert" className="ext-field-error">{fieldError}</span>}
+            {fieldError && <span id={`${prefix}-error-${field.id}`} role="alert" className="ext-field-error">{fieldError}</span>}
           </div>
         );
       }

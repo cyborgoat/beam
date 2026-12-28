@@ -2,8 +2,44 @@ use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 pub(super) const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const LARGE: &str = "Workspace content exceeds 8 MiB.";
+pub(super) const TAKEN: &str = "This name is already in use in this folder.";
+pub(super) fn write_error(error: std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match error.kind() {
+        ErrorKind::AlreadyExists => TAKEN.into(),
+        ErrorKind::PermissionDenied => {
+            "Permission denied. Check write access to this folder.".into()
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        _ if error.raw_os_error() == Some(rustix::io::Errno::NAMETOOLONG.raw_os_error()) => {
+            "The name or path is too long. Choose a shorter name.".into()
+        }
+        #[cfg(windows)]
+        _ if error.raw_os_error() == Some(206) => {
+            "The name or path is too long. Choose a shorter name.".into()
+        }
+        _ => err(error),
+    }
+}
 
 impl Workspace {
+    // Callers select the source from their own index. Moving a listed file
+    // needs its revision and destination only, regardless of format.
+    pub(super) fn move_file(
+        &self,
+        path: &Path,
+        revision: &str,
+        workspace: &str,
+        folder: &str,
+    ) -> Result<Value, String> {
+        self.validate_folder(workspace, folder)?;
+        let to = self
+            .root
+            .join(folder)
+            .join(path.file_name().ok_or(CONFLICT)?);
+        relocate(&self.root, path, Some(to), revision)
+    }
+
     pub(super) fn authorize(&self, path: &Path) -> Result<(), String> {
         if !self.scope.allows(path) {
             return Err("File type outside workspace grant.".into());
@@ -59,7 +95,7 @@ pub(super) fn store(
     if data.len() as u64 > MAX_BYTES {
         return Err(LARGE.into());
     }
-    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(err)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(write_error)?;
     temp.write_all(data).map_err(err)?;
     temp.as_file().sync_all().map_err(err)?;
     if let Some(revision) = expected {
@@ -69,12 +105,33 @@ pub(super) fn store(
         temp.as_file()
             .set_permissions(fs::metadata(path).map_err(err)?.permissions())
             .map_err(err)?;
-        temp.persist(path).map_err(err)?;
+        temp.persist(path).map_err(|e| write_error(e.error))?;
     } else {
-        temp.persist_noclobber(path).map_err(err)?;
+        temp.persist_noclobber(path)
+            .map_err(|e| write_error(e.error))?;
     }
     Ok(())
 }
+// A preflight check alone cannot protect a destination created concurrently.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) fn rename_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE).map_err(Into::into)
+}
+
+#[cfg(windows)]
+pub(super) fn rename_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows::{core::HSTRING, Win32::Storage::FileSystem::MoveFileW};
+    // Both UTF-16 strings are owned for the duration of the synchronous call.
+    unsafe {
+        MoveFileW(
+            &HSTRING::from(from.as_os_str()),
+            &HSTRING::from(to.as_os_str()),
+        )
+    }
+    .map_err(|_| std::io::Error::last_os_error())
+}
+
 pub(super) fn relocate(
     root: &Path,
     path: &Path,
@@ -97,12 +154,7 @@ pub(super) fn relocate(
         return Ok(Value::Null);
     };
     if to != path {
-        // Link without replacing the destination. Never re-encode binary files.
-        fs::hard_link(path, &to).map_err(err)?;
-        if let Err(e) = fs::remove_file(path) {
-            let _ = fs::remove_file(&to);
-            return Err(err(e));
-        }
+        rename_without_replacing(path, &to).map_err(write_error)?;
     }
     Ok(json!(digest(to.as_os_str().as_encoded_bytes())))
 }

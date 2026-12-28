@@ -43,8 +43,14 @@ Use `keybinding` with the SDK’s `shortcuts` constants for keyboard actions. Th
 
 The package version identifies the Beam release that shipped the SDK. The plugin manifest's `apiVersion` identifies the worker protocol. See the [plugin developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md) for permissions, views and packaging.
 
-Workspace-backed Markdown document forms can use [local images](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#local-markdown-images). Opt in with `markdownImages: { workspace, folder }`. Beam provides Rich text and Source, renders Mermaid diagrams inline and manages pasted images. Use `rebaseMarkdownImages(body, fromFolder, toFolder)` when moving a document.
+Workspace-backed Markdown document forms can use [local images](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#local-markdown-images). Opt in with `markdownImages: { workspace, folder }`. Beam provides Rich text and Source, renders Mermaid diagrams inline and saves pasted images beside the document by default. Set `assetFolder` to opt into a shared image directory. Use `rebaseMarkdownImages(body, fromFolder, toFolder)` when moving a document.
 
 ## Workspaces and sidebars
 
 Return a `Sidebar` in a command view for virtual lists, trees, search and context actions. Handle `SidebarEvent` in the worker. Set `previewTab: true` with a `documentId` on a leaf to offer temporary tabs in a detached editor. Access local files separately through `ctx.workspace` with an explicit folder grant and declared extensions. See the [developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#plugin-sidebars).
+
+Set `sidebar.workspaceFiles` to `{ workspace, sectionId, acceptDrops: true }` and provide `workspaceFolder` on folder rows for host-rendered attachments, external file drops and internal attachment moves. Beam copies external files up to 8 MiB each. Moves and copies both refuse collisions. Files outside the manifest’s extensions stay private to the host.
+
+For an unsaved tab, supply `tab.sidebarDraft` with a section, optional parent row, relative folder and proposed filename. Beam shows the tab in that tree until you return a saved `documentId` or close the tab. Use `tab.newTabArgument` to pass the current location to the next tab.
+
+Use `workspaceNameError(value)` to check a single name and throw an error from a prompted sidebar action to keep its input open. Workspace commands can reveal, rename and trash subfolders with `revealFolder`, `renameFolder` and `trashFolder`. Beam confirms folder removal and mixed folder changes.

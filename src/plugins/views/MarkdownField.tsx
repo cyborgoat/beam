@@ -84,7 +84,7 @@ export function MarkdownField({ field, view, value, error, host, onChange }: {
         if (file && file.size > 8 * 1024 * 1024) throw Error(t("Images must be 8 MiB or smaller."));
         const data = file ? await imageBase64(file) : null;
         if (controller.signal.aborted) return;
-        const result = await commands.insertMarkdownImage(scope.pluginId, scope.session, scope.location, assetFolder ?? "assets", data);
+        const result = await commands.insertMarkdownImage(scope.pluginId, scope.session, scope.location, assetFolder ?? null, data);
         if (!result) return;
         const { path } = result;
         const name = file?.name || result.name || t("Image");

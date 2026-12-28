@@ -1,10 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
+import type { WorkspaceFolderChange } from "@beam/plugin-sdk";
 
 export type DataChange = {
   pluginId: string;
   revision: number;
   changeId: string;
   documents: Record<string, string | null>;
+  folder?: WorkspaceFolderChange;
   affectedIds?: string[];
   changeType?: "create" | "update" | "delete";
 };

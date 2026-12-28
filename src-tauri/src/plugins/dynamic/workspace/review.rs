@@ -24,51 +24,8 @@ pub(in crate::plugins::dynamic) fn agent_read(
     }
 }
 
-// Folder operations are available only through reviewed agent tickets. Inspect
-// the entire subtree, including files omitted by the Markdown search index.
-pub(super) fn inspect_tree(
-    root: &Path,
-    folder: &Path,
-    grant: &WorkspaceSpec,
-) -> Result<Value, String> {
-    if folder == root || !folder.is_dir() {
-        return Err("Choose a workspace subfolder.".into());
-    }
-    check(root, folder)?;
-    let mut items = vec![];
-    let mut fingerprint = Sha256::new();
-    for entry in walkdir::WalkDir::new(folder)
-        .follow_links(false)
-        .sort_by_file_name()
-    {
-        let entry = entry.map_err(err)?;
-        let path = entry.path();
-        check(root, path)?;
-        let relative = path
-            .strip_prefix(root)
-            .map_err(err)?
-            .to_str()
-            .ok_or(CONFLICT)?;
-        fingerprint.update(relative.as_bytes());
-        fingerprint.update([0]);
-        if entry.file_type().is_dir() {
-            continue;
-        }
-        if !entry.file_type().is_file() || !markdown(path) {
-            return Err("This folder contains files other than Markdown.".into());
-        }
-        if !grant.allows(path) {
-            return Err("This folder contains files outside the workspace grant.".into());
-        }
-        fingerprint.update(Sha256::digest(read(root, path)?.as_bytes()));
-        items.push(relative.to_owned());
-        if items.len() > 1000 {
-            return Err("Choose a smaller folder to review.".into());
-        }
-    }
-    Ok(json!({"items":items,"revision":format!("{:x}",fingerprint.finalize())}))
-}
-
+// The reviewed tool path always requires a Markdown-only subtree, even
+// when a command could ask the user to manage a mixed folder.
 pub(in crate::plugins::dynamic) fn agent_folder(
     app: &AppHandle,
     id: &str,
@@ -80,52 +37,35 @@ pub(in crate::plugins::dynamic) fn agent_folder(
     let result = with_workspace(app, id, session, Access::ToolWrite, |files| {
         files.scan()?;
         let folder = field("folder")?;
-        files.validate_folder(field("workspace")?, folder)?;
-        let from = files.root.join(folder);
-        let snapshot = inspect_tree(&files.root, &from, &files.scope)?;
+        let workspace = field("workspace")?;
+        files.validate_folder(workspace, folder)?;
+        let snapshot = FolderSnapshot::inspect(files, folder, true)?;
         if !commit {
-            return Ok(snapshot);
+            return Ok(json!({"items": snapshot.items, "revision": snapshot.revision}));
         }
-        if op["revision"] != snapshot["revision"] {
+        if op["revision"] != snapshot.revision {
             return Err(CONFLICT.into());
         }
-        let mut moves = Vec::new();
-        match field("action")? {
-            "trash" => {
-                for item in snapshot["items"].as_array().unwrap() {
-                    moves.push((files.root.join(item.as_str().unwrap()), None));
-                }
-                trash::delete(from).map_err(err)?
-            }
+        let to = match field("action")? {
+            "trash" => None,
             "move" => {
-                files.validate_folder(field("workspace")?, field("parent")?)?;
-                let to = files
-                    .root
-                    .join(field("parent")?)
-                    .join(valid_name(field("name")?)?);
-                if to.starts_with(&from) || fs::symlink_metadata(&to).is_ok() {
-                    return Err("Choose a new, unused destination outside this folder.".into());
-                }
-                for item in snapshot["items"].as_array().unwrap() {
-                    let path = files.root.join(item.as_str().unwrap());
-                    let next = to.join(path.strip_prefix(&from).map_err(err)?);
-                    moves.push((path, Some(next)));
-                }
-                fs::rename(from, to).map_err(err)?
+                let parent = field("parent")?;
+                files.validate_folder(workspace, parent)?;
+                Some(Path::new(parent).join(valid_name(field("name")?)?))
             }
             _ => return Err(CONFLICT.into()),
-        }
-        files.stale.store(true, Ordering::Release);
-        let mut documents = json!({});
-        for (from, to) in moves {
-            let old = digest(from.as_os_str().as_encoded_bytes());
-            let new = to.map(|p| digest(p.as_os_str().as_encoded_bytes()));
-            documents[old] = json!(new);
-        }
-        update_flags(app, id, &documents);
-        let change = agent::data_changed(app, id, session, documents, &Value::Null);
-        notify_views(app, id);
-        Ok(change)
+        };
+        let destination = to.as_ref().map(|p| files.root.join(p));
+        let documents = snapshot.apply(files, folder, destination.as_deref())?;
+        Ok(folders::notify(
+            app,
+            id,
+            session,
+            workspace,
+            folder,
+            to.as_deref(),
+            documents,
+        ))
     })?;
     result.ok_or("Reconnect your workspace folder.".into())
 }

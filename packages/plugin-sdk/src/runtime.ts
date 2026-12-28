@@ -216,7 +216,8 @@ export function definePlugin(definition: PluginDefinition): void {
         }
       },
       get workspace() {
-        return workspaceApi(() => rpc("workspace.choose"), request => rpc("workspace.request", { request }), this.storage);
+        return workspaceApi(() => rpc("workspace.choose"), (request, dialog) =>
+          rpc(dialog ? "workspace.folder" : "workspace.request", { request }), this.storage);
       },
       searchItems: {
         list: () => rpc("search.items", { change: "" }),

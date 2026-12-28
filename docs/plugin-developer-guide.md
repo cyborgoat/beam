@@ -410,12 +410,13 @@ const images = ctx.capabilities.includes("markdownImages") ? {
   markdownImages: {
     workspace: listing.workspace,
     folder: draft.folder,
-    assetFolder: "assets", // Optional, relative to the workspace root
   },
 } : {};
 
 return { ...form, ...images, layout: "document", markdownDocument: true };
 ```
+
+By default, Beam saves pasted and imported images beside the document. The picker reuses a file already in the destination folder. To use a shared directory, set `markdownImages.assetFolder` to a workspace-relative path such as `"media/images"`. In that mode, the picker links to existing workspace files in place.
 
 The host uses the workspace read grant for display. A write grant enables pasting and Insert Image. You can keep the manifest’s Markdown-only extensions. Beam handles the picker, immediate image copies and local rendering. Workers get editable Markdown through normal form changes. Image bytes stay in the host. Local links, including absolute paths and relative paths outside the workspace, display without another prompt. Generic Markdown readers and AI chat do not load local images from Markdown.
 
@@ -435,6 +436,12 @@ const sidebar: Sidebar = {
 
 Use `kind: "tree"` for nested `children`. Supply unique item IDs. Items can include an icon, badge, document ID, context actions, `draggable` and `dropTarget`. Set `selected` to highlight an item. A `chooseTarget` item action presents available destinations. Set `rootLabel` to include a top-level choice with an empty string value. Handle `sidebar_select`, `sidebar_expand`, `sidebar_search`, `sidebar_action` and `sidebar_drop` in the command. A prompt or chosen target arrives as the action value. Root drops omit the target ID. Validate event IDs before applying changes. Reuse immutable sidebar objects between renders so typing can skip transferring the model. Limits are 128 sections, 20,000 total items, 64 levels and 32 actions per menu.
 
+To include files outside the plugin’s declared extensions, set `sidebar.workspaceFiles` to `{ workspace: listing.workspace, sectionId: "files", acceptDrops: true }` and use that ID for a tree section. Set `workspaceFolder` on each folder row to its exact path from `listing.folders`. Beam displays attachments under those rows and at the section root. Image previews and file reveals stay in the host. Workers receive no attachment list, bytes or attachment events.
+
+With `workspace:write`, `acceptDrops` lets users copy external files into a mapped folder or the root and move existing attachments by dragging or choosing **Move to**. External copies have an 8 MiB limit. Internal moves preserve file bytes and leave document links unchanged. Both operations keep the filename and refuse collisions. Declared file types appear in normal workspace searches. Drags of plugin-provided rows still use `sidebar_drop`.
+
+Set `promptValue` on a prompted action to prefill and select the current name. Throw an error from the command’s `sidebar_action` handler to display it beside the input and let the user retry. Use `style: "destructive"` for destructive menu actions. When row IDs change, supply `sidebar.remappedIds` with old IDs mapped to their replacements or `null` for removed rows. Beam transfers expansion state.
+
 ## Detachable editors
 
 To use `standaloneWindow`, declare a top-level presentation in your manifest. Both command IDs must refer to declared commands in the same plugin.
@@ -452,6 +459,8 @@ To use `standaloneWindow`, declare a top-level presentation in your manifest. Bo
 
 - Check `ctx.capabilities.includes("standaloneWindow")` before returning `tab: { title, documentId, dirty }` on an inline editor. Omit the document ID for unsaved drafts. Omit tab metadata on inline search views. Once the window exists, Beam automatically routes eligible editors to it.
 - Set `tab.workspace` to the opaque token returned by `ctx.workspace.list()` to share index reads across tabs. Choose a stable `documentId` yourself. A sidebar item can reference it to show unsaved changes. Pass a plugin-defined string to `ctx.tabs.create(argument)` to initialize a new tab. The plugin validates and interprets `ctx.argument`.
+- Set `tab.newTabArgument` for tabs created with the tab bar or keyboard. An explicit `ctx.tabs.create(argument)` takes precedence.
+- For an unsaved file, omit `documentId` and supply `tab.sidebarDraft` such as `{ sectionId: "files", parentId: "reports", folder: "Reports", filename: "April.txt", untitledSuffix: ".txt" }`. Omit `parentId` for the section root. Omit `filename` to use the numbered tab label and optional suffix. The relative folder supplies the path tooltip. Beam shows open drafts in the same workspace and activates their tabs on click. On Save, write the file, refresh the tree and replace `sidebarDraft` with the saved `documentId`.
 
 - Set `previewTab: true` and `documentId` on a sidebar leaf to let a detached editor open it directly with the open-tab command. One click previews the document. Double-clicking the row or tab, editing the document or explicitly calling `ctx.tabs.open(id)` keeps it open. The next file replaces a clean preview. Inline views and other selectable items still receive `sidebar_select`.
 - To open a document in its own window from the first visit, set `tab.openInWindow: true` on an inline editor form or detail view. Use the same document ID for editing and reading. Beam keeps the launcher list visible while it checkpoints the document and opens the window. If the transfer fails, Beam shows the document inline with the error. Older hosts ignore this flag and offer **Pop Out**. When a launcher side conversation is mounted, Beam preserves it and sends the source command an action with ID `transferred` after a successful handoff. Return to the list without deleting the transferred draft or its recovery copy.
@@ -516,9 +525,12 @@ For static domains, users can save a bearer token in Settings. Set `authenticate
 - Set `split: true` on a list. Handle `selection_change` by returning `preview: { itemId, detail }`. The host only shows a preview for the current item. Keep a full view or edit action available for narrow windows. Use `libraryFilter` for groups and pins and `matchesQuery` for local search.
 - Forms can supply `editor: true` for ⌘S or Ctrl+S, a `notice`, and a `toolbar` of actions. Set `dirty` while there are unsaved edits to confirm before Back sends `pop`.
 - Declare `"permissions": ["workspace:read", "workspace:write"]` and `"workspace": {"extensions":["txt","json"]}` in the manifest. Omit write permission for read-only tools. Declare 1–64 unique lowercase alphanumeric extensions without dots. Use `["*"]` for all file types only if needed. Beam displays the requested scope when choosing a folder. Changing the scope requires a new grant.
-- Use `await ctx.workspace.choose()` to request access. Beam keeps the folder for compatible updates and reinstalls with retained data. Settings can reconnect or disconnect the folder. `status()` returns a workspace token or null. `list()` and `search(query, refresh)` return relative paths and opaque IDs. Listen for `workspace_change` to refresh. The launcher’s search scope is independent.
+- Use `await ctx.workspace.choose()` to request access. Beam keeps the folder for compatible updates and reinstalls with retained data. Settings can reconnect or disconnect the folder. `status()` returns a workspace token or null. `list()` and `search(query, refresh)` return relative paths, opaque IDs and a revision for every file. Use the listing revision for moves, renames and Trash, even when content decoding fails. Listen for `workspace_change` to refresh. The launcher’s search scope is independent.
 - Use `readText(id)` or `readBytes(id)` to obtain a body or Uint8Array and a revision. Pass that revision to `writeText(id, revision, text)` or `writeBytes(id, revision, bytes)`. Content transfers are limited to 8 MiB. Larger files support listing and organization.
 - Call `createFolder(workspace, parent, name)` or `createFile({workspace, folder, name, content})` with an existing relative directory. The root is the empty string. Use `move(id, revision, {workspace, folder})`, `rename(id, revision, name)`, `trash(id, revision)` and `reveal(id)` for file actions. Moving and renaming return a new ID. Reconcile open drafts using `agent_data_change.documents`.
+- Use `workspaceNameError(input, label)` for an optional validation message before submitting a single file or folder name. Handle native errors, including name collisions. Forms can return `errors` keyed by field ID.
+- Call `ctx.workspace.revealFolder(workspace, folder)` to locate a directory. Write access enables `renameFolder(workspace, folder, name)` and `trashFolder(workspace, folder)` for subfolders. Rename returns the new path or `null` on cancellation. Trash returns a boolean indicating whether the change completed. Beam confirms every trash operation and any rename affecting undeclared file types. Those files remain outside the grant. Symbolic links and special files prevent either change.
+- On a folder change, `agent_data_change.folder` supplies `{ workspace, from, to }` with relative paths and `to: null` for removals. Apply the folder change to unsaved destinations and use `documents` to update saved IDs. Tool workers retain their separate Markdown-only review flow.
 - With storage permission, use `ctx.workspace.flags.set(id, name, enabled)`, `get(id, name)` and `list(name)`. Flags follow Beam-managed moves. Reviewed storage changes can use `workspaceFlagKey(id, name)` and the string `"1"` or null.
 - Structured Markdown uses `ctx.workspace.markdown.read(id)`, `create(input, header)`, `update(id, revision, input)` and `open(id)`. The index searches Markdown bodies and YAML tags up to 256 KiB. Other file types support filename search. The editor owns recovery state and conflict handling.
 

@@ -65,6 +65,7 @@ export class PluginSession {
   private broker?: Broker;
   private changes?: ReturnType<typeof watchChanges>;
   private pendingDocuments?: { eventId: number; documents: DataChange["documents"] };
+  private promptReplies = new Map<number, (error?: string) => void>();
   private snapshots = new Map<string, string | null>();
   private checkpointId = 0;
   private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
@@ -137,6 +138,7 @@ export class PluginSession {
         const receive = (change: DataChange) => {
           const documents = mergeDocuments(this.pendingDocuments?.documents, change.documents);
           const eventId = this.dispatch({ type: "agent_data_change", documents,
+            ...(change.folder && workspace ? { folder: change.folder } : {}),
             affectedIds: change.affectedIds, changeType: change.changeType });
           if (eventId === undefined) return;
           this.pendingDocuments = { documents, eventId };
@@ -176,11 +178,12 @@ export class PluginSession {
     }
   }
 
-  dispatch(event: PluginEvent): number | undefined {
+  dispatch(event: PluginEvent, promptReply?: (error?: string) => void): number | undefined {
     // The SDK serializes events behind mount. Don't lose a commit that lands
     // after the initial storage read but before the worker's first render.
     if (!this.rendered && !(this.mounted && ["agent_data_change", "workspace_change", "preferences_change"].includes(event.type))) return undefined;
     const eventId = ++this.eventId;
+    if (promptReply) this.promptReplies.set(eventId, promptReply);
     // Repeated typing must not keep a wedged worker alive indefinitely.
     if (this.rendered && !this.cancelAction) this.awaitAction();
     this.post({ type: "event", event, eventId });
@@ -311,6 +314,8 @@ export class PluginSession {
     this.changes?.stop();
     this.changes = undefined;
     this.pendingDocuments = undefined;
+    for (const reply of this.promptReplies.values()) reply(t("The editor was interrupted."));
+    this.promptReplies.clear();
     this.releaseDraft();
     this.broker?.dispose();
     this.broker = undefined;
@@ -381,6 +386,12 @@ export class PluginSession {
       if (this.pendingDocuments && message.eventId >= this.pendingDocuments.eventId) this.pendingDocuments = undefined;
       if (this.lastResponse === this.eventId) this.clearActionTimer();
       else this.awaitAction();
+      const reply = this.promptReplies.get(message.eventId);
+      if (reply) {
+        this.promptReplies.delete(message.eventId);
+        reply(message.type === "error" ? message.message : undefined);
+        if (message.type === "error") return;
+      }
     }
     if (message.type === "render") {
       if (!this.mounted) {
@@ -493,9 +504,12 @@ export class PluginSession {
         case "workspace.choose":
           result = !!(await commands.workspaceFolder(this.pluginId, "choose"));
           break;
+        case "workspace.folder":
         case "workspace.request": {
           const request = JSON.parse(String(args.request));
-          const reading = ["search", "read_bytes", "read_document", "open"].includes(request.kind);
+          const dialog = request.kind === "rename_folder" || request.kind === "trash_folder";
+          if (dialog !== (method === "workspace.folder")) throw Error("Invalid workspace operation.");
+          const reading = ["search", "read_bytes", "read_document", "open", "reveal_folder"].includes(request.kind);
           if (!reading && !this.permissions.has("workspace:write")) throw Error("Missing workspace:write permission.");
           const index = this.tab?.index;
           if (index && request.kind === "search" && request.query === "" && !request.refresh) {

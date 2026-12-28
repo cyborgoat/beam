@@ -44,10 +44,20 @@ test("recovery follows checkpoints and explicit discard without restaging", asyn
   const render = { type: "render", view: { kind: "detail", title: "Edit", body: "Example", metadata: [], recovery } };
   worker.send(render);
   worker.send(render);
+  const replies = [];
+  const submitName = () => session.dispatch({ type: "sidebar_action", actionId: "name", value: "A/B" },
+    error => replies.push(error));
+  const rejected = submitName();
+  worker.send(render);
+  assert.deepEqual(replies, []);
+  worker.send({ type: "error", eventId: rejected, message: "Invalid separator" });
+  worker.send({ ...render, eventId: submitName() });
+  assert.deepEqual(replies, ["Invalid separator", undefined]);
   await session.checkpoint();
   await session.discardRecovery();
   worker.send(render);
-  assert.deepEqual(calls, [["draft:example", "draft text", false], ["draft:example", null, false], "draft:example", "draft_discard"]);
+  assert.deepEqual(calls, ["sidebar_action", "sidebar_action", ["draft:example", "draft text", false],
+    ["draft:example", null, false], "draft:example", "draft_discard"]);
 });
 
 test("worker startup, dialog deadlines and session isolation", async t => {

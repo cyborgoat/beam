@@ -76,8 +76,12 @@ export const commands = {
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
 	pluginWorkspace: (pluginId: string, session: number, request: WorkspaceRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_workspace", { pluginId, session, request }, options),
-	insertMarkdownImage: (pluginId: string, session: number, location: MarkdownLocation, assetFolder: string, data: string | null, options?: InvokeOptions) => __TAURI_INVOKE<InsertedMarkdownImage_Serialize | null>("insert_markdown_image", { pluginId, session, location, assetFolder, data }, options),
-	previewMarkdownImage: (pluginId: string, session: number, location: MarkdownLocation, source: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_markdown_image", { pluginId, session, location, source }, options),
+	insertMarkdownImage: (pluginId: string, session: number, location: WorkspaceLocation, assetFolder: string | null, data: string | null, options?: InvokeOptions) => __TAURI_INVOKE<InsertedMarkdownImage_Serialize | null>("insert_markdown_image", { pluginId, session, location, assetFolder, data }, options),
+	listWorkspaceAttachments: (pluginId: string, session: number, workspace: string, options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: WorkspaceAttachment[] }>("list_workspace_attachments", { pluginId, session, workspace }, options),
+	revealWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_workspace_attachment", { pluginId, session, location, name }, options),
+	moveWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, file: WorkspaceAttachment, folder: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_workspace_attachment", { pluginId, session, location, file, folder }, options),
+	importWorkspaceFile: (pluginId: string, session: number, location: WorkspaceLocation, name: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("import_workspace_file", { pluginId, session, location, name, data }, options),
+	previewMarkdownImage: (pluginId: string, session: number, location: WorkspaceLocation, source: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_markdown_image", { pluginId, session, location, source }, options),
 	workspaceFolder: (pluginId: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("workspace_folder", { pluginId, action }, options),
 	pluginStorageList: (pluginId: string, session: number, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("plugin_storage_list", { pluginId, session }, options),
 	pluginPickFiles: (pluginId: string, session: number, multiple: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoredFile[]>("plugin_pick_files", { pluginId, session, multiple }, options),
@@ -471,11 +475,6 @@ export type LiveBundle = {
 	aliases: { [key in string]: string },
 	preferences: { [key in string]: string },
 	code: string,
-};
-
-export type MarkdownLocation = {
-	workspace: string,
-	folder: string,
 };
 
 export type MediaFolders = MediaFolders_Serialize | MediaFolders_Deserialize;
@@ -964,7 +963,17 @@ export type WidgetSpec_Serialize = {
 	source: WorkspaceSource | null,
 };
 
-export type WorkspaceRequest = { kind: "create_file"; workspace: string; folder: string; name: string; content: string } | { kind: "read_bytes"; id: string } | { kind: "write_bytes"; id: string; revision: string; content: string } | { kind: "read_document"; id: string } | { kind: "create_folder"; workspace: string; parent: string; name: string } | { kind: "create_document"; workspace: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "move_document"; workspace: string; id: string; revision: string; folder: string } | { kind: "update_document"; workspace: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
+export type WorkspaceAttachment = {
+	name: string,
+	revision: string,
+};
+
+export type WorkspaceLocation = {
+	workspace: string,
+	folder: string,
+};
+
+export type WorkspaceRequest = { kind: "create_file"; workspace: string; folder: string; name: string; content: string } | { kind: "read_bytes"; id: string } | { kind: "write_bytes"; id: string; revision: string; content: string } | { kind: "read_document"; id: string } | { kind: "create_folder"; workspace: string; parent: string; name: string } | { kind: "reveal_folder"; workspace: string; folder: string } | { kind: "rename_folder"; workspace: string; folder: string; name: string } | { kind: "trash_folder"; workspace: string; folder: string } | { kind: "create_document"; workspace: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "move_document"; workspace: string; id: string; revision: string; folder: string } | { kind: "update_document"; workspace: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
 
 export type WorkspaceSource = {
 	kind: string,

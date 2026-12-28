@@ -129,9 +129,9 @@ On Windows, Beam finds registered apps across local drives. If an app is missing
 
 Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases and review new access before updating. A red dot beside **Plugins** in Settings means an installed plugin has an update. Use **Check for Updates** to refresh immediately.
 
-Plugins can provide their own sidebars and request access to a [workspace folder](docs/plugins.md#workspace-folders). Review the file types and access level before choosing a folder.
+Plugins can provide their own sidebars, show unsaved drafts in a file tree and request access to a [workspace folder](docs/plugins.md#workspace-folders). Review the file types and access level before choosing a folder.
 
-Workspace plugins can offer [rich Markdown editing](docs/plugins.md#edit-markdown-and-insert-images). Edit Mermaid diagrams inline, paste screenshots or choose Insert Image. Switch to Source for exact Markdown. Beam remembers [workspace folders](docs/plugins.md#workspace-folders) across compatible updates and reinstalls.
+Workspace plugins can offer [rich Markdown editing](docs/plugins.md#edit-markdown-and-insert-images). Edit Mermaid diagrams inline, paste screenshots or choose Insert Image. Images save beside the document by default. Switch to Source for exact Markdown. Supported file trees let you drag in files from Finder or File Explorer and move attachments between folders. Beam remembers [workspace folders](docs/plugins.md#workspace-folders) across compatible updates and reinstalls.
 
 In [supported editors](docs/plugins.md#edit-in-a-separate-window), click a file to preview it or double-click to keep its tab open. Your Beam AI chat stays with the window as you switch files.
 

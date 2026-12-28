@@ -6,7 +6,7 @@ import { Component, createRef } from "react";
 import { askShortcut } from "../ai/AskAIButton";
 import { focusSideChat, SideChat } from "../ai/SideChat";
 import { defaultSideWidth } from "../ai/sideWidth";
-import { selectEditorTab } from "./editorTabs";
+import { selectEditorTab, sidebarDrafts } from "./editorTabs";
 import { PanelLeft, Plus, Search, X } from "lucide-react";
 import type { PluginView as View, SidebarEvent, TabMetadata } from "@beam/plugin-sdk";
 import { commands, type LauncherShortcuts, type PluginBundle, type PluginNotification, type TabTransfer } from "../bindings";
@@ -203,9 +203,14 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     return page && !page.stopped && model ? sidebarKey(page.target.pluginId, model.id) : undefined;
   }
 
-  private dispatchSidebar = (event: SidebarEvent) => {
-    if (event.type === "sidebar_select" || event.type === "sidebar_action") this.closeSidebarOverlay();
-    this.state.active?.session?.dispatch(event);
+  private openDraft = (key: number) => {
+    const page = this.state.tabs.find(page => page.key === key);
+    if (page && !this.closing && !this.state.picker) this.activate(page);
+  };
+
+  private dispatchSidebar = (event: SidebarEvent, reply?: (error?: string) => void) => {
+    if (event.type === "sidebar_select" || (event.type === "sidebar_action" && !reply)) this.closeSidebarOverlay();
+    return this.state.active?.session?.dispatch(event, reply);
   };
 
   private toggleSidebar = () => {
@@ -243,6 +248,9 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const index = workspace && !picker ? this.state.tabs.find(t => t.target.pluginId === pluginId &&
       t.mount.revision === revision && t.mount.index?.workspace === workspace)?.mount.index
       ?? new WorkspaceIndex(pluginId, revision, workspace) : undefined;
+    if (!request && !picker && !documentId && argument === undefined) {
+      argument = this.state.active?.meta?.newTabArgument;
+    }
     const mount: EditorTab = {
       presentation: kind,
       revision, index,
@@ -378,7 +386,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     let run: () => void;
     if (active.meta?.panel && !match("mod+KeyW")) return;
     if (this.state.showSidebarOverlay && !picker && event.key === "Escape" &&
-        !(event.target instanceof Element && event.target.closest("input, [role=menu]"))) {
+        !(event.target instanceof Element && event.target.closest("input, [role=menu], [role=dialog]"))) {
       event.preventDefault();
       event.stopPropagation();
       this.closeSidebarOverlay();
@@ -447,7 +455,8 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       {error && <Notice>{error}<button onClick={() => this.setState({error: undefined})}>{t("Dismiss")}</button></Notice>}
       <div className="editor-workspace" data-sidebar-overlay={this.compact || undefined} data-chat={side === "open" || undefined}>
         {sidebarId && active?.session?.sidebar && <PluginSidebar key={sidebarId} storageKey={sidebarId}
-          model={active.session.sidebar} visible={sidebarVisible}
+          model={active.session.sidebar} bundle={this.bundle} visible={sidebarVisible}
+          drafts={sidebarDrafts(tabs, active)} openDraft={this.openDraft}
           dirty={new Set(tabs.flatMap(p => p.meta?.dirty && p.meta.documentId ? [p.meta.documentId] : []))}
           disabled={closing || !!picker} dispatch={this.dispatchSidebar} openDocument={this.openSidebarDocument} />}
         <div className="editor-content" inert={closing || !!picker}>

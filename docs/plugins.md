@@ -73,6 +73,9 @@ Some plugins open documents directly in a separate window. For inline editors, c
 
 - Use the sidebar button to show or hide a plugin’s navigation. In a separate editor window, **⌘B** on Mac or **Ctrl+B** on Windows also toggles it. The sidebar docks on the left when there’s room and opens over the content in narrow views. Beam AI stays open independently on the right and keeps the same conversation when you change files.
 - In sidebars that support previews, click a file once to open a temporary tab. Its title appears in italics. Switching files replaces it. Double-click the file or tab to keep it open. Editing a file also keeps its tab open.
+- In file trees that accept drops, drag files from Finder or File Explorer onto a folder or onto blank space for the root. Beam copies files up to 8 MiB each and reports any name conflicts. Click an image attachment to preview it or another attachment to reveal it. Right-click an image to reveal it too.
+- Drag an attachment within the tree to move it to another folder, or right-click and choose **Move to**. Drop on blank space to return it to the root. Update links to the moved file manually.
+- In editors that show unsaved files, hover over a **Draft** row to check its proposed path. Click the row to return to that tab. Saving creates the file and discarding removes the draft.
 - Click **+** to create a tab or the magnifying glass to open a saved document. **⌘P** on Mac or **Ctrl+P** on Windows also opens the document picker.
 - In folder-backed editors, click the lock in the bottom-right corner to keep the window above other apps. Click again to unpin it.
 - Click a tab to switch documents. Opening the same document twice selects the existing tab.
@@ -90,9 +93,9 @@ Hover over a table or focus a cell to reveal its controls. Use the handles above
 
 A fenced `mermaid` block displays a diagram. Choose **Edit diagram** to open its source and see the drawing update as you type. Clicking or panning the diagram keeps the source closed. Choose **Done** or press Escape to finish. If the diagram cannot render, you can still choose **Edit diagram** to fix the source.
 
-In a workspace editor with image support, paste a screenshot into the body or click **Insert Image**. Selecting text first uses it as the image description. Beam immediately saves pasted images and copies of external files in the workspace’s `assets/` folder unless the plugin chooses another folder. Pictures already in the workspace stay in place. Removing a link or discarding a draft leaves the file on disk.
+In a workspace editor with image support, paste a screenshot into the body or click **Insert Image**. Selecting text first uses it as the image description. By default, Beam saves images immediately beside the document, using the selected folder for a draft. Insert Image links to a picture already there and copies one selected elsewhere. Plugins can also choose a shared image folder. Removing a link or discarding a draft leaves the file on disk.
 
-In Source, write `![Diagram](../assets/diagram.png)` for a path relative to the document. Use angle brackets for spaces, as in `![Diagram](</Users/me/Pictures/Diagram A.png>)`. Absolute paths such as `C:/Pictures/diagram.png` depend on the computer. Beam displays linked local images outside the workspace without prompting. Use Insert Image to make a portable copy.
+In Source, write `![Diagram](diagram.png)` for a path relative to the document. Use angle brackets for spaces, as in `![Diagram](</Users/me/Pictures/Diagram A.png>)`. Absolute paths such as `C:/Pictures/diagram.png` depend on the computer. Beam displays linked local images outside the workspace without prompting. Use Insert Image to make a portable copy.
 
 Click an image to enlarge it, click again to switch between fit and actual size, and press Escape to close. Beam supports PNG, JPEG, WebP and GIF up to 8 MiB and shows the first frame of animations. Check the path and choose **Retry** if an image is missing. Web images and raw HTML are disabled.
 
@@ -101,6 +104,8 @@ Click an image to enlarge it, click again to switch between fit and actual size,
 When upgrading from Beam 0.2.2 or earlier, save your drafts first. After upgrading Beam, install the latest versions of your folder-based plugins from **Settings → Plugins → Registry**. Reconnect their folders to grant access under the new permission model. Your files stay in place.
 
 A plugin can request one folder. Check the allowed file types and whether the plugin can edit, move or trash files. An asterisk (`*`) means all file types. Access includes subfolders. Choose a dedicated folder if you want to share only a few files.
+
+When a plugin offers folder actions, moving a folder to Trash affects everything inside it. Beam asks first. It also asks before renaming folders containing files outside the plugin’s permission. Confirming moves those files with their folder without expanding the plugin’s access.
 
 Beam remembers the folder across updates from the same registry and local reinstalls with unchanged plugin code. If the source or local code changes, review the saved path and choose **Install and Keep Folder** to reuse it. A change to file types or write permission requires choosing a folder again.
 

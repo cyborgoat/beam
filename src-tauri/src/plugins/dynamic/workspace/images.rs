@@ -8,33 +8,10 @@ use image::ImageFormat;
 const LARGE: &str = "Images must be 8 MiB or smaller.";
 const LOCAL: &str = "Choose a local PNG, JPEG, WebP or GIF.";
 
-#[derive(Deserialize, Type)]
-pub struct MarkdownLocation {
-    workspace: String,
-    folder: String,
-}
-
 #[derive(Serialize, Type)]
 pub struct InsertedMarkdownImage {
     path: String,
     name: Option<String>,
-}
-
-fn directory(
-    window: &WebviewWindow,
-    plugin_id: &str,
-    session: u32,
-    location: &MarkdownLocation,
-    access: Access,
-) -> Result<(PathBuf, PathBuf), String> {
-    if window.label() != "main" && !window.label().starts_with(crate::editor_windows::PREFIX) {
-        return Err("Open a document to use images.".into());
-    }
-    with_workspace(window.app_handle(), plugin_id, session, access, |files| {
-        files.validate_folder(&location.workspace, &location.folder)?;
-        Ok((files.root.clone(), files.root.join(&location.folder)))
-    })?
-    .ok_or_else(|| "Reconnect your workspace folder.".into())
 }
 
 // Resolve relative destinations against the document, including deliberate
@@ -100,15 +77,19 @@ fn resolve(directory: &Path, source: &str) -> Result<PathBuf, String> {
     Ok(result)
 }
 
-fn read_image(path: &Path) -> Result<(PathBuf, Vec<u8>), String> {
-    if !matches!(
+fn is_image(path: &Path) -> bool {
+    matches!(
         path.extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_ascii_lowercase()
             .as_str(),
         "png" | "jpg" | "jpeg" | "webp" | "gif"
-    ) {
+    )
+}
+
+fn read_image(path: &Path) -> Result<(PathBuf, Vec<u8>), String> {
+    if !is_image(path) {
         return Err(LOCAL.into());
     }
     #[cfg(windows)]
@@ -187,15 +168,22 @@ fn asset_directory(root: &Path, folder: &str) -> Result<PathBuf, String> {
 fn import(
     root: &Path,
     dir: &Path,
-    folder: &str,
+    folder: Option<&str>,
     selected: Option<PathBuf>,
     bytes: &[u8],
 ) -> Result<String, String> {
     let (format, _) = still(bytes, None)?;
-    let path = if let Some(path) = selected.filter(|p| p.starts_with(root)) {
+    // A same-directory selection is already portable. A plugin with a
+    // configured shared directory can still link other workspace files in place.
+    let path = if let Some(path) =
+        selected.filter(|p| p.parent() == Some(dir) || (folder.is_some() && p.starts_with(root)))
+    {
         path
     } else {
-        let asset_dir = asset_directory(root, folder)?;
+        let shared = folder
+            .map(|folder| asset_directory(root, folder))
+            .transpose()?;
+        let destination = shared.as_deref().unwrap_or(dir);
         let extension = match format {
             ImageFormat::Png => "png",
             ImageFormat::Jpeg => "jpg",
@@ -205,7 +193,7 @@ fn import(
         };
         let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
         let nonce = getrandom::u64().map_err(err)?;
-        let path = asset_dir.join(format!("image-{stamp}-{nonce:016x}.{extension}"));
+        let path = destination.join(format!("image-{stamp}-{nonce:016x}.{extension}"));
         store(root, &path, bytes, None)?;
         path
     };
@@ -229,8 +217,8 @@ pub async fn insert_markdown_image(
     window: WebviewWindow,
     plugin_id: String,
     session: u32,
-    location: MarkdownLocation,
-    asset_folder: String,
+    location: WorkspaceLocation,
+    asset_folder: Option<String>,
     data: Option<String>,
 ) -> Result<Option<InsertedMarkdownImage>, String> {
     directory(&window, &plugin_id, session, &location, Access::Write)?;
@@ -275,7 +263,9 @@ pub async fn insert_markdown_image(
             .as_ref()
             .and_then(|p| p.file_name()?.to_str())
             .map(str::to_owned);
-        let path = import(&root, &dir, &asset_folder, path, &bytes)?;
+        let path = import(&root, &dir, asset_folder.as_deref(), path, &bytes)?;
+        // Also update the file tree when native filesystem watching is unavailable.
+        attachments::file_changed(window.app_handle(), &plugin_id);
         Ok(Some(InsertedMarkdownImage { path, name }))
     })
     .await
@@ -313,7 +303,7 @@ pub async fn preview_markdown_image(
     window: WebviewWindow,
     plugin_id: String,
     session: u32,
-    location: MarkdownLocation,
+    location: WorkspaceLocation,
     source: String,
 ) -> Result<String, String> {
     let permit = SLOT.acquire().await.map_err(|_| INVALID)?;
@@ -350,20 +340,31 @@ mod tests {
         let bytes = picture(ImageFormat::Png);
         let external = root.parent().unwrap().join("outside.png");
         fs::write(&external, &bytes).unwrap();
-        let first = import(&root, &dir, "assets", None, &bytes).unwrap();
-        let second = import(&root, &dir, "assets", Some(external.clone()), &bytes).unwrap();
+        let first = import(&root, &dir, None, None, &bytes).unwrap();
+        let second = import(&root, &dir, None, Some(external.clone()), &bytes).unwrap();
         assert_ne!(first, second);
         for path in [&first, &second] {
-            assert!(path.starts_with("../../assets/image-") && path.ends_with(".png"));
+            assert!(path.starts_with("image-") && path.ends_with(".png") && !path.contains('/'));
             assert_eq!(read_image(&resolve(&dir, path).unwrap()).unwrap().1, bytes);
         }
         assert_eq!(fs::read(external).unwrap(), bytes);
-        let custom = import(&root, &root, "media/img", None, &bytes).unwrap();
+        let at_root = import(&root, &root, None, None, &bytes).unwrap();
+        assert!(at_root.starts_with("image-") && root.join(at_root).is_file());
+        assert!(!root.join("assets").exists());
+        let custom = import(&root, &root, Some("media/img"), None, &bytes).unwrap();
         assert!(custom.starts_with("media/img/"));
         let local = root.join("A/猫 1.png");
         fs::write(&local, &bytes).unwrap();
+        let copied = import(&root, &dir, None, Some(local.clone()), &bytes).unwrap();
+        assert_eq!(fs::read(dir.join(&copied)).unwrap(), bytes);
+        assert_eq!(fs::read(&local).unwrap(), bytes);
         assert_eq!(
-            import(&root, &dir, "unused", Some(local.clone()), &bytes).unwrap(),
+            import(&root, &dir, None, Some(dir.join(&copied)), &bytes).unwrap(),
+            copied
+        );
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
+        assert_eq!(
+            import(&root, &dir, Some("unused"), Some(local.clone()), &bytes).unwrap(),
             "../猫 1.png"
         );
         assert_eq!(resolve(&dir, "../%E7%8C%AB%201.png").unwrap(), local);
@@ -425,7 +426,7 @@ mod tests {
         ] {
             assert!(asset_directory(&root, folder).is_err());
         }
-        assert!(import(&root, &root, "assets", None, b"<svg/>").is_err());
+        assert!(import(&root, &root, Some("assets"), None, b"<svg/>").is_err());
         assert!(!root.join("assets").exists());
         let path = root.join("big.gif");
         fs::File::create(&path)

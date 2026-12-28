@@ -15,6 +15,7 @@ export const rpcContract = {
   "http.cancel": action({ requestId: "string" }, "network"),
   "calendar.read": method<string>()({ fileId: "string" }, "calendar:read"),
   "workspace.request": method<string>()({ request: "string" }, "workspace:read"),
+  "workspace.folder": method<string>()({ request: "string" }, "workspace:write"),
   "workspace.choose": method<boolean>()({}, "workspace:read"),
   "search.items": method<import("./search.js").SearchItem[]>()({ change: "string" }, "storage"),
   "storage.get": method<string | null>()({ key: "string" }, "storage"),
@@ -38,7 +39,7 @@ export const rpcContract = {
 export type RpcMethod = keyof typeof rpcContract;
 export function rpcTimeoutMs(method?: RpcMethod): number {
   if (method === "http.request") return 100_000;
-  return method === "files.pick" || method === "workspace.choose" ? 300_000 : 30_000;
+  return method === "files.pick" || method === "workspace.choose" || method === "workspace.folder" ? 300_000 : 30_000;
 }
 
 type Contract = typeof rpcContract;
@@ -61,9 +62,9 @@ const semanticColor = (color: unknown) =>
   typeof color === "string" && ["default", "muted", "blue", "purple", "green", "amber", "red"].includes(color);
 const strings = (v: RecordValue, ...keys: string[]) => keys.every((key) => optional(v[key], text));
 
+const relative = (path: string) => path.split(/[\\/]/).every(segment =>
+  !!segment && segment !== "." && segment !== ".." && !/[:\x00-\x1f]/.test(segment));
 function imageLocation(v: unknown) {
-  const relative = (path: string) => path.split(/[\\/]/).every(segment =>
-    !!segment && segment !== "." && segment !== ".." && !/[:\x00-\x1f]/.test(segment));
   return object(v) && typeof v.workspace === "string" && !!v.workspace && v.workspace.length <= 256 &&
     typeof v.folder === "string" && (!v.folder || relative(v.folder)) &&
     optional(v.assetFolder, path => typeof path === "string" && path.length <= 512 &&
@@ -157,6 +158,7 @@ function sidebar(v: unknown): boolean {
   const label = (s: unknown) => text(s) && !!s.trim() && s.length <= 1024;
   const actions = (a: unknown) => Array.isArray(a) && a.length <= 32 && new Set(a.map(x=>x?.id)).size===a.length && a.every(x =>
     object(x) && label(x.id) && label(x.label) && optional(x.icon,label) && optional(x.prompt,label) &&
+    optional(x.style,s=>s==="destructive") && optional(x.promptValue,s=>!!x.prompt && text(s)) &&
     optional(x.chooseTarget,b=>typeof b === "boolean") && !(x.prompt && x.chooseTarget));
   function item(i:unknown,depth:number):boolean {
     if (!object(i) || !text(i.id) || !label(i.id) || ids.has(i.id) || depth>64 || ++count>20000) return false;
@@ -164,12 +166,18 @@ function sidebar(v: unknown): boolean {
     return label(i.title) && optional(i.icon,label) && optional(i.badge,label) && optional(i.documentId,label) &&
       optional(i.previewTab,b=>typeof b==="boolean" && (!b || (label(i.documentId) && i.children===undefined))) &&
       optional(i.draggable,b=>typeof b==="boolean") && optional(i.dropTarget,b=>typeof b==="boolean") &&
+      optional(i.workspaceFolder,f=>Array.isArray(i.children) && text(f) && relative(f)) &&
       optional(i.actions,actions) && optional(i.children,a=>depth>0 && array(a,c=>item(c,depth+1)));
   }
   return object(v) && label(v.id) && label(v.title) && optional(v.selected,label) && optional(v.rootLabel,label) && optional(v.search,text) &&
+    optional(v.remappedIds, r => object(r) && !Array.isArray(r) && Object.keys(r).length <= 20000 &&
+      Object.entries(r).every(([key,value]) => label(key) && (value === null || label(value)))) &&
     optional(v.actions,actions) && Array.isArray(v.sections) && v.sections.length<=128 && new Set(v.sections.map(s=>s?.id)).size===v.sections.length && v.sections.every(s =>
       object(s) && label(s.id) && optional(s.title,label) && (s.kind==="tree" || s.kind==="list") &&
-      array(s.items,i=>item(i,s.kind==="tree"?1:0)));
+      array(s.items,i=>item(i,s.kind==="tree"?1:0))) &&
+    optional(v.workspaceFiles, f => object(f) && label(f.workspace) && label(f.sectionId) &&
+      optional(f.acceptDrops, flag => typeof flag === "boolean") &&
+      Array.isArray(v.sections) && v.sections.some(s => s.kind === "tree" && s.id === f.sectionId));
 }
 
 function field(v: unknown): boolean {
@@ -319,6 +327,9 @@ function view(v: unknown): boolean {
         (v.kind === "form" && v.editor === true))) &&
       optional(t.panel, flag => typeof flag === "boolean" && (!flag || (v.kind === "chat" && !!t.documentId))) &&
       optional(t.workspace, key => !t.panel && typeof key === "string" && !!key && key.length <= 256) &&
+      optional(t.newTabArgument, arg => !t.panel && text(arg)) &&
+      optional(t.sidebarDraft, d => !t.panel && !t.documentId && !!t.workspace && object(d) &&
+        text(d.sectionId) && !!d.sectionId && text(d.folder) && strings(d, "parentId", "filename", "untitledSuffix")) &&
       optional(t.documentId, id => typeof id === "string" && !!id && id.length <= 1024)) ||
     !strings(v, "title", "subtitle", "navigationKey", "aiPlaceholder") ||
     !optional(v.controls, a => array(a, c => tool(c) ||

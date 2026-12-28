@@ -49,6 +49,12 @@ For a breaking SDK change, verify consumers against the built SDK before releasi
 
 ## Release notes
 
+### Unreleased
+
+- Markdown editors save images beside the document by default. Workspace file trees can preview images, reveal attachments, copy files in from Finder or File Explorer and move attachments between folders.
+- Workspace editors can show open drafts in the file tree, prefill rename prompts and explain invalid names beside the input.
+- Plugins can reveal, rename and trash subfolders. Beam confirms folder removal and changes affecting files outside a plugin’s permission. Beam AI retains its existing Markdown-only review rules.
+
 ### Beam 0.2.4
 
 - Markdown documents open in **Rich text**. Switch to **Source** for the exact Markdown. Rich text replaces the separate Preview mode.

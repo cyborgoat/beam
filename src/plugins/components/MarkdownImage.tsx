@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ImageOff, LoaderCircle } from "lucide-react";
-import { commands, type MarkdownLocation } from "../../bindings";
+import { commands, type WorkspaceLocation } from "../../bindings";
 import { label, t } from "../../i18n";
 import { FilePreview } from "./FilePreview";
 
-export type ImageScope = { pluginId: string; session: number; location: MarkdownLocation };
+export type ImageScope = { pluginId: string; session: number; location: WorkspaceLocation };
 export const DocumentImages = createContext<ImageScope | undefined>(undefined);
 
 // Image nodes in MDXEditor only receive Markdown destinations.

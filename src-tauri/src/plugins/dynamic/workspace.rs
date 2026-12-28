@@ -1,12 +1,14 @@
 mod grants;
 pub use grants::*;
+mod folders;
+mod attachments;
+pub use attachments::*;
 mod images;
 mod index;
 pub(super) mod retention;
 pub use images::*;
 mod review;
-#[cfg(test)]
-use review::inspect_tree;
+use folders::FolderSnapshot;
 pub(super) use review::{agent_folder, agent_read, agent_write, WorkspaceUndo};
 mod frontmatter;
 #[cfg(test)]
@@ -51,6 +53,8 @@ struct Workspace {
     scope: WorkspaceSpec,
     root: PathBuf,
     files: HashMap<String, Entry>,
+    // Host-only metadata. Never include this in plugin searches, tools or widgets.
+    attachments: Option<HashMap<String, Vec<WorkspaceAttachment>>>,
     dirs: Vec<String>,
     watcher: Option<notify::RecommendedWatcher>,
     warning: bool,
@@ -58,7 +62,7 @@ struct Workspace {
 }
 struct Entry {
     relative: String,
-    revision: Option<String>,
+    revision: String,
     modified: SystemTime,
     len: u64,
     search: String,
@@ -118,17 +122,24 @@ fn valid_name(title: &str) -> Result<&str, String> {
         .unwrap_or_default()
         .trim_end()
         .to_ascii_uppercase();
+    if title.is_empty() {
+        return Err("Enter a name.".into());
+    }
+    if let Some(c) = title.chars().find(|c| r#"/\:*?"<>|"#.contains(*c)) {
+        return Err(format!("A name cannot contain “{c}”."));
+    }
+    if title.chars().any(char::is_control) {
+        return Err("A name cannot contain control characters.".into());
+    }
+    if title.starts_with('.') || title.ends_with('.') {
+        return Err("A name cannot start or end with a dot.".into());
+    }
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || (stem.starts_with("COM") || stem.starts_with("LPT"))
             && stem.len() == 4
             && stem.as_bytes()[3].is_ascii_digit()
-        || title.is_empty()
-        || title.contains(['/', '\\', ':', '\0', '*', '?', '"', '<', '>', '|'])
-        || title.starts_with('.')
-        || title.ends_with('.')
-        || title.chars().any(char::is_control)
     {
-        return Err("Choose a valid file name.".into());
+        return Err(format!("“{stem}” is a reserved system name."));
     }
     Ok(title)
 }
@@ -203,6 +214,7 @@ impl Workspace {
             scope,
             root,
             files: HashMap::new(),
+            attachments: None,
             dirs: vec![],
             watcher: None,
             warning: false,
@@ -262,8 +274,16 @@ impl Workspace {
         {
             self.validate_folder(&workspace, &parent)?;
             let relative = Path::new(&parent).join(valid_name(&name)?);
-            fs::create_dir(self.root.join(&relative)).map_err(err)?;
+            fs::create_dir(self.root.join(&relative)).map_err(write_error)?;
             return Ok(json!(relative));
+        }
+        if let WorkspaceRequest::RevealFolder { workspace, folder } = &req {
+            self.validate_folder(workspace, folder)?;
+            app.ok_or("No window")?
+                .opener()
+                .reveal_item_in_dir(self.root.join(folder))
+                .map_err(err)?;
+            return Ok(Value::Null);
         }
         if let WorkspaceRequest::CreateDocument {
             folder,
@@ -322,19 +342,7 @@ impl Workspace {
                 folder,
                 revision,
                 ..
-            } => {
-                self.validate_folder(workspace, folder)?;
-                return relocate(
-                    &self.root,
-                    &path,
-                    Some(
-                        self.root
-                            .join(folder)
-                            .join(path.file_name().ok_or(CONFLICT)?),
-                    ),
-                    revision,
-                );
-            }
+            } => return self.move_file(&path, revision, workspace, folder),
             WorkspaceRequest::Rename {
                 title, revision, ..
             } => {
@@ -435,6 +443,19 @@ pub enum WorkspaceRequest {
         workspace: String,
         parent: String,
         name: String,
+    },
+    RevealFolder {
+        workspace: String,
+        folder: String,
+    },
+    RenameFolder {
+        workspace: String,
+        folder: String,
+        name: String,
+    },
+    TrashFolder {
+        workspace: String,
+        folder: String,
     },
     CreateDocument {
         workspace: String,
@@ -597,17 +618,32 @@ fn notify_write(
 #[specta::specta]
 pub async fn plugin_workspace(
     app: AppHandle,
+    window: WebviewWindow,
     plugin_id: String,
     session: u32,
     request: WorkspaceRequest,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        match &request {
+            WorkspaceRequest::RenameFolder {
+                workspace,
+                folder,
+                name,
+            } => {
+                return folders::change(&window, &plugin_id, session, workspace, folder, Some(name))
+            }
+            WorkspaceRequest::TrashFolder { workspace, folder } => {
+                return folders::change(&window, &plugin_id, session, workspace, folder, None)
+            }
+            _ => {}
+        }
         let search = matches!(request, WorkspaceRequest::Search { .. });
         let writing = !matches!(
             request,
             WorkspaceRequest::Search { .. }
                 | WorkspaceRequest::ReadBytes { .. }
                 | WorkspaceRequest::ReadDocument { .. }
+                | WorkspaceRequest::RevealFolder { .. }
                 | WorkspaceRequest::Open { .. }
         );
         let access = if writing { Access::Write } else { Access::Read };

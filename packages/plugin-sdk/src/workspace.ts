@@ -5,8 +5,9 @@ export interface WorkspaceItem {
   path: string;
   modified: number;
   sizeBytes: number;
-  /** For organization actions. Use the revision from readText/readBytes for content writes. */
-  revision?: string | null;
+  /** Every listed file can be moved by revision, even if its contents cannot be decoded.
+   * Use the revision from readText/readBytes for content writes. */
+  revision: string;
   tags?: string[];
   metadataError?: string | null;
   problem: string | null;
@@ -39,6 +40,24 @@ export interface MarkdownInput {
   tags: string[];
 }
 
+/** Check one filename component before submitting a workspace operation.
+ * The native host still enforces these rules and detects filesystem errors. */
+export function workspaceNameError(input: string, label = "name"): string | undefined {
+  const name = input.trim();
+  if (!name) return "Enter a " + label + ".";
+  const invalid = name.match(/[\\/:*?"<>|]/)?.[0];
+  if (invalid) {
+    const replacement = name.replace(/[\\/:*?"<>|]+/g, "-");
+    const hint = /[\\/]/.test(invalid) && replacement.length <= 50 ? " Try “" + replacement + "” instead." : "";
+    return "A " + label + " cannot contain “" + invalid + "”." + hint;
+  }
+  if (/\p{Cc}/u.test(name)) return "A " + label + " cannot contain control characters.";
+  if (name.startsWith(".")) return "A " + label + " cannot start with a dot.";
+  if (name.endsWith(".")) return "A " + label + " cannot end with a dot.";
+  const stem = name.split(".", 1)[0].trimEnd();
+  if (/^(?:CON|PRN|AUX|NUL|COM\d|LPT\d)$/i.test(stem)) return "“" + stem + "” is a reserved system name.";
+}
+
 export function workspaceFlagKey(id: string, flag: string) {
   if (!/^[a-z0-9_-]{1,64}$/i.test(id) || !/^[a-z][a-z0-9_-]{0,39}$/.test(flag)) throw Error("Invalid workspace flag");
   return "flag:" + id + ":" + flag;
@@ -54,11 +73,11 @@ function encode(data: Uint8Array | string) {
 
 export function workspaceApi(
   choose: () => Promise<boolean>,
-  send: (request: string) => Promise<string>,
+  send: (request: string, dialog?: boolean) => Promise<string>,
   storage: StorageApi,
 ) {
   async function request<T>(data: { kind: string; [key: string]: unknown }): Promise<T> {
-    return JSON.parse(await send(JSON.stringify(data)));
+    return JSON.parse(await send(JSON.stringify(data), data.kind === "rename_folder" || data.kind === "trash_folder"));
   }
   const search = (query = "", refresh = false) => request<WorkspaceListing | null>({ kind: "search", query, refresh });
   async function flagKey(id: string, flag: string) {
@@ -99,6 +118,14 @@ export function workspaceApi(
     }) => request<string>({ kind: "create_file", workspace, folder, name, content: encode(content) }),
     createFolder: (workspace: string, parent: string, name: string) =>
       request<string>({ kind: "create_folder", workspace, parent, name }),
+    revealFolder: (workspace: string, folder: string) =>
+      request<void>({ kind: "reveal_folder", workspace, folder }),
+    /** Returns the new path, or null if the native confirmation was cancelled. */
+    renameFolder: (workspace: string, folder: string, name: string) =>
+      request<string | null>({ kind: "rename_folder", workspace, folder, name }),
+    /** Returns false on cancellation. Beam always confirms before trashing a subtree. */
+    trashFolder: (workspace: string, folder: string) =>
+      request<boolean>({ kind: "trash_folder", workspace, folder }),
     move: (id: string, revision: string, destination: { workspace: string; folder: string }) =>
       request<string>({
         kind: "move_document",

@@ -361,6 +361,13 @@ test("sidebars accept virtual data and reject ambiguous or unbounded trees", () 
   const sidebar = {id:"navigation",title:"Browse",sections:[tree]};
   assert.ok(render(sidebar));
   const withRow = row => render({...sidebar,sections:[{...tree,items:[row]}]});
+  const workspaceFiles = { workspace: "w", sectionId: tree.id, acceptDrops: true };
+  assert.ok(render({...sidebar,workspaceFiles}));
+  assert.ok(withRow({...tree.items[0],workspaceFolder:"Group/Team"}));
+  assert.ok(!withRow({...item,workspaceFolder:"Team"}));
+  assert.ok(!withRow({...tree.items[0],workspaceFolder:"../private"}));
+  assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,sectionId:"absent"}}));
+  assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,acceptDrops:"yes"}}));
   const preview = {...item,documentId:"doc",previewTab:true};
   assert.ok(withRow(preview));
   assert.ok(!withRow({...item,previewTab:true}));
@@ -369,11 +376,47 @@ test("sidebars accept virtual data and reject ambiguous or unbounded trees", () 
   assert.ok(render({...sidebar,search:"",sections:[{id:"list",kind:"list",items:[item]}]}));
   assert.ok(!render({...sidebar,sections:[tree,tree]}));
   assert.ok(!render({...sidebar,actions:[{id:"",label:"Missing ID"}]}));
+  const rename = { id:"rename",label:"Rename",prompt:"Name",promptValue:"Folder" };
+  assert.ok(withRow({...item,actions:[rename,{ id:"trash",label:"Trash",style:"destructive" }]}));
+  assert.ok(!withRow({...item,actions:[{ ...rename,prompt:undefined }]}));
+  assert.ok(!withRow({...item,actions:[{ ...rename,style:"unknown" }]}));
+  assert.ok(render({...sidebar,remappedIds: {a:"b",c:null}}));
+  assert.ok(!render({...sidebar,remappedIds: {a:12}}));
+  const draft = tab => validMessage({type:"render",view:{kind:"detail",title:"Fixture",metadata:[],body:"",sidebar,tab}});
+  const tab = { title:"",dirty:false,workspace:"w",newTabArgument:"group",sidebarDraft:{sectionId:"tree",folder:"",untitledSuffix:".txt"} };
+  assert.ok(draft(tab));
+  assert.ok(!draft({...tab,documentId:"disk"}));
+  assert.ok(!draft({...tab,workspace:undefined}));
+  assert.ok(!draft({...tab,sidebarDraft:{folder:""}}));
   assert.ok(!render({...sidebar,sections:[{...tree,kind:"list"}]}));
   let child = item;
   for (let i=0;i<65;i++) child={id:String(i),title:"Nested",children:[child]};
   assert.ok(!render({...sidebar,sections:[{...tree,items:[child]}]}));
   assert.throws(()=>validateRpc("workspace.request",{request:"{}"},new Set()),/permission/);
+});
+
+test("workspace folder commands are scoped, preserve cancellation and explain invalid names", async () => {
+  const {workspaceApi,workspaceNameError} = await import("./src/workspace.ts");
+  const sent = [];
+  const workspace = workspaceApi(async()=>true, async (raw,dialog) => {
+    const data=JSON.parse(raw);
+    sent.push([data,dialog]);
+    return data.kind==="trash_folder" ? "false" : "null";
+  },{});
+  assert.equal(await workspace.renameFolder("w","Group","New"),null);
+  assert.equal(await workspace.trashFolder("w","Group"),false);
+  await workspace.revealFolder("w","Group");
+  assert.deepEqual(sent,[
+    [{kind:"rename_folder",workspace:"w",folder:"Group",name:"New"},true],
+    [{kind:"trash_folder",workspace:"w",folder:"Group"},true],
+    [{kind:"reveal_folder",workspace:"w",folder:"Group"},false],
+  ]);
+  assert.throws(()=>validateRpc("workspace.folder",{request:"{}"},new Set(["workspace:read"])),/permission/);
+  assert.match(workspaceNameError("UI/UX","group name"),/group name.*\/.*UI-UX/);
+  for (const invalid of ["","  ",".start","end.","COM0","nul.txt","aux .md","a\x7fb",'a"b',"a\\b"]) {
+    assert.ok(workspaceNameError(invalid),invalid);
+  }
+  assert.equal(workspaceNameError("  设计 计划 📝  "),undefined);
 });
 
 test("workspace text and binary helpers serialize exact bytes and enforce bounds", async () => {

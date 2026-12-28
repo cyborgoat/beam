@@ -84,22 +84,104 @@ fn reviewed_folders_cover_the_entire_subtree() {
     fs::create_dir_all(group.join("nested")).unwrap();
     let file = group.join("nested/plan.md");
     fs::write(&file, "one").unwrap();
-    let grant = WorkspaceSpec {
-        extensions: vec!["md".into()],
-    };
-    let snapshot = inspect_tree(&root, &group, &grant).unwrap();
-    assert_eq!(snapshot["items"].as_array().unwrap().len(), 1);
+    let files = Workspace::new(
+        root,
+        WorkspaceSpec {
+            extensions: vec!["md".into()],
+        },
+    );
+    let inspect = || FolderSnapshot::inspect(&files, "group", true);
+    let snapshot = inspect().unwrap();
+    assert_eq!(snapshot.items.len(), 1);
     fs::write(&file, "two").unwrap();
-    assert_ne!(inspect_tree(&root, &group, &grant).unwrap(), snapshot);
-    assert!(inspect_tree(&root, &root, &grant).is_err());
+    assert_ne!(inspect().unwrap().revision, snapshot.revision);
+    assert!(FolderSnapshot::inspect(&files, "", true).is_err());
     let extra = group.join("outside.markdown");
     fs::write(&extra, [0xff]).unwrap();
-    assert!(inspect_tree(&root, &group, &grant)
-        .unwrap_err()
+    assert!(inspect()
+        .err()
+        .unwrap()
         .contains("outside the workspace grant"));
     fs::remove_file(extra).unwrap();
     fs::write(group.join("photo.png"), "image").unwrap();
-    assert!(inspect_tree(&root, &group, &grant).is_err());
+    assert!(inspect().is_err());
+}
+
+#[test]
+fn folder_commands_require_consent_and_only_map_granted_documents() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let before = root.join("Design");
+    let after = root.join("UI-UX");
+    fs::create_dir_all(before.join("nested")).unwrap();
+    let note = before.join("nested/Plan.md");
+    let body = "![same](../photo.png)\r\n";
+    fs::write(&note, body).unwrap();
+    let mut files = markdown_workspace(root.clone());
+    files.scan().unwrap();
+    let inspect = || FolderSnapshot::inspect(&files, "Design", false).unwrap();
+    assert!(FolderSnapshot::inspect(&files, "", false).is_err());
+    assert!(!inspect().requires_confirmation(false));
+    assert!(inspect().requires_confirmation(true));
+    fs::write(before.join("photo.png"), [0xff]).unwrap();
+    let snapshot = inspect();
+    assert!(snapshot.requires_confirmation(false));
+    assert_eq!(snapshot.items.len(), 1);
+    fs::write(before.join("photo.png"), [0xaf, 0xff]).unwrap();
+    assert_ne!(snapshot.revision, inspect().revision);
+    fs::create_dir(root.join("Taken")).unwrap();
+    assert_eq!(
+        inspect()
+            .apply(&files, "Design", Some(&root.join("Taken")))
+            .unwrap_err(),
+        TAKEN
+    );
+    assert!(inspect()
+        .apply(&files, "Design", Some(&before.join("nested")))
+        .is_err());
+    let mapped = inspect().apply(&files, "Design", Some(&after)).unwrap();
+    assert_eq!(mapped.as_object().unwrap().len(), 1);
+    let saved = after.join("nested/Plan.md");
+    assert_eq!(
+        mapped[digest(note.as_os_str().as_encoded_bytes())],
+        digest(saved.as_os_str().as_encoded_bytes())
+    );
+    assert_eq!(fs::read(saved).unwrap(), body.as_bytes());
+    assert_eq!(fs::read(after.join("photo.png")).unwrap(), [0xaf, 0xff]);
+    assert!(files.stale.load(Ordering::Acquire));
+}
+
+#[cfg(unix)]
+#[test]
+fn folder_commands_reject_links_including_unindexed_entries() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::create_dir(root.join("Team")).unwrap();
+    std::os::unix::fs::symlink(&root, root.join("Team/link")).unwrap();
+    let files = markdown_workspace(root);
+    assert!(FolderSnapshot::inspect(&files, "Team", false).is_err());
+}
+
+#[test]
+fn workspace_names_and_collisions_have_specific_errors() {
+    assert!(valid_name("UI/UX").unwrap_err().contains('/'));
+    assert!(valid_name("COM1.md").unwrap_err().contains("reserved"));
+    assert!(valid_name(".test").unwrap_err().contains("dot"));
+    assert_eq!(valid_name("  设计 计划 📝  "), Ok("设计 计划 📝"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let mut files = markdown_workspace(root.clone());
+    let create = || WorkspaceRequest::CreateFolder {
+        workspace: digest(root.as_os_str().as_encoded_bytes()),
+        parent: String::new(),
+        name: "Team".into(),
+    };
+    files.handle(create(), None).unwrap();
+    assert_eq!(files.handle(create(), None).unwrap_err(), TAKEN);
+    let file = root.join("Plan.md");
+    write(&root, &file, "keep", None).unwrap();
+    assert_eq!(write(&root, &file, "overwrite", None).unwrap_err(), TAKEN);
+    assert_eq!(fs::read_to_string(file).unwrap(), "keep");
 }
 
 #[test]
@@ -151,6 +233,51 @@ fn workspace_search_matches_nested_files_and_refreshes_tags_and_body() {
     assert!(files.matches("milestone").is_empty());
     assert!(files.matches("#launch").is_empty());
     assert_eq!(files.matches("budget").len(), 1);
+}
+
+#[test]
+fn organization_does_not_require_decoding_the_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    fs::create_dir(root.join("Archive")).unwrap();
+    let mut files = Workspace::new(
+        root.clone(),
+        WorkspaceSpec {
+            extensions: vec!["*".into()],
+        },
+    );
+    for name in ["binary.md", "data", "photo.png", "spec.pdf"] {
+        fs::write(root.join(name), [0xff, 0, 0x80]).unwrap();
+    }
+    let listing = files
+        .handle(
+            WorkspaceRequest::Search {
+                query: String::new(),
+                refresh: true,
+            },
+            None,
+        )
+        .unwrap();
+    let entries = listing["items"].as_array().unwrap();
+    assert_eq!(entries.len(), 4);
+    for item in entries {
+        let name = item["path"].as_str().unwrap();
+        if name == "binary.md" {
+            assert!(item["problem"].is_string());
+        }
+        let request = WorkspaceRequest::MoveDocument {
+            workspace: listing["workspace"].as_str().unwrap().into(),
+            id: item["id"].as_str().unwrap().into(),
+            revision: item["revision"].as_str().unwrap().into(),
+            folder: "Archive".into(),
+        };
+        files.handle(request, None).unwrap();
+        assert!(!root.join(name).exists());
+        assert_eq!(
+            fs::read(root.join("Archive").join(name)).unwrap(),
+            [0xff, 0, 0x80]
+        );
+    }
 }
 
 #[test]

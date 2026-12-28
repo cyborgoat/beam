@@ -609,7 +609,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       }}
       data-resizable={style || tab ? true : undefined} data-document={documentForm || undefined} style={style}>
       {!tab && view?.sidebar && <InlineSidebar key={target.pluginId+":"+view.sidebar.id}
-        model={view.sidebar} pluginId={target.pluginId} dispatch={dispatch} />}
+        model={view.sidebar} pluginId={target.pluginId} bundle={bundle ?? undefined} dispatch={(event, reply) => sessionRef.current?.dispatch(event, reply)} />}
       {!paired && <div className="ext-topbar" data-tauri-drag-region={dragRegion}>
         {!(tab && (panel || (view?.kind === "form" && view.editor))) && back}
         {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}

@@ -7,10 +7,16 @@ impl Workspace {
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
                 if event.is_ok_and(|ev| {
                     !ev.kind.is_access()
-                        && ev
-                            .paths
-                            .iter()
-                            .any(|path| scope.allows(path) || path.is_dir() || !path.exists())
+                        && ev.paths.iter().any(|path| {
+                            scope.allows(path)
+                                || ev.kind.is_create()
+                                || matches!(
+                                    ev.kind,
+                                    notify::EventKind::Modify(notify::event::ModifyKind::Name(_))
+                                )
+                                || path.is_dir()
+                                || !path.exists()
+                        })
                 }) {
                     stale.store(true, Ordering::Release);
                     notify_views(&app, &plugin_id);
@@ -26,6 +32,9 @@ impl Workspace {
         check(&self.root, &self.root)?;
         self.stale.store(false, Ordering::Release);
         let mut previous = std::mem::take(&mut self.files);
+        if let Some(attachments) = &mut self.attachments {
+            attachments.clear();
+        }
         self.dirs.clear();
         self.warning = false;
         for entry in walkdir::WalkDir::new(&self.root)
@@ -45,7 +54,26 @@ impl Workspace {
                 self.dirs.push(relative.to_owned());
                 continue;
             }
-            if !entry.file_type().is_file() || !self.scope.allows(path) {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            if !self.scope.allows(path) {
+                if let Some(attachments) = &mut self.attachments {
+                    let name = entry.file_name().to_string_lossy();
+                    if !name.starts_with('.') {
+                        let parent = Path::new(relative)
+                            .parent()
+                            .unwrap_or(Path::new(""))
+                            .to_string_lossy();
+                        let Ok(meta) = entry.metadata() else { continue };
+                        attachments.entry(parent.into_owned()).or_default().push(
+                            WorkspaceAttachment {
+                                name: name.into_owned(),
+                                revision: metadata_revision(&meta),
+                            },
+                        );
+                    }
+                }
                 continue;
             }
             let Ok(meta) = entry.metadata() else { continue };
@@ -56,29 +84,33 @@ impl Workspace {
                 .remove(&id)
                 .filter(|old| old.modified == modified && old.len == len)
                 .unwrap_or_else(|| {
-                    if !markdown(path) || len > LIMIT {
+                    let is_markdown = markdown(path);
+                    if !is_markdown || len > LIMIT {
                         return Entry {
                             relative: relative.to_owned(),
-                            revision: Some(metadata_revision(&meta)),
+                            revision: metadata_revision(&meta),
                             modified,
                             len,
                             search: String::new(),
                             tags: vec![],
                             metadata_error: None,
-                            problem: markdown(path)
+                            problem: is_markdown
                                 .then(|| "Over 256 KiB. Open in the default editor.".into()),
                         };
                     }
-                    let mut revision = None;
+                    let revision;
                     let (search, tags, metadata_error, problem) = match read(&self.root, path) {
                         Ok(text) => {
-                            revision = Some(digest(text.as_bytes()));
+                            revision = digest(text.as_bytes());
                             match Document::parse(&text) {
                                 Ok(doc) => (doc.body.to_lowercase(), doc.tags, None, None),
                                 Err(error) => (text.to_lowercase(), vec![], Some(error), None),
                             }
                         }
-                        Err(e) => (String::new(), vec![], None, Some(e)),
+                        Err(e) => {
+                            revision = metadata_revision(&meta);
+                            (String::new(), vec![], None, Some(e))
+                        }
                     };
                     Entry {
                         relative: relative.to_owned(),

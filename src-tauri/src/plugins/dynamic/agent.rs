@@ -298,7 +298,8 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
 }
 
 // Notify open views at commit time, independently of the next model response.
-// Only opaque document IDs cross the bridge, never filenames or document contents.
+// Document changes carry opaque IDs. Only host-verified folder operations
+// also carry their workspace-relative directory change.
 pub(super) fn data_changed(
     app: &AppHandle,
     plugin: &str,
@@ -326,6 +327,10 @@ pub(super) fn data_changed(
     {
         change["changeType"] = json!(kind);
     }
+    publish_change(app, change)
+}
+
+pub(super) fn publish_change(app: &AppHandle, change: Value) -> Value {
     let _ = app.emit("beam://agent-data-change", &change);
     change
 }
