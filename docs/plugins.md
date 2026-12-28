@@ -84,7 +84,7 @@ Save before quitting. Editors that support [draft recovery](faq.md#can-plugins-r
 
 Documents open in **Rich text**. Select text to format it or use **Source** to edit the Markdown directly. Switching modes alone leaves your text unchanged. A rich-text edit can normalize whitespace, list markers, code fences and reference-style links. Use Source when exact formatting matters. If the editor cannot import a document, Beam opens it in Source.
 
-For syntax highlighting in **Rich text**, add a supported language such as `js` or `python` after the opening code fence. Colors update as you type.
+For syntax highlighting in **Rich text**, add a supported language such as `js` or `python` after the opening code fence. Colors update as you type. Choose **Copy** in the upper right of a code block to copy its current contents, including indentation and line breaks, without the Markdown fences.
 
 Hover over a table or focus a cell to reveal its controls. Use the handles above columns and beside rows to insert or remove them. The column menu also controls text alignment. The **+** buttons add a row at the bottom or a column on the right. To remove the whole table, open **Table actions** (**…**) at the upper left and choose **Delete table**. Use **Tab** and **Shift+Tab** to move between cells.
 

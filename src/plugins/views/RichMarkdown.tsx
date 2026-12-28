@@ -19,6 +19,7 @@ import { label as translate, t } from "../../i18n";
 import DiagramBlock from "../components/DiagramBlock";
 import { highlightCode } from "../components/highlightCode";
 import { MarkdownImage } from "../components/MarkdownImage";
+import { CopyButton } from "../components/ReaderControls";
 import { indentBody } from "../markdownIndent";
 import type { InsertImage } from "./MarkdownField";
 import TableMenus from "./TableMenus";
@@ -122,7 +123,10 @@ function CodeEditor({ code, language, focusEmitter }: CodeBlockEditorProps) {
   const input = <CodeInput code={code} language={language} editor={editor} diagram={diagram}/>;
   if (diagram) return <DiagramBlock source={code} editor={{ button, input }}/>;
   return <div className="reader-code" contentEditable={false}>
-    <div className="reader-toolbar">{language || t("Plain text")}</div>
+    <div className="reader-toolbar">
+      <span>{language || t("Plain text")}</span>
+      <CopyButton source={code}/>
+    </div>
     {input}
   </div>;
 }
