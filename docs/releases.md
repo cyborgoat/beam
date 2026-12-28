@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.2` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.3` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.2` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.2`, the tag is `v0.2.2`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.3`, the tag is `v0.2.3`.
 
 ```sh
-git tag -a v0.2.2 -m "Beam v0.2.2"
-git push upstream v0.2.2
+git tag -a v0.2.3 -m "Beam v0.2.3"
+git push upstream v0.2.3
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -49,10 +49,13 @@ For a breaking SDK change, verify consumers against the built SDK before releasi
 
 ## Release notes
 
-### Unreleased
+### Beam 0.2.3
 
-- Keep one Beam AI chat per editor window as you open and switch files. The panel starts at 320 px and remembers your chosen width.
+- **Before upgrading, save open drafts.** The new folder permissions replace the old Markdown folder grant. After upgrading Beam, install the current versions of affected plugins in **Settings → Plugins** and reconnect their folders. Files on disk stay in place.
+- Keep one Beam AI chat per editor window as you open and switch files. Esc and Back keep the panel open within a plugin. To collapse it, click **×** or press **⌘J** on macOS or **Ctrl+J** on Windows. The panel starts at 320 px and remembers your chosen width.
 - In supported sidebars, click a file once for a temporary tab. Double-click the file or its tab to keep it open. Editing a preview keeps it open automatically.
+- Markdown editing and preview share the same responsive layout. Use **Tab** to insert a tab or indent selected lines and **Shift+Tab** to outdent.
+- Plugin SDK 0.2.3 adds custom sidebars and scoped access to text and binary files. Review the requested file types and read or write access before selecting a folder. Beam AI keeps its existing reviewed Markdown and folder operations.
 
 ### Beam 0.2.2
 

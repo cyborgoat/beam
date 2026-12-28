@@ -82,6 +82,8 @@ Save before quitting. Editors that support [draft recovery](faq.md#can-plugins-r
 
 ## Workspace folders
 
+When upgrading from Beam 0.2.2 or earlier, save your drafts first. After upgrading Beam, install the latest versions of your folder-based plugins from **Settings → Plugins → Registry**. Reconnect their folders to grant access under the new permission model. Your files stay in place.
+
 A plugin can request one folder. Check the allowed file types and whether the plugin can edit, move or trash files. An asterisk (`*`) means all file types. Access includes subfolders. Choose a dedicated folder if you want to share only a few files.
 
 Go to **Settings → Plugins** and select the plugin to change or disconnect its folder. Disconnecting leaves the files in place. A change in requested extensions or write permission requires a new approval. Launcher search folders are managed separately.

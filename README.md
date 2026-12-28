@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second file search tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.2](docs/releases.md#beam-022)** · Browse folders in supported Markdown editors, move notes between groups and switch between writing and preview. Zoom Mermaid diagrams with a trackpad pinch or Ctrl+scroll.
+**New in [Beam 0.2.3](docs/releases.md#beam-023)** · Preview files with one click, double-click to keep a tab open and keep chatting with Beam AI as you switch documents. Plugins can add custom sidebars and request access to specific file types.
 
 ## What can I do with Beam?
 
@@ -125,7 +125,7 @@ On Windows, Beam finds registered apps across local drives. If an app is missing
 
 ## Downloadable plugins
 
-[Beam AI](#beam-ai) is built in. New installations start with **Open at login** enabled and no downloaded plugins. Installing a plugin shows its desktop widgets automatically. Upgrading Beam keeps your existing plugins and their data.
+[Beam AI](#beam-ai) is built in. New installations start with **Open at login** enabled and no downloaded plugins. Installing a plugin shows its desktop widgets automatically. When upgrading to Beam 0.2.3, save open drafts first. Update folder-based plugins and reconnect their folders to approve the new file access permissions.
 
 Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases and review new access before updating. A red dot beside **Plugins** in Settings means an installed plugin has an update. Use **Check for Updates** to refresh immediately.
 
