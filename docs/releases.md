@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.3` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.4` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.3` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.3`, the tag is `v0.2.3`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.4`, the tag is `v0.2.4`.
 
 ```sh
-git tag -a v0.2.3 -m "Beam v0.2.3"
-git push upstream v0.2.3
+git tag -a v0.2.4 -m "Beam v0.2.4"
+git push upstream v0.2.4
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -49,12 +49,14 @@ For a breaking SDK change, verify consumers against the built SDK before releasi
 
 ## Release notes
 
-### Unreleased
+### Beam 0.2.4
 
-- Markdown editors now offer **Rich text** and **Source**. Rich text highlights code as you type and displays Mermaid diagrams. Choose **Edit diagram** to edit a diagram inline. The separate document Preview mode has been removed.
+- Markdown documents open in **Rich text**. Switch to **Source** for the exact Markdown. Rich text replaces the separate Preview mode.
+- Edit highlighted code and choose **Copy** to copy a block without its Markdown fences. Pan and zoom Mermaid diagrams freely. Only **Edit diagram** opens their source.
+- In supported workspace editors, paste an image or choose **Insert Image**. Beam saves pasted and imported pictures immediately, even if you later discard the draft. Click an image to zoom.
 - Markdown tables use a more compact layout. Hover over a table or focus a cell in **Rich text** to reveal editing controls.
 - Beam remembers workspace folders during compatible plugin updates and reinstalls when you keep saved data. Changes to the installation source or local worker require confirmation.
-- Workspace plugins can enable pasting, inserting and viewing local pictures. The SDK includes `rebaseMarkdownImages` for updating relative image links when moving a document.
+- **Plugin SDK 0.2.4** adds `markdownImages` for local pictures and `rebaseMarkdownImages` for adjusting relative image links when moving a document. Remove `markdownPreview` from existing forms and use `markdownDocument` for the built-in editor.
 
 ### Beam 0.2.3
 
