@@ -1,5 +1,7 @@
 import type { Root, Nodes } from "mdast";
 
+export const blockLimit = 32768;
+
 // Normalize model-style delimiters before Markdown consumes backslash escapes.
 // Never change a code sample, including a partial fence in a streaming reply.
 export function mathDelimiters(body: string) {

@@ -84,7 +84,9 @@ Save before quitting. Editors that support [draft recovery](faq.md#can-plugins-r
 
 Documents open in **Rich text**. Select text to format it or use **Source** to edit the Markdown directly. Switching modes alone leaves your text unchanged. A rich-text edit can normalize whitespace, list markers, code fences and reference-style links. Use Source when exact formatting matters. If the editor cannot import a document, Beam opens it in Source.
 
-In **Rich text**, a fenced `mermaid` block displays a diagram. Click the diagram or choose **Edit diagram** to change its code and see the result as you type. **Done** or Escape closes the code field. If the diagram cannot render, its source stays available for editing.
+For syntax highlighting in **Rich text**, add a supported language such as `js` or `python` after the opening code fence. Colors update as you type.
+
+A fenced `mermaid` block displays a diagram. Choose **Edit diagram** to open its source and see the drawing update as you type. Clicking or panning the diagram keeps the source closed. Choose **Done** or press Escape to finish. If the diagram cannot render, you can still choose **Edit diagram** to fix the source.
 
 In a workspace editor with image support, paste a screenshot into the body or click **Insert Image**. Selecting text first uses it as the image description. Beam immediately saves pasted images and copies of external files in the workspace’s `assets/` folder unless the plugin chooses another folder. Pictures already in the workspace stay in place. Removing a link or discarding a draft leaves the file on disk.
 

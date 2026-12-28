@@ -4,38 +4,18 @@ import { WrapText } from "lucide-react";
 import Markdown, { type Components } from "react-markdown";
 import gfm from "remark-gfm";
 import math from "remark-math";
-import { common, createLowlight } from "lowlight";
 import { t } from "../../i18n.ts";
-import { blockKinds, citationLinks, mathDelimiters } from "./markdown";
+import { highlightCode } from "./highlightCode";
+import { blockKinds, blockLimit, citationLinks, mathDelimiters } from "./markdown";
 import { CopyButton } from "./ReaderControls";
 import "./reader.css";
 
 const DiagramBlock = lazy(() => import("./DiagramBlock"));
 const MathFormula = lazy(() => import("./MathFormula"));
-const highlight = createLowlight(common);
-const blockLimit = 32768;
-
-function tokens(nodes: ReturnType<typeof highlight.highlight>["children"]): ReactNode {
-  return nodes.map((node, i) => {
-    if (node.type === "text") return node.value;
-    if (node.type !== "element") return null;
-    const names = node.properties.className;
-    return <span key={i} className={Array.isArray(names) ? names.join(" ") : String(names ?? "")}>
-      {tokens(node.children)}
-    </span>;
-  });
-}
 
 const Code = memo(function Code({ source, language, numbers }: { source: string; language?: string; numbers?: boolean }) {
   const [wrap, setWrap] = useState(false);
-  const content = useMemo(() => {
-    if (!language || source.length > blockLimit || !highlight.registered(language)) return source;
-    try {
-      return tokens(highlight.highlight(language, source).children);
-    } catch {
-      return source;
-    }
-  }, [source, language]);
+  const content = useMemo(() => highlightCode(source, language), [source, language]);
   return <section className="reader-code">
     <div className="reader-toolbar">
       <span>{language || t("Plain text")}</span>
@@ -47,7 +27,7 @@ const Code = memo(function Code({ source, language, numbers }: { source: string;
       {numbers && <span aria-hidden="true" className="line-numbers">
         {source.split("\n").map((_, i) => i + 1).join("\n")}
       </span>}
-      <code>{content}</code>
+      <code>{content ?? source}</code>
     </pre>
   </section>;
 });

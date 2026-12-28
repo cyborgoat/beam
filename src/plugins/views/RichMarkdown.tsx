@@ -10,12 +10,13 @@ import {
   DecoratorNode, FORMAT_TEXT_COMMAND, HISTORY_PUSH_TAG, INDENT_CONTENT_COMMAND, KEY_TAB_COMMAND,
   OUTDENT_CONTENT_COMMAND, type LexicalEditor, type NodeKey, type SerializedLexicalNode, type TextFormatType,
 } from "lexical";
-import { lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type Ref } from "react";
+import { lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactElement, type Ref, type RefObject } from "react";
 import type { Image } from "mdast";
 import { mathFromMarkdown, mathToMarkdown, type InlineMath, type Math as DisplayMath } from "mdast-util-math";
 import { math } from "micromark-extension-math";
 import { t } from "../../i18n";
 import DiagramBlock from "../components/DiagramBlock";
+import { highlightCode } from "../components/highlightCode";
 import { MarkdownImage } from "../components/MarkdownImage";
 import { indentBody } from "../markdownIndent";
 import type { InsertImage } from "./MarkdownField";
@@ -68,28 +69,50 @@ const embeds = realmPlugin({
   },
 });
 
+function CodeInput({ code, language, editor, diagram }: {
+  code: string; language: string; editor: RefObject<HTMLTextAreaElement | null>; diagram: boolean;
+}) {
+  const colors = useRef<HTMLElement>(null);
+  const highlighted = useMemo(() => highlightCode(code, language), [code, language]);
+  const { setCode } = useCodeBlockEditorContext();
+
+  // Lexical publishes changes after the input event. A controlled value would
+  // briefly restore the previous text and move the caret to the end on each edit.
+  useLayoutEffect(() => {
+    const field = editor.current;
+    if (field && field.value !== code) field.value = code;
+  }, [code, editor]);
+
+  function syncScroll() {
+    const field = editor.current;
+    if (field && colors.current) colors.current.style.translate = `${-field.scrollLeft}px ${-field.scrollTop}px`;
+  }
+  useLayoutEffect(syncScroll, [highlighted]);
+  return <div className="code-input">
+    {highlighted && <pre aria-hidden="true"><code ref={colors}>{highlighted}</code></pre>}
+    <textarea ref={editor} aria-label={diagram ? t("Mermaid source") : language || t("Plain text")}
+      spellCheck={false} defaultValue={code} autoFocus={diagram}
+      wrap={highlighted ? "off" : undefined} onScroll={syncScroll}
+      rows={Math.min(18, code.split("\n").length)} onChange={e => setCode(e.target.value)}
+      onKeyDown={event => {
+        if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          indentBody(event.currentTarget, event.shiftKey);
+        }
+      }}/>
+  </div>;
+}
+
 function CodeEditor({ code, language, focusEmitter }: CodeBlockEditorProps) {
   const diagram = language?.toLowerCase() === "mermaid";
-  const [editing, setEditing] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const { setCode } = useCodeBlockEditorContext();
   useEffect(() => {
-    focusEmitter.subscribe(() => {
-      if (diagram) setEditing(true);
-      editor.current?.focus();
-    });
-  }, [focusEmitter, diagram]);
-  const input = <textarea ref={editor} aria-label={diagram ? t("Mermaid source") : language || t("Plain text")}
-    spellCheck={false} value={code} autoFocus={diagram}
-    rows={Math.min(18, code.split("\n").length)} onChange={e => setCode(e.target.value)}
-    onKeyDown={event => {
-      if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
-        event.preventDefault();
-        event.stopPropagation();
-        indentBody(event.currentTarget, event.shiftKey);
-      }
-    }}/>;
-  if (diagram) return <DiagramBlock source={code} editor={{ editing, setEditing, input }}/>;
+    focusEmitter.subscribe(() => (editor.current ?? button.current)?.focus());
+  }, [focusEmitter]);
+  const input = <CodeInput code={code} language={language} editor={editor} diagram={diagram}/>;
+  if (diagram) return <DiagramBlock source={code} editor={{ button, input }}/>;
   return <div className="reader-code" contentEditable={false}>
     <div className="reader-toolbar">{language || t("Plain text")}</div>
     {input}

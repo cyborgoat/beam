@@ -51,7 +51,7 @@ For a breaking SDK change, verify consumers against the built SDK before releasi
 
 ### Unreleased
 
-- Markdown editors now offer **Rich text** and **Source**. Rich text displays Mermaid diagrams and lets you edit them inline. The separate document Preview mode has been removed.
+- Markdown editors now offer **Rich text** and **Source**. Rich text highlights code as you type and displays Mermaid diagrams. Choose **Edit diagram** to edit a diagram inline. The separate document Preview mode has been removed.
 - Beam remembers workspace folders during compatible plugin updates and reinstalls when you keep saved data. Changes to the installation source or local worker require confirmation.
 - Workspace plugins can enable pasting, inserting and viewing local pictures. The SDK includes `rebaseMarkdownImages` for updating relative image links when moving a document.
 

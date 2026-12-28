@@ -1,9 +1,10 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, ChevronDown, ChevronUp, CodeXml, Expand, LoaderCircle, Minus, Plus, Scan, Workflow, X } from "lucide-react";
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { t } from "../../i18n.ts";
 import { CopyButton } from "./ReaderControls";
 import { renderDiagram, type Diagram } from "./diagram";
+import { blockLimit } from "./markdown";
 
 const inset = 14;
 
@@ -11,19 +12,17 @@ function updateFade(el: HTMLDivElement) {
   el.toggleAttribute("data-more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
 }
 
-function DiagramCanvas({ image, scale, onZoom, preview, maxHeight, onError, onEdit }: {
+function DiagramCanvas({ image, scale, onZoom, preview, maxHeight, onError }: {
   image: Diagram;
   scale: number;
   onZoom: (scale: number) => void;
   preview?: boolean;
   maxHeight?: number;
   onError?: () => void;
-  onEdit?: () => void;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const graphic = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number }>(undefined);
-  const panned = useRef(false);
   const anchor = useRef<{ x: number; y: number; u: number; v: number }>(undefined);
   const previous = useRef(scale);
 
@@ -95,12 +94,9 @@ function DiagramCanvas({ image, scale, onZoom, preview, maxHeight, onError, onEd
 
   return <div className={preview ? "reader-canvas" : "diagram-scroll"} ref={canvas} tabIndex={0}
     style={{ padding: inset, maxHeight }}
-    data-editable={!!onEdit || undefined}
-    onClick={() => { if (!panned.current) onEdit?.(); }}
     onScroll={preview ? undefined : event => updateFade(event.currentTarget)}
     onPointerDown={e => {
       const el = e.currentTarget;
-      panned.current = false;
       if (e.button !== 0 || !el.hasAttribute("data-pan")) return;
       drag.current = { x: el.scrollLeft + e.clientX, y: el.scrollTop + e.clientY };
       el.setPointerCapture(e.pointerId);
@@ -108,8 +104,6 @@ function DiagramCanvas({ image, scale, onZoom, preview, maxHeight, onError, onEd
     onLostPointerCapture={() => { drag.current = undefined; }}
     onPointerMove={e => {
       if (!drag.current || !(e.buttons & 1)) return;
-      if (!panned.current && Math.hypot(e.movementX, e.movementY) === 0) return;
-      panned.current = true;
       e.currentTarget.scrollTo(drag.current.x - e.clientX, drag.current.y - e.clientY);
     }}>
     <img ref={graphic} draggable={false} alt={t("Diagram")} src={image.url} onError={onError}
@@ -138,11 +132,11 @@ function DiagramPreview({ image }: { image: Diagram }) {
   </Dialog.Root>;
 }
 
-type DiagramEditor = { editing: boolean; setEditing(open: boolean): void; input: ReactNode };
+type DiagramEditor = { button: RefObject<HTMLButtonElement | null>; input: ReactNode };
 
 export default memo(function DiagramBlock({ source, editor }: { source: string; editor?: DiagramEditor }) {
   const root = useRef<HTMLElement>(null);
-  const editButton = useRef<HTMLButtonElement>(null);
+  const [editing, setEditing] = useState(false);
   const [image, setImage] = useState<Diagram | null>();
   const [showSource, toggle] = useState(false);
   const [zoom, setZoom] = useState<number | "fit">(editor ? "fit" : 1);
@@ -177,7 +171,7 @@ export default memo(function DiagramBlock({ source, editor }: { source: string; 
     function draw() {
       request?.abort();
       rendered.current = true;
-      if (!source.trim() || source.length > 32768) { setImage(null); return; }
+      if (!source.trim() || source.length > blockLimit) { setImage(null); return; }
       const controller = request = new AbortController();
       void renderDiagram(source, doc.dataset.theme !== "light", controller.signal).then(result => {
         if (!controller.signal.aborted) setImage(result);
@@ -196,14 +190,13 @@ export default memo(function DiagramBlock({ source, editor }: { source: string; 
     return () => { window.clearTimeout(timer); request?.abort(); theme.disconnect(); visible.disconnect(); };
   }, [source, editable]);
 
-  const edit = editor && !editor.editing ? () => editor.setEditing(true) : undefined;
   return <section className="reader-code reader-diagram" ref={root} contentEditable={editable ? false : undefined}
     onKeyDown={event => {
-      if (editor?.editing && event.target instanceof HTMLTextAreaElement && event.key === "Escape" && !event.nativeEvent.isComposing) {
+      if (editor && editing && event.target instanceof HTMLTextAreaElement && event.key === "Escape" && !event.nativeEvent.isComposing) {
         event.stopPropagation();
         event.preventDefault();
-        editor.setEditing(false);
-        editButton.current?.focus({ preventScroll: true });
+        setEditing(false);
+        editor.button.current?.focus({ preventScroll: true });
       }
     }}>
     <div className="reader-toolbar">
@@ -219,11 +212,11 @@ export default memo(function DiagramBlock({ source, editor }: { source: string; 
         <button type="button" aria-label={t("Fit diagram")} title={t("Fit diagram")} aria-pressed={zoom === "fit"}
           onClick={() => { setExpanded(false); setZoom("fit"); }}><Scan size={13}/><span>{t("Fit")}</span></button>
       </div>}
-      {editor ? <button ref={editButton} type="button" onClick={() => editor.setEditing(!editor.editing)}
-        aria-expanded={editor.editing} aria-label={editor.editing ? t("Done") : t("Edit diagram")}
-        title={editor.editing ? t("Done") : t("Edit diagram")}>
-        {editor.editing ? <Check size={14}/> : <CodeXml size={14}/>}
-        <span>{editor.editing ? t("Done") : t("Edit diagram")}</span>
+      {editor ? <button ref={editor.button} type="button" onClick={() => setEditing(!editing)}
+        aria-expanded={editing} aria-label={editing ? t("Done") : t("Edit diagram")}
+        title={editing ? t("Done") : t("Edit diagram")}>
+        {editing ? <Check size={14}/> : <CodeXml size={14}/>}
+        <span>{editing ? t("Done") : t("Edit diagram")}</span>
       </button> : image && <button type="button" onClick={() => toggle(!showSource)} aria-pressed={showSource}
         aria-label={showSource ? t("Diagram") : t("Source")} title={showSource ? t("Diagram") : t("Source")}>
         {showSource ? <Workflow size={13}/> : <CodeXml size={14}/>}
@@ -232,14 +225,14 @@ export default memo(function DiagramBlock({ source, editor }: { source: string; 
       <CopyButton source={source}/>
       {image && <DiagramPreview image={image}/>}
     </div>
-    {editor?.editing && editor.input}
+    {editing && editor?.input}
     {image === null && <p role="status">{t("Couldn’t draw this diagram. Showing source.")}</p>}
     {image === undefined ? <div className="diagram-loading" role="status" aria-label={t("Loading…")}>
       <LoaderCircle size={18} className="spin"/></div> : !image || showSource
-      ? !editor?.editing && <pre onClick={edit}><code>{source}</code></pre>
+      ? !editing && <pre><code>{source}</code></pre>
       : <>
         <DiagramCanvas image={image} scale={scale} onZoom={setZoom} maxHeight={expanded ? undefined : limit}
-          onError={() => setImage(null)} onEdit={edit}/>
+          onError={() => setImage(null)}/>
         {tall && <button type="button" className="diagram-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? t("Show less") : t("Show full diagram")}
           {expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}

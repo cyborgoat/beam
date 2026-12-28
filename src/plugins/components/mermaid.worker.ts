@@ -1,4 +1,5 @@
 import mermaid from "mermaid";
+import { blockLimit } from "./markdown.ts";
 
 // Accept diagram syntax only. The host controls layout limits, style, and
 // interactions even for Markdown supplied by third-party plugins.
@@ -13,7 +14,7 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string; dark: boolean }
     const accent = dark ? "#513629" : "#ffecdc";
     mermaid.initialize({
       startOnLoad: false, securityLevel: "stricter", theme: "base",
-      limits: { maxSourceLength: 32768, maxEdges: 400, maxNodes: 250, maxDepth: 16, maxOutputLength: 2_000_000 },
+      limits: { maxSourceLength: blockLimit, maxEdges: 400, maxNodes: 250, maxDepth: 16, maxOutputLength: 2_000_000 },
       fontFamily: "system-ui, sans-serif",
       flowchart: { minNodeWidth: 44, padding: 9, rankSpacing: 32, nodeSpacing: 24 },
       themeVariables: {

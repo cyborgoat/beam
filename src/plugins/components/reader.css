@@ -95,7 +95,6 @@
 .reader-code :is(.hljs-deletion,.hljs-tag) { color: light-dark(#b02341,#ff97a9); }
 .reader-diagram { container-type: inline-size; }
 .diagram-loading { display: grid; place-items: center; height: 76px; color: var(--muted); }
-.diagram-scroll[data-editable], .markdown-rich .reader-diagram pre { cursor: pointer; }
 .reader-diagram .reader-toolbar { flex-wrap: wrap; }
 .diagram-zoom { display: flex; align-items: center; padding-right: 5px; margin-right: 3px; border-right: 1px solid var(--divider); }
 .diagram-zoom button:nth-child(2) { min-width: 48px; justify-content: center; font-variant-numeric: tabular-nums; }

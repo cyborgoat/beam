@@ -5,13 +5,37 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import math from "remark-math";
-import { blockKinds, citationLinks, mathDelimiters } from "../src/plugins/components/markdown.ts";
+import { highlightCode } from "../src/plugins/components/highlightCode.ts";
+import { blockKinds, blockLimit, citationLinks, mathDelimiters } from "../src/plugins/components/markdown.ts";
 
 function html(source, count = 0) {
   return renderToStaticMarkup(createElement(Markdown, {
     skipHtml: true, remarkPlugins: [gfm, math, blockKinds, [citationLinks, count]],
   }, mathDelimiters(source)));
 }
+
+test("code colors preserve literal markup and whitespace for languages and aliases", () => {
+  const source = '\tconst message = "<img src=x>";\n';
+  for (const language of ["js", "TypeScript"]) {
+    const out = renderToStaticMarkup(highlightCode(source, language));
+    assert.match(out, /class="hljs-keyword">const<\/span>/);
+    assert.match(out, /class="hljs-string"/);
+    assert.equal(out.replace(/<\/?span[^>]*>/g, ""), '\tconst message = &quot;&lt;img src=x&gt;&quot;;\n');
+  }
+});
+
+test("Mermaid source colors declarations, arrows and comments", () => {
+  const out = renderToStaticMarkup(highlightCode("flowchart LR\nA --> B\n%% explanation", "mermaid"));
+  assert.match(out, /class="hljs-keyword">flowchart</);
+  assert.match(out, /class="hljs-symbol">--&gt;</);
+  assert.match(out, /class="hljs-comment">%% explanation</);
+});
+
+test("unmarked, unknown and oversized blocks retain their plain text editor", () => {
+  assert.equal(highlightCode("const a = 1"), null);
+  assert.equal(highlightCode("const a = 1", "unknown-language"), null);
+  assert.equal(highlightCode("x".repeat(blockLimit + 1), "js"), null);
+});
 
 test("inline and display formulas preserve currency, escaped dollars, and literal code samples", () => {
   const parsed = html("Prices $5, $12.50 and \\$20. $x^2$ or \\(y_1\\).\n\n$$a+b$$\n\n\\[\n\\sum_{n=0}^N n\n\\]");
