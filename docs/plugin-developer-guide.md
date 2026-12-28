@@ -396,6 +396,8 @@ Use `layout: "composer"` with `editor: true` for a title, multiline body and com
 
 For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Detail views also accept a `toolbar` array so you can pair **Preview** in a form with **Edit** in the same position on its detail view. When a toolbar action is also the primary action, its shortcut remains active and the footer omits the duplicate button. For a Markdown document with a title and body, set `markdownDocument: true` to group the destination and tags under the title and show word and character counts and save status. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
 
+When `ctx.capabilities.includes("markdownPreview")`, set `markdownPreview: true` on the same Markdown document form to render its first textarea in place. Keep the same `navigationKey`, fields and save action. Switch the toolbar action to Edit. Set `canGoBack: true` and handle `pop` by returning to editing the same draft. Beam keeps the editor mounted and skips the discard prompt for this transition. For earlier hosts, use a Markdown detail view. In the editable Markdown body, Tab inserts a tab or indents the selected lines and Shift+Tab outdents them.
+
 Plugins with the `notes:folder` permission show a **Notes folder** section in Settings. Users can choose, change or disconnect the folder there without deleting files.
 
 ## Detachable editors

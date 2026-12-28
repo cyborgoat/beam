@@ -1,4 +1,5 @@
 .editor-window {
+  --document-gutter: max(16px, 3%);
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -50,25 +51,22 @@
 .editor-window .ext-topbar { min-height: 42px; padding-inline: 18px; }
 .editor-window .ext-view[data-document] .ext-form {
   width: 100%;
-  padding: clamp(12px, 3vh, 36px) max(24px, calc((100% - 760px) / 2)) 16px;
+  padding: clamp(12px, 3vh, 36px) var(--document-gutter) 16px;
   gap: 14px;
 }
 .editor-page .ext-detail:has(> .rich-body) {
-  padding: clamp(12px, 3vh, 36px) 24px 36px;
+  padding: clamp(12px, 3vh, 36px) var(--document-gutter) 36px;
   gap: 20px;
-}
-.editor-page .ext-detail > .ext-detail-meta[data-style=inline],
-.editor-page .ext-detail > .rich-body > :not(table, .reader-code, .reader-equation) {
-  width: min(100%, 760px);
-  margin-inline: auto;
 }
 .editor-page .ext-detail > .rich-body { font-size: 16px; line-height: 1.7; }
 .editor-page .ext-detail > .rich-body > :is(table, .reader-code, .reader-equation) { margin-inline: auto; }
 .editor-window .ext-view[data-document] .ext-field[data-title] input { font-size: 26px; }
-.editor-window .ext-view[data-document] .ext-field[data-body] textarea {
-  field-sizing: fixed;
+.editor-window .ext-view[data-document] .ext-field[data-body] :is(textarea, .ext-markdown-preview) {
   font-size: 16px;
   line-height: 1.7;
+}
+.editor-window .ext-view[data-document] .ext-field[data-body] textarea {
+  field-sizing: fixed;
   height: 0;
 }
 .editor-window .ext-footer { padding-inline: 18px; }

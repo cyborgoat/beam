@@ -382,6 +382,8 @@ export interface FormView extends ViewLayout {
   layout?: "document" | "composer";
   /** Group Markdown metadata below the title and show document counts and save status. */
   markdownDocument?: boolean;
+  /** Render the Markdown body in place. Keep the same navigationKey to retain the editor. */
+  markdownPreview?: boolean;
   dirty?: boolean;
   notice?: string;
   toolbar?: ActionItem[];

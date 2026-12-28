@@ -236,6 +236,8 @@ Confirm reset before enabling and restoring settings and aliases. Keep data and 
 
 **Pop Out** moves a supported editor into a standard window. Keep the native title bar and place the horizontal tab strip, new tab button and document picker above the content. Label unnamed drafts **Untitled** and number additional unnamed drafts. A dot marks unsaved changes. Keep inactive editors mounted and restore focus, selection and scroll when switching. The standalone editor fills its window without a launcher resize grip.
 
+For Markdown documents, keep the title, metadata, status and footer in place when switching between Edit and Preview. Center a spinner in the body while the Markdown renderer loads. Use the same body bounds and base typography for both modes. Give the document 94% of the space left after sidebars, with at least 16 px of padding on each side. Preserve the editor selection and scroll each mode independently.
+
 Folder-backed editors can show a resizable **Files** sidebar. Put groups before files at every level. A click opens or focuses a tab. Right-clicking a file offers Open, Move to, Reveal in Folder and Open in Default Editor. Right-click a group or empty space to create a note or group there. Drop files onto a group or back onto the header for the root. Keep the sidebar toggle visible when Beam AI needs the space. Let the user reopen the tree over the document. Keep Beam AI at the right edge of the toolbar and the window lock at the right edge of the footer.
 
 Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to create, S to save, W to close the active tab and 1–9 to select a tab. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs on both platforms. Escape dismisses the picker or nested view. Closing the last tab closes the window. Save, Discard and Cancel resolve pending edits before a tab, window or Beam itself closes. Confirmation dialogs focus the primary action. Enter confirms and Esc cancels. For editable documents the default is Save. Tab to another button to use it instead.
@@ -252,7 +254,7 @@ Show one **Beam AI** launcher command with the default alias `ai`. Keep “Quick
 
 ### Composer and history
 
-- Keep mentions inline. Show saved item titles and distinguishing details alongside plugin and action suggestions. **All actions** selects the whole plugin. Navigate with arrows, choose with Enter or Tab, dismiss suggestions first with Esc.
+- Keep mentions inline. Show saved item titles and distinguishing details alongside plugin and action suggestions. **All actions** selects the whole plugin. Navigate with arrows, choose with Enter, dismiss suggestions first with Esc.
 - Support the paperclip, file drops and pasting screenshots. Show removable thumbnails alongside text files in the draft. Preview the prepared image at fit or actual size from the draft or sent message. Allow sending an image without text. Preserve text, mentions and attachments when switching chats or transferring a draft.
 - List pins first. Select reveals checkboxes and a count. Select All skips pins, drafts and running replies. Esc exits selection. Switching Recent and Archived clears it. Confirm deletion once and warn for selected pins.
 

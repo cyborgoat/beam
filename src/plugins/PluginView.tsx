@@ -475,7 +475,8 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     const step = backStep({
       overlay: filterOpen || !!actionMenu, selected: !!selectedIds,
       query: searchValue, presentation: tab?.presentation, canGoBack: view?.canGoBack,
-      dirty: !discard && formDirty(),
+      // Popping a Markdown preview returns to the same draft.
+      dirty: !discard && formDirty() && !(view?.kind === "form" && view.markdownPreview && view.canGoBack),
     });
     switch (step) {
       case "dismiss": setFilterId(undefined); setActionMenu(null); return;
@@ -734,6 +735,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
         {view?.kind === "form" && (
           <FormBody key={screen}
             view={view}
+            openLink={openLink}
             acknowledgedEvent={acknowledgedEvent}
             copyTemporary={async value => { await commands.pluginCopy(target.pluginId, bundle!.revision, value, true); }}
             firstInputRef={firstFormInputRef}

@@ -68,7 +68,7 @@ Cancel to leave the pending proposal unapplied. Once Beam applies a change, it i
 
 ## Mention an integration
 
-Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Inside a supported plugin, you can also search saved items. Suggestions stay local. Moving the selection leaves your reference intact. If the item changes or disappears, choose it again or remove the mention. Use the arrow keys and Enter or Tab to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
+Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Inside a supported plugin, you can also search saved items. Suggestions stay local. Moving the selection leaves your reference intact. If the item changes or disappears, choose it again or remove the mention. Use the arrow keys and Enter to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
 
 - **Plugin mention** lets the model choose an action. **Action mention** suggests a specific step. The model can still look up a record or use other enabled tools. Mentions never grant access or approve changes.
 - Edit a mention to turn it into text. Immediately after it, press Backspace once to select and again to remove.
@@ -76,7 +76,7 @@ Type `@` at the start of a message or after a space. Search by plugin, action, o
 
 ### Edit or retry a prompt
 
-Hover over a prompt or use Tab to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** requests a text response after a failed or stopped reply. It disables tools for that request so a previous edit cannot run twice.
+Hover over a prompt to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** requests a text response after a failed or stopped reply. It disables tools for that request so a previous edit cannot run twice.
 
 ## Search the web
 

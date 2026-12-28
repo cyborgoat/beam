@@ -10,8 +10,11 @@ import { IconPicker } from "../../IconPicker";
 import { Choices } from "../../ui/choices";
 import { Select } from "../../ui/controls";
 import { PluginIcon, resolveIconGlyph } from "../../PluginIcon";
-import { useId, useState, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { InlineAction } from "../components/InlineAction";
+import { Content } from "../components/Content";
+import { indentBody } from "../markdownIndent";
+import { ignoreKey } from "../../useLauncherFocus";
 
 function ColorField({ label, value, onChange }: {
   label: string;
@@ -45,6 +48,7 @@ function ColorField({ label, value, onChange }: {
 
 export function FormBody({
   view,
+  openLink,
   acknowledgedEvent,
   firstInputRef,
   urlDrafts,
@@ -56,6 +60,7 @@ export function FormBody({
 }: {
   copyTemporary: (value: string) => Promise<void>;
   view: FormView;
+  openLink?: (url: string) => void;
   acknowledgedEvent: number;
   firstInputRef: RefObject<HTMLInputElement | null>;
   urlDrafts: Record<string, string>;
@@ -107,6 +112,11 @@ export function FormBody({
   }
   const destination = documentForm && view.fields.find(field => field.kind === "select");
   const markdown = documentForm && view.markdownDocument;
+  const preview = useRef<HTMLDivElement>(null);
+  const previewScroll = useRef(0);
+  useLayoutEffect(() => {
+    if (preview.current) preview.current.scrollTop = previewScroll.current;
+  }, [view.markdownPreview]);
   const text = documentForm && body ? fieldValue(body) : "";
   const words = text.match(/\S+/g)?.length ?? 0;
   const characters = markdown ? Array.from(text).length : 0;
@@ -159,6 +169,7 @@ export function FormBody({
               autoCapitalize={field.masked || view.sensitiveSession ? "off" : undefined}
               spellCheck={field.masked || view.sensitiveSession ? false : undefined}
               className="ext-input"
+              readOnly={field === title && view.markdownPreview}
               required={field.required}
               list={field.suggestions?.length ? `${prefix}-ext-suggestions-${field.id}` : undefined}
               onKeyDown={event => {
@@ -215,7 +226,8 @@ export function FormBody({
           {fieldError && <span role="alert" className="ext-field-error">{fieldError}</span>}
         </details>;
         return (
-          <div key={field.id} className="ext-field" data-body={field === body || undefined}>
+          <div key={field.id} className="ext-field" data-body={field === body || undefined}
+            data-markdown={field === body && markdown ? true : undefined}>
             <label className={field === body ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <textarea
               id={`${prefix}-ext-field-${field.id}`}
@@ -226,8 +238,21 @@ export function FormBody({
               maxLength={field.maxLength}
               placeholder={field.placeholder}
               value={value}
+              onKeyDown={markdown && field === body ? event => {
+                if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || ignoreKey(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                indentBody(event.currentTarget, event.shiftKey);
+              } : undefined}
               onChange={(event) => onFieldChange(field.id, event.target.value)}
             />
+            {field === body && view.markdownPreview && (
+              <div className="ext-markdown-preview" tabIndex={-1} role="region" aria-label={t("Preview")}
+                ref={preview} onScroll={event => { previewScroll.current = event.currentTarget.scrollTop; }}>
+                {value ? <Content documentPreview view={{ body: value, bodyFormat: "markdown" }} openLink={openLink} />
+                  : <div className="ext-status">{t("Nothing here yet")}</div>}
+              </div>
+            )}
             {fieldError && <span className="ext-field-error">{fieldError}</span>}
           </div>
         );
@@ -487,6 +512,7 @@ export function FormBody({
       data-checklist={checklistComposer || undefined}
       onInput={event => { if (grouped) event.currentTarget.dataset.edited = "true"; }}
       className="ext-scroll ext-form" data-editor={view.editor || undefined} data-layout={view.layout}
+      data-preview={view.markdownPreview || undefined}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
@@ -522,7 +548,7 @@ export function FormBody({
         {checklistComposer && renderField(body)}
       </> : markdown && title && body ? <>
         {renderField(title)}
-        <div className="ext-document-meta">
+        <div className="ext-document-meta" inert={view.markdownPreview}>
           {destination && renderField(destination)}
           {tags && renderField(tags)}
         </div>

@@ -16,6 +16,19 @@ const EditorWindow = lazy(() => import("./plugins/EditorWindow"));
 const label = isTauri() ? getCurrentWebviewWindow().label : "main";
 const preferencesWindow = label === "preferences";
 
+// Let the launcher search shortcut and Markdown editor handle Tab first.
+// Elsewhere only forms, dialogs and the setup tour need native focus traversal.
+if (!preferencesWindow) {
+  window.addEventListener("keydown", event => {
+    if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey ||
+        event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (event.target instanceof Element && event.target.closest(
+      'form:not(.ext-prompt, [data-preview]), dialog, [role="dialog"], [role="alertdialog"], .launcher-shell.has-tutorial',
+    )) return;
+    event.preventDefault();
+  });
+}
+
 // File drops belong to their target composer. Never navigate the webview to a dropped file.
 for (const type of ["dragover", "drop"] as const) {
   window.addEventListener(type, event => {

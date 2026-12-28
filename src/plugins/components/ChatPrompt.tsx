@@ -256,8 +256,8 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
                   return;
                 }
               }
-              if (catalog.searching && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); return; }
-              if (range && (e.key === "Escape" || (options.length && ["ArrowUp", "ArrowDown", "Enter", "Tab"].includes(e.key) && !e.shiftKey))) {
+              if (catalog.searching && e.key === "Enter") { e.preventDefault(); return; }
+              if (range && (e.key === "Escape" || (options.length && ["ArrowUp", "ArrowDown", "Enter"].includes(e.key) && !e.shiftKey))) {
                 e.preventDefault();
                 e.stopPropagation();
                 if (e.key === "Escape") setRange(undefined);

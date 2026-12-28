@@ -367,6 +367,8 @@ function view(v: unknown): boolean {
         optional(v.editor, b => typeof b === "boolean") &&
         optional(v.layout, validLayout) &&
         optional(v.markdownDocument, flag => typeof flag === "boolean" && (!flag || v.layout === "document")) &&
+        optional(v.markdownPreview, flag => typeof flag === "boolean" && (!flag ||
+          (v.markdownDocument === true && Array.isArray(v.fields) && v.fields.some(f => f?.kind === "textarea")))) &&
         strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
         optional(v.outputs, rows => array(rows, r => object(r) && option(r) &&
           optional(r.action, validAction) && optional(r.highlighted, h => typeof h === "boolean"))) &&

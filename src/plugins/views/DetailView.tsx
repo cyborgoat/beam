@@ -49,7 +49,8 @@ export function DetailBody({
         ))}
       </div>
 
-      {view.status ? <Status status={view.status} /> : <Content view={view} openLink={openLink} />}
+      {view.status ? <Status status={view.status} /> : <Content view={view} openLink={openLink}
+        documentPreview={view.bodyFormat === "markdown" && !!view.tab} />}
       {view.attachments && <AttachmentList attachments={view.attachments} onAction={onAction} />}
     </div>
   );

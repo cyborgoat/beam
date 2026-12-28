@@ -1,6 +1,5 @@
 .editor-workspace { position: relative; display: flex; flex: 1; min-height: 0; }
 .editor-workspace > .editor-page { min-width: 0; }
-.editor-workspace:has(.notebook-files) .ext-document-action { min-width: 90px; justify-content: center; }
 .notebook-files:not([hidden]) {
   position: relative;
   display: flex;

@@ -1,6 +1,6 @@
 import { t } from "../../i18n.ts";
 import type { DetailAttachment, RichContent } from "@beam/plugin-sdk";
-import { ExternalLink, FolderOpen, Link2, Paperclip } from "lucide-react";
+import { ExternalLink, FolderOpen, Link2, LoaderCircle, Paperclip } from "lucide-react";
 import { lazy, Suspense } from "react";
 import type { Run } from "./ViewTools";
 
@@ -12,7 +12,7 @@ export type ContentProps = {
   citations?: { label: string; url: string }[];
 };
 
-export function Content({ view, openLink, citations }: ContentProps) {
+export function Content({ view, openLink, citations, documentPreview }: ContentProps & { documentPreview?: boolean }) {
   if (!view.body) return null;
   if (view.bodyFormat !== "markdown" && view.bodyFormat !== "code") {
     return <div className="ext-detail-body">{view.body}</div>;
@@ -20,7 +20,12 @@ export function Content({ view, openLink, citations }: ContentProps) {
   if (view.body.length > 262144 || new TextEncoder().encode(view.body).length > 262144) {
     return <p role="alert">{t("Content exceeds 256 KiB. Open a smaller section.")}</p>;
   }
-  return <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
+  const loading = documentPreview
+    ? <div className="ext-markdown-loading" role="status" aria-label={t("Loading…")}>
+        <LoaderCircle className="spin" size={22} aria-hidden="true" />
+      </div>
+    : <p role="status">{t("Loading…")}</p>;
+  return <Suspense fallback={loading}>
     <RichBody view={view} openLink={openLink} citations={citations} />
   </Suspense>;
 }

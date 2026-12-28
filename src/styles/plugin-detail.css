@@ -36,6 +36,7 @@
 .ext-split .ext-detail-meta:empty { display: none; }
 /* Document editors */
 .ext-document-action { background: var(--raised); color: var(--text); }
+.ext-view:has(.ext-field[data-markdown]) .ext-document-action { min-width: 90px; justify-content: center; }
 .ext-document-action:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .ext-view[data-document] .ext-form { gap: 10px; padding: 12px 16px 10px; }
 .ext-view[data-document] .ext-editor-notice {
@@ -59,7 +60,25 @@
   line-height: 1.4;
   letter-spacing: -.025em;
 }
-.ext-field[data-body] .ext-textarea { font-size: 14px; line-height: 1.55; }
+.ext-field[data-body] :is(.ext-textarea, .ext-markdown-preview) { font-size: 14px; line-height: 1.55; }
+.ext-field[data-markdown] { position: relative; }
+.ext-field[data-markdown] textarea { tab-size: 4; }
+/* Keep the textarea mounted as the sizing box and retain its selection and undo history. */
+.ext-form[data-preview] .ext-field[data-markdown] textarea,
+.ext-form[data-preview] .ext-document-meta .ui-select-trigger > svg,
+.ext-form[data-preview] .ext-document-meta .ext-tag-values :is(button svg, input:placeholder-shown) {
+  visibility: hidden;
+}
+.ext-markdown-preview {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  outline: none;
+}
+.ext-markdown-preview > :is(.rich-body, .ext-detail-body) { font: inherit; }
+.ext-markdown-loading { display: grid; place-items: center; flex: 1; color: var(--muted); }
+.ext-markdown-preview > .ext-markdown-loading { height: 100%; }
 .ext-field[data-title] .ext-input::placeholder,
 .ext-field[data-body] .ext-textarea::placeholder { color: var(--muted); opacity: .85; }
 .ext-document-status, .ext-document-option {

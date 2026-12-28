@@ -219,6 +219,13 @@ test("tab metadata and state transfer messages are bounded and typed", () => {
   assert.equal(render({ ...editor, editor: false }), false);
   assert.equal(render({ ...editor, layout: "composer" }), false);
   assert.equal(render({ ...editor, markdownDocument: "yes" }), false);
+  const preview = { ...editor, markdownPreview: true, fields: [
+    { kind: "textarea", id: "body", label: "Markdown", value: "# Draft" },
+  ] };
+  assert.ok(render(preview));
+  assert.equal(render({ ...preview, markdownPreview: "yes" }), false);
+  assert.equal(render({ ...preview, markdownDocument: false }), false);
+  assert.equal(render({ ...preview, fields: [] }), false);
   assert.equal(render({ ...view, tab: { ...tab, openInWindow: "yes" } }), false);
   const panel = { kind: "chat", title: "Chat", messages: [], tab: { ...tab, panel: true } };
   assert.ok(render(panel));
