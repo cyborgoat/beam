@@ -244,6 +244,8 @@ Open Markdown documents in Rich text. Keep the title, metadata, status and foote
 
 Highlight supported fenced code as the user types. Fit Mermaid diagrams to the available width. Only **Edit diagram** opens the code above the drawing. Clicking, dragging, zooming and moving focus leave the editing state unchanged. Update the drawing while the user types and close the code field on **Done** or Escape.
 
+Use the same compact Markdown tables in readers and editors. Set 14 px text, 6 px vertical and 12 px horizontal padding, subtle dividers and a lightly tinted header. Let columns fit their content and scroll wide tables horizontally. In Rich text, show the handles and add buttons on hover or focus without moving the cells. Keep controls visible on devices without hover. Outline the focused cell and put **Delete table** in **Table actions**.
+
 Let the plugin define section order, labels, search results, context actions and drop behavior. Keep the sidebar toggle visible when Beam AI needs the space. Keep Beam AI at the right edge of the toolbar and the window lock at the right edge of the footer.
 
 Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to create, S to save, W to close the active tab and 1–9 to select a tab. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs on both platforms. Escape dismisses the picker or nested view. Closing the last tab closes the window. Save, Discard and Cancel resolve pending edits before a tab, window or Beam itself closes. Confirmation dialogs focus the primary action. Enter confirms and Esc cancels. For editable documents the default is Save. Tab to another button to use it instead.

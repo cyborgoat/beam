@@ -770,7 +770,6 @@
 .ext-side-chat .rich-body :is(p, ol, ul, pre, blockquote, h1, h2, h3, h4) { margin-block: 0 6px; }
 .ext-side-chat .rich-body :is(h1, h2, h3, h4) { font-size: 14px; line-height: 1.35; }
 .ext-side-chat .rich-body li + li { margin-block-start: 2px; }
-.ext-side-chat .rich-body :is(td, th) { padding: 3px 6px; }
 .ext-side-chat .rich-body code, .ext-side-chat .ext-destination { font-size: 12px; }
 .ext-side-chat :is(.ext-activity, .ext-inline-actions, .ext-status) { font-size: 11px; }
 .ext-side-chat .ext-activity summary, .ext-side-chat .ext-activity-line { min-height: 21px; }

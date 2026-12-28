@@ -36,10 +36,33 @@
 .rich-body .reader-link { padding: 0; text-decoration: underline; text-underline-offset: 3px; color: var(--accent); text-align: start; }
 .rich-body .reader-link:hover { color: var(--text); }
 .rich-body .footnotes { font-size: .9em; color: var(--muted); border-top: 1px solid var(--divider); }
-.rich-body table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: .95em; }
-.rich-body :is(td,th) { border: 1px solid var(--border-subtle); padding: 6px 10px; min-width: 5em; overflow-wrap: normal; }
-.rich-body th { background: var(--raised); font-weight: 550; }
-.rich-body tr:nth-child(even) { background: rgb(var(--ink-rgb) / 2%); }
+.rich-body table {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+}
+/* MDXEditor puts the actual header in tbody and surrounds the data with tools. */
+.rich-body:not(.markdown-editable) :is(td, th),
+.markdown-rich .rich-body table > tbody > tr > :is(td, th):not([data-tool-cell]) {
+  min-width: 4em;
+  padding: 6px 12px;
+  border: 1px solid var(--border-subtle);
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+.rich-body:not(.markdown-editable) th,
+.markdown-editable tbody th:not([data-tool-cell]) {
+  font-weight: 550;
+  background: rgb(var(--ink-rgb) / 5%);
+}
+.rich-body:not(.markdown-editable) th:not([align]) { text-align: start; }
+.rich-body tbody tr:hover > td:not([data-tool-cell]) { background: rgb(var(--ink-rgb) / 3%); }
+.rich-body table .reader-formula { max-width: none; overflow: visible; white-space: nowrap; }
 .rich-body :not(pre) > code {
   background: rgb(var(--ink-rgb) / 7%);
   font: .91em/1.45 ui-monospace, "SFMono-Regular", Consolas, monospace;

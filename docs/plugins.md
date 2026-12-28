@@ -86,6 +86,8 @@ Documents open in **Rich text**. Select text to format it or use **Source** to e
 
 For syntax highlighting in **Rich text**, add a supported language such as `js` or `python` after the opening code fence. Colors update as you type.
 
+Hover over a table or focus a cell to reveal its controls. Use the handles above columns and beside rows to insert or remove them. The column menu also controls text alignment. The **+** buttons add a row at the bottom or a column on the right. To remove the whole table, open **Table actions** (**…**) at the upper left and choose **Delete table**. Use **Tab** and **Shift+Tab** to move between cells.
+
 A fenced `mermaid` block displays a diagram. Choose **Edit diagram** to open its source and see the drawing update as you type. Clicking or panning the diagram keeps the source closed. Choose **Done** or press Escape to finish. If the diagram cannot render, you can still choose **Edit diagram** to fix the source.
 
 In a workspace editor with image support, paste a screenshot into the body or click **Insert Image**. Selecting text first uses it as the image description. Beam immediately saves pasted images and copies of external files in the workspace’s `assets/` folder unless the plugin chooses another folder. Pictures already in the workspace stay in place. Removing a link or discarding a draft leaves the file on disk.

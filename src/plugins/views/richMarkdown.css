@@ -1,8 +1,11 @@
-.markdown-rich .mdxeditor {
+.markdown-rich .mdxeditor, .mdxeditor-popup-container {
+  --basePageBg: var(--panel);
   --baseTextContrast: var(--text);
   --baseText: var(--muted);
   --baseBase: var(--panel);
   --baseBg: var(--raised);
+  --baseBgHover: var(--selected);
+  --baseBgActive: var(--selected);
   --baseLine: var(--divider);
   --baseBorder: var(--border-subtle);
   --accentSolid: var(--accent);
@@ -10,6 +13,11 @@
   font: inherit;
   color: var(--text);
 }
+.mdxeditor-popup-container [role="toolbar"] button {
+  cursor: pointer;
+  border-radius: var(--radius-small);
+}
+.mdxeditor-popup-container [role="toolbar"] button:focus-visible { outline: 1px solid var(--focus); }
 .markdown-rich :is(.mdxeditor, .mdxeditor-root-contenteditable, .mdxeditor-contenteditable-wrapper) {
   height: 100%;
 }
@@ -21,6 +29,75 @@
 .markdown-rich .markdown-editable[contenteditable=true] { min-height: 100%; }
 .markdown-rich .markdown-editable:not([contenteditable]) { color: var(--muted); }
 .markdown-rich a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+/* The table's Lexical wrapper scrolls the data and its controls together. */
+.markdown-editable [data-lexical-decorator]:has(> table) {
+  --table-tool: 20px;
+  --table-tools-opacity: 0;
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.markdown-editable [data-lexical-decorator]:is(:hover, :focus-within, :has([aria-expanded="true"])) {
+  --table-tools-opacity: 1;
+}
+@media (hover: none) {
+  .markdown-editable [data-lexical-decorator]:has(> table) { --table-tools-opacity: 1; }
+}
+.markdown-rich .markdown-editable table {
+  display: table;
+  table-layout: auto;
+  width: auto;
+  height: auto;
+  max-width: none;
+  overflow: visible;
+  margin: 0;
+}
+/* Lexical gives each cell editor word-break: break-word. Keep whole words
+   together and let the wrapper handle overflow instead. */
+.markdown-editable table [contenteditable] > p { word-break: normal; overflow-wrap: normal; }
+.markdown-rich .markdown-editable table > tbody > tr > :is(th, td)[data-active="true"]:focus-within {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.markdown-editable table > :is(thead, tfoot) > tr > th,
+.markdown-editable table [data-tool-cell] {
+  background: transparent;
+  border: none;
+  padding: 0;
+  line-height: 0;
+  text-align: center;
+}
+.markdown-editable table > thead > tr > :is(:first-child, :last-child) { width: var(--table-tool); }
+.markdown-rich .markdown-editable table > thead > tr > th:last-child > button { display: none; }
+.markdown-table-menu { position: absolute; inset-block-start: 0; inset-inline-start: 0; }
+.markdown-rich .markdown-editable table [data-tool-cell] > button,
+.markdown-rich .markdown-table-menu > button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: auto;
+  width: var(--table-tool);
+  height: var(--table-tool);
+  border-radius: var(--radius-small);
+  color: var(--muted);
+  background: transparent;
+  opacity: var(--table-tools-opacity);
+  cursor: pointer;
+  transition: opacity 100ms, color 100ms, background-color 100ms;
+}
+.markdown-editable table [data-tool-cell] > button svg { width: 14px; height: 14px; }
+.markdown-editable tbody > tr > [data-tool-cell]:first-child > button svg { rotate: 90deg; }
+.markdown-rich .markdown-editable table [data-tool-cell] > button:is(:hover, :focus-visible, [aria-expanded="true"]),
+.markdown-rich .markdown-table-menu > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--raised);
+  color: var(--text);
+}
+.markdown-editable table [data-tool-cell] > button:focus-visible,
+.markdown-table-menu > button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+
 .markdown-rich .code-input { position: relative; }
 .markdown-rich .reader-code textarea, .markdown-rich .code-input pre {
   display: block;

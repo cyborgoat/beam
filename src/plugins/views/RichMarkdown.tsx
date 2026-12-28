@@ -1,6 +1,6 @@
 import {
-  addExportVisitor$, addImportVisitor$, addLexicalNode$, addMdastExtension$, addSyntaxExtension$, addToMarkdownExtension$,
-  codeBlockPlugin, createActiveEditorSubscription$, headingsPlugin, linkPlugin, listsPlugin, markdownShortcutPlugin,
+  addComposerChild$, addExportVisitor$, addImportVisitor$, addLexicalNode$, addMdastExtension$, addSyntaxExtension$, addToMarkdownExtension$,
+  codeBlockPlugin, createActiveEditorSubscription$, defaultSvgIcons, headingsPlugin, linkPlugin, listsPlugin, markdownShortcutPlugin,
   MDXEditor, quotePlugin, realmPlugin, tablePlugin, thematicBreakPlugin, useCodeBlockEditorContext,
   type CodeBlockEditorProps, type MDXEditorMethods,
 } from "@mdxeditor/editor";
@@ -10,21 +10,29 @@ import {
   DecoratorNode, FORMAT_TEXT_COMMAND, HISTORY_PUSH_TAG, INDENT_CONTENT_COMMAND, KEY_TAB_COMMAND,
   OUTDENT_CONTENT_COMMAND, type LexicalEditor, type NodeKey, type SerializedLexicalNode, type TextFormatType,
 } from "lexical";
+import { GripHorizontal, Plus } from "lucide-react";
 import { lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactElement, type Ref, type RefObject } from "react";
 import type { Image } from "mdast";
 import { mathFromMarkdown, mathToMarkdown, type InlineMath, type Math as DisplayMath } from "mdast-util-math";
 import { math } from "micromark-extension-math";
-import { t } from "../../i18n";
+import { label as translate, t } from "../../i18n";
 import DiagramBlock from "../components/DiagramBlock";
 import { highlightCode } from "../components/highlightCode";
 import { MarkdownImage } from "../components/MarkdownImage";
 import { indentBody } from "../markdownIndent";
 import type { InsertImage } from "./MarkdownField";
+import TableMenus from "./TableMenus";
 import "@mdxeditor/editor/style.css";
 import "../components/reader.css";
 import "./richMarkdown.css";
 
 const MathFormula = lazy(() => import("../components/MathFormula"));
+const icons = {
+  ...defaultSvgIcons,
+  more_horiz: <GripHorizontal size={14}/>,
+  add_row: <Plus size={14}/>,
+  add_column: <Plus size={14}/>,
+};
 type Embed = Image | DisplayMath | InlineMath;
 
 // A Markdown URL must never become a browser request, even briefly during editor import.
@@ -170,6 +178,7 @@ export default function RichMarkdown({ value, onChange, onError, ref, placeholde
     markdownShortcutPlugin(),
     realmPlugin({
       init(realm) {
+        realm.pub(addComposerChild$, TableMenus);
         realm.pub(createActiveEditorSubscription$, (editor: LexicalEditor) => {
           active.current = editor;
           let previous = "";
@@ -226,7 +235,11 @@ export default function RichMarkdown({ value, onChange, onError, ref, placeholde
   }, []);
   return <MDXEditor ref={api} plugins={plugins} markdown={value} trim={false} suppressHtmlProcessing
     contentEditableClassName="rich-body markdown-editable" placeholder={placeholder}
-    translation={(key, fallback) => key === "contentArea.editableMarkdown" ? label : fallback}
+    iconComponentFor={name => icons[name]}
+    translation={(key, fallback) => {
+      if (key === "contentArea.editableMarkdown") return label;
+      return key.startsWith("table.") ? translate(fallback) : fallback;
+    }}
     toMarkdownOptions={{ bullet: "-", listItemIndent: "one", fences: true }}
     onError={() => queueMicrotask(onError)}
     onChange={(markdown, initial) => {
