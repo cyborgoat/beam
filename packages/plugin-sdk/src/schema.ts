@@ -420,15 +420,25 @@ export type FormComposition =
       /** Sections of rows. Each row names one or two fields. */
       groups: string[][][] };
 
+/** A document's current destination, including for a new, unsaved draft. */
+export interface MarkdownImages {
+  /** Opaque token from workspace.list(). */
+  workspace: string;
+  /** Workspace-relative directory containing the document. Empty at the root. */
+  folder: string;
+  /** Workspace-relative directory for pasted and imported files. Defaults to assets. */
+  assetFolder?: string;
+}
+
 export interface FormView extends ViewLayout {
   composition?: FormComposition;
   editor?: boolean;
   /** Document uses a destination selector. Composer keeps extra form fields below the body. */
   layout?: "document" | "composer";
-  /** Group Markdown metadata below the title and show document counts and save status. */
+  /** Edit Markdown as rich text or source, with document metadata, counts and save status. */
   markdownDocument?: boolean;
-  /** Render the Markdown body in place. Keep the same navigationKey to retain the editor. */
-  markdownPreview?: boolean;
+  /** Enable local image rendering and user-initiated insertion in a Markdown document. */
+  markdownImages?: MarkdownImages;
   dirty?: boolean;
   notice?: string;
   toolbar?: ActionItem[];

@@ -43,6 +43,8 @@ Use `keybinding` with the SDK’s `shortcuts` constants for keyboard actions. Th
 
 The package version identifies the Beam release that shipped the SDK. The plugin manifest's `apiVersion` identifies the worker protocol. See the [plugin developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md) for permissions, views and packaging.
 
+Workspace-backed Markdown document forms can use [local images](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#local-markdown-images). Opt in with `markdownImages: { workspace, folder }`. Beam provides Rich text and Source, renders Mermaid diagrams inline and manages pasted images. Use `rebaseMarkdownImages(body, fromFolder, toFolder)` when moving a document.
+
 ## Workspaces and sidebars
 
 Return a `Sidebar` in a command view for virtual lists, trees, search and context actions. Handle `SidebarEvent` in the worker. Set `previewTab: true` with a `documentId` on a leaf to offer temporary tabs in a detached editor. Access local files separately through `ctx.workspace` with an explicit folder grant and declared extensions. See the [developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#plugin-sidebars).

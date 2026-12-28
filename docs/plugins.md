@@ -80,13 +80,27 @@ Some plugins open documents directly in a separate window. For inline editors, c
 
 Save before quitting. Editors that support [draft recovery](faq.md#can-plugins-recover-unfinished-edits) keep a separate local copy of unfinished edits. Recovering a draft still requires saving it to update the original file.
 
+## Edit Markdown and insert images
+
+Documents open in **Rich text**. Select text to format it or use **Source** to edit the Markdown directly. Switching modes alone leaves your text unchanged. A rich-text edit can normalize whitespace, list markers, code fences and reference-style links. Use Source when exact formatting matters. If the editor cannot import a document, Beam opens it in Source.
+
+In **Rich text**, a fenced `mermaid` block displays a diagram. Click the diagram or choose **Edit diagram** to change its code and see the result as you type. **Done** or Escape closes the code field. If the diagram cannot render, its source stays available for editing.
+
+In a workspace editor with image support, paste a screenshot into the body or click **Insert Image**. Selecting text first uses it as the image description. Beam immediately saves pasted images and copies of external files in the workspace’s `assets/` folder unless the plugin chooses another folder. Pictures already in the workspace stay in place. Removing a link or discarding a draft leaves the file on disk.
+
+In Source, write `![Diagram](../assets/diagram.png)` for a path relative to the document. Use angle brackets for spaces, as in `![Diagram](</Users/me/Pictures/Diagram A.png>)`. Absolute paths such as `C:/Pictures/diagram.png` depend on the computer. Beam displays linked local images outside the workspace without prompting. Use Insert Image to make a portable copy.
+
+Click an image to enlarge it, click again to switch between fit and actual size, and press Escape to close. Beam supports PNG, JPEG, WebP and GIF up to 8 MiB and shows the first frame of animations. Check the path and choose **Retry** if an image is missing. Web images and raw HTML are disabled.
+
 ## Workspace folders
 
 When upgrading from Beam 0.2.2 or earlier, save your drafts first. After upgrading Beam, install the latest versions of your folder-based plugins from **Settings → Plugins → Registry**. Reconnect their folders to grant access under the new permission model. Your files stay in place.
 
 A plugin can request one folder. Check the allowed file types and whether the plugin can edit, move or trash files. An asterisk (`*`) means all file types. Access includes subfolders. Choose a dedicated folder if you want to share only a few files.
 
-Go to **Settings → Plugins** and select the plugin to change or disconnect its folder. Disconnecting leaves the files in place. A change in requested extensions or write permission requires a new approval. Launcher search folders are managed separately.
+Beam remembers the folder across updates from the same registry and local reinstalls with unchanged plugin code. If the source or local code changes, review the saved path and choose **Install and Keep Folder** to reuse it. A change to file types or write permission requires choosing a folder again.
+
+Go to **Settings → Plugins** and select the plugin to change or disconnect its folder. Uninstalling with saved data keeps the folder choice for a future reinstall. Disconnecting or selecting **Also delete saved data** forgets it. Your workspace files stay in place. Launcher search folders are managed separately.
 
 ## Review connections
 
@@ -98,7 +112,7 @@ Beam checks for updates to installed plugins when you open Settings and reuses t
 
 Open **Settings → Plugins** to review new versions and permissions. Choose **Update** for one plugin or **Update All** for all available updates. The dot clears when no updates remain.
 
-If **Update** is missing, compare the installed version with the registry version. Beam offers updates only for newer versions. To reinstall the same version, use **Install from File…** with a trusted package. A replacement with the same ID can reuse saved data. Reconnect any workspace folder after a local reinstall.
+If **Update** is missing, compare the installed version with the registry version. Beam offers updates only for newer versions. To reinstall the same version, use **Install from File…** with a trusted package. A replacement with the same ID can reuse saved data. See [workspace folders](#workspace-folders) for when Beam asks to reuse a folder.
 
 ## Resolve a problem
 

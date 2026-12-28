@@ -100,6 +100,8 @@ function ManagementDialog({ state, target, action, close, trigger, done }: {
   return <ConfirmDialog
     title={reset ? t("Reset {0} to defaults?", name) : t("Uninstall {0}?", name)}
     description={reset ? t("This enables the plugin and restores its original settings and command aliases. Saved data and files are kept.")
+      : target.permissions.includes("workspace:read")
+      ? t("Keep saved data to remember your workspace folder for a future reinstall. Your workspace files stay on disk either way.")
       : t("Remove the plugin from Beam. Keep saved data for a future reinstall or delete it permanently.")}
     confirmLabel={reset ? t("Reset to Defaults") : t("Uninstall")}
     busy={busy} error={state.error} returnFocus={trigger} onCancel={() => { close(); state.setError(""); }}

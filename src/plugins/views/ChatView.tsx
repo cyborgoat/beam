@@ -1,3 +1,4 @@
+import { FilePreview } from "../components/FilePreview";
 import { t, label as uiLabel } from "../../i18n.ts";
 import { commands, type PageLink } from "../../bindings";
 import { MessageScroller } from "@shadcn/react/message-scroller";
@@ -8,7 +9,7 @@ import type { ToolRun } from "../../ai/broker";
 import { activeStage, chatIndicators, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
 import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
 import type { Drafts } from "../../ai/chatDraft";
-import { FileChips, FilePreview, ImageChips, MentionText, type AiComposer } from "../components/ChatContext";
+import { FileChips, ImageChips, MentionText, type AiComposer } from "../components/ChatContext";
 import { useHistoryProtection } from "../../ai/history";
 import { ChatPrompt } from "../components/ChatPrompt";
 import type { EditorTab } from "../editorTransfer";

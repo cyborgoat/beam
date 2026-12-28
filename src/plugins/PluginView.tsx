@@ -486,8 +486,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     const step = backStep({
       overlay: filterOpen || !!actionMenu, selected: !!selectedIds,
       query: searchValue, presentation: tab?.presentation, canGoBack: view?.canGoBack,
-      // Popping a Markdown preview returns to the same draft.
-      dirty: !discard && formDirty() && !(view?.kind === "form" && view.markdownPreview && view.canGoBack),
+      dirty: !discard && formDirty(),
     });
     switch (step) {
       case "dismiss": setFilterId(undefined); setActionMenu(null); return;
@@ -526,6 +525,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   });
 
   const documentForm = view?.kind === "form" && view.layout === "document";
+  const [markdownTools, setMarkdownTools] = useState<HTMLDivElement | null>(null);
   const documentToolbar = documentForm || view?.kind === "detail" ? view.toolbar : undefined;
   // Keep the primary shortcut active without repeating a toolbar button in the footer.
   const footerPrimary = activePrimaryAction && !documentToolbar?.some(action => action.id === activePrimaryAction.action.id);
@@ -589,7 +589,10 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   return <>
     <div ref={contentRef} inert={moving || !active} aria-busy={moving}
       onFocusCapture={event => {
-        if (event.target.matches(".ext-form input,.ext-form textarea")) lastField.current = event.target;
+        if (event.target.matches(".ext-form input,.ext-form textarea,.ext-form [contenteditable=true]")) {
+          lastField.current = event.target;
+          if (tab && event.target.isContentEditable) tab.position = undefined;
+        }
       }}
       onBlurCapture={event => {
         if (tab && contentRef.current && event.target.matches(".ext-form input,.ext-form textarea")) {
@@ -688,6 +691,8 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         {!beamChat && chatSessions && <History sessions={chatSessions} dispatch={dispatch} anchor={actionsTriggerRef}
           inlineDrafts={inlineChat ? drafts : undefined}
           open={actionMenu === "history"} onClose={closeActions} />}
+        {documentForm && view.markdownDocument && !view.sensitiveSession &&
+          <div className="markdown-tools" ref={setMarkdownTools} />}
         {documentToolbar?.map(action => {
           const Icon = action.icon && resolveIconGlyph(action.icon);
           return <button key={action.id} type="button" className="toolbar-button ext-document-action"
@@ -748,7 +753,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         {view?.kind === "form" && (
           <FormBody key={screen}
             view={view}
-            openLink={openLink}
+            markdownHost={bundle ? { bundle, tools: markdownTools, notify: showToast, source: tab?.position?.source } : undefined}
             acknowledgedEvent={acknowledgedEvent}
             copyTemporary={async value => { await commands.pluginCopy(target.pluginId, bundle!.revision, value, true); }}
             firstInputRef={firstFormInputRef}

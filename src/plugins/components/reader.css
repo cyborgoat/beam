@@ -94,6 +94,8 @@
 .reader-code :is(.hljs-attr,.hljs-attribute,.hljs-type,.hljs-built_in,.hljs-property) { color: light-dark(#066578,#74d3e3); }
 .reader-code :is(.hljs-deletion,.hljs-tag) { color: light-dark(#b02341,#ff97a9); }
 .reader-diagram { container-type: inline-size; }
+.diagram-loading { display: grid; place-items: center; height: 76px; color: var(--muted); }
+.diagram-scroll[data-editable], .markdown-rich .reader-diagram pre { cursor: pointer; }
 .reader-diagram .reader-toolbar { flex-wrap: wrap; }
 .diagram-zoom { display: flex; align-items: center; padding-right: 5px; margin-right: 3px; border-right: 1px solid var(--divider); }
 .diagram-zoom button:nth-child(2) { min-width: 48px; justify-content: center; font-variant-numeric: tabular-nums; }
@@ -130,3 +132,34 @@
 .reader-equation .reader-formula { flex: 1; padding: 7px 4px 7px 30px; text-align: center; }
 .reader-formula .katex-display { margin: 0; }
 .reader-equation button > span { position: absolute; clip-path: inset(50%); }
+
+.markdown-image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  white-space: normal;
+}
+.markdown-image-open, .markdown-image-loading, .markdown-image-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  overflow: hidden;
+}
+.markdown-image-open { cursor: zoom-in; }
+.markdown-image-open img { display: block; max-width: 100%; width: auto; height: auto; }
+.markdown-image-loading { min-width: 36px; min-height: 32px; }
+.markdown-image-error {
+  padding: 6px 10px;
+  gap: 8px;
+  background: var(--raised);
+  font-size: 12px;
+  text-align: start;
+}
+.markdown-image-error svg { flex: none; }
+.markdown-image-error strong { color: var(--accent); font-weight: 500; }

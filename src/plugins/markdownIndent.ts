@@ -27,8 +27,12 @@ export function markdownIndent(value: string, start: number, end: number, outden
 
 export function indentBody(field: HTMLTextAreaElement, outdent: boolean) {
   const edit = markdownIndent(field.value, field.selectionStart, field.selectionEnd, outdent);
-  if (!edit) return;
+  if (edit) editBody(field, edit);
+}
+
+export function editBody(field: HTMLTextAreaElement, edit: NonNullable<ReturnType<typeof markdownIndent>>) {
   const direction = field.selectionDirection;
+  field.focus({ preventScroll: true });
   field.setSelectionRange(edit.from, edit.to);
   // A native edit participates in the webview's undo stack and fires onChange.
   if (!document.execCommand(edit.text ? "insertText" : "delete", false, edit.text)) {

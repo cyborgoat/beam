@@ -57,7 +57,7 @@ pub(super) fn extract_plugin_zip(bytes: &[u8], dest: &Path) -> Result<(), String
 pub(super) async fn prepare_package(
     app: &AppHandle,
     bytes: Vec<u8>,
-) -> Result<(tempfile::TempDir, PluginManifest), String> {
+) -> Result<(tempfile::TempDir, DynamicPlugin), String> {
     let root = app.state::<Registry>().paths().user_dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let package = tempfile::Builder::new()
@@ -66,7 +66,7 @@ pub(super) async fn prepare_package(
             .map_err(crate::error_message)?;
         extract_plugin_zip(&bytes, package.path())?;
         let plugin = load_plugin_dir(package.path(), PluginSource::User)?;
-        Ok((package, plugin.manifest))
+        Ok((package, plugin))
     })
     .await
     .map_err(crate::error_message)?

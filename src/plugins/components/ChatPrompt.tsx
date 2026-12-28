@@ -1,24 +1,21 @@
+import { imageBase64, pastedImages } from "../../imageFiles";
+import { FilePreview } from "./FilePreview";
 import { label, t } from "../../i18n.ts";
 import { ArrowUp, LoaderCircle, Paperclip, Square } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatImage, ChatMention, ChatView, ChatTextFile } from "@beam/plugin-sdk";
 import { commands } from "../../bindings";
 import type { MentionOption } from "../../ai/broker";
-import { changeText, fileAccept, insertMention, isImage, mentionQuery, readAttachments, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
+import { changeText, fileAccept, insertMention, mentionQuery, readAttachments, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
 import { imageBudget, imageBytes, textBytes } from "../../../packages/ai-chat/src/images";
 import { ignoreKey } from "../../useLauncherFocus";
 import { Button } from "../../ui/controls";
 import { InlineAction } from "./InlineAction";
-import { FileChips, FilePreview, ImageChips, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
+import { FileChips, ImageChips, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
 import type { Dispatch, Run } from "./ViewTools";
 
 async function prepareImage(file: File) {
-  const data = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
-    reader.onerror = reader.onabort = () => reject(Error(t("Could not read image.")));
-    reader.readAsDataURL(file);
-  });
+  const data = await imageBase64(file);
   return commands.prepareChatImage(data);
 }
 
@@ -220,13 +217,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
             rows={Math.min(5, text.split("\n").length)} value={text}
             onPaste={event => {
               if (!ai) return;
-              const files = Array.from(event.clipboardData.files).filter(isImage);
-              if (!files.length) {
-                for (const item of Array.from(event.clipboardData.items)) {
-                  const file = item.kind === "file" && item.getAsFile();
-                  if (file && isImage(file)) files.push(file);
-                }
-              }
+              const files = pastedImages(event.clipboardData);
               if (!files.length) return;
               event.preventDefault();
               void attach(files);

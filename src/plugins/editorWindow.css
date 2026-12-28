@@ -62,11 +62,11 @@
 .editor-page .ext-detail > .rich-body { font-size: 16px; line-height: 1.7; }
 .editor-page .ext-detail > .rich-body > :is(table, .reader-code, .reader-equation) { margin-inline: auto; }
 .editor-window .ext-view[data-document] .ext-field[data-title] input { font-size: 26px; }
-.editor-window .ext-view[data-document] .ext-field[data-body] :is(textarea, .ext-markdown-preview) {
+.editor-window .ext-view[data-document] .ext-field[data-body] :is(.ext-textarea, .markdown-rich) {
   font-size: 16px;
   line-height: 1.7;
 }
-.editor-window .ext-view[data-document] .ext-field[data-body] textarea {
+.editor-window .ext-view[data-document] .ext-field[data-body] > .ext-textarea {
   field-sizing: fixed;
   height: 0;
 }

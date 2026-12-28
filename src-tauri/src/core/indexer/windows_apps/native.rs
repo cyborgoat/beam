@@ -2,12 +2,13 @@ use super::super::{app_extension, application_entries};
 use super::{
     icon_executable, installed_executable, maintenance, Candidates, HashMap, ItemRecord, Source,
 };
+use crate::core::local_path;
 use crate::icons::{
     expand_windows_env,
     windows::{load_link, packaged_link_id, take_string, ComApartment},
 };
 use std::{
-    path::{Component, Path, PathBuf, Prefix},
+    path::{Path, PathBuf},
     ptr, thread,
     time::Duration,
 };
@@ -15,13 +16,11 @@ use windows::{
     core::{Owned, PCWSTR},
     Win32::{
         Foundation::WAIT_OBJECT_0,
-        Storage::FileSystem::GetDriveTypeW,
         System::{
             Registry::{
                 RegNotifyChangeKeyValue, HKEY, REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME,
             },
             Threading::{CreateEventW, WaitForSingleObject, INFINITE},
-            WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE},
         },
         UI::Shell::{
             FOLDERID_CommonPrograms, FOLDERID_Programs, SHGetKnownFolderPath, KF_FLAG_DEFAULT,
@@ -51,21 +50,6 @@ pub(crate) fn programs() -> Vec<PathBuf> {
             })
     })
     .collect()
-}
-
-fn local_path(path: &Path) -> bool {
-    let Some(Component::Prefix(prefix)) = path.components().next() else {
-        return false;
-    };
-    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = prefix.kind() else {
-        return false;
-    };
-    let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
-    path.is_absolute()
-        && matches!(
-            unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) },
-            DRIVE_FIXED | DRIVE_REMOVABLE
-        )
 }
 
 fn executable(path: &Path) -> bool {

@@ -61,6 +61,15 @@ const semanticColor = (color: unknown) =>
   typeof color === "string" && ["default", "muted", "blue", "purple", "green", "amber", "red"].includes(color);
 const strings = (v: RecordValue, ...keys: string[]) => keys.every((key) => optional(v[key], text));
 
+function imageLocation(v: unknown) {
+  const relative = (path: string) => path.split(/[\\/]/).every(segment =>
+    !!segment && segment !== "." && segment !== ".." && !/[:\x00-\x1f]/.test(segment));
+  return object(v) && typeof v.workspace === "string" && !!v.workspace && v.workspace.length <= 256 &&
+    typeof v.folder === "string" && (!v.folder || relative(v.folder)) &&
+    optional(v.assetFolder, path => typeof path === "string" && path.length <= 512 &&
+      !path.includes("\\") && path.split("/").length <= 16 && relative(path));
+}
+
 /** Tool replies come from isolated workers, including older and third-party SDKs. */
 export function validToolReview(v: unknown): v is ToolReview {
   const label = (s: unknown) => typeof s === "string" && !!s.trim();
@@ -395,8 +404,8 @@ function view(v: unknown): boolean {
         optional(v.editor, b => typeof b === "boolean") &&
         optional(v.layout, validLayout) &&
         optional(v.markdownDocument, flag => typeof flag === "boolean" && (!flag || v.layout === "document")) &&
-        optional(v.markdownPreview, flag => typeof flag === "boolean" && (!flag ||
-          (v.markdownDocument === true && Array.isArray(v.fields) && v.fields.some(f => f?.kind === "textarea")))) &&
+        optional(v.markdownImages, location => v.markdownDocument === true && !v.sensitiveSession &&
+          Array.isArray(v.fields) && v.fields.some(f => f?.kind === "textarea") && imageLocation(location)) &&
         strings(v, "notice") && optional(v.toolbar, a => array(a, validAction)) &&
         optional(v.outputs, rows => array(rows, r => object(r) && option(r) &&
           optional(r.action, validAction) && optional(r.highlighted, h => typeof h === "boolean"))) &&

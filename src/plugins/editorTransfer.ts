@@ -8,6 +8,7 @@ import type { PluginSession, TabMount } from "./runtime";
 
 export interface EditorPosition {
   field: number;
+  source?: boolean;
   start: number | null;
   end: number | null;
   scroll: number;
@@ -48,13 +49,17 @@ export function capturePosition(root: HTMLElement, field: Element | null): Edito
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
   const index = fields(root).indexOf(field);
   if (index < 0) return;
-  return { field: index, start: field.selectionStart, end: field.selectionEnd, scroll: field.scrollTop,
+  return { field: index, source: field.matches("[data-markdown][data-source] > .ext-textarea") || undefined,
+    start: field.selectionStart, end: field.selectionEnd, scroll: field.scrollTop,
     panel: root.querySelector(".ext-scroll")?.scrollTop ?? 0 };
 }
 
 export function restorePosition(root: HTMLElement, position: EditorPosition) {
   const field = fields(root)[position.field];
-  if (!field) return;
+  if (!field || field.closest("[hidden],[inert]")) {
+    root.querySelector<HTMLElement>(".markdown-rich:not([hidden])")?.focus({ preventScroll: true });
+    return;
+  }
   field.focus({ preventScroll: true });
   if (position.start !== null && position.end !== null) field.setSelectionRange(position.start, position.end);
   field.scrollTop = position.scroll;

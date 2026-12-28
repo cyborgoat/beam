@@ -193,7 +193,7 @@ pub struct DynamicPlugin {
     pub icon_webp: Option<std::sync::Arc<str>>,
     pub source: PluginSource,
     pub fingerprint: u32,
-    worker_digest: Option<[u8; 32]>,
+    pub(super) worker_digest: Option<[u8; 32]>,
     pub search_digest: Option<String>,
 }
 
@@ -1004,9 +1004,13 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
             dur.as_nanos().hash(&mut hasher);
         }
     }
-    let worker_digest = if manifest.tools || !manifest.widgets.is_empty() {
+    let hash_worker = manifest.tools || !manifest.widgets.is_empty();
+    let worker_digest = if hash_worker || manifest.workspace.is_some() {
         let digest = worker_digest(&fs::read(&entry_path).map_err(|e| e.to_string())?);
-        digest.hash(&mut hasher);
+        // Keep existing workspace revisions stable across the desktop upgrade.
+        if hash_worker {
+            digest.hash(&mut hasher);
+        }
         Some(digest)
     } else {
         None

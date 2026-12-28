@@ -16,4 +16,5 @@ export * from "./runtime.js";
 export { parseChecklist, validMessage, validToolReview, viewError, validateRpc, rpcContract, rpcTimeoutMs } from "./protocol.js";
 export * from "./icons.js";
 export * from "./workspace.js";
+export { rebaseMarkdownImages } from "./markdownImages.js";
 export { parseTags, libraryFilter, matchesQuery } from "./library.js";

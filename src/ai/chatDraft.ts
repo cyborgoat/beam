@@ -1,3 +1,4 @@
+import { imageExtensions, isImage } from "../imageFiles.ts";
 import { t } from "../i18n.ts";
 import type { ChatContext, ChatImage, ChatMention, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "./broker";
@@ -73,14 +74,8 @@ export function searchOptions(options: MentionOption[], query: string, activePlu
 }
 
 const extensions = "txt text md markdown mdx csv tsv json jsonc jsonl ndjson log yaml yml toml xml html htm css scss less js jsx mjs cjs ts tsx mts cts vue svelte py pyi rb rs go c h cpp cxx cc hpp cs java kt kts swift m mm php sh zsh bash fish ps1 bat cmd sql lua r dart ex exs erl scala clj zig hs pl groovy ini cfg conf properties rst tex diff patch graphql proto ipynb".split(" ");
-const imageExtensions = ["png", "jpg", "jpeg", "webp", "gif"];
 export const fileAccept = [...imageExtensions, ...extensions].map(ext => "." + ext).join(",");
 const maxBytes = 256 * 1024;
-
-export function isImage(file: File) {
-  return file.type.startsWith("image/") ||
-    (file.name.includes(".") && imageExtensions.includes(file.name.split(".").pop()!.toLowerCase()));
-}
 
 // Validate the whole selection first. A failed batch leaves the original draft intact.
 export async function readAttachments(

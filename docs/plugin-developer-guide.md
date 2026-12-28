@@ -395,9 +395,31 @@ Set `preferredHeight: 600` in `definePlugin` or override it per view. Without a 
 
 Use `layout: "composer"` with `editor: true` for a title, multiline body and compact options. The first text input and first text area become the title and body. A text field can offer `suggestions: ["one", "two"]` while still accepting other values.
 
-For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Detail views also accept a `toolbar` array so you can pair **Preview** in a form with **Edit** in the same position on its detail view. When a toolbar action is also the primary action, its shortcut remains active and the footer omits the duplicate button. For a Markdown document with a title and body, set `markdownDocument: true` to group the destination and tags under the title and show word and character counts and save status. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
+For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Detail views also accept a `toolbar` array. When a toolbar action is also the primary action, its shortcut remains active and the footer omits the duplicate button. For a Markdown document with a title and body, set `markdownDocument: true` to group the destination and tags under the title and show word and character counts and save status. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
 
-When `ctx.capabilities.includes("markdownPreview")`, set `markdownPreview: true` on the same Markdown document form to render its first textarea in place. Keep the same `navigationKey`, fields and save action. Switch the toolbar action to Edit. Set `canGoBack: true` and handle `pop` by returning to editing the same draft. Beam keeps the editor mounted and skips the discard prompt for this transition. For earlier hosts, use a Markdown detail view. In the editable Markdown body, Tab inserts a tab or indents the selected lines and Shift+Tab outdents them.
+In the editable Markdown body, Tab inserts a tab or indents the selected lines and Shift+Tab outdents them.
+
+Markdown documents open in rich text. Beam loads MDXEditor when needed, offers a Source toggle and falls back to Source on unsupported input. A rich-text edit may normalize the document’s Markdown syntax. Keep the same body field and handle `form_change` in the same way in either editor. Beam renders fenced `mermaid` blocks in Rich text. Editing a diagram updates the ordinary Markdown body.
+
+### Local Markdown images
+
+In a workspace-backed Markdown form, include the current destination in the form. Use an empty string for a draft at the workspace root. When the destination changes, update the folder in the same render as the Markdown body.
+
+```ts
+const images = ctx.capabilities.includes("markdownImages") ? {
+  markdownImages: {
+    workspace: listing.workspace,
+    folder: draft.folder,
+    assetFolder: "assets", // Optional, relative to the workspace root
+  },
+} : {};
+
+return { ...form, ...images, layout: "document", markdownDocument: true };
+```
+
+The host uses the workspace read grant for display. A write grant enables pasting and Insert Image. You can keep the manifest’s Markdown-only extensions. Beam handles the picker, immediate image copies and local rendering. Workers get editable Markdown through normal form changes. Image bytes stay in the host. Local links, including absolute paths and relative paths outside the workspace, display without another prompt. Generic Markdown readers and AI chat do not load local images from Markdown.
+
+Use `rebaseMarkdownImages(body, fromFolder, toFolder)` from the SDK when a draft changes folders. For a saved move, read the document, compute the new body and call `ctx.workspace.markdown.update` with the original revision, filename, tags and new folder if links changed. Show the exact proposed text before reviewing an AI edit. The helper preserves code, ordinary links and absolute destinations. Generic `ctx.workspace.move` always preserves file bytes.
 
 ### Plugin sidebars
 
@@ -450,7 +472,7 @@ Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader
 
 - **calendarAgenda** — Set `CalendarView.agenda` to group events from the selected date onward. Enable `showCounts` for blue dots that distinguish days with 1–2, 3–5 or 6+ events and show the exact total on hover or keyboard navigation. Send all dated events for markers. Use the same `filter` and segmented `controls` as list views. Handle `date_change`, `filter_change` and `control_change`.
 - **batchActions** — On list and calendar views, supply `batchActions` with action IDs, labels, and optional shortcuts. The host sends an `action` event with `itemIds` in displayed order for multi-selection. Set an action’s optional `completed` boolean to target only matching rows. Use `{count}` in labels or confirmation text. Destructive batch actions require a confirmation. Supply `batchNote` on rows to flag consequences. Check `confirmed` and validate every target before saving.
-- **draftRecovery** — With storage permission, supply `recovery: { key, value }` on each dirty editor view, including previews. Use a stable `draft:` key with a unique suffix and a serialized value under 2 MiB. Carry the key in transfer snapshots. The host debounces storage writes for 500 ms and flushes before transfers and on quit. Use `ctx.storage.list()` and `getJson` to find inactive drafts. Check the source identity and revision before saving. Call `ctx.storage.remove(key)` after successful saves, undoing all edits or intentional discard. A confirmed host discard removes the copy and sends `draft_discard` before leaving. Sensitive sessions and masked inputs cannot supply recovery data.
+- **draftRecovery** — With storage permission, supply `recovery: { key, value }` on each dirty editor view. Use a stable `draft:` key with a unique suffix and a serialized value under 2 MiB. Carry the key in transfer snapshots. The host debounces storage writes for 500 ms and flushes before transfers and on quit. Use `ctx.storage.list()` and `getJson` to find inactive drafts. Check the source identity and revision before saving. Call `ctx.storage.remove(key)` after successful saves, undoing all edits or intentional discard. A confirmed host discard removes the copy and sends `draft_discard` before leaving. Sensitive sessions and masked inputs cannot supply recovery data.
 - **passwordGenerator** — Set `generator: { length: 20, groups: ["Uppercase", "Lowercase", "Numbers", "Symbols"], excludeSimilar: false }` on a masked text field in a sensitive session. The host holds the chosen password until form submission. Clipboard permission enables temporary copies.
 - **screenColor** — Add `pickColor: { id, label, keybinding, launchCommand }` to one ordinary text field. Include the action in the form’s actions for keyboard access. Set the optional `launchCommand` only for a dedicated picker command. Selection sends an action with the matching ID and a `#RRGGBB` payload. Cancellation sends nothing. The plugin chooses how to display the value and whether to copy it.
 
@@ -494,7 +516,7 @@ For static domains, users can save a bearer token in Settings. Set `authenticate
 - Set `split: true` on a list. Handle `selection_change` by returning `preview: { itemId, detail }`. The host only shows a preview for the current item. Keep a full view or edit action available for narrow windows. Use `libraryFilter` for groups and pins and `matchesQuery` for local search.
 - Forms can supply `editor: true` for ⌘S or Ctrl+S, a `notice`, and a `toolbar` of actions. Set `dirty` while there are unsaved edits to confirm before Back sends `pop`.
 - Declare `"permissions": ["workspace:read", "workspace:write"]` and `"workspace": {"extensions":["txt","json"]}` in the manifest. Omit write permission for read-only tools. Declare 1–64 unique lowercase alphanumeric extensions without dots. Use `["*"]` for all file types only if needed. Beam displays the requested scope when choosing a folder. Changing the scope requires a new grant.
-- Use `await ctx.workspace.choose()` to request access. Settings can reconnect or disconnect the folder. `status()` returns a workspace token or null. `list()` and `search(query, refresh)` return relative paths and opaque IDs. Listen for `workspace_change` to refresh. The launcher’s search scope is independent.
+- Use `await ctx.workspace.choose()` to request access. Beam keeps the folder for compatible updates and reinstalls with retained data. Settings can reconnect or disconnect the folder. `status()` returns a workspace token or null. `list()` and `search(query, refresh)` return relative paths and opaque IDs. Listen for `workspace_change` to refresh. The launcher’s search scope is independent.
 - Use `readText(id)` or `readBytes(id)` to obtain a body or Uint8Array and a revision. Pass that revision to `writeText(id, revision, text)` or `writeBytes(id, revision, bytes)`. Content transfers are limited to 8 MiB. Larger files support listing and organization.
 - Call `createFolder(workspace, parent, name)` or `createFile({workspace, folder, name, content})` with an existing relative directory. The root is the empty string. Use `move(id, revision, {workspace, folder})`, `rename(id, revision, name)`, `trash(id, revision)` and `reveal(id)` for file actions. Moving and renaming return a new ID. Reconcile open drafts using `agent_data_change.documents`.
 - With storage permission, use `ctx.workspace.flags.set(id, name, enabled)`, `get(id, name)` and `list(name)`. Flags follow Beam-managed moves. Reviewed storage changes can use `workspaceFlagKey(id, name)` and the string `"1"` or null.

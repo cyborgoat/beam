@@ -2,6 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { validateRpc, validMessage, validToolReview, viewError } from "./src/protocol.ts";
 import { reviewField, toolReview } from "./src/review.ts";
+import { rebaseMarkdownImages } from "./src/markdownImages.ts";
+
+test("moves only rebase real local Markdown images, including references", () => {
+  const unchanged = [
+    "[file](a.png)", "![web](https://example.com/img.jpg)", "![absolute](/tmp/image.jpg)",
+    "![windows](C:\\photos\\sky.jpg)", "![uri](file:///Users/test/image.png)",
+    "~~text~~ and " + String.fromCharCode(96) + "![](code.png)" + String.fromCharCode(96),
+    "~~~md\n![test](fenced.jpg)\n~~~", "$![](formula.png)$", "[unused]: ../img.jpg",
+  ].join("\n\n");
+  assert.equal(rebaseMarkdownImages(unchanged, "a", "b"), unchanged);
+  assert.equal(rebaseMarkdownImages('📷 ![one](<../assets/Hi there.png> "Title")\r\n![Photo][p]\r\n\r\n[P]: ../assets/猫.png',
+    "Group", "Other\\Ideas"), '📷 ![one](<../../assets/Hi%20there.png> "Title")\r\n![Photo][p]\r\n\r\n[P]: ../../assets/%E7%8C%AB.png');
+  assert.equal(rebaseMarkdownImages("![img][a] [link][a]\n\n[a]: a.png \"title\"", "x", ""),
+    "![img](x/a.png \"title\") [link][a]\n\n[a]: a.png \"title\"");
+  assert.equal(rebaseMarkdownImages("![a][] ![a]\n\n[a]: ../../external.jpg", "a", "b/c"),
+    "![a][] ![a]\n\n[a]: ../../../external.jpg");
+  assert.equal(rebaseMarkdownImages("[![](map%28a%29.png)](doc)", "A #1", ""), "[![](A%20%231/map%28a%29.png)](doc)");
+});
 
 test("registered commands require storage independently of live search", () => {
   const params = { change: "" };
@@ -219,13 +237,20 @@ test("tab metadata and state transfer messages are bounded and typed", () => {
   assert.equal(render({ ...editor, editor: false }), false);
   assert.equal(render({ ...editor, layout: "composer" }), false);
   assert.equal(render({ ...editor, markdownDocument: "yes" }), false);
-  const preview = { ...editor, markdownPreview: true, fields: [
+  const document = { ...editor, fields: [
     { kind: "textarea", id: "body", label: "Markdown", value: "# Draft" },
   ] };
-  assert.ok(render(preview));
-  assert.equal(render({ ...preview, markdownPreview: "yes" }), false);
-  assert.equal(render({ ...preview, markdownDocument: false }), false);
-  assert.equal(render({ ...preview, fields: [] }), false);
+  assert.ok(render(document));
+  const markdownImages = { workspace: "token", folder: "", assetFolder: "media/images" };
+  assert.ok(render({ ...document, markdownImages }));
+  assert.ok(render({ ...document, markdownImages: {workspace: "token", folder: "a\\b"} }));
+  assert.equal(render({ ...editor, markdownImages }), false);
+  for (const patch of [{ workspace: "" }, { folder: "/absolute" }, { folder: "a\\..\\b" }, { assetFolder: "../img" },
+    { assetFolder: "C:/img" }, { assetFolder: "" }]) {
+    assert.equal(render({ ...document, markdownImages: { ...markdownImages, ...patch } }), false);
+  }
+  assert.equal(render({ ...document, markdownImages, markdownDocument: false }), false);
+  assert.equal(render({ ...document, markdownImages, sensitiveSession: true }), false);
   assert.equal(render({ ...view, tab: { ...tab, openInWindow: "yes" } }), false);
   const panel = { kind: "chat", title: "Chat", messages: [], tab: { ...tab, panel: true } };
   assert.ok(render(panel));

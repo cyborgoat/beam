@@ -258,8 +258,10 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
         let _ = app.emit("beam://agent-settings", ());
     }
     let enabled = config.enabled(ai) && tools_enabled(&db)?;
-    Ok(json!({"enabled":enabled,"profile":profile,"providers":providers,
-        "search": web_search::status(&db)?}))
+    Ok(
+        json!({"enabled":enabled,"profile":profile,"providers":providers,
+        "search": web_search::status(&db)?}),
+    )
 }
 
 fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Value, String> {
@@ -488,8 +490,12 @@ pub async fn agent_request(
                                     )?;
                                     (None, change)
                                 } else {
-                                    let (undo, change) =
-                                        workspace::agent_write(&app, &req.id, req.revision, effect)?;
+                                    let (undo, change) = workspace::agent_write(
+                                        &app,
+                                        &req.id,
+                                        req.revision,
+                                        effect,
+                                    )?;
                                     (undo.map(Change::WorkspaceUndo), change)
                                 };
                                 let token = if let Some(change) = inverse.filter(|_| reversible) {

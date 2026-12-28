@@ -1,6 +1,9 @@
 mod grants;
 pub use grants::*;
+mod images;
 mod index;
+pub(super) mod retention;
+pub use images::*;
 mod review;
 #[cfg(test)]
 use review::inspect_tree;

@@ -5,6 +5,7 @@ mod db;
 mod editor_windows;
 mod i18n;
 mod icons;
+mod image_decode;
 mod index;
 mod launcher;
 mod launcher_window;
@@ -248,6 +249,8 @@ pub fn run() {
             plugins::dynamic::plugin_storage_set,
             plugins::dynamic::plugin_storage_remove,
             plugins::dynamic::plugin_workspace,
+            plugins::dynamic::insert_markdown_image,
+            plugins::dynamic::preview_markdown_image,
             plugins::dynamic::workspace_folder,
             plugins::dynamic::plugin_storage_list,
             plugins::dynamic::plugin_pick_files,

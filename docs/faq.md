@@ -72,6 +72,16 @@ Some plugins open documents in a separate window automatically. For inline edito
 
 You can give a plugin its own [workspace folder](plugins.md#workspace-folders). Check the file types and read or write access when choosing the folder. **Settings → Plugins** lets you disconnect it independently of file search. Beam AI’s workspace tools require a Markdown-only grant and keep the existing review step for changes.
 
+## Do I need to choose my workspace folder again after updating?
+
+Beam keeps your [folder choice](plugins.md#workspace-folders) for compatible updates and reinstalls. If the install source or local plugin code changes, Beam asks before reusing the saved folder. If you disconnected it, deleted saved data, or an earlier version already cleared the folder, choose it once in Settings. A change to file types or write permission also requires a new choice.
+
+## Where do pasted Markdown images go?
+
+By default Beam saves them immediately in `assets/` at the root of the connected folder. A plugin can choose a different subfolder. Undoing the insertion or discarding the draft leaves the image on disk. Choosing an existing workspace image links to it in place.
+
+You can also [write a local path](plugins.md#edit-markdown-and-insert-images) in Source. Beam displays supported pictures outside the workspace without an extra permission prompt. The plugin sees the link text. Displaying the image does not give the plugin or Beam AI the file contents.
+
 ## Why does Beam AI report HTTP 301?
 
 The server redirected the request. Enter its final Base URL in **Settings → Beam AI**. Check the scheme and API path, then choose **Test Connection**. Beam keeps redirects disabled. The [test](ai-chat.md#test-a-connection) sends a short prompt with the profile’s model and optional API key. If you receive 401 or 403, check the key and your access to that model.

@@ -76,6 +76,8 @@ export const commands = {
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
 	pluginWorkspace: (pluginId: string, session: number, request: WorkspaceRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_workspace", { pluginId, session, request }, options),
+	insertMarkdownImage: (pluginId: string, session: number, location: MarkdownLocation, assetFolder: string, data: string | null, options?: InvokeOptions) => __TAURI_INVOKE<InsertedMarkdownImage_Serialize | null>("insert_markdown_image", { pluginId, session, location, assetFolder, data }, options),
+	previewMarkdownImage: (pluginId: string, session: number, location: MarkdownLocation, source: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_markdown_image", { pluginId, session, location, source }, options),
 	workspaceFolder: (pluginId: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("workspace_folder", { pluginId, action }, options),
 	pluginStorageList: (pluginId: string, session: number, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("plugin_storage_list", { pluginId, session }, options),
 	pluginPickFiles: (pluginId: string, session: number, multiple: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoredFile[]>("plugin_pick_files", { pluginId, session, multiple }, options),
@@ -366,6 +368,18 @@ export type IndexStatus_Serialize = {
 	error: string | null,
 };
 
+export type InsertedMarkdownImage = InsertedMarkdownImage_Serialize | InsertedMarkdownImage_Deserialize;
+
+export type InsertedMarkdownImage_Deserialize = {
+	path: string,
+	name?: string | null,
+};
+
+export type InsertedMarkdownImage_Serialize = {
+	path: string,
+	name: string | null,
+};
+
 export type InstallProgress = InstallProgress_Serialize | InstallProgress_Deserialize;
 
 export type InstallProgress_Deserialize = { stage: "connecting" } | { stage: "downloading"; received: number; total?: number | null } | { stage: "verifying" } | { stage: "installing" };
@@ -457,6 +471,11 @@ export type LiveBundle = {
 	aliases: { [key in string]: string },
 	preferences: { [key in string]: string },
 	code: string,
+};
+
+export type MarkdownLocation = {
+	workspace: string,
+	folder: string,
 };
 
 export type MediaFolders = MediaFolders_Serialize | MediaFolders_Deserialize;

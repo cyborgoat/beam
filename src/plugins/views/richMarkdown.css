@@ -1,0 +1,37 @@
+.markdown-rich .mdxeditor {
+  --baseTextContrast: var(--text);
+  --baseText: var(--muted);
+  --baseBase: var(--panel);
+  --baseBg: var(--raised);
+  --baseLine: var(--divider);
+  --baseBorder: var(--border-subtle);
+  --accentSolid: var(--accent);
+  --accentText: var(--accent);
+  font: inherit;
+  color: var(--text);
+}
+.markdown-rich :is(.mdxeditor, .mdxeditor-root-contenteditable, .mdxeditor-contenteditable-wrapper) {
+  height: 100%;
+}
+.markdown-rich .markdown-editable {
+  padding: 0;
+  font: inherit;
+  caret-color: var(--accent);
+}
+.markdown-rich .markdown-editable[contenteditable=true] { min-height: 100%; }
+.markdown-rich .markdown-editable:not([contenteditable]) { color: var(--muted); }
+.markdown-rich a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.markdown-rich .reader-code textarea {
+  display: block;
+  width: 100%;
+  font: 13px/1.55 ui-monospace, "SFMono-Regular", Consolas, monospace;
+  padding: 10px 12px;
+  resize: vertical;
+  border: none;
+  outline: none;
+  color: inherit;
+  background: transparent;
+  caret-color: var(--accent);
+}
+.markdown-rich .reader-code:focus-within { border-color: var(--accent); }
+.markdown-rich .reader-diagram textarea { border-bottom: 1px solid var(--divider); }

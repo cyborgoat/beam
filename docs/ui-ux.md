@@ -163,7 +163,7 @@ Keep primary submission on the right. A form can replace the command badge with 
 | Control | Design |
 | --- | --- |
 | Calendar | Switch views with a segmented control. One blue dot per occupied date, with shades for 1–2, 3–5 and 6+ items. Hover or arrow to reveal the count. Enter selects. Group the agenda from that date forward and navigate in visible order. |
-| Document | Title and body share a surface. Enter moves to body. ⌘/Ctrl+S saves. Place Preview in the header, destination and word count above the footer. |
+| Document | Title and body share a surface. Enter moves to body. ⌘/Ctrl+S saves. For Markdown, put formatting and the Source toggle in the header. Show the destination under the title and the word count above the footer. |
 | Form | Pair 32 px controls. Give dates and tags full rows. Show Choose date until focus. Suggest existing tags and complete chips on Enter or comma. Tab and Shift+Tab skip visibility icons and grouped header toggles. |
 | Detail | Muted labels, hairline dividers, wrapping values and adjacent actions. Allow compact metadata above the body. Use inspectors for interactive previews, centered prompts for one decision and grouped forms for editing. Highlight only focused or hovered icon choices. |
 | Masked input | Submit values with the form. Dice opens a generator. Apply fills only that field. Attempt to clear temporary copies after 30 seconds if unchanged. Other clipboard managers may retain copies. |
@@ -219,9 +219,9 @@ Show one red dot beside **Plugins** in the Settings sidebar when any installed p
 
 **Check for Updates** refreshes the registry immediately. **Update All** includes eligible plugins outside the search results and skips active downloads. Replace each Install or Update button with a spinner and download percentage in the row and overview. Show just the spinner when the size is unknown. Keep it spinning through verification and activation. Allow more requests during transfer.
 
-Registry and website updates require a newer version. Same-version local reinstalls refresh artwork. Install automatically after validation. Failure preserves the installed copy and other transfers. Offer **Retry Failed** for available updates, or identify a single plugin and version with Retry and Dismiss.
+Registry and website updates require a newer version. Same-version local reinstalls refresh artwork. Reuse a compatible workspace folder automatically. If the source or local code changes, show the path and requested access before installation. Cancellation preserves the current installation. Failure preserves the installed copy and other transfers. Offer **Retry Failed** for available updates, or identify a single plugin and version with Retry and Dismiss.
 
-Confirm reset before enabling and restoring settings and aliases. Keep data and files. Uninstall preserves data by default with optional deletion. Confirm completion in the open overview and offer Install for catalog items. Beam AI stays installed and has no uninstall action.
+Confirm reset before enabling and restoring settings and aliases. Keep data and files. Uninstall keeps saved data and the workspace folder choice by default. Deleting saved data forgets the choice and leaves the workspace files untouched. Confirm completion in the open overview and offer Install for catalog items. Beam AI stays installed and has no uninstall action.
 
 ### Connections
 
@@ -240,7 +240,7 @@ Plugin sidebars appear on the left and dock when the center view has room. Other
 
 When a sidebar supports temporary tabs, a single click opens a file with an italic tab label. Switching to another file replaces the preview. Double-clicking the file or its tab keeps it open. Protect the first edit immediately, even before the worker confirms it.
 
-For Markdown documents, keep the title, metadata, status and footer in place when switching between Edit and Preview. Center a spinner in the body while the Markdown renderer loads. Use the same body bounds and base typography for both modes. Give the document 94% of the space left after sidebars, with at least 16 px of padding on each side. Preserve the editor selection and scroll each mode independently.
+Open Markdown documents in Rich text. Keep the title, metadata, status and footer in place when switching to Source. Center a spinner in the body while the editor loads. Use the same body bounds and base typography for both modes. Give the document 94% of the space left after sidebars, with at least 16 px of padding on each side. Preserve the editor selection and scroll each mode independently. Keep Insert Image and the Source toggle available at narrow widths. Show local pictures at up to their natural size within the document width. Escape dismisses a zoomed picture first. Fit Mermaid diagrams to the available width. Clicking a diagram opens its code above it. Update the drawing while the user types and close the code field on Done or Escape.
 
 Let the plugin define section order, labels, search results, context actions and drop behavior. Keep the sidebar toggle visible when Beam AI needs the space. Keep Beam AI at the right edge of the toolbar and the window lock at the right edge of the footer.
 

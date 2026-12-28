@@ -46,7 +46,7 @@ const standardCapabilities = [
   "trackSelection", "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus",
   "timeFields", "choiceFields", "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",
   "batchActions", "navigation", "canGoBack", "http", "networkEndpoint", "chatActivity", "chatSessions",
-  "calendarRead", "managedImages", "markdownPreview",
+  "calendarRead", "managedImages",
 ];
 
 const pendingWrites = new Map<string, Set<Promise<unknown>>>();
@@ -363,7 +363,7 @@ export class PluginSession {
         snapshot: this.tab?.snapshot,
         capabilities: [
           ...standardCapabilities,
-          ...(this.permissions.has("workspace:read") ? ["workspace"] : []),
+          ...(this.permissions.has("workspace:read") ? ["workspace", "markdownImages"] : []),
           ...(this.broker ? ["agent"] : []),
           ...(!this.tab && !this.settings ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
           ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : []),

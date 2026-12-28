@@ -22,12 +22,12 @@ export function usePluginFocus({ view, tab, active, moving, summonTick, hasPaire
   const searchInputRef = useRef<HTMLInputElement>(null);
   const firstFormInputRef = useRef<HTMLInputElement>(null);
   const focusTarget = useCallback(() =>
-    searchInputRef.current ?? contentRef.current?.querySelector<HTMLElement>(".ext-markdown-preview") ??
+    searchInputRef.current ??
       contentRef.current?.querySelector<HTMLElement>("[data-field-focus] button, input[data-field-focus]") ??
-      firstFormInputRef.current ?? contentRef.current?.querySelector("textarea") ?? contentRef.current, [contentRef]);
+      firstFormInputRef.current ?? contentRef.current?.querySelector<HTMLElement>(".markdown-rich:not([hidden]), textarea:not([inert])") ??
+      contentRef.current, [contentRef]);
 
   const formLayout = view?.kind === "form" ? view.layout : undefined;
-  const preview = view?.kind === "form" && view.markdownPreview;
   const previousSummon = useRef(summonTick);
   // The active layer owns focus. Do not refocus the editor on every worker render.
   const restoreWidgetFocus = useRef(false);
@@ -45,7 +45,7 @@ export function usePluginFocus({ view, tab, active, moving, summonTick, hasPaire
         return;
       }
     }
-    if (tab?.position && view?.kind === "form" && view.editor && !preview && contentRef.current && !overlay) {
+    if (tab?.position && view?.kind === "form" && view.editor && contentRef.current && !overlay) {
       restorePosition(contentRef.current, tab.position);
       tab.position = undefined;
       return;
@@ -59,6 +59,6 @@ export function usePluginFocus({ view, tab, active, moving, summonTick, hasPaire
     }
     if (overlay === "filter") filterInputRef.current?.focus();
     else if (!overlay) focusTarget()?.focus({ preventScroll: true });
-  }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, preview, hasPairedControls, summonTick, lastField, focusTarget, overlay, filterId, filterInputRef, contentRef]);
+  }, [active, moving, tab, view?.kind, view?.navigationKey, formLayout, hasPairedControls, summonTick, lastField, focusTarget, overlay, filterId, filterInputRef, contentRef]);
   return { searchInputRef, firstFormInputRef, focusTarget, restoreWidgetFocus };
 }

@@ -23,7 +23,7 @@ if (!preferencesWindow) {
     if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey ||
         event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (event.target instanceof Element && event.target.closest(
-      'form:not(.ext-prompt, [data-preview]), dialog, [role="dialog"], [role="alertdialog"], .launcher-shell.has-tutorial',
+      'form:not(.ext-prompt), dialog, [role="dialog"], [role="alertdialog"], .launcher-shell.has-tutorial',
     )) return;
     event.preventDefault();
   });

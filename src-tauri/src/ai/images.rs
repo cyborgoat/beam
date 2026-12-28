@@ -1,19 +1,14 @@
 //! Prepare stills in memory. Neither the original file nor its metadata is saved.
+use crate::image_decode::{INVALID, SLOT, TOO_LARGE};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use image::{
-    codecs::jpeg::JpegEncoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits,
-};
+use image::{codecs::jpeg::JpegEncoder, DynamicImage, ImageFormat};
 use serde::Serialize;
 use specta::Type;
 use std::io::Cursor;
-use tokio::sync::Semaphore;
 
 const MAX_INPUT: usize = 16 * 1024 * 1024;
 const MAX_OUTPUT: usize = 320 * 1024;
 const MAX_EDGE: u32 = 2048;
-const INVALID: &str = "Cannot read this image. Choose a PNG, JPEG, WebP or GIF.";
-const TOO_LARGE: &str = "Image is too large. Choose a smaller image.";
-static SLOT: Semaphore = Semaphore::const_new(1);
 
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -49,41 +44,7 @@ fn prepare(bytes: &[u8]) -> Result<PreparedChatImage, &'static str> {
     if bytes.len() > MAX_INPUT {
         return Err(TOO_LARGE);
     }
-    let format = image::guess_format(bytes).map_err(|_| INVALID)?;
-    if !matches!(
-        format,
-        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif
-    ) {
-        return Err(INVALID);
-    }
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(16384);
-    limits.max_image_height = Some(16384);
-    limits.max_alloc = Some(192 * 1024 * 1024);
-    reader.limits(limits);
-    let mut decoder = reader.into_decoder().map_err(|error| match error {
-        image::ImageError::Limits(_) => TOO_LARGE,
-        _ => INVALID,
-    })?;
-    let (width, height) = decoder.dimensions();
-    if width == 0
-        || height == 0
-        || u64::from(width) * u64::from(height) > 32_000_000
-        || decoder.total_bytes() > 128 * 1024 * 1024
-    {
-        return Err(TOO_LARGE);
-    }
-    let orientation = decoder.orientation().ok();
-    // A still decoder reads the first frame, even for animated input.
-    let mut image = DynamicImage::from_decoder(decoder).map_err(|_| INVALID)?;
-    if width.max(height) > MAX_EDGE {
-        image = image.thumbnail(MAX_EDGE, MAX_EDGE);
-    }
-    if let Some(orientation) = orientation {
-        image.apply_orientation(orientation);
-    }
-
+    let (format, mut image) = crate::image_decode::still(bytes, Some(MAX_EDGE))?;
     // Preserve sharp screenshot text and transparency when a lossless still fits.
     if format != ImageFormat::Jpeg {
         let mut png = Cursor::new(Vec::new());

@@ -19,6 +19,29 @@ impl WorkspaceSpec {
             .iter()
             .all(|e| matches!(e.as_str(), "md" | "markdown"))
     }
+    pub(super) fn access_description(&self, write: bool) -> String {
+        let types = self.extensions.join(", ");
+        let types = if types == "*" {
+            crate::i18n::tr("ALL file types (*)")
+        } else {
+            &types
+        };
+        if crate::i18n::chinese() {
+            let mode = if write {
+                "读取、写入、移动和删除"
+            } else {
+                "读取"
+            };
+            format!("{mode}此文件夹及子文件夹中的文件（{types}）")
+        } else {
+            let mode = if write {
+                "read, write, move and trash"
+            } else {
+                "read"
+            };
+            format!("{mode} {types} in this folder and subfolders")
+        }
+    }
 }
 pub(in crate::plugins::dynamic) fn validate(m: &PluginManifest) -> Result<(), String> {
     let read = m.permissions.contains(&PluginPermission::WorkspaceRead);
@@ -118,7 +141,7 @@ pub async fn workspace_folder(
 ) -> Result<Option<String>, String> {
     let app = window.app_handle().clone();
     let registry = app.state::<Registry>();
-    let (session, name, access) = {
+    let (session, title) = {
         let cfg = registry.config.read().unwrap();
         let plugin = cfg
             .plugins
@@ -127,33 +150,19 @@ pub async fn workspace_folder(
                 p.manifest.id == plugin_id && p.has_permission(PluginPermission::WorkspaceRead)
             })
             .ok_or("Workspace plugin unavailable.")?;
-        let types = plugin
-            .manifest
-            .workspace
-            .as_ref()
-            .unwrap()
-            .extensions
-            .join(", ");
+        let spec = plugin.manifest.workspace.as_ref().unwrap();
         if action == "scope" {
-            return Ok(Some(types));
+            return Ok(Some(spec.extensions.join(", ")));
         }
-        let mode = if plugin.has_permission(PluginPermission::WorkspaceWrite) {
-            "read, write, move and trash"
+        let name = &plugin.manifest.name;
+        let access =
+            spec.access_description(plugin.has_permission(PluginPermission::WorkspaceWrite));
+        let title = if crate::i18n::chinese() {
+            format!("允许 {name} {access}")
         } else {
-            "read"
+            format!("Allow {name} to {access}")
         };
-        (
-            plugin.fingerprint,
-            plugin.manifest.name.clone(),
-            format!(
-                "{mode} {} in this folder and subfolders",
-                if types == "*" {
-                    "ALL file types (*)"
-                } else {
-                    &types
-                }
-            ),
-        )
+        (plugin.fingerprint, title)
     };
     let index = app.state::<Index>();
     if action == "status" {
@@ -177,7 +186,7 @@ pub async fn workspace_folder(
                 .dialog()
                 .file()
                 .set_parent(&window)
-                .set_title(format!("Allow {name} to {access}"))
+                .set_title(title)
                 .blocking_pick_folder()
         })
         .await
@@ -209,16 +218,16 @@ pub async fn workspace_folder(
         {
             return Err("Plugin changed.".into());
         }
+        let tx = db.0.unchecked_transaction().map_err(err)?;
+        retention::forget(&tx, &plugin_id)?;
         if let Some(root) = &selected {
-            db.0.execute(
-                "INSERT OR REPLACE INTO workspace_grants VALUES (?1,?2,?3)",
+            tx.execute(
+                "INSERT INTO workspace_grants (plugin, root, fingerprint) VALUES (?1,?2,?3)",
                 rusqlite::params![plugin_id, root, session],
             )
             .map_err(err)?;
-        } else {
-            db.0.execute("DELETE FROM workspace_grants WHERE plugin=?1", [&plugin_id])
-                .map_err(err)?;
         }
+        tx.commit().map_err(err)?;
     }
     refresh_grants(&app, &plugin_id);
     Ok(selected)

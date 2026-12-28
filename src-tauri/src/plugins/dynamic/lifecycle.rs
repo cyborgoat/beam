@@ -1,6 +1,7 @@
 use super::*;
 use tauri::ipc::Channel;
 use tokio::{sync::Semaphore, task::JoinSet};
+use workspace::retention;
 
 // Shared by individual requests, Update All and website installs. Keep the
 // permit through verification and extraction to bound buffered archive data.
@@ -65,9 +66,15 @@ pub async fn install_plugin_from_file(window: WebviewWindow) -> Result<PluginSet
     .await
     .map_err(crate::error_message)?
     .map_err(crate::error_message)?;
-    let (package, manifest) = prepare_package(&app, bytes).await?;
-    let id = manifest.id.clone();
-    let Some(settings) = activate(&app, package, manifest, "file", InstallMode::Direct)? else {
+    let (package, plugin) = prepare_package(&app, bytes).await?;
+    let id = plugin.manifest.id.clone();
+    let handle = app.clone();
+    let settings = tauri::async_runtime::spawn_blocking(move || {
+        activate(&handle, package, plugin, "file", InstallMode::Direct)
+    })
+    .await
+    .map_err(crate::error_message)??;
+    let Some(settings) = settings else {
         return Ok(current());
     };
     let _ = crate::preferences::open_preferences(
@@ -154,7 +161,7 @@ pub(super) fn remove_plugin(
     if !registry.paths().user_dir.join(id).is_dir() {
         return Err("Plugin is no longer installed.".into());
     }
-    transition(registry, db, id, None, purge)
+    transition(registry, db, id, None, purge, None)
 }
 
 // The caller holds the database mutex through staging, validation and publication.
@@ -165,8 +172,15 @@ fn transition(
     id: &str,
     install: Option<(&Path, &str, &str)>,
     purge: bool,
+    approved: Option<&retention::Transfer>,
 ) -> Result<PluginSettings, String> {
     let paths = registry.paths();
+    recover_operations(db, paths)?;
+    let folder = if purge {
+        None
+    } else {
+        retention::Folder::load(&db.0, &registry.config.read().unwrap(), id)?
+    };
     let old_domains = {
         let config = registry.config.read().unwrap();
         config
@@ -177,7 +191,6 @@ fn transition(
             })
             .unwrap_or_default()
     };
-    recover_operations(db, paths)?;
     let target = paths.user_dir.join(id);
     let had_user = target.try_exists().map_err(crate::error_message)?;
     for base in [&paths.user_dir, &paths.data_dir] {
@@ -209,13 +222,6 @@ fn transition(
             }
         }
         let tx = db.0.unchecked_transaction().map_err(crate::error_message)?;
-        if install.is_none_or(|(_, source, _)| {
-            source == "file"
-                || installation_source(db, id).ok().flatten().as_deref() != Some(source)
-        }) {
-            tx.execute("DELETE FROM workspace_grants WHERE plugin=?1", [id])
-                .map_err(crate::error_message)?;
-        }
         if let Some((package, source, version)) = install {
             fs::rename(package, &target).map_err(crate::error_message)?;
             tx.execute(
@@ -253,28 +259,13 @@ fn transition(
                 agent::enable_tools_by_default(db).map_err(crate::error_message)?;
             }
         }
-        if let Some(plugin) = active.filter(|p| {
-            p.has_permission(PluginPermission::WorkspaceRead)
-                && registry
-                    .config
-                    .read()
-                    .unwrap()
-                    .plugin(id)
-                    .is_some_and(|old| {
-                        old.manifest.workspace == p.manifest.workspace
-                            && old.has_permission(PluginPermission::WorkspaceWrite)
-                                == p.has_permission(PluginPermission::WorkspaceWrite)
-                    })
-        }) {
-            tx.execute(
-                "UPDATE workspace_grants SET fingerprint=?1 WHERE plugin=?2",
-                rusqlite::params![plugin.fingerprint, id],
-            )
-            .map_err(crate::error_message)?;
-        } else {
-            tx.execute("DELETE FROM workspace_grants WHERE plugin=?1", [id])
-                .map_err(crate::error_message)?;
-        }
+        retention::apply(
+            &tx,
+            id,
+            folder,
+            active.zip(install.map(|(_, source, _)| source)),
+            approved,
+        )?;
         let settings = registry.settings(&next);
         settings.alias_owners()?;
         tx.execute("UPDATE plugin_operations SET committed=1 WHERE id=?1", [id])
@@ -297,10 +288,8 @@ fn transition(
     result
 }
 
-pub(super) fn installation_source(
-    db: &crate::db::Database,
-    id: &str,
-) -> Result<Option<String>, String> {
+#[cfg(test)]
+fn installation_source(db: &crate::db::Database, id: &str) -> Result<Option<String>, String> {
     use rusqlite::OptionalExtension;
     db.0.query_row(
         "SELECT source FROM plugin_installs WHERE id=?1",
@@ -327,22 +316,33 @@ impl InstallMode {
     }
 }
 
-// None means a queued update is no longer eligible.
+// None means a queued update is no longer eligible or the user cancelled.
 fn activate(
     app: &AppHandle,
     package: tempfile::TempDir,
-    manifest: PluginManifest,
+    plugin: DynamicPlugin,
     source: &str,
     mode: InstallMode,
 ) -> Result<Option<PluginSettings>, String> {
     let registry = app.state::<Registry>();
     let index = app.state::<Index>();
-    let id = &manifest.id;
+    let id = &plugin.manifest.id;
+    let approved = {
+        let db = index.db.lock().unwrap();
+        retention::Folder::load(&db.0, &registry.config.read().unwrap(), id)?
+            .and_then(|folder| folder.transfer(&plugin, source))
+            .filter(retention::Transfer::needs_confirmation)
+    };
+    if let Some(transfer) = &approved {
+        if !transfer.confirm(app, id)? {
+            return Ok(None);
+        }
+    }
     // Keep the database lock from the final eligibility check through activation.
     let mut db = index.db.lock().unwrap();
     if source != "file" {
         let config = registry.config.read().unwrap();
-        if !mode.accepts(catalog_action(&config, id, &manifest.version)) {
+        if !mode.accepts(catalog_action(&config, id, &plugin.manifest.version)) {
             return Ok((mode != InstallMode::UpdateOnly).then(|| registry.settings(&config)));
         }
     }
@@ -350,8 +350,9 @@ fn activate(
         &registry,
         &mut db,
         id,
-        Some((package.path(), source, &manifest.version)),
+        Some((package.path(), source, &plugin.manifest.version)),
         false,
+        approved.as_ref(),
     )?;
     drop(db);
     refresh_grants(app, id);
@@ -381,7 +382,8 @@ async fn install_package(
         entry.sha256.as_deref(),
         registry.as_str() == PLUGIN_CATALOG_URL,
     )?;
-    let (package, manifest) = prepare_package(&app, bytes).await?;
+    let (package, plugin) = prepare_package(&app, bytes).await?;
+    let manifest = &plugin.manifest;
     if entry.id != manifest.id
         || entry.version != manifest.version
         || entry
@@ -396,7 +398,7 @@ async fn install_package(
     report(InstallProgress::Installing);
     let source = registry.to_string();
     // File operations and the database lock must not block other network tasks.
-    tauri::async_runtime::spawn_blocking(move || activate(&app, package, manifest, &source, mode))
+    tauri::async_runtime::spawn_blocking(move || activate(&app, package, plugin, &source, mode))
         .await
         .map_err(crate::error_message)?
 }
@@ -666,7 +668,15 @@ mod tests {
                 {"id":"two","title":"Two","description":"Second","storageKey":"items"}
             ]);
             fs::write(file, manifest.to_string()).unwrap();
-            transition(&registry, db, id, Some((&staged, source, "1.0.0")), false).unwrap();
+            transition(
+                &registry,
+                db,
+                id,
+                Some((&staged, source, "1.0.0")),
+                false,
+                None,
+            )
+            .unwrap();
         };
         let visible = |db: &Database, id: &str| {
             db.0.query_row(
@@ -735,6 +745,7 @@ mod tests {
                 "fixture",
                 Some((&staged, "file", "1.0.0")),
                 false,
+                None,
             )
             .unwrap();
             let config = registry.config.read().unwrap();
@@ -746,7 +757,7 @@ mod tests {
     }
 
     #[test]
-    fn workspace_grants_require_the_same_source_file_types_and_write_access() {
+    fn workspace_updates_respect_file_types_and_write_access() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
             builtin_dir: dir.path().join("resources"),
@@ -762,8 +773,7 @@ mod tests {
             ("registry", "txt", false, true),
             ("registry", "txt", true, false),
             ("registry", "*", true, false),
-            ("other", "*", true, false),
-            ("file", "*", true, false),
+            ("registry", "*", true, true),
         ]
         .into_iter()
         .enumerate()
@@ -788,6 +798,7 @@ mod tests {
                 "fixture",
                 Some((&folder, source, &version)),
                 false,
+                None,
             )
             .unwrap();
             let revision = settings.modules[0].plugin_revision;
@@ -800,6 +811,124 @@ mod tests {
             )
             .unwrap();
         }
+    }
+
+    #[test]
+    fn workspace_folder_survives_reinstalls_without_authorizing_unknown_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            builtin_dir: dir.path().join("resources"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        fs::create_dir_all(&paths.user_dir).unwrap();
+        let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
+        let registry = Registry::with_paths(&db, paths.clone()).unwrap();
+        let stage = |version: &str, worker: &str, extensions: &[&str]| {
+            let path = dir.path().join("stage");
+            fs::create_dir_all(path.join("dist")).unwrap();
+            let manifest = serde_json::json!({
+                "apiVersion":1, "id":"fixture", "name":"Fixture", "version":version,
+                "entry":"dist/index.js", "commands":[{"id":"open","name":"Open"}],
+                "permissions":["workspace:read","workspace:write"],
+                "workspace":{"extensions":extensions}
+            });
+            fs::write(path.join("manifest.json"), manifest.to_string()).unwrap();
+            fs::write(path.join("dist/index.js"), worker).unwrap();
+            path
+        };
+        let root = |db: &Database| {
+            use rusqlite::OptionalExtension;
+            db.0.query_row(
+                "SELECT root, fingerprint FROM workspace_grants WHERE plugin='fixture'",
+                [],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)),
+            )
+            .optional()
+            .unwrap()
+        };
+        let install = |registry: &Registry,
+                       db: &mut Database,
+                       package: &Path,
+                       source: &str,
+                       approval: Option<&retention::Transfer>| {
+            let version = load_plugin_dir(package, PluginSource::User)
+                .unwrap()
+                .manifest
+                .version;
+            transition(
+                registry,
+                db,
+                "fixture",
+                Some((package, source, &version)),
+                false,
+                approval,
+            )
+            .map(|s| s.modules[0].plugin_revision)
+        };
+        let choose = |db: &Database, revision| {
+            db.0.execute(
+                "INSERT INTO workspace_grants VALUES ('fixture','chosen',?1)",
+                [revision],
+            )
+            .unwrap();
+        };
+        let types = ["md", "txt"];
+        let initial = stage("1.0.0", "// first", &types);
+        let revision = install(&registry, &mut db, &initial, "file", None).unwrap();
+        choose(&db, revision);
+        let same = stage("1.0.0", "// first", &["txt", "md"]);
+        let revision = install(&registry, &mut db, &same, "file", None).unwrap();
+        assert_eq!(root(&db), Some(("chosen".into(), revision)));
+
+        remove_plugin(&registry, &mut db, "fixture", false).unwrap();
+        assert_eq!(root(&db), None);
+        drop(registry);
+        drop(db);
+        let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        let upgrade = stage("1.0.1", "// first", &types);
+        let revision = install(&registry, &mut db, &upgrade, "file", None).unwrap();
+        assert_eq!(root(&db), Some(("chosen".into(), revision)));
+
+        for (version, source) in [("1.0.2", "file"), ("1.0.3", "registry")] {
+            let changed = stage(version, "// changed", &types);
+            let proposed = load_plugin_dir(&changed, PluginSource::User).unwrap();
+            let approval =
+                retention::Folder::load(&db.0, &registry.config.read().unwrap(), "fixture")
+                    .unwrap()
+                    .unwrap()
+                    .transfer(&proposed, source)
+                    .unwrap();
+            assert!(approval.needs_confirmation());
+            let previous = root(&db);
+            assert!(install(&registry, &mut db, &changed, source, None).is_err());
+            let different = stage(version, "// different", &types);
+            assert!(install(&registry, &mut db, &different, source, Some(&approval)).is_err());
+            assert_eq!(root(&db), previous);
+            let staged = stage(version, "// changed", &types);
+            let revision = install(&registry, &mut db, &staged, source, Some(&approval)).unwrap();
+            assert_eq!(root(&db), Some(("chosen".into(), revision)));
+        }
+
+        remove_plugin(&registry, &mut db, "fixture", false).unwrap();
+        let upgraded = stage("1.1.0", "// registry update", &types);
+        let revision = install(&registry, &mut db, &upgraded, "registry", None).unwrap();
+        assert_eq!(root(&db), Some(("chosen".into(), revision)));
+
+        // Disconnect and uninstall with data kept. Neither record may return.
+        let tx = db.0.transaction().unwrap();
+        retention::forget(&tx, "fixture").unwrap();
+        tx.commit().unwrap();
+        remove_plugin(&registry, &mut db, "fixture", false).unwrap();
+        let fresh = stage("1.1.0", "// registry update", &types);
+        let revision = install(&registry, &mut db, &fresh, "registry", None).unwrap();
+        assert_eq!(root(&db), None);
+        choose(&db, revision);
+        remove_plugin(&registry, &mut db, "fixture", true).unwrap();
+        let fresh = stage("1.1.0", "// registry update", &types);
+        install(&registry, &mut db, &fresh, "registry", None).unwrap();
+        assert_eq!(root(&db), None);
     }
 
     #[test]
@@ -838,6 +967,7 @@ mod tests {
             "fixture",
             Some((&first, "registry", "1.0.0")),
             false,
+            None,
         )
         .unwrap();
         let settings = registry.settings(&registry.config.read().unwrap());
@@ -862,6 +992,7 @@ mod tests {
             "fixture",
             Some((&update, "registry", "1.1.0")),
             false,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -884,6 +1015,7 @@ mod tests {
             "fixture",
             Some((&reinstall, "file", "1.1.0")),
             false,
+            None,
         )
         .unwrap();
         assert!(registry.is_plugin_installed("fixture"));
@@ -923,6 +1055,7 @@ mod tests {
             "fixture",
             Some((&staged, "file", "1.0.0")),
             false,
+            None,
         )
         .err()
         .unwrap();
