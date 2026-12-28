@@ -3,7 +3,7 @@ import { RowMenu } from "../ui/RowMenu";
 import { EditorWindowLock, PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
 import { mergeDocuments, type DataChange } from "../ai/dataChanges";
-import { SideChat } from "../ai/SideChat";
+import { focusSideChat, SideChat } from "../ai/SideChat";
 import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
 import { shortcuts, type ListItem } from "@beam/plugin-sdk";
@@ -241,20 +241,26 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     trackListChange(sessionRef.current?.dispatch({ type: "search_change", value }), value);
   }
 
-  const toggleSide = useCallback(() => {
-    if (sideOpen) {
-      setSide("collapsed");
-      const field = returnFocus.current;
-      (field?.isConnected ? field : focusTarget())?.focus({ preventScroll: true });
-    } else {
-      const field = document.activeElement;
-      returnFocus.current = field instanceof HTMLElement && contentRef.current?.contains(field)
-        && !field.closest("button, .action-panel") ? field : focusTarget();
-      setFilterId(undefined);
-      setActionMenu(null);
-      setSide("open");
-    }
-  }, [sideOpen, focusTarget]);
+  const focusPlugin = useCallback(() => {
+    const field = returnFocus.current;
+    (field?.isConnected ? field : focusTarget())?.focus({ preventScroll: true });
+  }, [focusTarget]);
+
+  const openSide = useCallback(() => {
+    const field = document.activeElement;
+    returnFocus.current = field instanceof HTMLElement && contentRef.current?.contains(field)
+      && !field.closest("button, .action-panel") ? field : focusTarget();
+    setFilterId(undefined);
+    setActionMenu(null);
+    if (sideOpen) focusSideChat(sidePanel.current);
+    else setSide("open");
+  }, [sideOpen, focusTarget, setFilterId]);
+
+  const closeSide = useCallback(() => {
+    setActionMenu(null);
+    setSide("collapsed");
+    focusPlugin();
+  }, [focusPlugin]);
 
   useLayoutEffect(() => {
     if (!active) {
@@ -445,9 +451,9 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     });
     entries.push(...widgetActions);
     if (canAsk) entries.push({
-      id: "__beam_ask_ai", label: sideOpen ? t("Collapse Beam AI") : "Beam AI",
-      group: 98, icon: MessageSquareText, keybinding: askShortcut,
-      run: () => { setActionMenu(null); toggleSide(); },
+      id: "__beam_ask_ai", label: sideOpen ? t("Focus Beam AI") : "Beam AI",
+      group: 98, icon: MessageSquareText, keybinding: sideOpen ? undefined : askShortcut,
+      run: openSide,
     });
     if (detachable) entries.push({
       id: "__beam_pop_out", label: popOutLabel, group: 98, icon: ExternalLink, keybinding: "mod+shift+Enter",
@@ -461,20 +467,19 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       run: configurePlugin,
     });
     return entries;
-  }, [availableActions, widgetActions, beamChat, chatSessions, closeActions, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, toggleSide]);
+  }, [availableActions, widgetActions, beamChat, chatSessions, closeActions, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, openSide]);
 
   function navigateBack(discard = false) {
     if (!active || moving || (pendingConfirmation && !discard) || pendingHandoff) return;
     pendingOpen.cancel();
     const step = backStep({
-      overlay: filterOpen || !!actionMenu, selected: !!selectedIds, side: sideOpen,
+      overlay: filterOpen || !!actionMenu, selected: !!selectedIds,
       query: searchValue, presentation: tab?.presentation, canGoBack: view?.canGoBack,
       dirty: !discard && formDirty(),
     });
     switch (step) {
       case "dismiss": setFilterId(undefined); setActionMenu(null); return;
       case "deselect": setMulti(undefined); return;
-      case "collapse": toggleSide(); return;
       case "clear": changeSearch(""); searchInputRef.current?.focus(); return;
       case "stay": return;
       case "confirm":
@@ -503,7 +508,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const handleKeyDown = usePluginKeyboard({
     enabled: active && !moving, view, overlay, hasEditor, filter, actions,
     actionsShortcut: launcherShortcuts.actions, toggleActions,
-    detach: detachable ? () => void detach(false) : undefined, toggleSide: canAsk ? toggleSide : undefined,
+    detach: detachable ? () => void detach(false) : undefined, toggleSide: canAsk ? (sideOpen ? closeSide : openSide) : undefined,
     navigateBack, searchInputRef, focusTarget, searchValue, pendingSearch, flatListItems, selectedIndex,
     canBatch: !!batchActions?.length, batch: !!batch, setMulti, selectItem, activatePrimary,
   });
@@ -545,7 +550,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       <ChevronLeft size={18} />
     </button>
   );
-  const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={sideBusy && !sideOpen} onClick={toggleSide} />;
+  const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={sideBusy && !sideOpen} onClick={openSide} />;
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
   const lockButton = tab?.presentation === "tab" && ((panel && target.pluginId === AI_CHAT_ID) || (tab.index && active))
@@ -874,8 +879,8 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       panel={sidePanel} tab={tab} actionsShortcut={launcherShortcuts.actions}
       onTransferred={hasOtherDrafts => {
         if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onTransferred?.();
-        else toggleSide();
+        else closeSide();
       }}
-      active={active && !moving} toggle={toggleSide} onBusy={setSideBusy} onToast={showToast} />}
+      active={active && !moving} onClose={closeSide} focusPlugin={focusPlugin} onBusy={setSideBusy} onToast={showToast} />}
   </>;
 }

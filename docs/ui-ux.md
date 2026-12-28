@@ -131,7 +131,7 @@ Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics
 
 ## Plugins
 
-Escape and Back dismiss one layer per press. Close overlays, clear a multi-selection, collapse side chat, then clear any plugin search before leaving a screen. Confirm before leaving an edited form. At the root, the launcher restores search focus, embedded Settings returns to the plugin row and a standalone editor keeps its tab open. In a list, use ↑ and ↓ to select and Enter to run the primary action. Grid navigation wraps within the same column.
+Escape and Back dismiss one layer per press. Close overlays, clear a multi-selection, then clear any plugin search before leaving a screen. Confirm before leaving an edited form. At the root, the launcher restores search focus, embedded Settings returns to the plugin row and a standalone editor keeps its tab open. In a list, use ↑ and ↓ to select and Enter to run the primary action. Grid navigation wraps within the same column.
 
 ### Window and focus
 
@@ -258,7 +258,9 @@ Show one **Beam AI** launcher command with the default alias `ai`. Keep “Quick
 
 ### Side panel and access
 
-Open with ⌘J / Ctrl+J in tool-enabled views, including detached editors. Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 360 px). Support drag and arrows. Preserve original plugin height. Esc restores focus while requests continue.
+Toggle the panel with ⌘J / Ctrl+J in tool-enabled views, including detached editors. The toolbar and Actions menu open or focus the chat. The top-right × collapses it. Esc in chat dismisses local menus first, then returns focus to the plugin. Keep the panel open through plugin navigation until the user collapses it or exits the plugin.
+
+Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 360 px). Support drag and arrows. Preserve original plugin height. Collapsing restores plugin focus while requests continue.
 
 Place **New Chat** and **Chat History** in the top bar. In inline chats, show **↗ Open in Separate Window** before **…**. Disable it while a reply is running. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on. Installing a plugin with tools enables tool calls unless the user turned them off.
 

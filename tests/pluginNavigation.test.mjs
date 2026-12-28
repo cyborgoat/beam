@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { backStep, moveSelection } from "../src/plugins/navigation.ts";
 
-test("Back peels off one layer and preserves unsaved work", () => {
+test("Back skips the open AI sidebar and preserves unsaved work", () => {
   const state = { overlay:true, selected:true, side:true, query:"abc", dirty:true, canGoBack:true };
-  for (const [key, step] of [["overlay","dismiss"],["selected","deselect"],["side","collapse"],["query","clear"],["dirty","confirm"]]) {
+  for (const [key, step] of [["overlay","dismiss"],["selected","deselect"],["query","clear"],["dirty","confirm"]]) {
     assert.equal(backStep(state), step);
     delete state[key];
   }
   assert.equal(backStep(state), "pop");
-  assert.equal(backStep({canGoBack:false}), "exit");
+  assert.equal(backStep({side:true, canGoBack:false}), "exit");
   assert.equal(backStep({}), "exit");
   assert.equal(backStep({ presentation: "inline" }), "exit");
 });

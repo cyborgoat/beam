@@ -32,7 +32,8 @@ type Props = {
   placeholder?: string;
   open: boolean;
   active: boolean;
-  toggle: () => void;
+  onClose: () => void;
+  focusPlugin: () => void;
   onBusy: (busy: boolean) => void;
   onToast: (message: string) => void;
 };
@@ -73,7 +74,11 @@ function WidthHandle({ panel }: Pick<Props, "panel">) {
     }}/>;
 }
 
-export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId, name, kind, placeholder, open, active, toggle, onBusy, onToast }: Props) {
+export function focusSideChat(panel: HTMLElement | null) {
+  (panel?.querySelector("textarea") ?? panel)?.focus({ preventScroll: true });
+}
+
+export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId, name, kind, placeholder, open, active, onClose, focusPlugin, onBusy, onToast }: Props) {
   const [drafts] = useState<Drafts>(() => new Map());
   const actionsTrigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<ChatMenu>(null);
@@ -88,7 +93,7 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
   }), []);
   const { view, bundle, sessionRef, error, setError, toolRun } = usePluginSession({
     pluginId: AI_CHAT_ID, commandId: "chat", title: "Beam AI", icon: "message-circle", argument: null, sideContext,
-  }, 0, toggle, onToast);
+  }, 0, onClose, onToast);
   const chat = view?.kind === "chat" ? view : undefined;
   const busy = !!chat?.stopAction;
   const sessions = chat?.sessions;
@@ -117,8 +122,7 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
   }, [sessionRef]);
   useLayoutEffect(() => {
     if (!open || !active || menu) return;
-    const target = panel.current?.querySelector("textarea") ?? panel.current;
-    target?.focus({ preventScroll: true });
+    focusSideChat(panel.current);
   }, [open, active, panel, menu, chat?.navigationKey]);
 
   const visible = open && active;
@@ -138,12 +142,14 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
         }
         return;
       }
-      if (event.key === "Escape" || matchesShortcut(event, askShortcut)) {
+      const closeShortcut = matchesShortcut(event, askShortcut);
+      if (closeShortcut || event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) {
-          if (menu) closeMenu();
-          else toggle();
+          if (closeShortcut) onClose();
+          else if (menu) closeMenu();
+          else focusPlugin();
         }
       }
     }}>
@@ -168,8 +174,8 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
           <Ellipsis size={18} aria-hidden="true" />
         </button>
       </>}
-      <button className="icon-button" title={t("Collapse Beam AI (Esc)")} aria-label={t("Collapse Beam AI")}
-        onClick={toggle}><X size={15} /></button>
+      <button className="icon-button" title={t("Collapse Beam AI") + " · " + formatShortcut(askShortcut)} aria-label={t("Collapse Beam AI")}
+        onClick={onClose}><X size={15} /></button>
     </div>
     {visible && ready && menu === "actions" && <ActionPanel compact title={t("Chat actions")} actionsShortcut={actionsShortcut}
       triggerRef={actionsTrigger} onClose={closeMenu}

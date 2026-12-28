@@ -1,7 +1,6 @@
 type BackState = {
   overlay?: boolean;
   selected?: boolean;
-  side?: boolean;
   query?: string;
   presentation?: "inline" | "picker" | "tab" | "settings";
   canGoBack?: boolean;
@@ -12,7 +11,6 @@ type BackState = {
 export function backStep(state: BackState) {
   if (state.overlay) return "dismiss";
   if (state.selected) return "deselect";
-  if (state.side) return "collapse";
   if (state.query) return "clear";
   if (state.presentation === "tab" && !state.canGoBack) return "stay";
   if (state.dirty) return "confirm";

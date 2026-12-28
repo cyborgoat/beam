@@ -100,7 +100,7 @@ Clicking away hides Beam. Reopen it within 10 seconds to return to a plugin. Aft
 | --- | --- | --- |
 | Show or hide Beam | Option+Space | Alt+Space |
 | Open Beam AI with your search as a draft | Command+J or Tab after the tour | Ctrl+J or Tab after the tour |
-| Open Beam AI inside a supported plugin | Command+J | Ctrl+J |
+| Toggle Beam AI inside a supported plugin | Command+J | Ctrl+J |
 | Move an inline chat to a separate window | Command+Shift+Enter | Ctrl+Shift+Enter |
 | Move between results | ↑ / ↓ | ↑ / ↓ |
 | Open the selected result | Enter | Enter |

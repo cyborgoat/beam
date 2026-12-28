@@ -328,7 +328,7 @@ export const messages = {
   "Drag or use arrow keys to resize · Double-click to reset": "拖动或使用方向键调整大小 · 双击重置",
   "Chat actions": "对话操作",
   "Chat actions · ": "对话操作 · ",
-  "Collapse Beam AI (Esc)": "收起 Beam AI (Esc)",
+  "Focus Beam AI": "聚焦 Beam AI",
   "Open Beam AI Settings": "打开 Beam AI 设置",
   "Ask about ": "询问 ",
   "Opening Beam AI…": "正在打开 Beam AI…",

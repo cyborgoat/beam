@@ -141,7 +141,7 @@ Build `packages/ai-chat` into a reserved app resource. Only the built-in worker 
 
 ### Conversations and history
 
-A validated tools flag enables one inline worker per plugin session. Collapsing keeps it mounted. Launcher and side panels share inline logic and profile history. The separate window owns the tab index. Transfer only the chosen draft.
+A validated tools flag enables one inline worker per plugin session. The session owns panel visibility independently of the plugin navigation stack. Collapsing the panel keeps the worker mounted. Launcher and side panels share inline logic and profile history. The separate window owns the tab index. Transfer only the chosen draft.
 
 The [native image preparer](../src-tauri/src/ai/images.rs) decodes one input at a time off the UI thread. It bounds dimensions and allocation, corrects orientation and re-encodes a still without source metadata. Drafts retain the prepared copy and thumbnail. Sent images live inside profile-scoped user message metadata so archiving, deletion and branching follow the conversation. Only user messages with images use an array of Chat Completions content parts. Inline PNG or JPEG data URLs go to the model, and embedded instructions are untrusted. The built-in chat reserves an extra 4 MiB for encoded images in streaming requests and conversation records. Other plugins retain their normal limits.
 

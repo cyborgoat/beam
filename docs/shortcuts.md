@@ -12,7 +12,7 @@ Select a file and press **Shift+Space**. Press **Space** or **Esc** to return to
 
 ## Open Beam AI
 
-Press **Command+J** on Mac or **Ctrl+J** on Windows to open Beam AI in the launcher or a [supported plugin](ai-chat.md#beam-ai-inside-a-plugin). Press **Esc** to collapse the panel.
+Press **Command+J** on Mac or **Ctrl+J** on Windows to open Beam AI in the launcher or a [supported plugin](ai-chat.md#beam-ai-inside-a-plugin). Inside a plugin, press the same shortcut again or click **×** at the top right of the panel to collapse it.
 
 In the launcher, **Tab** also opens your search as an editable draft. During the [first-run tour](quickstart.md#take-the-first-run-tour), **Tab** moves between controls.
 
