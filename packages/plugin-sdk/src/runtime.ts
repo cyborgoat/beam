@@ -1,6 +1,6 @@
 import { registerSearch, type SearchHandler, type SearchItem } from "./search.js";
 import { registerTools, type ToolDefinition, type MentionItems } from "./tools.js";
-import { notesApi } from "./library.js";
+import { workspaceApi } from "./workspace.js";
 import { rpcTimeoutMs, type RpcParams, type RpcResult } from "./protocol.js";
 import type {
   HostToWorkerMessage,
@@ -68,13 +68,13 @@ export interface RenderContext extends PresentationContext {
 export interface CommandContext extends RenderContext {
   tabs: {
     open(documentId: string): Promise<void>;
-    create(): Promise<void>;
+    create(argument?: string): Promise<void>;
     close(): Promise<void>;
   };
   http(url: string, options?: HttpOptions): Promise<{ status: number; body: string }>;
   readCalendar(fileId: string): Promise<string>;
   argument: string | null;
-  notes: ReturnType<typeof notesApi>;
+  workspace: ReturnType<typeof workspaceApi>;
   searchItems: {
     list(): Promise<SearchItem[]>;
     save(item: SearchItem): Promise<SearchItem[]>;
@@ -157,6 +157,7 @@ export function definePlugin(definition: PluginDefinition): void {
     });
   }
 
+  let sidebar: PluginView["sidebar"];
   function emitRender(eventId?: number) {
     if (!activeHandler) return;
     try {
@@ -167,7 +168,9 @@ export function definePlugin(definition: PluginDefinition): void {
         capabilities,
       });
       const preferredHeight = view.preferredHeight ?? definition.preferredHeight;
-      scope.postMessage({ type: "render", view: { ...view, preferredHeight }, eventId });
+      const reuseSidebar = !!sidebar && view.sidebar === sidebar;
+      sidebar = view.sidebar;
+      scope.postMessage({ type: "render", view: { ...view, sidebar: reuseSidebar ? undefined : sidebar, preferredHeight }, reuseSidebar, eventId });
     } catch (error) {
       scope.postMessage({
         type: "error",
@@ -182,7 +185,7 @@ export function definePlugin(definition: PluginDefinition): void {
       ...surface,
       tabs: {
         open: documentId => rpc("tabs.open", { documentId }),
-        create: () => rpc("tabs.create"),
+        create: (argument = "") => rpc("tabs.create", {argument}),
         close: () => rpc("tabs.close"),
       },
       commandId: activeCommandId,
@@ -212,7 +215,9 @@ export function definePlugin(definition: PluginDefinition): void {
           signal?.removeEventListener("abort", cancel);
         }
       },
-      notes: notesApi(() => rpc("notes.choose"), request => rpc("notes.request", { request })),
+      get workspace() {
+        return workspaceApi(() => rpc("workspace.choose"), request => rpc("workspace.request", { request }), this.storage);
+      },
       searchItems: {
         list: () => rpc("search.items", { change: "" }),
         save: item => rpc("search.items", { change: JSON.stringify({ save: item }) }),
@@ -292,6 +297,7 @@ export function definePlugin(definition: PluginDefinition): void {
           } else {
             activeState = await handler.init(buildContext());
           }
+          sidebar = undefined;
           activeHandler = handler;
           emitRender();
           return;

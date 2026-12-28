@@ -1,8 +1,8 @@
 import { t } from "../i18n.ts";
-import { clampWidth, setSideWidth, sideWidth, widthEvent } from "./sideWidth";
+import { clampWidth, defaultSideWidth, setSideWidth, sideWidth, widthEvent } from "./sideWidth";
 import { listen } from "@tauri-apps/api/event";
 import { Ellipsis, X } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import type { PluginView } from "@beam/plugin-sdk";
 import { commands, type PluginNotification } from "../bindings";
 import { errorMessage } from "../preferences-client";
@@ -12,7 +12,7 @@ import { formatShortcut, matchesShortcut } from "../shortcuts";
 import { ignoreKey } from "../useLauncherFocus";
 import { beamChatActions, BeamChatButtons, type ChatMenu } from "../plugins/views/ChatSessions";
 import { ActionPanel } from "../ActionPanel";
-import { useDetach, type EditorTab } from "../plugins/editorTransfer";
+import { useDetach } from "../plugins/editorTransfer";
 import { AI_CHAT_ID, openAgentDestination } from "./access";
 import { askShortcut } from "./AskAIButton";
 import { ChatTools } from "./ChatTools";
@@ -24,7 +24,7 @@ const ChatBody = lazy(() => import("../plugins/views/ChatView"));
 type Props = {
   actionsShortcut: string;
   panel: RefObject<HTMLElement | null>;
-  tab?: EditorTab;
+  finishRef?: Ref<() => Promise<void> | undefined>;
   onTransferred: (hasOtherDrafts: boolean) => void;
   pluginId: string;
   name: string;
@@ -52,7 +52,7 @@ function WidthHandle({ panel }: Pick<Props, "panel">) {
   return <div className="ext-side-grip" role="separator" aria-orientation="vertical"
     aria-label={t("Beam AI width")} aria-valuemin={300} aria-valuemax={520} aria-valuenow={width}
     tabIndex={0} title={t("Drag or use arrow keys to resize · Double-click to reset")}
-    onDoubleClick={() => setSideWidth(360)}
+    onDoubleClick={() => setSideWidth(defaultSideWidth)}
     onPointerDown={e => {
       if (e.button !== 0 || !panel.current) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -78,7 +78,10 @@ export function focusSideChat(panel: HTMLElement | null) {
   (panel?.querySelector("textarea") ?? panel)?.focus({ preventScroll: true });
 }
 
-export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId, name, kind, placeholder, open, active, onClose, focusPlugin, onBusy, onToast }: Props) {
+export const SideChat = memo(function SideChat({
+  panel, actionsShortcut, finishRef, onTransferred, pluginId, name, kind, placeholder,
+  open, active, onClose, focusPlugin, onBusy, onToast,
+}: Props) {
   const [drafts] = useState<Drafts>(() => new Map());
   const actionsTrigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<ChatMenu>(null);
@@ -109,11 +112,7 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
     onTransferred(drafts.size > 0);
   }, setError, drafts);
   useEffect(() => { onBusy(working); }, [onBusy, working]);
-  useEffect(() => {
-    if (!tab) return;
-    tab.finishSideChat = () => sessionRef.current?.finishChat();
-    return () => { delete tab.finishSideChat; };
-  }, [tab, sessionRef]);
+  useImperativeHandle(finishRef, () => () => sessionRef.current?.finishChat(), [sessionRef]);
   useEffect(() => {
     const stop = listen<PluginNotification>("beam://plugins-changed", ({ payload }) => {
       if (payload.id === AI_CHAT_ID) void sessionRef.current?.refresh();
@@ -194,4 +193,4 @@ export function SideChat({ panel, actionsShortcut, tab, onTransferred, pluginId,
           }} />
       </Suspense> : <Status status={{ kind: "loading", message: t("Opening Beam AI…") }} />}
   </aside>;
-}
+});

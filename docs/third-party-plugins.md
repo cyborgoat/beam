@@ -12,6 +12,6 @@ A link such as `beam://plugin/install?id=<id>` resolves the plugin ID through th
 
 Release builds require HTTPS and same-origin registry assets. Beam checks the package ID, version and permissions against the catalog. The default registry requires a SHA-256 digest. For custom registries, Beam verifies the digest when supplied. A digest checks the download against the catalog. Beam does not verify a publisher signature, so use a registry you trust.
 
-Registry updates require a newer semantic version. **Install from File…** also accepts same-version builds. A replacement with the same plugin ID can reuse saved data across sources. To start fresh, uninstall the old copy and choose to delete its data first. Local reinstalls and source changes require a new Markdown folder grant.
+Registry updates require a newer semantic version. **Install from File…** also accepts same-version builds. A replacement with the same plugin ID can reuse saved data across sources. To start fresh, uninstall the old copy and choose to delete its data first. Local reinstalls, source changes and changes to file types or write access require a new workspace folder grant.
 
 For catalog format, preview assets and local testing, see [Publishing previews and configuring a registry](plugin-developer-guide.md#publishing-previews-and-configuring-a-registry).

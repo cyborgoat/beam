@@ -1,3 +1,4 @@
+import type { MarkdownDocument, WorkspaceListing, MarkdownInput } from "./workspace.js";
 import type { ToolReview } from "./review.js";
 
 /** Internal MCP transport. A tool worker receives a private channel instead
@@ -9,9 +10,23 @@ export type ToolField = {
   enum?: string[];
   items?: { type: "string" };
 };
+export type WorkspaceToolRead =
+  | {kind:"search";query:string;refresh?:boolean}
+  | {kind:"read_document";id:string}
+  | {kind:"inspect_folder";workspace:string;folder:string};
+export type WorkspaceToolResult<R extends WorkspaceToolRead> =
+  R extends {kind:"search"} ? WorkspaceListing | null :
+  R extends {kind:"read_document"} ? MarkdownDocument : {items:string[];revision:string};
+export type WorkspaceEffect =
+  | ({kind:"create_document";header:string} & MarkdownInput)
+  | ({kind:"update_document";id:string;revision:string} & MarkdownInput)
+  | {kind:"trash"; id:string;revision:string}
+  | {kind:"create_folder";workspace:string;parent:string;name:string}
+  | {kind:"folder";action:"move"|"trash";workspace:string;folder:string;parent:string;name:string;revision:string};
+
 export interface ToolContext {
   get(key: string): Promise<string | null>;
-  notes<T>(request: Record<string, unknown>): Promise<T>;
+  workspace<R extends WorkspaceToolRead>(request: R): Promise<WorkspaceToolResult<R>>;
   preferences: Record<string, string>;
 }
 export interface ToolResult {
@@ -75,7 +90,7 @@ export function registerTools(tools: Record<string, ToolDefinition>, mentionItem
       });
     const ctx: ToolContext = {
       get: (key) => read({ kind: "get", key }) as Promise<string | null>,
-      notes: <T>(request: Record<string, unknown>) => read(request) as Promise<T>,
+      workspace: <R extends WorkspaceToolRead>(request:R) => read(request) as Promise<WorkspaceToolResult<R>>,
       preferences: event.data.preferences ?? {},
     };
     port.onmessage = async ({ data }) => {

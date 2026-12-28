@@ -71,14 +71,20 @@ Open the plugin’s **Settings** tab to grant or revoke access. Recheck this per
 
 Some plugins open documents directly in a separate window. For inline editors, choose **Pop Out** or press **Command+Shift+Enter** on Mac or **Ctrl+Shift+Enter** on Windows. The window stays open while you use Beam for another search.
 
-- In supported Markdown editors, use **Files** or ⌘B (Windows Ctrl+B) to toggle the file tree. Click a file to open its tab. Right-click a folder to create a note or subgroup. Drag a file to a folder or the sidebar header to move the saved file immediately. Unsaved edits stay in the tab.
-
+- Use the sidebar button to show or hide a plugin’s navigation. In a separate editor window, **⌘B** on Mac or **Ctrl+B** on Windows also toggles it. The sidebar docks on the left when there’s room and opens over the content in narrow views. Beam AI stays open independently on the right and keeps the same conversation when you change files.
+- In sidebars that support previews, click a file once to open a temporary tab. Its title appears in italics. Switching files replaces it. Double-click the file or tab to keep it open. Editing a file also keeps its tab open.
 - Click **+** to create a tab or the magnifying glass to open a saved document. **⌘P** on Mac or **Ctrl+P** on Windows also opens the document picker.
-- In folder-backed editors, click the lock in the bottom-right corner to keep the window above other apps. Click again to unpin it. When Beam AI needs more room, the file sidebar closes temporarily. Its toggle stays in the tab strip.
+- In folder-backed editors, click the lock in the bottom-right corner to keep the window above other apps. Click again to unpin it.
 - Click a tab to switch documents. Opening the same document twice selects the existing tab.
 - Move or resize the window as needed. Beam remembers its position and size.
 
 Save before quitting. Editors that support [draft recovery](faq.md#can-plugins-recover-unfinished-edits) keep a separate local copy of unfinished edits. Recovering a draft still requires saving it to update the original file.
+
+## Workspace folders
+
+A plugin can request one folder. Check the allowed file types and whether the plugin can edit, move or trash files. An asterisk (`*`) means all file types. Access includes subfolders. Choose a dedicated folder if you want to share only a few files.
+
+Go to **Settings → Plugins** and select the plugin to change or disconnect its folder. Disconnecting leaves the files in place. A change in requested extensions or write permission requires a new approval. Launcher search folders are managed separately.
 
 ## Review connections
 
@@ -90,7 +96,7 @@ Beam checks for updates to installed plugins when you open Settings and reuses t
 
 Open **Settings → Plugins** to review new versions and permissions. Choose **Update** for one plugin or **Update All** for all available updates. The dot clears when no updates remain.
 
-If **Update** is missing, compare the installed version with the registry version. Beam offers updates only for newer versions. To reinstall the same version, use **Install from File…** with a trusted package. A replacement with the same ID can reuse saved data. Reconnect any Markdown folder after a local reinstall.
+If **Update** is missing, compare the installed version with the registry version. Beam offers updates only for newer versions. To reinstall the same version, use **Install from File…** with a trusted package. A replacement with the same ID can reuse saved data. Reconnect any workspace folder after a local reinstall.
 
 ## Resolve a problem
 

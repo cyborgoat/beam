@@ -7,8 +7,10 @@ pub enum PluginPermission {
     Storage,
     #[serde(rename = "files:pick")]
     FilesPick,
-    #[serde(rename = "notes:folder")]
-    NotesFolder,
+    #[serde(rename = "workspace:read")]
+    WorkspaceRead,
+    #[serde(rename = "workspace:write")]
+    WorkspaceWrite,
     #[serde(rename = "files:open")]
     FilesOpen,
     #[serde(rename = "clipboard")]
@@ -29,7 +31,8 @@ impl PluginPermission {
             Self::LiveSearch => "search:live",
             Self::Reminders => "reminders",
             Self::Storage => "storage",
-            Self::NotesFolder => "notes:folder",
+            Self::WorkspaceWrite => "workspace:write",
+            Self::WorkspaceRead => "workspace:read",
             Self::FilesPick => "files:pick",
             Self::FilesOpen => "files:open",
             Self::Clipboard => "clipboard",

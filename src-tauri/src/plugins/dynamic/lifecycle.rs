@@ -213,7 +213,7 @@ fn transition(
             source == "file"
                 || installation_source(db, id).ok().flatten().as_deref() != Some(source)
         }) {
-            tx.execute("DELETE FROM note_grants WHERE plugin=?1", [id])
+            tx.execute("DELETE FROM workspace_grants WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
         }
         if let Some((package, source, version)) = install {
@@ -253,14 +253,26 @@ fn transition(
                 agent::enable_tools_by_default(db).map_err(crate::error_message)?;
             }
         }
-        if let Some(plugin) = active.filter(|p| p.has_permission(PluginPermission::NotesFolder)) {
+        if let Some(plugin) = active.filter(|p| {
+            p.has_permission(PluginPermission::WorkspaceRead)
+                && registry
+                    .config
+                    .read()
+                    .unwrap()
+                    .plugin(id)
+                    .is_some_and(|old| {
+                        old.manifest.workspace == p.manifest.workspace
+                            && old.has_permission(PluginPermission::WorkspaceWrite)
+                                == p.has_permission(PluginPermission::WorkspaceWrite)
+                    })
+        }) {
             tx.execute(
-                "UPDATE note_grants SET fingerprint=?1 WHERE plugin=?2",
+                "UPDATE workspace_grants SET fingerprint=?1 WHERE plugin=?2",
                 rusqlite::params![plugin.fingerprint, id],
             )
             .map_err(crate::error_message)?;
         } else {
-            tx.execute("DELETE FROM note_grants WHERE plugin=?1", [id])
+            tx.execute("DELETE FROM workspace_grants WHERE plugin=?1", [id])
                 .map_err(crate::error_message)?;
         }
         let settings = registry.settings(&next);
@@ -730,6 +742,63 @@ mod tests {
                 config.plugins[0].icon_webp.as_deref(),
                 Some(expected.as_str())
             );
+        }
+    }
+
+    #[test]
+    fn workspace_grants_require_the_same_source_file_types_and_write_access() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            builtin_dir: dir.path().join("resources"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        fs::create_dir_all(&paths.builtin_dir).unwrap();
+        fs::create_dir_all(&paths.user_dir).unwrap();
+        let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        for (index, (source, extension, write, retained)) in [
+            ("registry", "txt", false, false),
+            ("registry", "txt", false, true),
+            ("registry", "txt", true, false),
+            ("registry", "*", true, false),
+            ("other", "*", true, false),
+            ("file", "*", true, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let folder = dir.path().join("stage");
+            fs::create_dir_all(folder.join("dist")).unwrap();
+            let version = format!("1.0.{index}");
+            let mut permissions = vec!["workspace:read"];
+            if write {
+                permissions.push("workspace:write");
+            }
+            let manifest = serde_json::json!({
+                "apiVersion":1,"id":"fixture","name":"Fixture","version":version,"entry":"dist/index.js",
+                "commands":[{"id":"open","name":"Open"}],"permissions":permissions,
+                "workspace":{"extensions":[extension]}
+            });
+            fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
+            fs::write(folder.join("dist/index.js"), format!("// {version}")).unwrap();
+            let settings = transition(
+                &registry,
+                &mut db,
+                "fixture",
+                Some((&folder, source, &version)),
+                false,
+            )
+            .unwrap();
+            let revision = settings.modules[0].plugin_revision;
+            let count: u32 = db.0.query_row("SELECT count(*) FROM workspace_grants WHERE plugin='fixture' AND fingerprint=?1",
+                [revision], |r| r.get(0)).unwrap();
+            assert_eq!(count == 1, retained, "grant at {version}");
+            db.0.execute(
+                "INSERT OR REPLACE INTO workspace_grants VALUES ('fixture','chosen',?1)",
+                [revision],
+            )
+            .unwrap();
         }
     }
 

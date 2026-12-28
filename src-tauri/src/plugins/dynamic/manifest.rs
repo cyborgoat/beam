@@ -77,6 +77,8 @@ fn optional_field<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 pub struct PluginManifest {
     #[serde(default)]
     pub widgets: Vec<widgets::WidgetSpec>,
+    #[serde(default, deserialize_with = "optional_field")]
+    pub workspace: Option<WorkspaceSpec>,
     pub settings_view: Option<String>,
     #[serde(default, deserialize_with = "optional_field")]
     pub registered_commands: Option<Registration>,
@@ -789,7 +791,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     let raw_manifest = fs::read_to_string(&manifest_path)
         .map_err(|err| format!("Missing or unreadable manifest.json: {err}"))?;
     let mut manifest: PluginManifest = serde_json::from_str(&raw_manifest)
-        .map_err(|err| format!("Invalid manifest.json: {err}"))?;
+        .map_err(|err| format!("Invalid manifest.json: {err}. Update the plugin or Beam."))?;
 
     if manifest.api_version != 1 {
         return Err(format!(
@@ -798,6 +800,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         ));
     }
     validate_network(&manifest)?;
+    workspace::validate(&manifest)?;
     widgets::validate(&manifest)?;
     manifest.id = manifest.id.trim().to_owned();
     manifest.name = manifest.name.trim().to_owned();

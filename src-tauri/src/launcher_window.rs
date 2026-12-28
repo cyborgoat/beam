@@ -234,7 +234,7 @@ pub(crate) fn resize_launcher(
             .as_ref()
             .is_some_and(|m| f64::from(m.work_area().size.width) >= 996.0 * scale)
     {
-        (696.0 + f64::from(side_width.unwrap_or(360).clamp(300, 520)))
+        (696.0 + f64::from(side_width.unwrap_or(320).clamp(300, 520)))
             .min((f64::from(monitor.as_ref().unwrap().work_area().size.width) / scale).floor())
     } else {
         696.0

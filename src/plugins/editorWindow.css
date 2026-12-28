@@ -42,6 +42,7 @@
   border-radius: 7px;
   outline-offset: -2px;
 }
+.editor-tab[data-preview] span { font-style: italic; font-synthesis: style; padding-inline: 1px 2px; }
 .editor-tab span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .editor-tab i { flex: none; height: 6px; width: 6px; border-radius: 50%; background: currentColor; }
 .editor-tab .icon-button { flex: none; height: 21px; width: 21px; padding: 0; border-radius: 5px; }

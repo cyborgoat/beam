@@ -247,8 +247,8 @@ pub fn run() {
             plugins::dynamic::plugin_copy,
             plugins::dynamic::plugin_storage_set,
             plugins::dynamic::plugin_storage_remove,
-            plugins::dynamic::plugin_notes,
-            plugins::dynamic::notes_folder,
+            plugins::dynamic::plugin_workspace,
+            plugins::dynamic::workspace_folder,
             plugins::dynamic::plugin_storage_list,
             plugins::dynamic::plugin_pick_files,
             plugins::dynamic::plugin_open_file,
@@ -357,7 +357,7 @@ pub fn run() {
             let registry = plugins::Registry::with_paths(&db, plugin_paths)?;
             app.manage(registry);
             app.manage(ai::Reader::new());
-            app.manage(plugins::dynamic::Notebooks::default());
+            app.manage(plugins::dynamic::Workspaces::default());
             app.manage(Index::new(db)?);
             app.manage(icons::ResultIcons::default());
             launcher_window::setup(app.handle(), reset);

@@ -438,8 +438,8 @@ export class Broker {
             const verified = toolReview({
               action, title: String(effect.folder),
               summary: [trash ? t("Move to Trash") : t("To ") + destination,
-                t(snapshot.items.length === 1 ? "{0} note" : "{0} notes", snapshot.items.length)],
-              sections: [{ kind: "list", title: t("Affected notes"), items: snapshot.items.map(label => ({ label })) }],
+                t(snapshot.items.length === 1 ? "{0} file" : "{0} files", snapshot.items.length)],
+              sections: [{ kind: "list", title: t("Affected files"), items: snapshot.items.map(label => ({ label })) }],
             });
             preview = verified.review;
             detail = verified.detail;

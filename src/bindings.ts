@@ -75,8 +75,8 @@ export const commands = {
 	pluginCopy: (pluginId: string, session: number, text: string, temporary: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_copy", { pluginId, session, text, temporary }, options),
 	pluginStorageSet: (pluginId: string, session: number, key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_set", { pluginId, session, key, value }, options),
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
-	pluginNotes: (pluginId: string, session: number, request: NoteRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_notes", { pluginId, session, request }, options),
-	notesFolder: (pluginId: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", { pluginId, action }, options),
+	pluginWorkspace: (pluginId: string, session: number, request: WorkspaceRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_workspace", { pluginId, session, request }, options),
+	workspaceFolder: (pluginId: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("workspace_folder", { pluginId, action }, options),
 	pluginStorageList: (pluginId: string, session: number, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("plugin_storage_list", { pluginId, session }, options),
 	pluginPickFiles: (pluginId: string, session: number, multiple: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoredFile[]>("plugin_pick_files", { pluginId, session, multiple }, options),
 	pluginOpenFile: (pluginId: string, session: number, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_open_file", { pluginId, session, fileId }, options),
@@ -476,7 +476,7 @@ export type MediaFolders_Serialize = {
 export type ModuleInfo = ModuleInfo_Serialize | ModuleInfo_Deserialize;
 
 export type ModuleInfo_Deserialize = {
-	widgets: WidgetSpec[],
+	widgets: WidgetSpec_Deserialize[],
 	tools: boolean,
 	keywords: string[],
 	settings_view?: string | null,
@@ -500,7 +500,7 @@ export type ModuleInfo_Deserialize = {
 };
 
 export type ModuleInfo_Serialize = {
-	widgets: WidgetSpec[],
+	widgets: WidgetSpec_Serialize[],
 	tools: boolean,
 	keywords: string[],
 	settings_view: string | null,
@@ -522,8 +522,6 @@ export type ModuleInfo_Serialize = {
 	oauth: OAuthConfig | null,
 	plugin_revision: number,
 };
-
-export type NoteRequest = { kind: "read_document"; id: string } | { kind: "create_folder"; notebook: string; parent: string; name: string } | { kind: "create_document"; notebook: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "move_document"; notebook: string; id: string; revision: string; folder: string } | { kind: "update_document"; notebook: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "read"; id: string } | { kind: "create"; notebook: string; folder: string; title: string; body: string } | { kind: "save"; id: string; revision: string; body: string } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
 
 export type OAuthConfig = {
 	domain: string,
@@ -673,7 +671,7 @@ export type PluginNotification = {
 	revision: number,
 };
 
-export type PluginPermission = "search:live" | "storage" | "files:pick" | "notes:folder" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read" | "reminders";
+export type PluginPermission = "search:live" | "storage" | "files:pick" | "workspace:read" | "workspace:write" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read" | "reminders";
 
 export type PluginPresentation = {
 	mode: string,
@@ -905,7 +903,7 @@ export type WidgetInput_Deserialize = {
 	plugin: string,
 	name: string,
 	icon: string,
-	spec: WidgetSpec,
+	spec: WidgetSpec_Deserialize,
 	revision: number,
 	small: boolean,
 	pinned: boolean,
@@ -919,7 +917,7 @@ export type WidgetInput_Serialize = {
 	plugin: string,
 	name: string,
 	icon: string,
-	spec: WidgetSpec,
+	spec: WidgetSpec_Serialize,
 	revision: number,
 	small: boolean,
 	pinned: boolean,
@@ -929,9 +927,27 @@ export type WidgetInput_Serialize = {
 	preferences: { [key in string]: string },
 };
 
-export type WidgetSpec = {
+export type WidgetSpec = WidgetSpec_Serialize | WidgetSpec_Deserialize;
+
+export type WidgetSpec_Deserialize = {
+	id: string,
+	title: string,
+	description: string,
+	storageKey?: string,
+	source?: WorkspaceSource | null,
+};
+
+export type WidgetSpec_Serialize = {
 	id: string,
 	title: string,
 	description: string,
 	storageKey: string,
+	source: WorkspaceSource | null,
+};
+
+export type WorkspaceRequest = { kind: "create_file"; workspace: string; folder: string; name: string; content: string } | { kind: "read_bytes"; id: string } | { kind: "write_bytes"; id: string; revision: string; content: string } | { kind: "read_document"; id: string } | { kind: "create_folder"; workspace: string; parent: string; name: string } | { kind: "create_document"; workspace: string; folder: string; title: string; body: string; tags: string[]; header: string } | { kind: "move_document"; workspace: string; id: string; revision: string; folder: string } | { kind: "update_document"; workspace: string; id: string; revision: string; folder: string; title: string; body: string; tags: string[] } | { kind: "search"; query: string; refresh: boolean } | { kind: "rename"; id: string; revision: string; title: string } | { kind: "trash"; id: string; revision: string } | { kind: "open"; id: string; reveal: boolean };
+
+export type WorkspaceSource = {
+	kind: string,
+	flags: string[],
 };

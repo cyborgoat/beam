@@ -1,0 +1,24 @@
+import { readFileSync, readdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { join } from "node:path";
+
+test("desktop and SDK sources stay independent of the downloadable catalog", () => {
+  const catalogImport = /(?:from\s*|import\s*\(?|include(?:_str|_bytes)?!\s*\(|@import\s*)["'][^"']*beam-plugins\//;
+  const literalPluginId = /\b(?:pluginId|plugin_id|plugin\.id(?:\(\))?|plugin\.manifest\.id|module\.id)\s*[!=]={1,2}\s*["'][a-z]/;
+  for (const root of ["src", "packages/plugin-sdk/src", "src-tauri/src"]) {
+    for (const name of readdirSync(root, { recursive: true })) {
+      if (!/\.(?:tsx?|rs|css)$/.test(name)) continue;
+      const file = join(root, name);
+      const source = readFileSync(file, "utf8");
+      assert.doesNotMatch(source, catalogImport, file);
+      // Synthetic fixtures may compare literal IDs. In production, discover
+      // optional behavior through manifest metadata or a host-owned constant.
+      const production = name.endsWith(".rs")
+        ? source.replace(/^#\[(?:test|cfg\(test\))\]\s*(?:fn \w+\([^)]*\)|mod tests)\s*\{[\s\S]*?^\}/gm, "")
+        : source;
+      const match = production.match(literalPluginId);
+      assert.ok(!match, file + " branches on a literal plugin ID: " + match?.[0]);
+    }
+  }
+});

@@ -1,7 +1,7 @@
 import { t } from "../i18n.ts";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ChatDraft, Drafts } from "../ai/chatDraft";
-import type { TabMetadata } from "@beam/plugin-sdk";
+import type { PluginView, TabMetadata } from "@beam/plugin-sdk";
 import { commands, type PluginBundle } from "../bindings";
 import { errorMessage } from "../preferences-client";
 import type { PluginSession, TabMount } from "./runtime";
@@ -21,16 +21,28 @@ export interface TransferPayload {
   position?: EditorPosition;
 }
 
+export interface EditorChat {
+  open: boolean;
+  busy: boolean;
+  show(): void;
+  hide(): void;
+}
+
 export interface EditorTab extends TabMount {
-  finishSideChat?: () => Promise<void> | undefined;
+  focus?: () => void;
+  toast?: (message: string) => void;
+  keep?: () => void;
   draft?: TransferPayload["draft"];
   chatDrafts?: Drafts;
   position?: EditorPosition;
-  onReady(session: PluginSession, tab: TabMetadata | undefined, bundle: PluginBundle): void;
+  onReady(session: PluginSession, view: PluginView, bundle: PluginBundle): void;
   onFailure(error: string): void;
 }
 
-const fields = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input,textarea"));
+// A sidebar can contribute search and prompt inputs inline. Detached windows
+// render it outside the editor, so only form fields have stable positions.
+const fields = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(".ext-form input, .ext-form textarea"));
 
 export function capturePosition(root: HTMLElement, field: Element | null): EditorPosition | undefined {
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
@@ -92,7 +104,7 @@ export function useDetach(
     }
     requestAnimationFrame(() => {
       if (root.current && position) restorePosition(root.current, position);
-      else root.current?.querySelector<HTMLElement>("textarea,input")?.focus();
+      else root.current?.querySelector<HTMLElement>(".ext-form textarea, .ext-form input, .ext-prompt textarea")?.focus();
     });
   }, [enabled, panel, bundle, session, root, onTransferred, setError, drafts, openInWindow]);
 

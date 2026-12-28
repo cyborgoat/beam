@@ -136,7 +136,7 @@ fn apply(
     }
 
     // Close SQLite first on Windows. Only Beam-owned paths are eligible. In
-    // particular, never read a notebook grant or search root as a deletion path.
+    // particular, never read a workspace grant or search root as a deletion path.
     db.0.close().map_err(|(_, err)| error_message(err))?;
     for dir in ["plugins", "plugin-data"] {
         remove_directory(&data.join(dir)).map_err(error_message)?;
@@ -226,7 +226,7 @@ mod tests {
              INSERT INTO plugin_preferences VALUES ('fixture','setting','abc');
              INSERT INTO plugin_search_access VALUES ('fixture','digest');
              INSERT INTO plugin_installs VALUES ('fixture','file','1.0.0');
-             INSERT INTO note_grants VALUES ('fixture','/external',1);"
+             INSERT INTO workspace_grants VALUES ('fixture','/external',1);"
         ).unwrap();
         db.plugin_kv_set("fixture", "private", "value").unwrap();
         db
@@ -284,7 +284,7 @@ mod tests {
                 "plugin_preferences",
                 "plugin_search_access",
                 "plugin_installs",
-                "note_grants",
+                "workspace_grants",
                 "plugin_kv",
             ] {
                 assert_eq!(count(table), i32::from(!erased), "{table}");
@@ -309,7 +309,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn erase_does_not_follow_links_or_notebook_grants() {
+    fn erase_does_not_follow_links_or_workspace_grants() {
         use std::os::unix::fs::symlink;
         let root = tempfile::tempdir().unwrap();
         let external = tempfile::tempdir().unwrap();
@@ -322,7 +322,7 @@ mod tests {
         symlink(&note, data.join("editor-test.json")).unwrap();
         let db = Database::open(&data.join("beam.sqlite")).unwrap();
         db.0.execute(
-            "INSERT INTO note_grants VALUES ('test',?1,1)",
+            "INSERT INTO workspace_grants VALUES ('test',?1,1)",
             [external.path().to_str().unwrap()],
         )
         .unwrap();

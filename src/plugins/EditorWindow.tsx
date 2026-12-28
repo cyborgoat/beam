@@ -2,20 +2,25 @@ import { t } from "../i18n.ts";
 import { Notice } from "../ui/feedback";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Component } from "react";
+import { Component, createRef } from "react";
+import { askShortcut } from "../ai/AskAIButton";
+import { focusSideChat, SideChat } from "../ai/SideChat";
+import { defaultSideWidth } from "../ai/sideWidth";
+import { selectEditorTab } from "./editorTabs";
 import { PanelLeft, Plus, Search, X } from "lucide-react";
-import type { TabMetadata } from "@beam/plugin-sdk";
+import type { PluginView as View, SidebarEvent, TabMetadata } from "@beam/plugin-sdk";
 import { commands, type LauncherShortcuts, type PluginBundle, type PluginNotification, type TabTransfer } from "../bindings";
 import { errorMessage } from "../preferences-client";
 import { matchesShortcut, formatShortcut } from "../shortcuts";
 import { ignoreKey } from "../useLauncherFocus";
 import { Button, ConfirmDialog } from "../ui/controls";
 import PluginView from "./PluginView";
+import { PluginRenderBoundary } from "./PluginRecovery";
 import type { EditorTab, TransferPayload } from "./editorTransfer";
 import type { PluginSession } from "./runtime";
 import type { ActivePluginTarget } from "./usePluginSession";
-import { NotebookIndex } from "./notebook";
-import { NotebookExplorer } from "./NotebookExplorer";
+import { WorkspaceIndex } from "./workspace";
+import { PluginSidebar, sidebarKey } from "./PluginSidebar";
 import "./editorWindow.css";
 
 interface Page {
@@ -25,6 +30,9 @@ interface Page {
   mount: EditorTab;
   meta?: TabMetadata;
   session?: PluginSession;
+  preview?: boolean;
+  kind?: View["kind"];
+  placeholder?: string;
   stopped?: boolean;
   pending?: number;
 }
@@ -32,31 +40,36 @@ interface Page {
 interface State {
   tabs: Page[];
   active?: Page;
+  opening?: Page;
   picker?: Page;
   error?: string;
   revision: number;
   closing: boolean;
-  sideOpen: boolean;
-  showFilesOverlay: boolean;
+  side: "new" | "open" | "collapsed";
+  sideBusy: boolean;
+  showSidebarOverlay: boolean;
   prompt?: { page: Page; decide: (choice: "save" | "discard" | "cancel") => void };
 }
 
 const label = (page: Page) => page.meta?.title.trim() || page.fallback;
 const native = getCurrentWebviewWindow();
-// Reserve 160px for the tree, 520px for the editor and 360px for the optional chat.
+// Reserve 160px for the sidebar and 520px for the document beside the chat.
 const compactEditor = window.matchMedia("(width < 680px)");
-const compactChat = window.matchMedia("(width < 1040px)");
+const compactChat = window.matchMedia(`(width < ${680 + defaultSideWidth}px)`);
 
 export default class EditorWindow extends Component<{ launcherShortcuts: LauncherShortcuts }, State> {
-  state: State = { tabs: [], revision: 0, closing: false, sideOpen: false, showFilesOverlay: false };
+  state: State = { tabs: [], revision: 0, closing: false, side: "new", sideBusy: false, showSidebarOverlay: false };
   private next = 0;
+  private sidePanel = createRef<HTMLElement>();
+  private finishSideChat = createRef<() => Promise<void> | undefined>();
+  private overlayTimer?: number;
   private bundle?: PluginBundle;
   private listeners: Promise<() => void>[] = [];
   private closing = false;
 
   componentDidMount() {
     window.addEventListener("keydown", this.keyDown, true);
-    for (const query of [compactEditor, compactChat]) query.addEventListener("change", this.closeFilesOverlay);
+    for (const query of [compactEditor, compactChat]) query.addEventListener("change", this.closeSidebarOverlay);
     this.listeners = [
       native.listen<boolean>("beam://editor-close", ({ payload }) => {
         void this.close(payload ? this.state.picker ?? this.state.active : undefined);
@@ -70,8 +83,9 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   }
 
   componentWillUnmount() {
+    window.clearTimeout(this.overlayTimer);
     window.removeEventListener("keydown", this.keyDown, true);
-    for (const query of [compactEditor, compactChat]) query.removeEventListener("change", this.closeFilesOverlay);
+    for (const query of [compactEditor, compactChat]) query.removeEventListener("change", this.closeSidebarOverlay);
     for (const stop of this.listeners) void stop.then(unlisten => unlisten());
   }
 
@@ -116,6 +130,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           }
         }
         if (payload.tab.dirty) throw new Error(t("This document already has a tab. Your other draft is still in Beam."));
+        this.keep(existing);
         this.activate(existing);
         await commands.finishPluginTab(request.token, null);
         return;
@@ -127,7 +142,10 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   };
 
   private find(id?: string) {
-    return id ? this.state.tabs.find(page => page.meta?.documentId === id || (!page.meta && page.mount.documentId === id)) : undefined;
+    if (!id) return;
+    const { opening, tabs } = this.state;
+    if (opening?.mount.documentId === id) return opening;
+    return tabs.find(page => page.meta?.documentId === id || (!page.meta && page.mount.documentId === id));
   }
 
   private nextUntitled() {
@@ -137,38 +155,83 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     return name;
   }
 
-  private activate(page: Page) {
-    this.setState({ active: page, picker: undefined, error: undefined });
+  private activate(page: Page, leaveOverlay = false) {
+    this.setState(s => ({
+      tabs: s.closing ? s.tabs : selectEditorTab(s.tabs, page),
+      active: page, opening: undefined, picker: undefined, error: undefined,
+      showSidebarOverlay: leaveOverlay && s.showSidebarOverlay,
+    }));
   }
 
-  private closeFilesOverlay = () => this.setState({ showFilesOverlay: false });
+  private keep(page: Page) {
+    if (!page.preview) return;
+    page.preview = false;
+    this.forceUpdate();
+  }
 
-  private sideChanged = (sideOpen: boolean) => this.setState({ sideOpen, showFilesOverlay: false });
+  private closeSidebarOverlay = () => {
+    window.clearTimeout(this.overlayTimer);
+    this.setState({ showSidebarOverlay: false });
+  };
+
+  private openSidebarDocument = (documentId: string, preview: boolean) => {
+    if (this.closing || this.state.picker) return;
+    window.clearTimeout(this.overlayTimer);
+    // Keep the same row under the pointer for the second click in narrow windows.
+    if (preview && this.state.showSidebarOverlay) {
+      this.overlayTimer = window.setTimeout(this.closeSidebarOverlay, 450);
+    }
+    this.add("tab", { documentId, preview });
+  };
+
+  private focusEditor = () => this.state.active?.mount.focus?.();
+  private chatToast = (message: string) => this.state.active?.mount.toast?.(message);
+  private chatBusy = (sideBusy: boolean) => this.setState({ sideBusy });
+  private openChat = () => {
+    if (this.state.side === "open") focusSideChat(this.sidePanel.current);
+    else this.setState({ side: "open", showSidebarOverlay: false });
+  };
+  private closeChat = () => this.setState({ side: "collapsed" }, this.focusEditor);
 
   private get compact() {
-    return this.state.sideOpen ? compactChat.matches : compactEditor.matches;
+    return this.state.side === "open" ? compactChat.matches : compactEditor.matches;
   }
 
-  private toggleFiles = () => {
-    const index = this.state.active?.mount.index;
-    if (!index) return;
+  private get sidebarKey() {
+    const page = this.state.active;
+    const model = page?.session?.sidebar;
+    return page && !page.stopped && model ? sidebarKey(page.target.pluginId, model.id) : undefined;
+  }
+
+  private dispatchSidebar = (event: SidebarEvent) => {
+    if (event.type === "sidebar_select" || event.type === "sidebar_action") this.closeSidebarOverlay();
+    this.state.active?.session?.dispatch(event);
+  };
+
+  private toggleSidebar = () => {
+    window.clearTimeout(this.overlayTimer);
+    const key = this.sidebarKey;
+    if (!key) return;
     if (this.compact) {
-      this.setState(s => ({ showFilesOverlay: !s.showFilesOverlay }));
+      this.setState(s => ({ showSidebarOverlay: !s.showSidebarOverlay }));
       return;
     }
-    index.collapsed = !index.collapsed;
-    localStorage.setItem(index.key + ":collapsed", String(index.collapsed));
+    localStorage.setItem(key + ":collapsed", String(localStorage.getItem(key + ":collapsed") !== "true"));
     this.forceUpdate();
   };
 
-  private add(kind: "tab" | "picker", { documentId, request, payload, folder }: {
-    documentId?: string; request?: TabTransfer; payload?: TransferPayload; folder?: string;
+  private add(kind: "tab" | "picker", { documentId, request, payload, argument, preview = false }: {
+    documentId?: string; request?: TabTransfer; payload?: TransferPayload; argument?: string; preview?: boolean;
   } = {}) {
     const bundle = this.bundle;
     if (!request && !bundle?.presentation) return;
     if (documentId) {
       const open = this.find(documentId);
-      if (open) return this.activate(open);
+      if (open) {
+        if (preview && open === this.state.opening) return;
+        if (!preview) this.keep(open);
+        return this.activate(open, preview);
+      }
     }
     const picker = kind === "picker";
     const commandId = request?.commandId ?? (picker || documentId
@@ -176,10 +239,10 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const key = ++this.next;
     const pluginId = request?.pluginId ?? bundle!.plugin_id;
     const revision = request?.revision ?? bundle!.revision;
-    const notebook = request ? payload?.tab.notebook : this.state.active?.mount.index?.notebook;
-    const index = notebook && !picker ? this.state.tabs.find(t => t.target.pluginId === pluginId &&
-      t.mount.revision === revision && t.mount.index?.notebook === notebook)?.mount.index
-      ?? new NotebookIndex(pluginId, revision, notebook) : undefined;
+    const workspace = request ? payload?.tab.workspace : this.state.active?.mount.index?.workspace;
+    const index = workspace && !picker ? this.state.tabs.find(t => t.target.pluginId === pluginId &&
+      t.mount.revision === revision && t.mount.index?.workspace === workspace)?.mount.index
+      ?? new WorkspaceIndex(pluginId, revision, workspace) : undefined;
     const mount: EditorTab = {
       presentation: kind,
       revision, index,
@@ -189,19 +252,22 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       position: payload?.position,
       draft: payload?.draft,
       chatDrafts: payload?.tab.panel ? new Map() : undefined,
+      keep: () => this.keep(page),
       onAction: (action, id) => {
         if (this.closing || (this.state.picker ?? this.state.active) !== page) return;
         if (action === "tabs.close") void this.close(page);
-        else if (action === "tabs.create" || id) this.add("tab", { documentId: id });
+        else if (action === "tabs.create") this.add("tab", { argument: id });
+        else if (id) this.add("tab", { documentId: id });
       },
-      onReady: (session, meta, loaded) => {
+      onReady: (session, view, loaded) => {
+        const meta = view.tab;
         if (payload?.tab.panel && !meta?.panel) return this.fail(page, t("The command did not return a chat panel."));
         if (!picker && !meta) return this.fail(page, t("The editor did not return a document."));
         if (!page.session && mount.documentId && meta?.documentId !== mount.documentId) {
           return this.fail(page, t("The document changed while opening."));
         }
-        if (index && (!loaded.permissions.includes("notes:folder") || meta?.notebook !== index.notebook)) {
-          return this.fail(page, t("Reconnect your notes folder."));
+        if (index && (!loaded.permissions.includes("workspace:read") || meta?.workspace !== index.workspace)) {
+          return this.fail(page, t("Reconnect your workspace folder."));
         }
         this.bundle = loaded;
         page.target.title = loaded.name;
@@ -209,28 +275,36 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         page.session = session;
         if (page.meta?.title.trim() && !meta?.title.trim()) page.fallback = this.nextUntitled();
         page.meta = meta;
+        page.kind = view.kind;
+        page.placeholder = view.aiPlaceholder;
+        if (!meta?.documentId || meta.dirty || (view.kind === "form" && view.dirty)) page.preview = false;
         const token = page.pending;
         if (token !== undefined) {
           page.pending = undefined;
           void commands.finishPluginTab(token, null).catch(reason => { this.remove(page); this.report(reason); });
         }
-        this.forceUpdate();
+        if (page === this.state.opening) this.activate(page, true);
+        else this.forceUpdate();
       },
       onFailure: message => this.fail(page, message),
     };
     const fallback = this.nextUntitled();
     const page: Page = {
-      key, mount, fallback, pending: request?.token, meta: payload?.tab,
-      target: { pluginId, commandId, argument: folder === undefined ? null : JSON.stringify({ notebook, folder }),
+      key, mount, fallback, preview, pending: request?.token, meta: payload?.tab,
+      target: { pluginId, commandId, argument: argument || null,
         title: bundle?.name ?? t("Editor"), icon: bundle?.icon ?? "" },
     };
-    if (picker) this.setState({ picker: page });
-    else this.setState(s => ({ tabs: [...s.tabs, page], active: page, picker: undefined, error: undefined }));
+    if (picker) this.setState({ picker: page, opening: undefined });
+    // Mount a preview offscreen first. Failed opens leave the current file and
+    // the sidebar intact. A later selection supersedes a slow preview.
+    else if (preview) this.setState({ opening: page, error: undefined });
+    else this.activate(page);
   }
 
   private fail(page: Page, message: string) {
     if (page.stopped) return;
     page.stopped = true;
+    page.preview = false;
     if (page.pending !== undefined) {
       void commands.finishPluginTab(page.pending, message).catch(() => {});
       page.pending = undefined;
@@ -248,7 +322,8 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     this.setState(s => {
       const tabs = s.tabs.filter(t => t !== page);
       const active = page === s.active ? tabs[Math.min(s.tabs.indexOf(page), tabs.length - 1)] : s.active;
-      return { tabs, active, picker: s.picker === page ? undefined : s.picker };
+      return { tabs, active, opening: s.opening === page ? undefined : s.opening,
+        picker: s.picker === page ? undefined : s.picker };
     });
   }
 
@@ -257,7 +332,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     if (only && this.state.picker === only) return this.remove(only);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.closing = true;
-    this.setState({ closing: true, picker: undefined, error: undefined });
+    this.setState({ closing: true, picker: undefined, opening: undefined, error: undefined });
     try {
       const discards: Page[] = [];
       // Don't discard any tabs until the entire close has been approved.
@@ -281,10 +356,11 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           if (!tab || tab.dirty) throw new Error(t("Save did not finish. Review this document before closing."));
         }
       }
-      await Promise.all((only ? [only] : this.state.tabs).map(page => page.mount.finishSideChat?.()));
       await Promise.all(discards.map(page => page.session?.discardRecovery()));
-      if (!only || this.state.tabs.length === 1) await commands.closePluginWindow(false);
-      else this.remove(only);
+      if (!only || this.state.tabs.length === 1) {
+        await this.finishSideChat.current?.();
+        await commands.closePluginWindow(false);
+      } else this.remove(only);
     } catch (reason) {
       this.report(reason);
       await commands.closePluginWindow(true);
@@ -301,15 +377,18 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const match = (keys: string) => matchesShortcut(event, keys);
     let run: () => void;
     if (active.meta?.panel && !match("mod+KeyW")) return;
-    if (this.state.showFilesOverlay && !picker && event.key === "Escape" &&
+    if (this.state.showSidebarOverlay && !picker && event.key === "Escape" &&
         !(event.target instanceof Element && event.target.closest("input, [role=menu]"))) {
       event.preventDefault();
       event.stopPropagation();
-      this.closeFilesOverlay();
+      this.closeSidebarOverlay();
       return;
     }
-    if (match("mod+KeyW")) run = () => void this.close(picker ?? active);
-    else if (match("mod+KeyB") && active.mount.index && !picker) run = this.toggleFiles;
+    if (match(askShortcut) && !picker && this.bundle?.tools &&
+        event.target instanceof Element && !event.target.closest(".ext-view, .ext-side-chat, [role=dialog], [role=menu]")) {
+      run = this.state.side === "open" ? this.closeChat : this.openChat;
+    } else if (match("mod+KeyW")) run = () => void this.close(picker ?? active);
+    else if (match("mod+KeyB") && this.sidebarKey && !picker) run = this.toggleSidebar;
     else if (match("mod+KeyP")) run = () => { if (!picker) this.add("picker"); };
     else if (match("mod+KeyT") || match("mod+KeyN")) run = () => this.add("tab");
     else if (match("control+Tab") || match("control+shift+Tab")) {
@@ -324,24 +403,29 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   };
 
   private content(page: Page, active: boolean) {
-    return <PluginView onSideChat={page.mount.index && page === this.state.active ? this.sideChanged : undefined}
+    return <PluginView editorChat={{
+      open: this.state.side === "open", busy: this.state.sideBusy, show: this.openChat, hide: this.closeChat,
+    }}
       target={page.target} tab={page.mount} active={active} revision={this.state.revision}
       summonTick={0} launcherShortcuts={this.props.launcherShortcuts} onPop={() => void this.close(page)} />;
   }
 
   render() {
-    const { tabs, active, picker, prompt, closing, error } = this.state;
-    const index = active && !active.stopped && this.bundle?.permissions.includes("notes:folder") ? active.mount.index : undefined;
-    const filesVisible = !!index && (this.compact ? this.state.showFilesOverlay : !index.collapsed);
+    const { tabs, active, opening, picker, prompt, closing, error, side } = this.state;
+    const sidebarId = this.sidebarKey;
+    const sidebarVisible = !!sidebarId && (this.compact ? this.state.showSidebarOverlay : localStorage.getItem(sidebarId + ":collapsed") !== "true");
     return <main className="editor-window">
       {!active?.meta?.panel && <div className="editor-strip" inert={closing || !!picker}>
-        {index && <button className="icon-button editor-files-toggle" aria-label={t("Toggle file sidebar")}
-          title={t("Toggle file sidebar") + " · " + formatShortcut("mod+KeyB")} aria-pressed={filesVisible}
-          onClick={this.toggleFiles}><PanelLeft size={16}/></button>}
+        {sidebarId && <button className="icon-button editor-sidebar-toggle" aria-label={t("Toggle sidebar")}
+          title={t("Toggle sidebar") + " · " + formatShortcut("mod+KeyB")} aria-pressed={sidebarVisible}
+          onClick={this.toggleSidebar}><PanelLeft size={16}/></button>}
         <div role="tablist" aria-label={t("Documents")} className="editor-tabs">
-          {tabs.map((page, index) => <div key={page.key} className="editor-tab" data-active={active === page || undefined}>
+          {tabs.map((page, index) => <div key={page.key} className="editor-tab" data-active={active === page || undefined}
+            data-preview={page.preview || undefined}>
             <button role="tab" id={"tab-" + page.key} aria-selected={page === active} aria-controls={"page-" + page.key}
-              title={label(page)} tabIndex={active === page ? 0 : -1} onClick={() => this.activate(page)}
+              title={page.preview ? t("{0} · Double-click to keep open", label(page)) : label(page)}
+              tabIndex={active === page ? 0 : -1} onClick={() => this.activate(page)}
+              onDoubleClick={() => this.keep(page)}
               onKeyDown={event => {
                 if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                 event.preventDefault();
@@ -361,18 +445,32 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           onClick={() => this.add("picker")}><Search size={16}/></button>
       </div>}
       {error && <Notice>{error}<button onClick={() => this.setState({error: undefined})}>{t("Dismiss")}</button></Notice>}
-      <div className="editor-workspace" data-files-overlay={this.compact || undefined} data-chat={this.state.sideOpen || undefined}>
-        {index && <NotebookExplorer key={index.key} index={index} visible={filesVisible}
-          active={active?.meta ? active.meta.documentId : active?.mount.documentId}
+      <div className="editor-workspace" data-sidebar-overlay={this.compact || undefined} data-chat={side === "open" || undefined}>
+        {sidebarId && active?.session?.sidebar && <PluginSidebar key={sidebarId} storageKey={sidebarId}
+          model={active.session.sidebar} visible={sidebarVisible}
           dirty={new Set(tabs.flatMap(p => p.meta?.dirty && p.meta.documentId ? [p.meta.documentId] : []))}
-          disabled={closing || !!picker} open={id => { this.closeFilesOverlay(); this.add("tab", { documentId: id }); }}
-          create={folder => { this.closeFilesOverlay(); this.add("tab", { folder }); }} report={this.report} />}
-        {tabs.map(page => <section key={page.key} role={page.meta?.panel ? "region" : "tabpanel"} id={"page-" + page.key}
-          aria-label={page.meta?.panel ? label(page) : undefined} aria-labelledby={page.meta?.panel ? undefined : "tab-" + page.key}
-          onPointerDownCapture={this.state.showFilesOverlay ? this.closeFilesOverlay : undefined}
-          className="editor-page" hidden={page !== active} inert={closing || !!picker}>
-          {this.content(page, page === active && !picker && !closing)}
-        </section>)}
+          disabled={closing || !!picker} dispatch={this.dispatchSidebar} openDocument={this.openSidebarDocument} />}
+        <div className="editor-content" inert={closing || !!picker}>
+          {(opening ? [...tabs, opening] : tabs).map(page => <section key={page.key} role={page.meta?.panel ? "region" : "tabpanel"} id={"page-" + page.key}
+            aria-label={page.meta?.panel ? label(page) : undefined} aria-labelledby={page.meta?.panel ? undefined : "tab-" + page.key}
+            onPointerDownCapture={this.state.showSidebarOverlay ? this.closeSidebarOverlay : undefined}
+            className="editor-page" hidden={page !== active}>
+            {this.content(page, page === active && !picker && !closing)}
+          </section>)}
+          {side !== "new" && this.bundle?.tools && <PluginRenderBoundary fallback={
+            <aside className="ext-side-chat" data-open={side === "open" || undefined}>
+              <Notice>{t("The plugin could not display this view.")}
+                <button onClick={() => this.setState({ side: "new", sideBusy: false }, this.focusEditor)}>{t("Dismiss")}</button>
+              </Notice>
+            </aside>
+          }>
+            <SideChat pluginId={this.bundle.plugin_id} name={this.bundle.name} kind={active?.kind ?? "detail"}
+              placeholder={active?.placeholder} open={side === "open"} active
+              panel={this.sidePanel} finishRef={this.finishSideChat} actionsShortcut={this.props.launcherShortcuts.actions}
+              onTransferred={this.closeChat} onClose={this.closeChat} focusPlugin={this.focusEditor}
+              onBusy={this.chatBusy} onToast={this.chatToast} />
+          </PluginRenderBoundary>}
+        </div>
       </div>
       {picker && <div className="editor-shade" onMouseDown={e => { if (e.target === e.currentTarget) this.remove(picker); }}>
         <section role="dialog" aria-modal aria-label={t("Open document")} className="editor-picker">

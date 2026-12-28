@@ -180,13 +180,13 @@
   font-size: 11.5px;
 }
 
-.notes-folder { padding: 12px var(--plugin-inset); }
-.notes-folder-path, .notes-folder-actions { display: flex; align-items: center; gap: 8px; }
-.notes-folder-path { font-size: 13px; overflow-wrap: anywhere; user-select: text; }
-.notes-folder-path svg { color: var(--accent); flex: none; }
-.notes-folder-actions { margin-top: 10px; flex-wrap: wrap; }
-.notes-folder-actions .ui-button[data-variant="ghost"] { color: var(--muted); }
-.notes-folder-actions .ui-button[data-variant="ghost"]:hover { color: var(--text); }
+.workspace-folder { padding: 12px var(--plugin-inset); }
+.workspace-folder-path, .workspace-folder-actions { display: flex; align-items: center; gap: 8px; }
+.workspace-folder-path { font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+.workspace-folder-path svg { color: var(--accent); flex: none; }
+.workspace-folder-actions { margin-top: 10px; flex-wrap: wrap; }
+.workspace-folder-actions .ui-button[data-variant="ghost"] { color: var(--muted); }
+.workspace-folder-actions .ui-button[data-variant="ghost"]:hover { color: var(--text); }
 
 .plugin-page-meta {
   display: flex;

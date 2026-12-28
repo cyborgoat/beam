@@ -24,7 +24,7 @@ struct Request {
 enum Change {
     Proposal(Value),
     StorageUndo(Value),
-    NoteUndo(notes::NoteUndo),
+    WorkspaceUndo(workspace::WorkspaceUndo),
 }
 struct Ticket {
     created: Instant,
@@ -73,7 +73,7 @@ fn source_id(db: &crate::db::Database, plugin: &DynamicPlugin) -> Result<String,
     };
     let root: Option<String> =
         db.0.query_row(
-            "SELECT root FROM note_grants WHERE plugin=?1 AND fingerprint=?2",
+            "SELECT root FROM workspace_grants WHERE plugin=?1 AND fingerprint=?2",
             rusqlite::params![plugin.id(), plugin.fingerprint],
             |r| r.get(0),
         )
@@ -296,7 +296,7 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
 }
 
 // Notify open views at commit time, independently of the next model response.
-// Only opaque note IDs cross the bridge, never filenames or document contents.
+// Only opaque document IDs cross the bridge, never filenames or document contents.
 pub(super) fn data_changed(
     app: &AppHandle,
     plugin: &str,
@@ -408,8 +408,9 @@ pub async fn agent_request(
                 );
                 match req.op.as_str() {
                     "check" => Value::Null,
+                    "workspace" => workspace::agent_read(&app, &req.id, req.revision, req.value)?,
                     "folder" => {
-                        notes::agent_folder(&app, &req.id, req.revision, &req.value, false)?
+                        workspace::agent_folder(&app, &req.id, req.revision, &req.value, false)?
                     }
                     "stage" => {
                         let mut pending = PENDING.lock().unwrap();
@@ -452,8 +453,8 @@ pub async fn agent_request(
                                 storage_change(&app, &req, &effect)?;
                                 data_changed(&app, &req.id, req.revision, json!({}), &effect)
                             }
-                            ("undo", Change::NoteUndo(note)) => {
-                                note.run(&app, &req.id, req.revision)?
+                            ("undo", Change::WorkspaceUndo(undo)) => {
+                                undo.run(&app, &req.id, req.revision)?
                             }
                             ("commit", Change::Proposal(mut effect))
                                 if ticket.created.elapsed() < Duration::from_secs(600) =>
@@ -478,7 +479,7 @@ pub async fn agent_request(
                                     };
                                     (Some(Change::StorageUndo(effect)), change)
                                 } else if effect["kind"] == "folder" {
-                                    let change = notes::agent_folder(
+                                    let change = workspace::agent_folder(
                                         &app,
                                         &req.id,
                                         req.revision,
@@ -488,8 +489,8 @@ pub async fn agent_request(
                                     (None, change)
                                 } else {
                                     let (undo, change) =
-                                        notes::agent_write(&app, &req.id, req.revision, effect)?;
-                                    (undo.map(Change::NoteUndo), change)
+                                        workspace::agent_write(&app, &req.id, req.revision, effect)?;
+                                    (undo.map(Change::WorkspaceUndo), change)
                                 };
                                 let token = if let Some(change) = inverse.filter(|_| reversible) {
                                     let mut pending = PENDING.lock().unwrap();

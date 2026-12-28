@@ -19,7 +19,7 @@ export function publishChange(change: DataChange) {
   for (const receive of subscribers) receive(change);
 }
 
-export function watchChanges(pluginId: string, revision: number, receive: Receive, notesChanged?: () => void) {
+export function watchChanges(pluginId: string, revision: number, receive: Receive, workspaceChanged?: () => void) {
   const seen = new Set<string>();
   const deliver = (change: DataChange) => {
     if (!subscribers.has(deliver) || change.pluginId !== pluginId || change.revision !== revision ||
@@ -31,11 +31,11 @@ export function watchChanges(pluginId: string, revision: number, receive: Receiv
   subscribers.add(deliver);
   const subscriptions = [listen<DataChange>("beam://agent-data-change", ({ payload }) => deliver(payload))];
   let timer: ReturnType<typeof setTimeout>;
-  if (notesChanged) {
-    subscriptions.push(listen<string>("beam://notes-changed", ({ payload }) => {
+  if (workspaceChanged) {
+    subscriptions.push(listen<string>("beam://workspace-changed", ({ payload }) => {
       if (payload !== pluginId || !subscribers.has(deliver)) return;
       clearTimeout(timer);
-      timer = setTimeout(notesChanged, 250);
+      timer = setTimeout(workspaceChanged, 250);
     }));
   }
   return {

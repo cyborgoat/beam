@@ -66,7 +66,11 @@ Click the padlock beside **Actions** to keep the window on screen. Click it agai
 
 ## Can I keep an editor open while searching?
 
-Some plugins open documents in a separate window automatically. For inline editors, choose **Pop Out**. In folder-backed editors, click the lock at the bottom right to keep the editor above other windows. Opening the same document again selects its existing tab. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
+Some plugins open documents in a separate window automatically. For inline editors, choose **Pop Out**. In folder-backed editors, click the lock at the bottom right to keep the editor above other windows. Opening the same document again selects its existing tab. An italic tab title marks a temporary preview. Double-click the file or its tab to keep it open when you switch files. Editing also keeps it open. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
+
+## Can a plugin read files outside my search scope?
+
+You can give a plugin its own [workspace folder](plugins.md#workspace-folders). Check the file types and read or write access when choosing the folder. **Settings → Plugins** lets you disconnect it independently of file search. Beam AI’s workspace tools require a Markdown-only grant and keep the existing review step for changes.
 
 ## Why does Beam AI report HTTP 301?
 

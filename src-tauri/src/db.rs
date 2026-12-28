@@ -48,7 +48,7 @@ impl Database {
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
-             CREATE TABLE IF NOT EXISTS note_grants (plugin TEXT PRIMARY KEY, root TEXT NOT NULL, fingerprint INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS workspace_grants (plugin TEXT PRIMARY KEY, root TEXT NOT NULL, fingerprint INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_kv (
                 plugin_id TEXT NOT NULL,
                 key TEXT NOT NULL,

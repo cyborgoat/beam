@@ -14,8 +14,8 @@ export const rpcContract = {
   "http.request": method<{ status: number; body: string }>()({ requestId: "string", request: "string" }, "network"),
   "http.cancel": action({ requestId: "string" }, "network"),
   "calendar.read": method<string>()({ fileId: "string" }, "calendar:read"),
-  "notes.request": method<string>()({ request: "string" }, "notes:folder"),
-  "notes.choose": method<boolean>()({}, "notes:folder"),
+  "workspace.request": method<string>()({ request: "string" }, "workspace:read"),
+  "workspace.choose": method<boolean>()({}, "workspace:read"),
   "search.items": method<import("./search.js").SearchItem[]>()({ change: "string" }, "storage"),
   "storage.get": method<string | null>()({ key: "string" }, "storage"),
   "storage.set": action({ key: "string", value: "string" }, "storage"),
@@ -29,7 +29,7 @@ export const rpcContract = {
   "url.open": action({ url: "string" }, "open_url"),
   "toast.show": action({ message: "string" }),
   "tabs.open": action({ documentId: "string" }),
-  "tabs.create": action({}),
+  "tabs.create": action({argument:"string"}),
   "tabs.close": action({}),
   "nav.pop": action({}),
   "nav.close": action({}),
@@ -38,7 +38,7 @@ export const rpcContract = {
 export type RpcMethod = keyof typeof rpcContract;
 export function rpcTimeoutMs(method?: RpcMethod): number {
   if (method === "http.request") return 100_000;
-  return method === "files.pick" || method === "notes.choose" ? 300_000 : 30_000;
+  return method === "files.pick" || method === "workspace.choose" ? 300_000 : 30_000;
 }
 
 type Contract = typeof rpcContract;
@@ -136,6 +136,33 @@ export function parseChecklist(value: string): ChecklistItem[] {
   return rows;
 }
 
+function generator(v: unknown) {
+  return object(v) && typeof v.length === "number" && Number.isInteger(v.length) && v.length >= 8 && v.length <= 128 &&
+    typeof v.excludeSimilar === "boolean" && Array.isArray(v.groups) && v.groups.length > 0 &&
+    new Set(v.groups).size === v.groups.length && v.groups.every(g=>["Uppercase","Lowercase","Numbers","Symbols"].includes(g));
+}
+
+function sidebar(v: unknown): boolean {
+  const ids = new Set<string>();
+  let count = 0;
+  const label = (s: unknown) => text(s) && !!s.trim() && s.length <= 1024;
+  const actions = (a: unknown) => Array.isArray(a) && a.length <= 32 && new Set(a.map(x=>x?.id)).size===a.length && a.every(x =>
+    object(x) && label(x.id) && label(x.label) && optional(x.icon,label) && optional(x.prompt,label) &&
+    optional(x.chooseTarget,b=>typeof b === "boolean") && !(x.prompt && x.chooseTarget));
+  function item(i:unknown,depth:number):boolean {
+    if (!object(i) || !text(i.id) || !label(i.id) || ids.has(i.id) || depth>64 || ++count>20000) return false;
+    ids.add(i.id);
+    return label(i.title) && optional(i.icon,label) && optional(i.badge,label) && optional(i.documentId,label) &&
+      optional(i.previewTab,b=>typeof b==="boolean" && (!b || (label(i.documentId) && i.children===undefined))) &&
+      optional(i.draggable,b=>typeof b==="boolean") && optional(i.dropTarget,b=>typeof b==="boolean") &&
+      optional(i.actions,actions) && optional(i.children,a=>depth>0 && array(a,c=>item(c,depth+1)));
+  }
+  return object(v) && label(v.id) && label(v.title) && optional(v.selected,label) && optional(v.rootLabel,label) && optional(v.search,text) &&
+    optional(v.actions,actions) && Array.isArray(v.sections) && v.sections.length<=128 && new Set(v.sections.map(s=>s?.id)).size===v.sections.length && v.sections.every(s =>
+      object(s) && label(s.id) && optional(s.title,label) && (s.kind==="tree" || s.kind==="list") &&
+      array(s.items,i=>item(i,s.kind==="tree"?1:0)));
+}
+
 function field(v: unknown): boolean {
   if (!object(v) || !text(v.id) || !text(v.label)) return false;
   switch (v.kind) {
@@ -153,7 +180,7 @@ function field(v: unknown): boolean {
       return text(v.value) && /^#[a-f0-9]{6}$/i.test(v.value);
     case "tags":
     case "text":
-      if (v.generator !== undefined && (v.masked !== true || typeof v.generator !== "boolean")) return false;
+      if (v.generator !== undefined && (v.masked !== true || !generator(v.generator))) return false;
       if (v.pickColor !== undefined && (v.kind !== "text" || v.masked || !object(v.pickColor) ||
           !validAction(v.pickColor) || !strings(v.pickColor, "launchCommand"))) return false;
       if (v.masked !== undefined && (v.kind !== "text" || typeof v.masked !== "boolean" ||
@@ -271,6 +298,7 @@ function view(v: unknown): boolean {
   if (
     !object(v) ||
     !actions(v) ||
+    !optional(v.sidebar, sidebar) ||
     !optional(v.recovery, r => !v.sensitiveSession && object(r) && typeof r.key === "string" &&
       /^draft:[a-zA-Z0-9._:-]{1,122}$/.test(r.key) && typeof r.value === "string" &&
       (!Array.isArray(v.fields) || !v.fields.some(f => f?.masked))) ||
@@ -281,7 +309,7 @@ function view(v: unknown): boolean {
       optional(t.openInWindow, flag => typeof flag === "boolean" && (!flag || v.kind === "detail" ||
         (v.kind === "form" && v.editor === true))) &&
       optional(t.panel, flag => typeof flag === "boolean" && (!flag || (v.kind === "chat" && !!t.documentId))) &&
-      optional(t.notebook, key => !t.panel && typeof key === "string" && !!key && key.length <= 256) &&
+      optional(t.workspace, key => !t.panel && typeof key === "string" && !!key && key.length <= 256) &&
       optional(t.documentId, id => typeof id === "string" && !!id && id.length <= 1024)) ||
     !strings(v, "title", "subtitle", "navigationKey", "aiPlaceholder") ||
     !optional(v.controls, a => array(a, c => tool(c) ||
@@ -429,7 +457,7 @@ export function validMessage(v: unknown): v is WorkerToHostMessage {
     case "error":
       return text(v.message);
     case "render":
-      return view(v.view);
+      return optional(v.reuseSidebar, flag=>typeof flag === "boolean") && view(v.view);
     case "rpc":
       return (
         Number.isSafeInteger(v.id) && typeof v.method === "string" && Object.hasOwn(rpcContract, v.method)

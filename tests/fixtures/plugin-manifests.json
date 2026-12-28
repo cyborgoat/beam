@@ -8,14 +8,19 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": { "permissions": ["workspace:read","workspace:write"], "workspace":{"extensions":["*"]} } },
+    { "valid": false, "patch": { "permissions": ["workspace:write"], "workspace":{"extensions":["md"]} } },
+    { "valid": false, "patch": { "permissions": ["workspace:read"], "workspace":{"extensions":["*","md"]} } },
+    { "valid": false, "patch": { "permissions": ["workspace:read"], "workspace":{"extensions":["../md"]} } },
+    { "valid": false, "patch": { "permissions": ["workspace:read"] } },
     { "valid": true, "patch": { "permissions": ["storage"], "widgets": [
       { "id": "overview", "title": "Overview", "description": "Recent items", "storageKey": "items:v2" }
     ] } },
-    { "valid": true, "patch": { "permissions": ["storage", "notes:folder"], "widgets": [
-      { "id": "library", "title": "Library", "description": "Document titles", "storageKey": "beam:notes-index" }
+    { "valid": true, "patch": { "permissions": ["storage", "workspace:read"], "workspace":{"extensions":["txt"]}, "widgets": [
+      { "id": "library", "title": "Library", "description": "Document titles", "source":{"kind":"workspace","flags":["star"]} }
     ] } },
     { "valid": false, "patch": { "permissions": ["storage"], "widgets": [
-      { "id": "library", "title": "Library", "description": "Document titles", "storageKey": "beam:notes-index" }
+      { "id": "library", "title": "Library", "description": "Document titles", "source":{"kind":"workspace","flags":["star"]} }
     ] } },
     { "valid": false, "patch": { "widgets": [
       { "id": "overview", "title": "Overview", "description": "Recent items", "storageKey": "items" }

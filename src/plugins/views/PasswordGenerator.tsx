@@ -1,3 +1,4 @@
+import type { GeneratorOptions } from "@beam/plugin-sdk";
 import { t } from "../../i18n.ts";
 import { Popover } from "@base-ui/react/popover";
 import { Check, Copy, Dices, Eye, EyeOff, RefreshCw } from "lucide-react";
@@ -8,7 +9,7 @@ import { generatePassword, groups } from "./password";
 type Group = keyof typeof groups;
 const all = Object.keys(groups) as Group[];
 
-export function PasswordGenerator({ apply, copy }: {
+export function PasswordGenerator({ apply, copy, options }: { options: GeneratorOptions;
   apply: (value: string) => void; copy: (value: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -18,19 +19,19 @@ export function PasswordGenerator({ apply, copy }: {
     <Popover.Portal>
       <Popover.Positioner align="end" sideOffset={6} className="ext-chat-position">
         <Popover.Popup className="ext-chat-popover ext-generator">
-          {open && <Options copy={copy} apply={value => { setOpen(false); apply(value); }} />}
+          {open && <Options options={options} copy={copy} apply={value => { setOpen(false); apply(value); }} />}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
   </Popover.Root>;
 }
 
-function Options({ apply, copy }: { apply: (value: string) => void; copy: (value: string) => Promise<void> }) {
-  const [length, setLength] = useState(20);
-  const [enabled, setEnabled] = useState(all);
-  const [exclude, setExclude] = useState(false);
+function Options({ apply, copy, options }: { options: GeneratorOptions; apply: (value: string) => void; copy: (value: string) => Promise<void> }) {
+  const [length, setLength] = useState(options.length);
+  const [enabled, setEnabled] = useState(options.groups);
+  const [exclude, setExclude] = useState(options.excludeSimilar);
   const [visible, setVisible] = useState(false);
-  const [value, setValue] = useState(() => generatePassword(20, all, false));
+  const [value, setValue] = useState(() => generatePassword(length, enabled, exclude));
   const [status, setStatus] = useState("");
   function regenerate(size = length, selected = enabled, omit = exclude) {
     setValue(generatePassword(size, selected, omit));

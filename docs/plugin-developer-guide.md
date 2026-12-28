@@ -6,7 +6,7 @@ Plugins are TypeScript Web Workers. They describe views and handle events. Beam 
 | --- | --- |
 | Register commands | [Manifest](#manifestjson) · [Grouped aliases](#grouped-aliases) · [Permissions](#permissions) |
 | Design a view | [Layouts](#compact-layouts) · [Keyboard](#platform-shortcuts) · [Editors](#detachable-editors) · [Workspace controls](#workspace-views-and-controls) |
-| Connect data | [HTTP](#http-and-connections) · [Libraries](#searchable-libraries-and-note-editing) · [AI tools](#declaring-agent-tools) · [Reviews](#presenting-a-proposed-change) |
+| Connect data | [HTTP](#http-and-connections) · [Libraries](#searchable-libraries-and-workspace-files) · [AI tools](#declaring-agent-tools) · [Reviews](#presenting-a-proposed-change) |
 | Ship a plugin | [Troubleshooting](#troubleshooting) · [SDK dependencies](#sdk-dependencies) · [Registry](#publishing-previews-and-configuring-a-registry) |
 
 ## Write your first command
@@ -145,7 +145,7 @@ defineWidget("overview", {
 
 The synchronous handler receives the raw record or `null`, `size` (`small` or `medium`) and the plugin’s toggle, select and number preferences. Return plain text, progress from 0 to 1, or rows with unique IDs and titles. When `context.page` is present, return up to `page.limit` rows starting at `page.offset` in stable order and set `hasMore` when another page exists. Beam scrolls rows and loads more near the bottom. For older hosts, omit new fields and limit rows to three for Small and five for Medium. An optional `summary` appears in the header. Row `open` and footer `primary` and `secondary` links use a label, an enabled command ID from the same plugin and an optional argument accepted by that command.
 
-With both `storage` and `notes:folder`, use `storageKey: "beam:notes-index"` to read the authorized notebook’s title index. Parse the JSON record as `NoteWidgetIndex`. It contains `connected`, `watching` and `items`. Each readable item includes an opaque `id`, filename stem `title`, `modified` time in Unix milliseconds and `pinned` state from the presence of `pin-<id>` in plugin storage. The index excludes paths, tags, content and drafts. Handle an unconnected notebook and a `null` record on older hosts. Use `refreshAt` for periodic updates when watching is unavailable. This record is read-only.
+With `storage` and `workspace:read`, a widget may declare `"source": {"kind":"workspace","flags":["starred"]}` instead of a storage key. Parse its read-only record as `WorkspaceWidgetIndex`. It contains `connected`, `watching` and `items`. Each entry has an opaque ID, filename stem, modification time in milliseconds and the matching declared flags. Paths, bodies, tags and drafts stay private. Render an empty state when disconnected and use `refreshAt` if watching is unavailable.
 
 For a plugin-owned storage record, set a row’s `complete` to `{ label: "Complete" }` with optional `confirm` text. Implement `complete(context, rowId)` to return a replacement string for the same key. Revalidate the row and preserve other data. Beam rejects stale writes. Handle `agent_data_change` in open commands to reload saved data while preserving unsaved edits.
 
@@ -202,7 +202,8 @@ Declare only what you need. The host rejects undeclared calls.
 | Permission | Host capability |
 | --- | --- |
 | `storage` | Per-plugin key/value storage in `beam.sqlite` (`plugin_kv`) |
-| `notes:folder` | Request a folder and work with its Markdown files through `ctx.notes` |
+| `workspace:read` | Choose a folder, list and read files matching the declared extensions |
+| `workspace:write` | Create, edit, rename, move and trash files within the read grant |
 | `files:pick` | Native file picker; copies into `plugin-data/<id>/files/` |
 | `files:open` | Open or reveal managed files and show image thumbnails in grids |
 | `reminders` | Schedule desktop alerts for saved items. Requires `storage`. |
@@ -398,7 +399,19 @@ For a writing surface, set `editor: true` and `layout: "document"` on a form. Us
 
 When `ctx.capabilities.includes("markdownPreview")`, set `markdownPreview: true` on the same Markdown document form to render its first textarea in place. Keep the same `navigationKey`, fields and save action. Switch the toolbar action to Edit. Set `canGoBack: true` and handle `pop` by returning to editing the same draft. Beam keeps the editor mounted and skips the discard prompt for this transition. For earlier hosts, use a Markdown detail view. In the editable Markdown body, Tab inserts a tab or indents the selected lines and Shift+Tab outdents them.
 
-Plugins with the `notes:folder` permission show a **Notes folder** section in Settings. Users can choose, change or disconnect the folder there without deleting files.
+### Plugin sidebars
+
+Set `view.sidebar` on an inline or detached view. A sidebar can display virtual data without filesystem access. Beam remembers its width, collapsed state and expanded items by plugin and sidebar ID. Narrow views use an overlay. The right-hand Beam AI panel has its own controls.
+
+```ts
+const sidebar: Sidebar = {
+  id: "navigation", title: "Browse", search: "",
+  actions: [{ id: "add", label: "Add", prompt: "Name" }],
+  sections: [{ id: "recent", kind: "list", items: [{ id: "a", title: "First" }] }],
+};
+```
+
+Use `kind: "tree"` for nested `children`. Supply unique item IDs. Items can include an icon, badge, document ID, context actions, `draggable` and `dropTarget`. Set `selected` to highlight an item. A `chooseTarget` item action presents available destinations. Set `rootLabel` to include a top-level choice with an empty string value. Handle `sidebar_select`, `sidebar_expand`, `sidebar_search`, `sidebar_action` and `sidebar_drop` in the command. A prompt or chosen target arrives as the action value. Root drops omit the target ID. Validate event IDs before applying changes. Reuse immutable sidebar objects between renders so typing can skip transferring the model. Limits are 128 sections, 20,000 total items, 64 levels and 32 actions per menu.
 
 ## Detachable editors
 
@@ -416,8 +429,9 @@ To use `standaloneWindow`, declare a top-level presentation in your manifest. Bo
 ```
 
 - Check `ctx.capabilities.includes("standaloneWindow")` before returning `tab: { title, documentId, dirty }` on an inline editor. Omit the document ID for unsaved drafts. Omit tab metadata on inline search views. Once the window exists, Beam automatically routes eligible editors to it.
-- For a folder-backed Markdown editor, declare `notes:folder` and check for the `notebookExplorer` capability. Set `tab.notebook` to the token returned by `ctx.notes.search()` on the source and all its document tabs. Use `notebook + "/" + item.id` as the saved document ID. On a sidebar click, the open command receives that ID in `ctx.documentId`. A sidebar **New Note** sends the new command a JSON string in `ctx.argument` containing `{ notebook, folder }`. Validate both against current search results. The root folder is the empty string. Ordinary new tabs receive no argument. Use unfiltered `ctx.notes.search()` in tabs to share the window index. Explicit refreshes and other searches go directly to the notes service.
+- Set `tab.workspace` to the opaque token returned by `ctx.workspace.list()` to share index reads across tabs. Choose a stable `documentId` yourself. A sidebar item can reference it to show unsaved changes. Pass a plugin-defined string to `ctx.tabs.create(argument)` to initialize a new tab. The plugin validates and interprets `ctx.argument`.
 
+- Set `previewTab: true` and `documentId` on a sidebar leaf to let a detached editor open it directly with the open-tab command. One click previews the document. Double-clicking the row or tab, editing the document or explicitly calling `ctx.tabs.open(id)` keeps it open. The next file replaces a clean preview. Inline views and other selectable items still receive `sidebar_select`.
 - To open a document in its own window from the first visit, set `tab.openInWindow: true` on an inline editor form or detail view. Use the same document ID for editing and reading. Beam keeps the launcher list visible while it checkpoints the document and opens the window. If the transfer fails, Beam shows the document inline with the error. Older hosts ignore this flag and offer **Pop Out**. When a launcher side conversation is mounted, Beam preserves it and sends the source command an action with ID `transferred` after a successful handoff. Return to the list without deleting the transferred draft or its recovery copy.
 - Implement `exportState(state)` with a JSON-serializable draft and revision. Implement `restoreState(snapshot, ctx)` to recreate the state and check current permissions. Keep serialized transfers under 4 MiB including the enclosing JSON. Skip transient indexes, credentials and handles. Beam waits for queued edits and restores the cursor separately.
 - In `ctx.presentation === "tab"`, keep tab metadata on every view, including nested ones. The new command starts a blank document. The open command receives `ctx.documentId` for an existing document. The same open command runs in `"picker"` mode to search and display results. Use `ctx.openDocuments` to mark open IDs and `await ctx.tabs.open(id)` to activate a document. Active tabs may also request `ctx.tabs.create()` or `ctx.tabs.close()`.
@@ -437,7 +451,7 @@ Build [Reader](https://github.com/x21labs/beam-plugins/blob/main/examples/reader
 - **calendarAgenda** — Set `CalendarView.agenda` to group events from the selected date onward. Enable `showCounts` for blue dots that distinguish days with 1–2, 3–5 or 6+ events and show the exact total on hover or keyboard navigation. Send all dated events for markers. Use the same `filter` and segmented `controls` as list views. Handle `date_change`, `filter_change` and `control_change`.
 - **batchActions** — On list and calendar views, supply `batchActions` with action IDs, labels, and optional shortcuts. The host sends an `action` event with `itemIds` in displayed order for multi-selection. Set an action’s optional `completed` boolean to target only matching rows. Use `{count}` in labels or confirmation text. Destructive batch actions require a confirmation. Supply `batchNote` on rows to flag consequences. Check `confirmed` and validate every target before saving.
 - **draftRecovery** — With storage permission, supply `recovery: { key, value }` on each dirty editor view, including previews. Use a stable `draft:` key with a unique suffix and a serialized value under 2 MiB. Carry the key in transfer snapshots. The host debounces storage writes for 500 ms and flushes before transfers and on quit. Use `ctx.storage.list()` and `getJson` to find inactive drafts. Check the source identity and revision before saving. Call `ctx.storage.remove(key)` after successful saves, undoing all edits or intentional discard. A confirmed host discard removes the copy and sends `draft_discard` before leaving. Sensitive sessions and masked inputs cannot supply recovery data.
-- **passwordGenerator** — Set `generator: true` on a masked text field in a sensitive session. The host holds the chosen password until form submission. Clipboard permission enables temporary copies.
+- **passwordGenerator** — Set `generator: { length: 20, groups: ["Uppercase", "Lowercase", "Numbers", "Symbols"], excludeSimilar: false }` on a masked text field in a sensitive session. The host holds the chosen password until form submission. Clipboard permission enables temporary copies.
 - **screenColor** — Add `pickColor: { id, label, keybinding, launchCommand }` to one ordinary text field. Include the action in the form’s actions for keyboard access. Set the optional `launchCommand` only for a dedicated picker command. Selection sends an action with the matching ID and a `#RRGGBB` payload. Cancellation sends nothing. The plugin chooses how to display the value and whether to copy it.
 
 Workspace views use manifest API v1. Every new view requires a title. The [SDK types](../packages/plugin-sdk/src/schema.ts) define the complete payloads.
@@ -475,20 +489,16 @@ Pass an AbortSignal as `signal` and receive incremental text through `onChunk`. 
 For static domains, users can save a bearer token in Settings. Set `authenticated: true` to have Beam send it to that domain. The worker has no credential lookup method. For OAuth, declare `oauth` with `domain`, `authorizeUrl`, `tokenUrl`, `clientId` and a string array of `scopes`. Both endpoints must use declared domains and have no query or fragment. The client must support authorization code with PKCE and a loopback redirect at `http://127.0.0.1:<dynamic-port>/callback`. Only the access token is saved. Disconnect and sign in again after expiry.
 
 
-### Searchable libraries and note editing
+### Searchable libraries and workspace files
 
 - Set `split: true` on a list. Handle `selection_change` by returning `preview: { itemId, detail }`. The host only shows a preview for the current item. Keep a full view or edit action available for narrow windows. Use `libraryFilter` for groups and pins and `matchesQuery` for local search.
 - Forms can supply `editor: true` for ⌘S or Ctrl+S, a `notice`, and a `toolbar` of actions. Set `dirty` while there are unsaved edits to confirm before Back sends `pop`.
-- Declare `notes:folder`. Call `ctx.notes.search(query, true)` to scan or refresh. A null response means no grant. Offer a button that calls `ctx.notes.choose()`, then search again. Reuse the index with `search(query)` while typing. Refresh on `notes_change` and offer a manual refresh if `watching` is false.
-- Use `read(id)` to obtain a body and revision. Pass that revision to `save(id, revision, body)`, `rename(id, revision, title)` or `trash(id, revision)`. Retain drafts on error and confirm destructive actions. Use `create(results.notebook, folder, title, body)` with a folder from the latest results. Use `open(id)` for an external editor or `open(id, true)` to reveal the file.
-
-Search items include `tags` and an optional `metadataError`. The results also include all available tags for suggestions. Search terms beginning with `#` match tags. Use `readDocument(id)` for a Markdown body, original YAML header, tags and revision. Use `createDocument(input, header?)` or `updateDocument(id, revision, input)` with `{ notebook, folder, title, body, tags }`. Both return the resulting file ID. Retain the extension in the title when updating. Pass the header when copying a document to keep unrelated YAML. Use `createFolder(notebook, parent, name)` to create a single child under an existing relative folder and refresh before using its returned path. The empty parent string denotes the root.
-
-Use a form field such as `{ kind: "tags", id: "labels", label: "Labels", value: "one,two,", suggestions: ["three"] }`. Each comma completes a chip. Use `parseTags(value)` to include any pending input on save. Document destinations and tag inputs support `autoFocus`. Detail views can set `metadataStyle: "inline"` for compact, wrapping metadata.
-
-On hosts advertising `notebookExplorer`, readable search items include a file `revision`. Call `ctx.notes.moveDocument(notebook, id, revision, folder)` to move a saved file to an existing folder and receive its new ID. Beam checks the revision and rejects name collisions. Handle `agent_data_change.documents` to follow moved files and merge saved changes into each draft. Keep the recovery key stable. The host transfers pins when the path changes.
-
-Keep note search inside the plugin. A command can use `ctx.argument` as the initial query for `ctx.notes.search`. Connecting a folder grants the plugin access to its Markdown files. Beam’s file search follows the user’s Search Scope independently.
+- Declare `"permissions": ["workspace:read", "workspace:write"]` and `"workspace": {"extensions":["txt","json"]}` in the manifest. Omit write permission for read-only tools. Declare 1–64 unique lowercase alphanumeric extensions without dots. Use `["*"]` for all file types only if needed. Beam displays the requested scope when choosing a folder. Changing the scope requires a new grant.
+- Use `await ctx.workspace.choose()` to request access. Settings can reconnect or disconnect the folder. `status()` returns a workspace token or null. `list()` and `search(query, refresh)` return relative paths and opaque IDs. Listen for `workspace_change` to refresh. The launcher’s search scope is independent.
+- Use `readText(id)` or `readBytes(id)` to obtain a body or Uint8Array and a revision. Pass that revision to `writeText(id, revision, text)` or `writeBytes(id, revision, bytes)`. Content transfers are limited to 8 MiB. Larger files support listing and organization.
+- Call `createFolder(workspace, parent, name)` or `createFile({workspace, folder, name, content})` with an existing relative directory. The root is the empty string. Use `move(id, revision, {workspace, folder})`, `rename(id, revision, name)`, `trash(id, revision)` and `reveal(id)` for file actions. Moving and renaming return a new ID. Reconcile open drafts using `agent_data_change.documents`.
+- With storage permission, use `ctx.workspace.flags.set(id, name, enabled)`, `get(id, name)` and `list(name)`. Flags follow Beam-managed moves. Reviewed storage changes can use `workspaceFlagKey(id, name)` and the string `"1"` or null.
+- Structured Markdown uses `ctx.workspace.markdown.read(id)`, `create(input, header)`, `update(id, revision, input)` and `open(id)`. The index searches Markdown bodies and YAML tags up to 256 KiB. Other file types support filename search. The editor owns recovery state and conflict handling.
 
 ### List controls and form outputs
 
@@ -506,7 +516,7 @@ A form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336
 
 ## Declaring agent tools
 
-Beam adds **Beam AI** and **⌘J / Ctrl+J** to plugin views that declare tools, including detached editors. The host owns the side chat, model connection, approvals and history. Picker views are excluded. No extra command or keyboard handler is needed.
+Beam adds **Beam AI** and **⌘J / Ctrl+J** to plugin views that declare tools, including detached editors. The host owns the side chat, model connection, approvals and history. All tabs in one editor window share a single conversation. Picker views are excluded. No extra command or keyboard handler is needed.
 
 The chat composer discovers plugins and actions through `tools/list`. Give each tool an optional `title` for the inline mention and `aliases` for additional search terms. The SDK emits the title and `_meta["beam.x21labs.com/aliases"]`. Beam falls back to the tool name and keeps the original MCP identifier for execution. Tool discovery does not execute actions.
 
@@ -537,7 +547,7 @@ export const tools = {
 
 The worker starts in a separate instance for tool calls. Avoid module-level side effects. Beam uses an internal MessagePort for MCP discovery and calls. Supported fields are strings, booleans and string arrays. Declare `search` for limited metadata, `private` for contents, `write` for edits and `destructive` for removals. Never return private text as search metadata.
 
-Read only the data needed for each call through `ctx.get` or scoped `ctx.notes`. For a storage edit, return `{ data, change: { label, detail, effect: { kind: "storage", key, before, after } } }`. Use the exact value read from storage for `before` and a string or null for `after`. Show every affected item in the review. Include `changeType` and `affectedIds` to reveal created rows and highlight changes. Single-record storage deletions with `changeType: "delete"` and one affected ID can share a deletion checklist for the same tool and storage key. The host handles approval and rejects stale edits. Keep tool descriptions and input schemas free of user data because they are sent during model requests.
+Read only the data needed for each call through `ctx.get` or scoped `ctx.workspace(request)`. Accessing workspace files from a tool requires a Markdown-only grant. Workspace operations cover Markdown searches, document reads and reviewed Markdown or folder changes. Command-only binary operations are unavailable to tool workers. For a storage edit, return `{ data, change: { label, detail, effect: { kind: "storage", key, before, after } } }`. Use the exact value read from storage for `before` and a string or null for `after`. Show every affected item in the review. Include `changeType` and `affectedIds` to reveal created rows and highlight changes. Single-record storage deletions with `changeType: "delete"` and one affected ID can share a deletion checklist for the same tool and storage key. The host handles approval and rejects stale edits. Keep tool descriptions and input schemas free of user data because they are sent during model requests.
 
 ### Presenting a proposed change
 

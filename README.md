@@ -129,6 +129,10 @@ On Windows, Beam finds registered apps across local drives. If an app is missing
 
 Browse the [plugin directory](https://beam.x21labs.com/plugins) or open **Settings → Plugins → Registry**. Search commands and aliases and review new access before updating. A red dot beside **Plugins** in Settings means an installed plugin has an update. Use **Check for Updates** to refresh immediately.
 
+Plugins can provide their own sidebars and request access to a [workspace folder](docs/plugins.md#workspace-folders). Review the file types and access level before choosing a folder.
+
+In [supported editors](docs/plugins.md#edit-in-a-separate-window), click a file to preview it or double-click to keep its tab open. Your Beam AI chat stays with the window as you switch files.
+
 Beam matches saved plugin commands locally. You can give them aliases and pin them to Favorites without enabling live search.
 
 See [Plugins and commands](docs/plugins.md) for local installs, aliases, editor windows and troubleshooting. To build your own, follow [Build your first plugin](docs/build-a-plugin.md).

@@ -11,7 +11,7 @@ test("tool time shows whole seconds, minutes and hours", () => {
   assert.equal(formatElapsed(3_661_000), "1:01:01");
 });
 
-const search = { kind: "tool", name: "Todo · Search tasks", state: "success", input: "", output: "Read tasks" };
+const search = { kind: "tool", name: "Fixture · Search tasks", state: "success", input: "", output: "Read tasks" };
 const thought = { kind: "thinking", text: "Checking dates", active: false };
 
 test("the live Thinking disclosure replaces both the progress line and loading footer", () => {
@@ -75,7 +75,7 @@ test("repeated calls keep their count and share a single visible result and thin
 
 test("different results and failures stay inspectable, even across intervening tools", () => {
   const failure = { ...search, state: "error", output: "Could not read" };
-  const other = { ...search, name: "Quick Notes · Search notes" };
+  const other = { ...search, name: "Example · Search records" };
   const pending = { ...search, state: "pending", output: undefined };
   const second = { ...search, input: "Work", output: "Read work tasks" };
   const [tasks, notes] = groupActivity([search, other, failure, pending, second]);

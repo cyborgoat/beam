@@ -236,9 +236,13 @@ Confirm reset before enabling and restoring settings and aliases. Keep data and 
 
 **Pop Out** moves a supported editor into a standard window. Keep the native title bar and place the horizontal tab strip, new tab button and document picker above the content. Label unnamed drafts **Untitled** and number additional unnamed drafts. A dot marks unsaved changes. Keep inactive editors mounted and restore focus, selection and scroll when switching. The standalone editor fills its window without a launcher resize grip.
 
+Plugin sidebars appear on the left and dock when the center view has room. Otherwise the sidebar opens over the content. Keep the right-hand Beam AI panel independent. One editor window shares the same chat across all document tabs, including drafts and running replies. Preserve sidebar width, expansion and collapse state by plugin and sidebar.
+
+When a sidebar supports temporary tabs, a single click opens a file with an italic tab label. Switching to another file replaces the preview. Double-clicking the file or its tab keeps it open. Protect the first edit immediately, even before the worker confirms it.
+
 For Markdown documents, keep the title, metadata, status and footer in place when switching between Edit and Preview. Center a spinner in the body while the Markdown renderer loads. Use the same body bounds and base typography for both modes. Give the document 94% of the space left after sidebars, with at least 16 px of padding on each side. Preserve the editor selection and scroll each mode independently.
 
-Folder-backed editors can show a resizable **Files** sidebar. Put groups before files at every level. A click opens or focuses a tab. Right-clicking a file offers Open, Move to, Reveal in Folder and Open in Default Editor. Right-click a group or empty space to create a note or group there. Drop files onto a group or back onto the header for the root. Keep the sidebar toggle visible when Beam AI needs the space. Let the user reopen the tree over the document. Keep Beam AI at the right edge of the toolbar and the window lock at the right edge of the footer.
+Let the plugin define section order, labels, search results, context actions and drop behavior. Keep the sidebar toggle visible when Beam AI needs the space. Keep Beam AI at the right edge of the toolbar and the window lock at the right edge of the footer.
 
 Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to create, S to save, W to close the active tab and 1–9 to select a tab. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs on both platforms. Escape dismisses the picker or nested view. Closing the last tab closes the window. Save, Discard and Cancel resolve pending edits before a tab, window or Beam itself closes. Confirmation dialogs focus the primary action. Enter confirms and Esc cancels. For editable documents the default is Save. Tab to another button to use it instead.
 
@@ -262,7 +266,7 @@ Show one **Beam AI** launcher command with the default alias `ai`. Keep “Quick
 
 Toggle the panel with ⌘J / Ctrl+J in tool-enabled views, including detached editors. The toolbar and Actions menu open or focus the chat. The top-right × collapses it. Esc in chat dismisses local menus first, then returns focus to the plugin. Keep the panel open through plugin navigation until the user collapses it or exits the plugin.
 
-Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 360 px). Support drag and arrows. Preserve original plugin height. Collapsing restores plugin focus while requests continue.
+Make space on the right and grow to at least 700 px tall where possible. Overlay on narrow screens and respect reduced motion. Remember divider width (300–520 px, default 320 px). Support drag and arrows. Preserve original plugin height. Collapsing restores plugin focus while requests continue.
 
 Place **New Chat** and **Chat History** in the top bar. In inline chats, show **↗ Open in Separate Window** before **…**. Disable it while a reply is running. Anchor the history popover to its own button. Keep **Open in Separate Window** (when available) and **Beam AI Settings** under **…**. [Beam AI](ai-chat.md) defaults on. Installing a plugin with tools enables tool calls unless the user turned them off.
 

@@ -127,11 +127,11 @@ In a plugin with AI tools, select **Beam AI** in the toolbar or Actions menu, or
 
 To transfer the conversation and draft, finish or stop the reply and select **↗ Open in Separate Window**. **Chat History** in the top bar shows recent and archived chats for the current profile. A chat’s menu lets you rename, archive, restore or confirm local deletion. Each chat retains its unsent draft during the session.
 
-Drag the divider or focus it and use the left and right arrow keys. Double-click the divider to reset to 360 px. Beam remembers the width and fits it to the available space.
+Drag the divider or focus it and use the left and right arrow keys. Double-click the divider to reset to 320 px. Beam remembers the width and fits it to the available space.
 
 Press **Esc** in the composer to return focus to the plugin. **Esc** and **Back** keep the panel open as you navigate within the plugin. Select **Beam AI** to focus the chat again.
 
-To collapse the panel, press **⌘J** on macOS or **Ctrl+J** on Windows, or click **×** at the top right. Reopen it to continue, including any unsent draft. Each editor tab has its own chat. Leaving the plugin or closing its tab ends the session and discards unsent text. Find sent messages in **Beam AI** history under the same profile.
+To collapse the panel, press **⌘J** on macOS or **Ctrl+J** on Windows, or click **×** at the top right. Reopen it to continue, including any unsent draft. All document tabs in one editor window share a chat. Opening a file, switching tabs or closing an individual tab keeps the conversation, draft and any running reply intact. The launcher has its own chat. Closing the editor window or leaving the launcher plugin ends that session and discards its unsent text. Find sent messages in **Beam AI** history under the same profile.
 
 ## Undo a change
 

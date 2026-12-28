@@ -1,15 +1,13 @@
 /** Declarative desktop cards. A widget has no command RPC channel. */
-export interface WidgetSpec {
+export type WidgetSpec = {
   id: string;
   title: string;
   description: string;
-  /** A plugin-owned record, or "beam:notes-index" for read-only NoteWidgetIndex JSON with notes:folder. */
-  storageKey: string;
-}
-export interface NoteWidgetIndex {
+} & ({storageKey:string;source?:never} | {source:{kind:"workspace"; flags:string[]};storageKey?:never});
+export interface WorkspaceWidgetIndex {
   connected: boolean;
   watching: boolean;
-  items: { id: string; title: string; modified: number; pinned: boolean }[];
+  items: { id: string; title: string; modified: number; flags: string[] }[];
 }
 export interface WidgetLink {
   label: string;

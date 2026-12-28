@@ -14,7 +14,7 @@ import type {
 import { commands, type PluginBundle, type PluginPermission } from "../bindings";
 import { errorMessage } from "../preferences-client";
 
-import type { NotebookIndex } from "./notebook";
+import type { WorkspaceIndex } from "./workspace";
 import { SandboxWorker } from "./sandbox";
 
 export interface TabMount {
@@ -22,7 +22,7 @@ export interface TabMount {
   revision: number;
   documentId?: string;
   openDocuments?: string[];
-  index?: NotebookIndex;
+  index?: WorkspaceIndex;
   snapshot?: string;
   onAction: (action: "tabs.open" | "tabs.create" | "tabs.close", documentId?: string) => void;
 }
@@ -41,7 +41,7 @@ export interface PluginSessionCallbacks {
 // API v1 features shared by every command. Only the remaining capabilities
 // depend on the current surface, plugin metadata or privileged host services.
 const standardCapabilities = [
-  "icons", "markdown", "code", "detailStatus", "split", "editor", "notes", "noteMetadata", "tags",
+  "icons", "markdown", "code", "detailStatus", "split", "editor", "sidebar", "tags",
   "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs",
   "trackSelection", "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus",
   "timeFields", "choiceFields", "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",
@@ -69,6 +69,7 @@ export class PluginSession {
   private checkpointId = 0;
   private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
   private latest?: PluginView;
+  get sidebar() { return this.latest?.sidebar; }
   private worker: SandboxWorker | null = null;
   private bundle: PluginBundle | null = null;
   private disposed = false;
@@ -131,8 +132,8 @@ export class PluginSession {
 
       // Subscribe before mount can take its initial snapshot. A change before
       // mount is included in that read. Later events queue behind it in the SDK.
-      const notes = this.permissions.has("notes:folder");
-      if (!this.settings && (bundle.tools || bundle.has_widgets || notes)) {
+      const workspace = this.permissions.has("workspace:read");
+      if (!this.settings && (bundle.tools || bundle.has_widgets || workspace)) {
         const receive = (change: DataChange) => {
           const documents = mergeDocuments(this.pendingDocuments?.documents, change.documents);
           const eventId = this.dispatch({ type: "agent_data_change", documents,
@@ -141,10 +142,10 @@ export class PluginSession {
           this.pendingDocuments = { documents, eventId };
           this.callbacks.onDataChange?.(change, eventId);
         };
-        const changed = () => this.dispatch({ type: "notes_change" });
-        this.changes = notes && this.tab?.index
+        const changed = () => this.dispatch({ type: "workspace_change" });
+        this.changes = workspace && this.tab?.index
           ? this.tab.index.watch(receive, changed)
-          : watchChanges(this.pluginId, bundle.revision, receive, notes ? changed : undefined);
+          : watchChanges(this.pluginId, bundle.revision, receive, workspace ? changed : undefined);
         await this.changes.ready;
         if (this.disposed || request !== this.request) return;
       }
@@ -178,7 +179,7 @@ export class PluginSession {
   dispatch(event: PluginEvent): number | undefined {
     // The SDK serializes events behind mount. Don't lose a commit that lands
     // after the initial storage read but before the worker's first render.
-    if (!this.rendered && !(this.mounted && ["agent_data_change", "notes_change", "preferences_change"].includes(event.type))) return undefined;
+    if (!this.rendered && !(this.mounted && ["agent_data_change", "workspace_change", "preferences_change"].includes(event.type))) return undefined;
     const eventId = ++this.eventId;
     // Repeated typing must not keep a wedged worker alive indefinitely.
     if (this.rendered && !this.cancelAction) this.awaitAction();
@@ -362,7 +363,7 @@ export class PluginSession {
         snapshot: this.tab?.snapshot,
         capabilities: [
           ...standardCapabilities,
-          ...(this.permissions.has("notes:folder") ? ["notebookExplorer"] : []),
+          ...(this.permissions.has("workspace:read") ? ["workspace"] : []),
           ...(this.broker ? ["agent"] : []),
           ...(!this.tab && !this.settings ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
           ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : []),
@@ -395,6 +396,7 @@ export class PluginSession {
       }
       if (!this.rendered && this.eventId > this.lastResponse) this.awaitAction();
       this.rendered = true;
+      if (message.reuseSidebar === true) message.view.sidebar = this.latest?.sidebar;
       this.latest = message.view;
       if (this.tab) this.tab.snapshot = undefined;
       this.cancelStartup?.();
@@ -448,7 +450,7 @@ export class PluginSession {
       if (this.cancelAction && rpcTimeoutMs(method) > rpcTimeoutMs()) {
         this.awaitAction(method);
       }
-      if (!this.rendered && !this.extendedForPicker && (method === "files.pick" || method === "notes.choose")) {
+      if (!this.rendered && !this.extendedForPicker && (method === "files.pick" || method === "workspace.choose")) {
         // A single extension per mount keeps repeated requests bounded.
         this.extendedForPicker = true;
         this.awaitStartup(rpcTimeoutMs(method) + 5_000, t("Plugin did not finish choosing files."));
@@ -488,18 +490,20 @@ export class PluginSession {
           }
           break;
         }
-        case "notes.choose":
-          result = !!(await commands.notesFolder(this.pluginId, "choose"));
+        case "workspace.choose":
+          result = !!(await commands.workspaceFolder(this.pluginId, "choose"));
           break;
-        case "notes.request": {
+        case "workspace.request": {
           const request = JSON.parse(String(args.request));
+          const reading = ["search", "read_bytes", "read_document", "open"].includes(request.kind);
+          if (!reading && !this.permissions.has("workspace:write")) throw Error("Missing workspace:write permission.");
           const index = this.tab?.index;
           if (index && request.kind === "search" && request.query === "" && !request.refresh) {
             result = await index.read();
             break;
           }
-          const response = commands.pluginNotes(this.pluginId, revision, request);
-          const writing = !["search", "read", "read_document", "open"].includes(request.kind);
+          const response = commands.pluginWorkspace(this.pluginId, revision, request);
+          const writing = !reading;
           result = await (writing ? this.trackWrite(response) : response);
           if (writing || request.refresh) index?.invalidate();
           break;
@@ -561,7 +565,7 @@ export class PluginSession {
         case "tabs.create":
         case "tabs.close":
           if (!this.tab || !this.rendered) throw new Error(t("No active tabbed window."));
-          this.tab.onAction(method, method === "tabs.open" ? String(args.documentId) : undefined);
+          this.tab.onAction(method, method === "tabs.open" ? String(args.documentId) : method === "tabs.create" ? String(args.argument) : undefined);
           break;
         case "nav.pop":
           if (this.worker === worker) this.callbacks.onPop();

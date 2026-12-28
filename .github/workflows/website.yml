@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       revision: ${{ steps.plugins.outputs.commit }}
+      compatible: ${{ steps.sdk.outputs.compatible }}
     steps:
       - uses: actions/checkout@v6
         id: plugins
@@ -47,9 +48,20 @@ jobs:
         with:
           node-version: '24'
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-      - run: pnpm build
+      # Deployment reads a separate checkout. Wait for its SDK upgrade before staging archives.
+      - id: sdk
+        run: |
+          node --input-type=module -e 'import * as sdk from "@x21labs/beam-plugin-sdk"; console.log("compatible=" + (typeof sdk.workspaceApi === "function"))' >> "$GITHUB_OUTPUT"
+      - name: Wait for the published workspace SDK
+        if: steps.sdk.outputs.compatible != 'true'
+        run: echo "Catalog deployment is paused until the plugin checkout pins the workspace SDK." >> "$GITHUB_STEP_SUMMARY"
+      - name: Test and package the catalog
+        if: steps.sdk.outputs.compatible == 'true'
+        run: |
+          pnpm test
+          pnpm build
       - uses: actions/upload-artifact@v7
+        if: steps.sdk.outputs.compatible == 'true'
         with:
           name: plugin-archives
           path: |
@@ -60,6 +72,7 @@ jobs:
 
   deploy:
     needs: packages
+    if: needs.packages.outputs.compatible == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

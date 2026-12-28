@@ -62,8 +62,8 @@ test("agenda, sampler, generator and recovery are opt-in and type checked", () =
   assert.ok(!render({ ...form, recovery, fields: [{ ...field, masked: true }] }));
   assert.ok(render({ ...form, fields: [{ ...field, pickColor: { id: "pick", label: "Pick" } }] }));
   assert.ok(!render({ ...form, fields: [{ ...field, pickColor: true }] }));
-  assert.ok(render({ ...form, sensitiveSession: true, fields: [{ ...field, masked: true, generator: true }] }));
-  assert.ok(!render({ ...form, fields: [{ ...field, generator: true }] }));
+  assert.ok(render({ ...form, sensitiveSession: true, fields: [{ ...field, masked: true, generator: {length:20,groups:["Numbers"],excludeSimilar:false} }] }));
+  assert.ok(!render({ ...form, fields: [{ ...field, generator: {length:20,groups:["Numbers"],excludeSimilar:false} }] }));
   const calendar = { kind: "calendar", title: "Schedule", date: "2026-12-23", events: [] };
   assert.ok(render({ ...calendar, agenda: true, showCounts: true }));
   assert.ok(!render({ ...calendar, showCounts: 1 }));
@@ -208,9 +208,9 @@ test("tab metadata and state transfer messages are bounded and typed", () => {
   assert.ok(render({ ...view, tab }));
   assert.ok(render({ ...view, toolbar: [{ id: "edit", label: "Edit" }] }));
   assert.equal(render({ ...view, toolbar: [{ label: "Edit" }] }), false);
-  assert.equal(render({ ...view, tab: { ...tab, notebook: "book" } }), true);
-  assert.equal(render({ ...view, tab: { ...tab, notebook: "" } }), false);
-  assert.equal(render({ ...view, tab: { ...tab, notebook: 1 } }), false);
+  assert.equal(render({ ...view, tab: { ...tab, workspace: "book" } }), true);
+  assert.equal(render({ ...view, tab: { ...tab, workspace: "" } }), false);
+  assert.equal(render({ ...view, tab: { ...tab, workspace: 1 } }), false);
   const auto = { ...tab, openInWindow: true };
   const editor = { kind: "form", title: "Fixture", editor: true, layout: "document", tab: auto,
     markdownDocument: true, submitLabel: "Save", submitActionId: "save", fields: [] };
@@ -327,4 +327,63 @@ test("form footer references a labeled action and an optional distinct icon acti
     assert.ok(!render({ ...form, footerActionIds }));
   }
   assert.ok(!render({ ...form, actions: [...form.actions, form.actions[0]] }));
+});
+
+test("sidebars accept virtual data and reject ambiguous or unbounded trees", () => {
+  const render = sidebar => validMessage({type:"render",view:{kind:"detail",title:"Fixture",metadata:[],body:"",sidebar}});
+  const item = {id:"a",title:"Example"};
+  const tree = {id:"tree",kind:"tree",items:[{id:"group",title:"Group",children:[item]}]};
+  const sidebar = {id:"navigation",title:"Browse",sections:[tree]};
+  assert.ok(render(sidebar));
+  const withRow = row => render({...sidebar,sections:[{...tree,items:[row]}]});
+  const preview = {...item,documentId:"doc",previewTab:true};
+  assert.ok(withRow(preview));
+  assert.ok(!withRow({...item,previewTab:true}));
+  assert.ok(!withRow({...preview,children:[]}));
+  assert.ok(!withRow({...preview,previewTab:"yes"}));
+  assert.ok(render({...sidebar,search:"",sections:[{id:"list",kind:"list",items:[item]}]}));
+  assert.ok(!render({...sidebar,sections:[tree,tree]}));
+  assert.ok(!render({...sidebar,actions:[{id:"",label:"Missing ID"}]}));
+  assert.ok(!render({...sidebar,sections:[{...tree,kind:"list"}]}));
+  let child = item;
+  for (let i=0;i<65;i++) child={id:String(i),title:"Nested",children:[child]};
+  assert.ok(!render({...sidebar,sections:[{...tree,items:[child]}]}));
+  assert.throws(()=>validateRpc("workspace.request",{request:"{}"},new Set()),/permission/);
+});
+
+test("workspace text and binary helpers serialize exact bytes and enforce bounds", async () => {
+  const {workspaceApi} = await import("./src/workspace.ts");
+  let saved;
+  const api=workspaceApi(async()=>true,async request=>{
+    const data=JSON.parse(request);
+    if(data.kind==="read_bytes") return JSON.stringify({content:saved,revision:"r"});
+    saved=data.content;
+    return JSON.stringify("id");
+  },{});
+  const raw=Uint8Array.of(0,128,255);
+  await api.writeBytes("id","rev",raw);
+  assert.deepEqual((await api.readBytes("id")).bytes,raw);
+  await assert.rejects(api.readText("id"));
+  await api.writeText("id","rev","\uFEFFa\r\nλ");
+  assert.equal((await api.readText("id")).body,"\uFEFFa\r\nλ");
+  assert.throws(()=>api.writeBytes("id","r",new Uint8Array(8*1024*1024+1)),/8 MiB/);
+});
+
+test("workspace flags apply only to the active folder", async () => {
+  const { workspaceApi } = await import("./src/workspace.ts");
+  let listing = { items: [{ id: "a" }] };
+  const data = new Map([["flag:other:star", "1"]]);
+  const api = workspaceApi(async () => true, async () => JSON.stringify(listing), {
+    set: (key, value) => data.set(key, value),
+    get: key => data.get(key) ?? null,
+    list: () => [...data.keys()],
+    remove: key => data.delete(key),
+  });
+  await api.flags.set("a", "star", true);
+  assert.ok(await api.flags.get("a", "star"));
+  assert.deepEqual(await api.flags.list("star"), ["a"]);
+  await assert.rejects(api.flags.get("other", "star"), /unavailable/);
+  listing = null;
+  await assert.rejects(api.flags.set("a", "star", false), /unavailable/);
+  assert.deepEqual(await api.flags.list("star"), []);
 });

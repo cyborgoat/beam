@@ -45,7 +45,14 @@ The [npm package](https://www.npmjs.com/package/@x21labs/beam-plugin-sdk) trusts
 
 To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk build` and `npm pack --dry-run ./packages/plugin-sdk/dist`. The workspace package stays private. Only the generated directory is published. Plugin authors update their exact SDK dependency explicitly.
 
+For a breaking SDK change, verify consumers against the built SDK before releasing. In a separate plugin checkout run `pnpm verify:candidate <path-to-sdk-dist>`. After npm publication, sync the plugin pins and lockfiles, compare archives with the last compatible plugin commit and verify the published SDK. The website waits for a catalog build with the workspace API before deploying the new manifest format.
+
 ## Release notes
+
+### Unreleased
+
+- Keep one Beam AI chat per editor window as you open and switch files. The panel starts at 320 px and remembers your chosen width.
+- In supported sidebars, click a file once for a temporary tab. Double-click the file or its tab to keep it open. Editing a preview keeps it open automatically.
 
 ### Beam 0.2.2
 

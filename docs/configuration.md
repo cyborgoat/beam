@@ -61,4 +61,4 @@ Open **Settings → General → Reset Beam**. Save any unsaved work in the launc
 | **Reset Settings…** | Turn off Open at login and restore default shortcuts, appearance, terminal, search scope and ranking. Clear Favorites, search history, widget placements, the custom catalog address and saved window layouts. Beam rebuilds the index. Installed plugins, aliases, permissions, connection profiles, chats and plugin data stay in place. |
 | **Erase All Data…** | Type `ERASE` and choose **Erase and Restart**. This also removes installed plugins, their records and managed files, reminders, vaults, chat history, connection profiles and their saved keys. Beam AI remains built in. |
 
-Both actions leave files in your search folders and external notebooks alone. Neither action runs as part of an update. If a reset fails, Beam reports the issue. Resolve it and confirm a new reset to retry.
+Both actions leave files in your search folders and plugin workspaces alone. Neither action runs as part of an update. If a reset fails, Beam reports the issue. Resolve it and confirm a new reset to retry.

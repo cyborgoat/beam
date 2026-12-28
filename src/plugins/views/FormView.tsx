@@ -194,7 +194,7 @@ export function FormBody({
               title={field.pickColor.label} aria-label={field.pickColor.label}
               onMouseDown={event => event.preventDefault()}
               onClick={() => onAction(field.pickColor!)}><Pipette size={16} /></button>}
-            {field.generator && field.masked && view.sensitiveSession && <PasswordGenerator copy={copyTemporary}
+            {field.generator && field.masked && view.sensitiveSession && <PasswordGenerator options={field.generator} copy={copyTemporary}
               apply={password => {
                 const input = document.getElementById(`${prefix}-ext-field-${field.id}`) as HTMLInputElement | null;
                 if (!input) return;

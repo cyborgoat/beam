@@ -2,7 +2,7 @@ import { aliasToken } from "./alias-token.mjs";
 
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
-const permissions = new Set(["search:live", "network", "calendar:read", "reminders", "storage", "notes:folder", "clipboard", "open_url", "files:pick", "files:open"]);
+const permissions = new Set(["search:live", "network", "calendar:read", "reminders", "storage", "workspace:read", "workspace:write", "clipboard", "open_url", "files:pick", "files:open"]);
 
 // Both publishing paths consume the same package layout.
 export function validateManifest(manifest, folder) {
@@ -22,6 +22,14 @@ export function validateManifest(manifest, folder) {
   check(manifest.entry === "dist/index.js", "entry");
   const { commands, preferences = [], permissions: requested = [] } = manifest;
   check(Array.isArray(requested) && requested.every((p) => permissions.has(p)), "permissions");
+  const scope = manifest.workspace;
+  const extensions = scope?.extensions;
+  const read = requested.includes("workspace:read");
+  check(!requested.includes("workspace:write") || read, "workspace:write");
+  check(read ? scope && Object.keys(scope).length === 1 && Array.isArray(extensions) &&
+    extensions.length > 0 && extensions.length <= 64 && new Set(extensions).size === extensions.length &&
+    extensions.every(e => typeof e === "string" && (/^[a-z0-9]{1,20}$/.test(e) || (e === "*" && extensions.length === 1)))
+    : scope === undefined, "workspace.extensions");
   const { networkDomains = [], networkEndpointPreference, oauth } = manifest;
   const domain = d => typeof d === "string" && d.length <= 253 && d.includes(".") && !/^[\d.]+$/.test(d) &&
     d.split(".").every(part => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) &&
@@ -98,10 +106,13 @@ export function validateManifest(manifest, folder) {
     const seen = new Set();
     for (const widget of widgets) {
       check(slug(widget?.id) && !seen.has(widget.id) && line(widget.title, 48) && line(widget.description, 160) &&
-        typeof widget.storageKey === "string" && /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}$/.test(widget.storageKey) &&
-        !widget.storageKey.startsWith("draft:") &&
-        (widget.storageKey !== "beam:notes-index" || requested.includes("notes:folder")) &&
-        Object.keys(widget).every(key => ["id", "title", "description", "storageKey"].includes(key)), "widget");
+        (widget.source === undefined ?
+          typeof widget.storageKey === "string" && /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}$/.test(widget.storageKey) &&
+          !widget.storageKey.startsWith("draft:") && widget.storageKey !== "workspace:index" :
+          read && widget.storageKey === undefined && widget.source?.kind === "workspace" &&
+          Object.keys(widget.source).length === 2 && Array.isArray(widget.source.flags) && widget.source.flags.length <= 16 &&
+          widget.source.flags.every(slug) && new Set(widget.source.flags).size === widget.source.flags.length) &&
+        Object.keys(widget).every(key => ["id", "title", "description", "storageKey","source"].includes(key)), "widget");
       seen.add(widget.id);
     }
   }

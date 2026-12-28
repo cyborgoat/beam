@@ -8,7 +8,8 @@ export type SemanticColor =
   | "red";
 
 export type PluginPermission =
-  | "notes:folder"
+  | "workspace:read"
+  | "workspace:write"
   | "network"
   | "calendar:read"
   | "reminders"
@@ -73,12 +74,13 @@ export interface TabMetadata {
   panel?: boolean;
   title: string;
   documentId?: string;
-  /** Opt in to the notes:folder explorer. Use the notebook token from notes.search(). */
-  notebook?: string;
+  /** Opt in to the workspace:read explorer. Use the token from workspace.list(). */
+  workspace?: string;
   dirty: boolean;
 }
 
 export interface PluginManifest {
+  workspace?: {extensions: string[]};
   widgets?: import("./widgets.js").WidgetSpec[];
   /** A command rendered inside the Settings tab, separate from launcher commands. */
   settingsView?: string;
@@ -293,6 +295,49 @@ export interface Reminder {
   subtitle?: string;
 }
 
+export interface GeneratorOptions {
+  length: number;
+  groups: ("Uppercase"|"Lowercase"|"Numbers"|"Symbols")[];
+  excludeSimilar: boolean;
+}
+export interface SidebarAction {
+  id: string;
+  label: string;
+  icon?: string;
+  prompt?: string;
+  chooseTarget?: boolean;
+}
+export interface SidebarItem {
+  id: string;
+  title: string;
+  icon?: string;
+  badge?: string;
+  documentId?: string;
+  /** For a document leaf in a detached editor, click to preview and double-click to keep the tab. */
+  previewTab?: boolean;
+  actions?: SidebarAction[];
+  draggable?: boolean;
+  dropTarget?: boolean;
+  children?: SidebarItem[];
+}
+/** Reuse the same immutable model when the sidebar has not changed. */
+export interface Sidebar {
+  id: string;
+  title: string;
+  /** Optional top-level choice for target menus. Its action value is an empty string. */
+  rootLabel?: string;
+  selected?: string;
+  search?: string;
+  actions?: SidebarAction[];
+  sections: {id:string;kind:"tree"|"list"; title?:string; items:SidebarItem[]}[];
+}
+export type SidebarEvent =
+  | {type:"sidebar_select"; itemId:string}
+  | {type:"sidebar_expand"; itemId:string; expanded:boolean}
+  | {type:"sidebar_search"; value:string}
+  | {type:"sidebar_action"; actionId:string; itemId?:string; value?:string}
+  | {type:"sidebar_drop"; itemId:string; targetId?:string};
+
 export type FormField =
   | { kind: "checklist"; id: string; label: string; value: string; placeholder?: string }
   | { kind: "checkbox"; id: string; label: string; value: "true" | "false" }
@@ -313,7 +358,7 @@ export type FormField =
       /** Password input held locally until form_submit. Requires maskedFields. */
       masked?: boolean;
       /** Host-local generator for masked values. Requires a sensitive session. */
-      generator?: boolean;
+      generator?: GeneratorOptions;
       /** Opens an interactive screen sampler. Successful selection returns an action with a #RRGGBB payload. */
       pickColor?: ActionItem & { launchCommand?: string };
       id: string;
@@ -461,6 +506,7 @@ export interface ViewStatus {
 }
 
 export interface ViewLayout<Control = ViewControl> {
+  sidebar?: Sidebar;
   /** Inline only. End the session on hide or five minutes idle and expire clipboard copies. */
   sensitiveSession?: boolean;
   aiPlaceholder?: string;
@@ -604,6 +650,7 @@ export interface TableView extends Workspace {
 export type PluginView = ListView | FormView | DetailView | ChatView | TransformView | GridView | CalendarView | TableView;
 
 export type PluginEvent =
+  | SidebarEvent
   | { type: "panel_open"; snapshot?: string }
   | { type: "panel_close" }
   | { type: "tab_save" }
@@ -615,7 +662,7 @@ export type PluginEvent =
   | { type: "transform_submit"; value: string }
   | { type: "date_change"; value: string }
   | { type: "selection_change"; itemId: string }
-  | { type: "notes_change" }
+  | { type: "workspace_change" }
   /** A reviewed tool write committed. Refresh saved data without replacing unsaved edits. */
   | { type: "agent_data_change"; affectedIds?: string[]; changeType?: "create" | "update" | "delete"; documents?: Record<string, string | null> }
   | { type: "search_change"; value: string }
@@ -650,6 +697,6 @@ export type { RpcMethod } from "./protocol.js";
 export type WorkerToHostMessage =
   | { type: "checkpoint"; id: number; snapshot?: string; error?: string }
   | { type: "ready"; protocolVersion: 1; acknowledgesEvents: true }
-  | { type: "render"; view: PluginView; eventId?: number }
+  | { type: "render"; view: PluginView; reuseSidebar?: boolean; eventId?: number }
   | { type: "error"; message: string; eventId?: number }
   | { type: "rpc"; id: number; method: RpcMethod; params?: unknown };

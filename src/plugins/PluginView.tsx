@@ -8,6 +8,7 @@ import { AskAIButton, askShortcut } from "../ai/AskAIButton";
 import { ChatTools } from "../ai/ChatTools";
 import { shortcuts, type ListItem } from "@beam/plugin-sdk";
 import { Notice, PluginLoading, useToast } from "../ui/feedback";
+import { InlineSidebar } from "./PluginSidebar";
 import { ExternalLink, History as HistoryIcon, MessageSquareText, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, ListFilter, Settings, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LauncherLock } from "../useLauncherLock";
@@ -38,7 +39,7 @@ import { useTablePage } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
 import "./views.css";
 import "./compact.css";
-import { capturePosition, useDetach, type EditorTab } from "./editorTransfer";
+import { capturePosition, useDetach, type EditorChat, type EditorTab } from "./editorTransfer";
 import { usePluginHeight } from "./usePluginHeight";
 import { usePluginSession, type ActivePluginTarget } from "./usePluginSession";
 
@@ -51,6 +52,7 @@ const CalendarBody = lazy(() => import("./views/CalendarView"));
 
 type Props = {
   onSideChat?: (open: boolean) => void;
+  editorChat?: EditorChat;
   guardHandoff?: React.Ref<(open: () => void) => void>;
   tab?: EditorTab;
   active?: boolean;
@@ -82,7 +84,7 @@ export default function PluginView(props: Props) {
   );
 }
 
-function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, revision, summonTick, launcherShortcuts,
+function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = true, target, revision, summonTick, launcherShortcuts,
   onPop, onTransferred, windowLock, hidden, onLock }: Props & { onLock: () => void }) {
   const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
   const [drafts] = useState<Drafts>(() => tab?.chatDrafts ?? new Map());
@@ -167,7 +169,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const moving = transferring || (openInWindow && !inlineFallback);
   useLayoutEffect(() => {
     if (tab && stopped) tab.onFailure(error);
-    else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view.tab, bundle);
+    else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view, bundle);
   }, [tab, stopped, error, view, bundle, sessionRef]);
   // An Open card in another window can replace the mounted launcher worker.
   useImperativeHandle(guardHandoff, () => (open) => {
@@ -189,7 +191,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
   const transform = view?.kind === "transform";
   const paired = transform ? splitControls(view) : undefined;
   const canAsk = !!(view && bundle?.tools && target.pluginId !== AI_CHAT_ID && tab?.presentation !== "picker");
-  const sideOpen = canAsk && side === "open";
+  const sideOpen = canAsk && (editorChat?.open ?? side === "open");
   const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, tab ? undefined : view?.preferredHeight, sideOpen && !tab);
   useLayoutEffect(() => {
     if (!sideOpen || !onSideChat) return;
@@ -246,21 +248,30 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
     (field?.isConnected ? field : focusTarget())?.focus({ preventScroll: true });
   }, [focusTarget]);
 
+  useLayoutEffect(() => {
+    if (!tab) return;
+    tab.focus = focusPlugin;
+    tab.toast = showToast;
+    return () => { delete tab.focus; delete tab.toast; };
+  }, [tab, focusPlugin, showToast]);
+
   const openSide = useCallback(() => {
     const field = document.activeElement;
     returnFocus.current = field instanceof HTMLElement && contentRef.current?.contains(field)
       && !field.closest("button, .action-panel") ? field : focusTarget();
     setFilterId(undefined);
     setActionMenu(null);
-    if (sideOpen) focusSideChat(sidePanel.current);
+    if (editorChat) editorChat.show();
+    else if (sideOpen) focusSideChat(sidePanel.current);
     else setSide("open");
-  }, [sideOpen, focusTarget, setFilterId]);
+  }, [editorChat, sideOpen, focusTarget, setFilterId]);
 
   const closeSide = useCallback(() => {
     setActionMenu(null);
+    if (editorChat) return editorChat.hide();
     setSide("collapsed");
     focusPlugin();
-  }, [focusPlugin]);
+  }, [editorChat, focusPlugin]);
 
   useLayoutEffect(() => {
     if (!active) {
@@ -551,7 +562,7 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       <ChevronLeft size={18} />
     </button>
   );
-  const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={sideBusy && !sideOpen} onClick={openSide} />;
+  const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={(editorChat?.busy ?? sideBusy) && !sideOpen} onClick={openSide} />;
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
   const lockButton = tab?.presentation === "tab" && ((panel && target.pluginId === AI_CHAT_ID) || (tab.index && active))
@@ -594,6 +605,8 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
         history.set(screen, { id: selectedItem?.id, scroll: event.target.scrollTop });
       }}
       data-resizable={style || tab ? true : undefined} data-document={documentForm || undefined} style={style}>
+      {!tab && view?.sidebar && <InlineSidebar key={target.pluginId+":"+view.sidebar.id}
+        model={view.sidebar} pluginId={target.pluginId} dispatch={dispatch} />}
       {!paired && <div className="ext-topbar" data-tauri-drag-region={dragRegion}>
         {!(tab && (panel || (view?.kind === "form" && view.editor))) && back}
         {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}
@@ -743,9 +756,11 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
             onUrlDraftChange={(fieldId, value) =>
               setUrlDrafts((prev) => ({ ...prev, [fieldId]: value }))
             }
-            onFieldChange={(fieldId, value) =>
-              sessionRef.current?.dispatch({ type: "form_change", fieldId, value })
-            }
+            onFieldChange={(fieldId, value) => {
+              // Protect the tab before a slow worker acknowledges the first edit.
+              tab?.keep?.();
+              return sessionRef.current?.dispatch({ type: "form_change", fieldId, value });
+            }}
             onAction={dispatchAction}
             onSubmit={() => { if (activePrimaryAction) dispatchAction(activePrimaryAction.action); }}
           />
@@ -875,14 +890,14 @@ function PluginContent({ onSideChat, guardHandoff, tab, active = true, target, r
       </section>
       </RowMenu>
     </div>
-    {canAsk && bundle && view && side !== "new" && <SideChat
+    {!tab && canAsk && bundle && view && side !== "new" && <SideChat
       pluginId={target.pluginId} name={bundle.name} kind={view.kind} open={sideOpen}
       placeholder={view.aiPlaceholder}
-      panel={sidePanel} tab={tab} actionsShortcut={launcherShortcuts.actions}
+      panel={sidePanel} actionsShortcut={launcherShortcuts.actions}
       onTransferred={hasOtherDrafts => {
-        if (!tab && !hasOtherDrafts && !hasUnsavedWork(true)) onTransferred?.();
+        if (!hasOtherDrafts && !hasUnsavedWork(true)) onTransferred?.();
         else closeSide();
       }}
-      active={active && !moving} onClose={closeSide} focusPlugin={focusPlugin} onBusy={setSideBusy} onToast={showToast} />}
+      active={active && (!moving || openInWindow)} onClose={closeSide} focusPlugin={focusPlugin} onBusy={setSideBusy} onToast={showToast} />}
   </>;
 }

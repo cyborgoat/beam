@@ -10,7 +10,8 @@ import { Alert, Button, Input } from "../ui/controls";
 const permissionsInfo: Record<string, string[]> = {
   get network() { return [t("Network"), t("Connect to the configured endpoint or approved domains")]; },
   get "calendar:read"() { return [t("Calendar"), t("Read attached iCalendar files")]; },
-  get "notes:folder"() { return [t("Notes folder"), t("Create subfolders and read, edit, move and trash Markdown files in a folder you choose")]; },
+  get "workspace:read"() { return [t("Workspace folder"), t("Read approved files in a folder you choose")]; },
+  get "workspace:write"() { return [t("Write workspace files"), t("Create folders and edit, move or trash approved files")]; },
   get reminders() { return [t("Reminders"), t("Show scheduled desktop reminders while Beam is running")]; },
   get storage() { return [t("Local storage"), t("Save data locally")]; },
   get "files:pick"() { return [t("File picker"), t("Pick files")]; },
@@ -56,7 +57,8 @@ export function PluginAccess({ module, notify, onKeyChange }: { module: ModuleIn
             profileId={profileId} keyLabel={keyLabel} notify={notify} onKeyChange={onKeyChange}/>)}
       </div>}
     </section>}
-    {module.permissions.includes("notes:folder") && <NotesFolder key={module.id} id={module.id} />}
+    {module.permissions.includes("workspace:read") && <WorkspaceAccess
+      key={module.id + ":" + module.plugin_revision} id={module.id} writable={module.permissions.includes("workspace:write")} />}
   </>;
 }
 
@@ -168,21 +170,27 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify, onKeyChange
   </div>;
 }
 
-function NotesFolder({ id }: { id: string }) {
+function WorkspaceAccess({ id, writable }: { id: string; writable: boolean }) {
+  const [scope, setScope] = useState<string | null>(null);
+  useEffect(() => {
+    void commands.workspaceFolder(id, "scope").then(setScope, () => setScope(null));
+  }, [id]);
   const [path, setPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    const refresh = () => void commands.notesFolder(id, "status").then(setPath, reason => setError(errorMessage(reason)));
+    const refresh = () => void commands.workspaceFolder(id, "status").then(setPath, reason => setError(errorMessage(reason)));
     refresh();
-    const stop = listen("beam://notes-changed", refresh);
+    const stop = listen<string>("beam://workspace-changed", ({ payload }) => {
+      if (payload === id) refresh();
+    });
     return () => { void stop.then(remove => remove()); };
   }, [id]);
   async function change(action: "disconnect" | "choose") {
     setBusy(true);
     setError("");
     try {
-      const next = await commands.notesFolder(id, action);
+      const next = await commands.workspaceFolder(id, action);
       if (next || action === "disconnect") setPath(next);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -191,13 +199,16 @@ function NotesFolder({ id }: { id: string }) {
     }
   }
   return <section className="plugin-section">
-    <h2 className="preferences-section-label">{t("Notes folder")}</h2>
-    <div className="preference-card notes-folder">
-      <div className="notes-folder-path">
+    <h2 className="preferences-section-label">{t("Workspace folder")}</h2>
+    {scope && <p className="plugin-section-hint">
+      {writable ? t("Read, write, move and trash") : t("Read only")} · {scope === "*" ? <strong>{t("All file types (*)")}</strong> : scope}
+    </p>}
+    <div className="preference-card workspace-folder">
+      <div className="workspace-folder-path">
         <FolderOpen size={17} aria-hidden="true" />
         <span>{path ? displayPath(path) : t("No folder connected")}</span>
       </div>
-      <div className="notes-folder-actions">
+      <div className="workspace-folder-actions">
         <Button disabled={busy} onClick={() => void change("choose")}>
           <FolderInput size={14} /> {path ? t("Change folder") : t("Choose folder")}
         </Button>
@@ -205,7 +216,7 @@ function NotesFolder({ id }: { id: string }) {
           <Unplug size={14} /> {t("Disconnect")} </Button>}
       </div>
     </div>
-    <p className="plugin-section-hint">{t("This plugin can read and edit Markdown in this folder and its subfolders.")} {path && " Disconnecting leaves your files in place."}</p>
+    <p className="plugin-section-hint">{t("Access includes subfolders and is limited to the approved file types.")} {path && t("Disconnecting leaves your files in place.")}</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

@@ -97,7 +97,7 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   assert.equal(worker.messages[0].type, "mount");
   assert.equal(worker.messages[0].argument, null);
   assert.equal(initialPrompt(), null);
-  worker.send({ type: "rpc", id: 1, method: "notes.choose" });
+  worker.send({ type: "rpc", id: 1, method: "workspace.choose" });
   assert.match(worker.messages.at(-1).error, /permission/);
   worker.send({ type: "rpc", id: 2, method: "files.pick" });
   t.mock.timers.tick(60_000);
@@ -105,7 +105,13 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   finish([]);
   await Promise.resolve();
   assert.equal(worker.messages.at(-1).ok, true);
+  const sidebar = { id: "nav", title: "Browse", sections: [] };
+  worker.send({ type: "render", view: { ...render.view, sidebar } });
+  assert.equal(session.sidebar, sidebar);
+  worker.send({ type: "render", view: { ...render.view }, reuseSidebar: true });
+  assert.equal(renders.at(-1).sidebar, sidebar);
   worker.send(render);
+  assert.equal(session.sidebar, undefined);
   t.mock.timers.tick(310_000);
   assert.equal(errors.length, 0);
   // Native focus loss owns visibility. Opening a link must never end the worker.

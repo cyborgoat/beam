@@ -22,7 +22,7 @@ type Reply = {
   _meta?: { "beam.x21labs.com/change"?: ToolResult["change"] };
 };
 type Scope = { signal: AbortSignal; profile: string };
-type Read = { kind: string; key?: string; id?: string; query?: string; notebook?: string; folder?: string };
+type Read = { kind: string; key?: string; id?: string; query?: string; workspace?: string; folder?: string };
 export type Overlay = Map<string, string | null>;
 
 const meta = {
@@ -77,11 +77,9 @@ export async function connection(provider: Provider, scope: Scope) {
     }
     if (req.kind === "inspect_folder") return agentRequest("folder", req, provider, profile);
     if (req.kind === "search" && typeof req.query === "string" && req.query.length <= 512)
-      return JSON.parse(
-        await commands.pluginNotes(id, revision, { kind: "search", query: req.query, refresh: methodRefresh }),
-      );
+      return agentRequest("workspace", { kind: "search", query: req.query, refresh: methodRefresh }, provider, profile);
     if (req.kind === "read_document" && typeof req.id === "string")
-      return JSON.parse(await commands.pluginNotes(id, revision, { kind: "read_document", id: req.id }));
+      return agentRequest("workspace", { kind: "read_document", id: req.id }, provider, profile);
     throw Error(t("Unsupported tool read."));
   }
   function rpc(method: string, params: object = {}, overlay: Overlay = new Map()) {

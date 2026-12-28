@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { selectEditorTab } from "../src/plugins/editorTabs.ts";
 import { backStep, moveSelection } from "../src/plugins/navigation.ts";
 
 test("Back skips the open AI sidebar and preserves unsaved work", () => {
@@ -28,4 +29,31 @@ test("arrows wrap within a column even with an incomplete final grid row", () =>
   assert.equal(moveSelection(2,8,-1,3), 5);
   assert.equal(moveSelection(5,8,1,3), 2);
   assert.equal(moveSelection(4,8,1,3), 7);
+});
+
+test("a single preview is replaced in place and switching to an open document retires it", () => {
+  const file = documentId => ({ meta: { documentId, title: documentId, dirty: false } });
+  const pinned = file("one");
+  const first = { ...file("two"), preview: true };
+  const next = { ...file("three"), preview: true };
+  const tabs = selectEditorTab([pinned], first);
+  assert.deepEqual(tabs, [pinned, first]);
+  assert.equal(selectEditorTab(tabs, first), tabs);
+  assert.deepEqual(selectEditorTab(tabs, next), [pinned, next]);
+  assert.deepEqual(selectEditorTab(tabs, pinned), [pinned]);
+  first.preview = false;
+  assert.deepEqual(selectEditorTab(tabs, next), [pinned, first, next]);
+});
+
+test("switching files never replaces edits, failed workers, drafts or pending transfers", () => {
+  const preview = { preview: true, meta: { documentId: "one", dirty: false } };
+  const next = { preview: true, meta: { documentId: "two", dirty: false } };
+  for (const keep of [
+    { ...preview, meta: { ...preview.meta, dirty: true } },
+    { ...preview, stopped: true },
+    { ...preview, meta: { title: "Untitled" } },
+    { ...preview, pending: 0 },
+  ]) {
+    assert.deepEqual(selectEditorTab([keep], next), [keep, next]);
+  }
 });

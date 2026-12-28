@@ -48,7 +48,7 @@ export function ResetPreferences({ disabled, first }: { disabled: boolean; first
     {mode && <ConfirmDialog
       title={erasing ? t("Erase all Beam data?") : t("Reset Beam settings?")}
       description={erasing
-        ? t("Beam will restart and permanently erase settings, installed plugins, saved data, vaults, chat history, reminders and connection keys on this device. External files and notebooks stay in place.")
+        ? t("Beam will restart and permanently erase settings, installed plugins, saved data, vaults, chat history, reminders and connection keys on this device. Files in external folders stay in place.")
         : t("Beam will restart with default settings and search folders. This clears Favorites, search history and widget layouts. Plugins, their settings, permissions and saved data are kept.")}
       confirmLabel={erasing ? t("Erase and Restart") : t("Reset and Restart")}
       initialFocus={erasing ? field : "cancel"} returnFocus={erasing ? eraseButton : resetButton}

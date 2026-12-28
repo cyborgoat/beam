@@ -19,7 +19,15 @@ pub struct WidgetSpec {
     id: String,
     title: String,
     description: String,
+    #[serde(default)]
     storage_key: String,
+    source: Option<WorkspaceSource>,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(deny_unknown_fields)]
+struct WorkspaceSource {
+    kind: String,
+    flags: Vec<String>,
 }
 
 // These keys are persisted in Favorites. Manifest command IDs cannot contain slashes.
@@ -134,16 +142,25 @@ pub(super) fn validate(manifest: &PluginManifest) -> Result<(), String> {
     if manifest.widgets.len() > 8
         || manifest.widgets.iter().any(|w| {
             let key = &w.storage_key;
+            let invalid_source = match &w.source {
+                None => key.is_empty() || key == workspace::WIDGET_INDEX,
+                Some(s) => {
+                    !key.is_empty()
+                        || !manifest
+                            .permissions
+                            .contains(&PluginPermission::WorkspaceRead)
+                        || s.kind != "workspace"
+                        || s.flags.len() > 16
+                        || !s.flags.iter().all(|f| valid_slug(f))
+                        || s.flags.iter().collect::<HashSet<_>>().len() != s.flags.len()
+                }
+            };
             !manifest.permissions.contains(&PluginPermission::Storage)
-                || (key == notes::WIDGET_INDEX
-                    && !manifest
-                        .permissions
-                        .contains(&PluginPermission::NotesFolder))
                 || !valid_slug(&w.id)
                 || !ids.insert(&w.id)
                 || !label(&w.title, 48)
                 || !label(&w.description, 160)
-                || key.is_empty()
+                || invalid_source
                 || key.len() > 128
                 || key.starts_with("draft:")
                 || !key.bytes().enumerate().all(|(i, b)| {
@@ -477,7 +494,8 @@ pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
     if let Some(p) = config.plugin(plugin) {
         for w in p.manifest.widgets.iter().filter(|w| {
             w.storage_key == key
-                || (w.storage_key == notes::WIDGET_INDEX && key.starts_with(notes::PIN_PREFIX))
+                || (w.source.is_some()
+                    && (key == workspace::WIDGET_INDEX || key.starts_with(workspace::FLAG_PREFIX)))
         }) {
             let _ = app.emit_to(
                 format!("{PREFIX}{plugin}:{}", w.id),
@@ -516,12 +534,13 @@ fn placement(window: &WebviewWindow, db: &Database) -> Result<Placement, String>
 pub async fn widget_input(window: WebviewWindow) -> Result<WidgetInput, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut input = read_input(&window)?;
-        // Notebook access takes its own locks and may need a filesystem scan.
-        if input.spec.storage_key == notes::WIDGET_INDEX {
-            input.record = Some(notes::widget_index(
+        // Workspace access takes its own locks and may need a filesystem scan.
+        if let Some(source) = &input.spec.source {
+            input.record = Some(workspace::widget_index(
                 window.app_handle(),
                 &input.plugin,
                 input.revision,
+                &source.flags,
             )?);
         }
         Ok(input)
@@ -558,7 +577,7 @@ fn read_input(window: &WebviewWindow) -> Result<WidgetInput, String> {
         pinned: p.pinned,
         revision: plugin.fingerprint,
         code: plugin.read_bundle_code()?,
-        record: if spec.storage_key == notes::WIDGET_INDEX {
+        record: if spec.source.is_some() {
             None
         } else {
             db.plugin_kv_get(&p.plugin, &spec.storage_key)
@@ -608,8 +627,8 @@ fn commit(
         let (plugin, spec) = provider(&config, p)
             .filter(|(plugin, _)| plugin.fingerprint == revision)
             .ok_or("Widget changed.")?;
-        if spec.storage_key == notes::WIDGET_INDEX {
-            return Err("The notebook index is read-only.".into());
+        if spec.source.is_some() {
+            return Err("The workspace index is read-only.".into());
         }
         plugin.read_bundle_code()?;
         spec.storage_key.clone()
@@ -759,11 +778,12 @@ mod tests {
         let file = dir.join("manifest.json");
         let mut manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-        manifest["permissions"] = json!(["storage", "notes:folder"]);
+        manifest["permissions"] = json!(["storage", "workspace:read"]);
+        manifest["workspace"] = json!({"extensions":["txt"]});
         manifest["widgets"] = json!([
             {"id":"card","title":"Overview","description":"Latest items","storageKey":"items"},
             {"id":"second","title":"Details","description":"Details","storageKey":"items"},
-            {"id":"index","title":"Index","description":"Titles","storageKey":notes::WIDGET_INDEX}
+            {"id":"index","title":"Index","description":"Titles","source":{"kind":"workspace","flags":[]}}
         ]);
         fs::write(file, manifest.to_string()).unwrap();
         let path = root.path().join("db");
@@ -841,7 +861,7 @@ mod tests {
         };
         assert_eq!(
             commit(&db, &registry, &index, revision, None, "lost").unwrap_err(),
-            "The notebook index is read-only."
+            "The workspace index is read-only."
         );
         assert!(commit(&db, &registry, &p, revision, None, "lost").is_err());
         assert!(commit(
