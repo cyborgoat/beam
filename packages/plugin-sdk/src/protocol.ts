@@ -343,6 +343,10 @@ function view(v: unknown): boolean {
   switch (v.kind) {
     case "chat":
       return text(v.title) && strings(v, "placeholder") && optional(v.setupRequired, flag => typeof flag === "boolean") &&
+        optional(v.operation, op => object(op) && text(op.phase) &&
+          ["history","files","continue","adjust","check","approval","pages"].includes(op.phase) &&
+          Number.isSafeInteger(op.startedAt) && optional(op.current, n => Number.isSafeInteger(n) && Number(n) > 0) &&
+          optional(op.total, n => Number.isSafeInteger(n) && Number(n) > 0)) &&
         optional(v.remainingBytes, n => Number.isSafeInteger(n) && Number(n) >= 0) &&
         optional(v.remainingImageBytes, n => Number.isSafeInteger(n) && Number(n) >= 0) &&
         optional(v.imagePreview, f => chatImage(f, true)) &&
@@ -351,7 +355,7 @@ function view(v: unknown): boolean {
           optional(d.images, a => Array.isArray(a) && a.length <= 5 && a.every(f => chatImage(f, true)))) &&
         optional(v.textPreview, chatTextFile) &&
         optional(v.sessions, chatSessions) && optional(v.stopAction, validAction) && optional(v.attachAction, validAction) &&
-        array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author", "activityLabel") &&
+        array(v.messages, m => object(m) && text(m.id) && rich(m) && strings(m, "author", "activityLabel", "notice") &&
           (m.role === "user" || m.role === "assistant" || m.role === "system") &&
           optional(m.activity, a => array(a, activity)) &&
           optional(m.actions, a => array(a, entry => validAction(entry) && object(entry) &&

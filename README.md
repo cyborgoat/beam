@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second file search tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.4](docs/releases.md#beam-024)** · Edit Markdown in rich text or source, paste images, and work with diagrams, tables and highlighted code. Beam remembers workspace folders across compatible plugin updates and reinstalls.
+**New in [Beam 0.2.5](docs/releases.md#beam-025)** · Follow Beam AI’s progress above the composer, continue cut-off answers and keep long chats going with summaries. In supported workspaces, manage folders, attachments and drafts in the file tree.
 
 ## What can I do with Beam?
 
@@ -67,6 +67,8 @@ Connect an OpenAI-compatible model in **Settings → Beam AI**. Use [Test Connec
 [Attach images or text files](docs/ai-chat.md#attach-images-and-text-files) with the paperclip or drag them into chat. With a vision-capable model, you can also paste a screenshot and ask what an error means. Beam saves the attachments with the conversation and sends them to your model again on follow-ups.
 
 Paste a public HTTPS link into a message to read the page and save its text with the chat. Ask Beam to follow a link by name or expand the source’s links and choose **Read in chat**. Beam asks before opening the linked page.
+
+Track the current step above the composer. Beam can [continue interrupted replies](docs/ai-chat.md#continue-a-long-answer) and summarize long chats using your selected model. Extra requests may incur provider charges.
 
 [Read formatted replies](docs/ai-chat.md#read-formatted-answers) with Mermaid diagrams, LaTeX equations and highlighted code. Expand **Thinking** when your model supplies it. [Set up Web Search](docs/ai-chat.md#search-the-web) in **Settings → Beam AI → Tools** and enable it in a chat for answers with clickable sources.
 

@@ -14,13 +14,13 @@ test("tool time shows whole seconds, minutes and hours", () => {
 const search = { kind: "tool", name: "Fixture · Search tasks", state: "success", input: "", output: "Read tasks" };
 const thought = { kind: "thinking", text: "Checking dates", active: false };
 
-test("the live Thinking disclosure replaces both the progress line and loading footer", () => {
+test("the pinned status remains active during Thinking without a duplicate loading footer", () => {
   const status = { kind: "loading", message: "Thinking…" };
   const reply = { role: "assistant", activity: [{ ...thought, active: true }] };
   const view = { stopAction: { id: "stop" }, messages: [reply], status };
   const indicators = chatIndicators(view, true);
   assert.equal(groupActivity(reply.activity).length, 1);
-  assert.equal(indicators.progress, undefined);
+  assert.equal(indicators.progress.label, "Thinking…");
   assert.equal(indicators.status, undefined);
 
   const waiting = chatIndicators({ ...view, messages: [] }, true);

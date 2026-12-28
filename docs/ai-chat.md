@@ -29,11 +29,27 @@ Use the profile selector to switch models. Each profile has its own connection s
 
 ## Follow a reply
 
+The status row above the composer stays visible while you scroll. It shows what Beam is doing, how long the current step has taken and counts for steps such as processing file sections. Choose **Stop** to interrupt a request, including a check or summary.
+
 If your model sends thinking text, click **Thinking** to read it during or after the reply. It starts collapsed. Beam keeps this text in memory while the conversation is open. Closing and reopening the chat clears it. **Copy Response** and follow-up requests omit it.
 
 **Activity** opens for tool calls and shows action summaries and status. Raw arguments stay hidden. Collapse **Activity** to see just the current step.
 
 When Beam needs your approval, the animation and tool timer pause while you review the proposed changes. The answer appears below **Activity** as the model writes it. When the reply finishes, **Activity** collapses. Reopen the summary above the answer to inspect the steps, or choose **Copy Response** at the bottom left of the answer.
+
+### Continue a long answer
+
+When the provider reports that a text reply reached its length limit, Beam requests up to two more segments and joins them into the same answer. If a reply appears to end unexpectedly, for example inside a code block, Beam can ask the same model to check the question and end of the reply. It continues automatically only if the model confirms the cutoff.
+
+Checks can miss an interruption or mistake a deliberate fragment for an unfinished answer. Choose **Continue** below the latest text answer to request one more segment. **Retry** replaces a failed reply. Neither action runs tools. Check the join when copying code. Beam cannot continue a filtered reply or complete a partial tool call.
+
+### When a chat exceeds the model’s input limit
+
+Beam can summarize older messages with your selected model and retry the request. It keeps the original messages and attachments in local history and saves a rolling summary for future turns. Older images are represented by the surrounding discussion. If the current message is still too large, Beam can summarize its text files and webpage snapshots in sections. The question and current images stay intact.
+
+A notice below the reply tells you when Beam used a summary. Summaries can miss details. For precise quotations or analysis, send the relevant passage or image again. If the request still exceeds the limit, shorten the prompt, remove attachments or choose a model with a larger context window.
+
+Your provider may charge for checks, continuations, summaries and retries. Each send allows up to eight automatic summary requests, including attempts that need smaller sections. Beam asks before each additional group of eight.
 
 ### Read formatted answers
 
@@ -143,11 +159,11 @@ Undo is available only in this chat session. Closing or transferring the chat, c
 
 When you send a message, your configured provider receives conversation text and the local date, time, time zone and UTC offset. With tools enabled, Beam can check the clock again before scheduling relative reminders.
 
-Even with tools off, your model receives the names and contents of text attachments and the prepared image pixels. Image filenames, local paths and thumbnails stay on your device. Beam saves the attachments in this profile’s local history and resends them on follow-ups, including after reopening a chat. Changing or removing the original file leaves the saved copy intact. Check screenshots and files for secrets before sending.
+Even with tools off, your model receives the names and contents of text attachments and the prepared image pixels. Image filenames, local paths and thumbnails stay on your device. Beam saves the attachments in this profile’s local history and can resend them on follow-ups, including after reopening a chat. [Summarized turns](#when-a-chat-exceeds-the-models-input-limit) use their saved summary instead. Changing or removing the original file leaves the saved copy intact. Check screenshots and files for secrets before sending.
 
 With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
 
-Your original message includes pasted URLs even if Beam cannot read them. Avoid URLs containing secrets. For readable pages, your provider receives extracted text, link labels, destination hostnames and source details. Follow-ups send the saved snapshots again.
+Your original message includes pasted URLs even if Beam cannot read them. Avoid URLs containing secrets. For readable pages, your provider receives extracted text, link labels, destination hostnames and source details. Follow-ups can use the saved snapshots or their summary.
 
 A provider may retain what you send. Later replies can quote shared content. Use a local model if you want to keep the conversation on your computer and check how that server handles requests.
 

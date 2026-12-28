@@ -1,5 +1,6 @@
-import { linkId, pageUrls, fitPages, pageReferences, type PageReader, type MessageContext } from "./pages.ts";
-import type { ChatImage, ChatTextFile } from "@x21labs/beam-plugin-sdk";
+import { linkId, pageUrls, fitPages, type PageReader, type MessageContext } from "./pages.ts";
+import type { TurnHooks, ReplyInfo } from "./recovery.ts";
+import type { ChatImage, ChatTextFile, ChatProgressState } from "@x21labs/beam-plugin-sdk";
 import { imageBudget, imageBytes, textBytes } from "./images.ts";
 import { readUIMessageStream, type ChatTransport, type UIMessage } from "ai";
 
@@ -14,14 +15,10 @@ export function contextOf(message: UIMessage): MessageContext | undefined {
   return message.role === "user" ? message.metadata as MessageContext | undefined : undefined;
 }
 
-// Reserve room for tool definitions and the system prompt. The transport still
-// checks the exact serialized size before each network request.
+// Only storage and the new draft constrain the composer. Older exchanges
+// can be summarized before the transport sends a size-limited request.
 export function remainingBytes(messages: UIMessage[]) {
-  const history = messages.map(m => {
-    const context = contextOf(m);
-    return { role: m.role, content: textOf(m) + (context?.pages?.length ? pageReferences(context.pages, m.id) : ""), files: context?.textFiles };
-  });
-  return Math.max(0, Math.min(960 * 1024 - textBytes(history), 2 * 1024 * 1024 - 4096 - textBytes(messages)));
+  return Math.max(0, Math.min(960 * 1024, 2 * 1024 * 1024 - 16384 - textBytes(messages)));
 }
 
 export function remainingImageBytes(messages: UIMessage[]) {
@@ -38,7 +35,8 @@ export class Conversation {
   // Only parts received in this request can be active.
   liveParts: UIMessage["parts"] = [];
   private request?: AbortController;
-  private reading = false;
+  operation?: ChatProgressState;
+  approveSummary?: (signal: AbortSignal) => Promise<boolean>;
   readPages?: PageReader;
   error?: string;
   textPreview?: ChatTextFile;
@@ -65,7 +63,11 @@ export class Conversation {
   // still take seconds. Keep progress local to the active, cancellable turn.
   get progress() {
     if (!this.busy) return;
-    if (this.reading) return "Reading pages…";
+    if (this.operation) return ({
+      pages: "Reading pages…", check: "Checking response completeness…", adjust: "Adjusting conversation context…",
+      continue: "Continuing response…", history: "Summarizing earlier messages…", files: "Summarizing attachments…",
+      approval: "Waiting for your approval",
+    })[this.operation.phase];
     const last = this.liveParts.at(-1);
     if (!last) return "Waiting for reply…";
     if (last.type === "reasoning" && last.state === "streaming") return "Thinking…";
@@ -79,7 +81,7 @@ export class Conversation {
 
   stop() {
     if (this.request) this.retryId = this.messages.slice().reverse().find(m => m.role === "user")?.id;
-    this.reading = false;
+    this.operation = undefined;
     this.request?.abort();
     this.request = undefined;
     this.liveParts = [];
@@ -91,7 +93,20 @@ export class Conversation {
     if (user?.id === id) return this.send(textOf(user), contextOf(user), true);
   }
 
-  async send(value: string, context?: MessageContext, retry = false, selectedLink?: string) {
+  get continuable() {
+    const last = this.messages.at(-1);
+    const info = last?.metadata as ReplyInfo | undefined;
+    if (!this.busy && last?.role === "assistant" && !info?.blocked && !info?.retryable &&
+        last.parts.at(-1)?.type === "text" && textOf(last).trim()) return last.id;
+  }
+
+  resume(id: string) {
+    const user = this.messages.at(-2);
+    if (id && this.continuable === id && user?.role === "user")
+      return this.send(textOf(user), contextOf(user), true, undefined, true);
+  }
+
+  async send(value: string, context?: MessageContext, retry = false, selectedLink?: string, resume = false) {
     // Mention offsets refer to the untrimmed composer text.
     const text = context?.mentions?.length ? value : value.trim();
     if ((!text.trim() && !context?.images?.length) || this.busy) return;
@@ -120,7 +135,7 @@ export class Conversation {
     if (previous) this.messages.push(previous);
     try {
       if (urls.length && this.readPages) {
-        this.reading = true;
+        this.operation = { phase: "pages", startedAt: Date.now(), total: urls.length };
         const pages = new Map(saved?.filter(p => !p.error).map(p => [p.url, p]));
         const missing = urls.filter(url => !pages.has(url));
         if (missing.length) {
@@ -130,7 +145,7 @@ export class Conversation {
         if (request.signal.aborted) return;
         const snapshots = fitPages(urls.map(url => pages.get(url)!), context, remainingBytes(history) - 4096);
         history[index - 1].metadata = { ...context, pages: snapshots };
-        this.reading = false;
+        this.operation = undefined;
         this.onChange();
       }
       const user = history[index - 1];
@@ -161,17 +176,37 @@ export class Conversation {
         trigger: "submit-message",
         messageId: undefined,
         messages: history,
-        ...(links.size && { body: { follow } }),
-        // Never replay local change labels or error details to a provider.
-        ...(retry && { body: { replyOnly: true, activity: activity.map(p => ({
-          tool: p.toolName, state: p.state === "output-available" ? "finished" : "unconfirmed",
-        })) } }),
+        body: {
+          ...(links.size && { follow }),
+          ...(resume && previous && { resume: textOf(previous) }),
+          // Never replay local change labels or error details to a provider.
+          ...(retry && { replyOnly: true, activity: activity.map(p => ({
+            tool: p.toolName, state: p.state === "output-available" ? "finished" : "unconfirmed",
+          })) }),
+          stage: (phase, current, total) => {
+            if (this.request !== request || (!phase && !this.operation)) return;
+            this.operation = phase && { phase, current, total, startedAt: Date.now() };
+            this.onChange();
+          },
+          approve: () => this.approveSummary?.(request.signal) ?? Promise.resolve(false),
+          remember: (i, summary) => {
+            if (this.request !== request) return;
+            // Attach the rolling summary to the last covered reply. Branches
+            // before it cannot inherit future context. Never mutate shared parts.
+            for (let j = 0; j <= i; j++) {
+              const m = this.messages[j];
+              const metadata = m.metadata as ReplyInfo | undefined;
+              if (m.role === "assistant" && (i === j || metadata?.summary))
+                this.messages[j] = { ...m, metadata: { ...metadata, summary: j === i ? summary : undefined } };
+            }
+          },
+        } satisfies TurnHooks & Record<string, unknown>,
         abortSignal: request.signal,
       });
       for await (const message of readUIMessageStream({ stream, terminateOnError: true })) {
         if (request.signal.aborted) break;
         if (
-          !message.parts.some(
+          !(resume && message.metadata) && !message.parts.some(
             (part) =>
               part.type === "dynamic-tool" ||
               (part.type === "text" && part.text) || (part.type === "reasoning" && part.state === "streaming"),
@@ -184,10 +219,16 @@ export class Conversation {
         const thoughts = message.parts.filter(part => part.type === "reasoning");
         const text = thoughts.map(part => part.text).filter(Boolean).join("\n\n");
         if (text) this.thinking.set(message.id, text);
-        else this.thinking.delete(message.id);
+        else if (!resume) this.thinking.delete(message.id);
         const parts = thoughts.length ? message.parts.map(part =>
           part.type === "reasoning" ? { ...part, text: "" } : part) : message.parts;
-        this.messages[index] = { ...message, parts: activity.length ? [...activity, ...parts] : parts };
+        if (resume && previous) {
+          const original = previous.parts.at(-1)!;
+          if (original.type !== "text") return;
+          const joined = { ...original, text: original.text + textOf(message) };
+          this.messages[index] = { ...message, id: previous.id, parts: [...previous.parts.slice(0, -1), joined],
+            metadata: { summarized: (previous.metadata as ReplyInfo | undefined)?.summarized, ...message.metadata as ReplyInfo } };
+        } else this.messages[index] = { ...message, parts: activity.length ? [...activity, ...parts] : parts };
         this.onChange();
       }
     } catch (error) {
@@ -196,7 +237,7 @@ export class Conversation {
         this.error = error instanceof Error ? error.message : "Couldn't finish the reply.";
     } finally {
       if (this.request === request) {
-        this.reading = false;
+        this.operation = undefined;
         this.request = undefined;
         this.liveParts = [];
         this.onChange();

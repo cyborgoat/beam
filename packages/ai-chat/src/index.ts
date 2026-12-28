@@ -3,6 +3,7 @@ import type { UIMessage } from "ai";
 import { contextOf, remainingBytes, remainingImageBytes, textOf } from "./chat";
 import { Sessions } from "./sessions";
 import { connect, type Result } from "./agent";
+import type { ReplyInfo } from "./recovery";
 import { liveTransport } from "./live";
 import { destinationActions } from "./destinations.ts";
 
@@ -91,6 +92,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       canGoBack: false,
       branchDraft: sessions.current.branchDraft,
       retryId: sessions.current.retryId,
+      operation: sessions.current.operation,
       remainingBytes: busy ? undefined : remainingBytes(messages),
       remainingImageBytes: busy ? undefined : remainingImageBytes(messages),
       textPreview: sessions.current.textPreview,
@@ -110,6 +112,12 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       messages: messages.map((message, index) => {
         const generating = busy && index === messages.length - 1;
         const body = textOf(message);
+        const info = message.role === "assistant" ? message.metadata as ReplyInfo | undefined : undefined;
+        const notice = info?.cutoff ? {
+          limit: "The reply reached the model’s length limit.",
+          possible: "This response may be incomplete.",
+          repeated: "The model returned no new text.",
+        }[info.cutoff] : info?.summarized ? "Beam used a summary. The original messages are still here." : undefined;
         const context = contextOf(message);
         const activity = activityOf(message, generating ? sessions.current.liveParts : undefined);
         const thinking = sessions.current.thinking.get(message.id);
@@ -129,13 +137,17 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
           textFiles: context?.textFiles?.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
           images: context?.images?.map(({ name, thumbnail, width, height }) => ({ name, thumbnail, width, height })),
           body,
-          bodyFormat: message.role === "assistant" ? "markdown" : "text",
+          notice: generating ? undefined : notice,
+          bodyFormat: message.role === "assistant" && (body.length < 87000 || body.length <= 262144 &&
+            new TextEncoder().encode(body).length <= 262144) ? "markdown" : "text",
           activity,
           activityLabel: activityLabel(activity),
           actions:
             message.role === "assistant" && !generating
               ? [
                   ...destinationActions(message),
+                  ...(index === messages.length - 1 && sessions.current.continuable === message.id
+                    ? [{ id: "chat.continue", label: "Continue" }] : []),
                   ...(body ? [{ id: "copy", label: "Copy Response", icon: "copy" }] : []),
                 ]
               : undefined,

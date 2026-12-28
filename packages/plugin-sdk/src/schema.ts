@@ -576,6 +576,7 @@ export type ChatImage = { name: string; dataUrl: string; thumbnail: string; widt
 export type ChatContext = { mentions?: ChatMention[]; textFiles?: ChatTextFile[]; images?: ChatImage[] };
 
 export interface ChatMessage extends RichContent {
+  notice?: string;
   mentions?: ChatMention[];
   textFiles?: Omit<ChatTextFile, "text">[];
   images?: Omit<ChatImage, "dataUrl">[];
@@ -616,7 +617,16 @@ export interface ChatSessions {
   delete: ActionItem;
 }
 
+/** Optional live operation for a busy chat. Counts are one-based. */
+export type ChatProgressState = {
+  phase: "history" | "files" | "continue" | "adjust" | "check" | "approval" | "pages";
+  startedAt: number;
+  current?: number;
+  total?: number;
+};
+
 export interface ChatView extends Workspace {
+  operation?: ChatProgressState;
   branchDraft?: ChatContext & { text: string };
   retryId?: string;
   /** Only the currently requested preview includes the file contents. */

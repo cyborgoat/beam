@@ -90,6 +90,10 @@ You can also [write a local path](plugins.md#edit-markdown-and-insert-images) in
 
 In supported file trees, drag an attachment to another folder or choose **Move to** from its context menu. The file keeps its name and the source folder no longer contains a copy. Beam leaves document text unchanged, so update links to the new location manually. If a file with that name already exists, both files stay in place.
 
+## What if Beam AI stops halfway through a reply?
+
+Choose **Continue** under the latest text answer to request one more segment. Beam automatically continues up to twice when it detects a length cutoff. If the chat exceeds the model’s input limit, Beam can [summarize earlier messages and large attachments](ai-chat.md#when-a-chat-exceeds-the-models-input-limit) while retaining the originals locally. Your provider may charge for these requests.
+
 ## Why does Beam AI report HTTP 301?
 
 The server redirected the request. Enter its final Base URL in **Settings → Beam AI**. Check the scheme and API path, then choose **Test Connection**. Beam keeps redirects disabled. The [test](ai-chat.md#test-a-connection) sends a short prompt with the profile’s model and optional API key. If you receive 401 or 403, check the key and your access to that model.

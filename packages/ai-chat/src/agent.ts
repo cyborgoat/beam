@@ -32,6 +32,7 @@ export interface Result {
   };
 }
 export type Agent = {
+  approveSummary(): Promise<boolean>;
   pages(urls: string[], scope: string, follow?: boolean): Promise<PageSnapshot[]>;
   list(): Promise<unknown[] | {
     definitions: unknown[];
@@ -65,6 +66,7 @@ export function connect(chatId: string, signal?: AbortSignal): Agent {
     });
   }
   return {
+    approveSummary: () => request({ type: "summary-approval" }),
     pages: (urls, scope, follow) => request({ type: "pages", urls, scope, follow }),
     list: () => request({ type: "list" }),
     execute: (calls) => request({ type: "execute", calls }),

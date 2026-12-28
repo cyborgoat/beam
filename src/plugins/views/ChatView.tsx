@@ -3,7 +3,7 @@ import { t, label as uiLabel } from "../../i18n.ts";
 import { commands, type PageLink } from "../../bindings";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
-import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, Clock3, ListTree, LoaderCircle, MessageSquareText, Wrench } from "lucide-react";
+import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, Clock3, ListTree, LoaderCircle, MessageSquareText, Globe, Files, FileText, ArrowRight, ScanText, RefreshCw, PenLine, Search, Wrench } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ToolRun } from "../../ai/broker";
 import { activeStage, chatIndicators, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
@@ -29,47 +29,45 @@ type ChatProps = {
   view: ChatView; run: Run; dispatch: Dispatch; openLink?: (url: string) => void;
 };
 
-// Only this small status row ticks. Switching chats or reopening the panel
-// reads the original monotonic timestamp instead of starting a new timer.
-function ToolTimer({ run }: { run: ToolRun }) {
-  const { startedAt, pausedAt } = run;
+function LiveProgress({ stage, operation }: { stage: ActiveStage; operation?: ChatView["operation"] }) {
+  const [mounted] = useState(Date.now);
   const [, tick] = useState(0);
+  const paused = stage.paused || operation?.phase === "approval";
   useEffect(() => {
-    if (pausedAt !== undefined) return;
+    if (paused) return;
     const interval = window.setInterval(() => tick(n => n + 1), 1000);
     return () => window.clearInterval(interval);
-  }, [startedAt, pausedAt]);
-  return <span className="ext-tool-elapsed" role="timer" aria-label={t("Tool execution time")} aria-live="off">
-    {formatElapsed((pausedAt ?? performance.now()) - startedAt)}
-  </span>;
-}
-
-function StageLabel({ stage }: { stage: ActiveStage }) {
-  return <span role="status" className={stage.paused ? "ext-approval" : "ext-shimmer"}>{stage.label}</span>;
-}
-
-function ProgressLine({ stage }: { stage: ActiveStage }) {
-  const Icon = stage.paused ? Clock3 : stage.run ? Wrench : MessageSquareText;
-  return <div className="ext-activity ext-activity-line ext-progress-line">
-    <Icon size={13} aria-hidden />
-    <StageLabel stage={stage}/>
-    {stage.run && <ToolTimer run={stage.run}/>}
+  }, [paused]);
+  const { run } = stage;
+  const elapsed = run ? (run.pausedAt ?? performance.now()) - run.startedAt :
+    Date.now() - (operation?.startedAt ?? mounted);
+  const Icon = paused ? Clock3 : run ? (stage.label === t("Searching the web…") ? Search : Wrench)
+    : operation ? { history: FileText, files: Files, check: ScanText, adjust: RefreshCw,
+      continue: ArrowRight, pages: Globe, approval: Clock3 }[operation.phase]
+    : stage.label === "Thinking…" ? Brain : stage.label === "Writing response…" ? PenLine : LoaderCircle;
+  const label = uiLabel(stage.label);
+  return <div className="ext-live-progress">
+    <Icon size={14} aria-hidden className={Icon === LoaderCircle ? "spin" : undefined}/>
+    <span role="status" title={label} className={paused ? "ext-approval" : "ext-shimmer"}>{label}</span>
+    {!!operation?.total && operation.total > 1 && <small>{operation.current
+      ? t("{0} of {1}", operation.current, operation.total) : t("{0} pages", operation.total)}</small>}
+    {(!paused || run) && <span className="ext-tool-elapsed" role="timer" aria-label={t("Elapsed time")} aria-live="off">
+      {formatElapsed(elapsed)}
+    </span>}
   </div>;
 }
 
 function Activity({ group, stage }: { group: ActivityGroup; stage?: ActiveStage }) {
   const thinking = group.kind === "thinking";
-  const busy = !stage && (thinking ? group.active : group.pending > 0);
+  const busy = !thinking && group.pending > 0 && !stage?.paused;
   const issue = !thinking && group.failed > 0;
   const Icon = busy ? LoaderCircle : thinking ? Brain : issue ? CircleAlert : Wrench;
-  const label = thinking ? busy ? t("Thinking…") : t("Thinking") : group.name;
-  const current = stage?.target === group;
+  const label = thinking ? t("Thinking") : group.name;
   const heading = <>
     <Icon size={13} className={busy ? "spin" : undefined} aria-hidden />
-    {current ? <StageLabel stage={stage}/> : <span role={thinking && busy ? "status" : undefined}>{label}</span>}
+    <span>{label}</span>
     {!thinking && group.count > 1 && <small>×{group.count}</small>}
     {issue && <small className="ext-activity-issue">{group.failed} {t("skipped or failed")}</small>}
-    {current && stage.run && <ToolTimer run={stage.run}/>}
     {!thinking && busy && <span className="sr-only">{t("Working")}</span>}
   </>;
   if (!thinking && !group.details.some(call => call.input || call.output)) {
@@ -122,15 +120,11 @@ function ChatActivityGroup({ message, progress, ai }: { message: ChatMessage; pr
   return <>{thinking}<details className="ext-activity ext-activity-group" open={!!stage}>
     <summary>
       <Icon size={14} aria-hidden />
-      {stage ? <>
-        <span className="ext-activity-title">{t("Activity")}</span>
-        <StageLabel stage={stage}/>
-      </> : message.activityLabel}
+      {stage ? t("Activity") : message.activityLabel}
       <ChevronRight size={13} aria-hidden />
     </summary>
     <div className="ext-activity-list">
       {rows}
-      {stage && !stage.target && <ProgressLine stage={stage}/>}
     </div>
   </details></>;
 }
@@ -226,6 +220,7 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
       {!!message.textFiles?.length && <FileChips files={message.textFiles} preview={index =>
         dispatch({ type: "action", actionId: "chat.preview", itemId: message.id, payload: index })} />}
       {message.attachments && <AttachmentList attachments={message.attachments} onAction={a => run(a, message.id)} />}
+      {message.notice && <small className="ext-chat-notice">{ai ? uiLabel(message.notice) : message.notice}</small>}
       <DestinationCards message={message} run={run}/>
       <div className={footerActivity ? "ext-activity-footer" : "ext-inline-actions"}>
         {footerActivity && <ChatActivityGroup message={message}/>}
@@ -234,7 +229,7 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
               follow={index => dispatch({ type: "action", actionId: "chat.follow", itemId: message.id, payload: [page, index] })}/>
           : <button className="text-button" key={source.url}
           disabled={!openLink} title={source.url} onClick={() => openLink?.(source.url)}>{source.label}</button>)}
-        {message.actions?.filter(action => !action.card).map(action => <InlineAction key={action.id} action={action} run={a => run(a, message.id)} />)}
+        {message.actions?.filter(action => !action.card).map(action => <InlineAction key={action.id} action={ai ? { ...action, label: uiLabel(action.label) } : action} run={a => run(a, message.id)} />)}
       </div>
     </article>
     {user && editable && <div className="ext-prompt-actions">
@@ -284,6 +279,7 @@ export default function ChatBody(props: ChatProps) {
   const { status, progress } = chatIndicators(view, !!props.ai, props.toolRun);
   const grouped = last?.role === "assistant" && !!last.activityLabel;
   const pinned = !props.ai && status?.kind === "loading" && view.stopAction && last?.activityLabel;
+  const stage = progress && activeStage(groupActivity(last?.activity ?? []), progress);
   const welcome = empty && (!view.status || view.status.kind === "empty");
   return <div className="ext-chat">
     {props.ai && view.imagePreview && <FilePreview file={view.imagePreview}
@@ -304,21 +300,21 @@ export default function ChatBody(props: ChatProps) {
               ai={props.ai} anchor={index === anchorIndex}
               progress={message === last && grouped ? progress : undefined}
               editable={!!props.ai && !view.stopAction} retry={view.retryId === message.id} openLink={openLink} dispatch={props.dispatch} />)}
-            {progress && !grouped && <ProgressLine stage={activeStage([], progress)}/>}
             {undo && <button type="button" className="text-button ext-undo" onClick={async () => {
               const text = await undo.run();
               if (text && activeId) setNotice({ id: activeId, text });
             }}><Undo2 size={13}/>{undo.label}</button>}
             {notice && notice.id === activeId && <div role="status" className="ext-status">{notice.text}</div>}
-            {status && !welcome && !pinned && <Status status={status} />}
+            {status && !welcome && !pinned && <Status status={props.ai ? { ...status, message: uiLabel(status.message) } : status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
         <MessageScroller.Button className="ext-jump" aria-label={t("Latest message")} render={<Button />}>
           <ArrowDown size={13} /> {t("Latest")} </MessageScroller.Button>
       </MessageScroller.Root>
     </MessageScroller.Provider>
-    {pinned && status && <Status status={status} />}
+    {pinned && status && <Status status={props.ai ? { ...status, message: uiLabel(status.message) } : status} />}
     {feedback}
+    {stage && <LiveProgress key={JSON.stringify([activeId, stage.label])} stage={stage} operation={view.operation}/>}
     <ChatPrompt onDirty={setDirtyId} key={"prompt:" + activeId} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />

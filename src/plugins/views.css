@@ -326,9 +326,35 @@
   line-height: 1.4;
 }
 .ext-activity summary { cursor: pointer; }
-.ext-activity-group[open] > summary > [role="status"],
-.ext-activity-group:not([open]) > summary > .ext-activity-title { display: none; }
-.ext-messages > .ext-progress-line { margin-top: 10px; }
+.ext-live-progress {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding-inline: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ext-side-chat .ext-live-progress { padding-inline: 12px; font-size: 11px; }
+.ext-live-progress > svg { color: var(--accent); flex: none; }
+.ext-live-progress [role=status] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-inline-end: auto;
+}
+.ext-live-progress small, .ext-live-progress .ext-tool-elapsed {
+  flex: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ext-chat-notice { color: var(--muted); font-size: 12px; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) {
+  .ext-live-progress .spin { animation: none; }
+}
 .ext-shimmer, .ext-approval { color: var(--text); font-weight: 500; }
 .ext-approval {
   background: var(--selected);

@@ -605,6 +605,15 @@ export class Broker {
       if (busy) return;
       busy = true;
       try {
+        if (data.type === "summary-approval") {
+          const choice = await ask({
+            title: t("Continue summarizing?"),
+            description: t("Beam AI needs up to 8 more model requests to summarize this conversation. Your provider may charge for them."),
+            confirm: t("Continue"),
+          }, signal);
+          if (!signal.aborted) port.postMessage({ value: choice.length > 0 });
+          return;
+        }
         if (data.type === "pages") {
           const pages = await readPages(data.urls, data.scope, signal, data.follow);
           if (!signal.aborted) port.postMessage({ value: pages });

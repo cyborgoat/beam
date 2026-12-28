@@ -264,6 +264,11 @@ export class Sessions {
       }
       this.render();
     }, item.id);
+    if (this.reader) chat.approveSummary = async signal => {
+      const channel = connect(item.id, signal);
+      try { return await channel.approveSummary(); }
+      finally { channel.close(); }
+    };
     if (this.reader && this.key) chat.readPages = async (urls, signal, follow) => {
       const channel = connect(item.id, signal);
       try { return await channel.pages(urls, this.key, follow); }
@@ -431,6 +436,12 @@ export class Sessions {
     }
     if (action === "chat.draftReceived" && id === this.activeId) {
       this.current.branchDraft = undefined;
+      return;
+    }
+    if (action === "chat.continue" && id && this.current.continuable === id) {
+      const item = this.items.find(item => item.id === this.activeId)!;
+      item.lastActiveAt = item.updatedAt = Date.now();
+      void this.current.resume(id);
       return;
     }
     if (action === "chat.retry" && id) { void this.current.retry(id); return; }

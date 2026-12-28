@@ -202,6 +202,14 @@ test("chat context is optional and offsets stay inside the visible message", () 
   assert.equal(check(15), false);
 });
 
+test("chat operations accept a known phase and numeric counts", () => {
+  const check = operation => render({ kind: "chat", title: "Fixture", messages: [], operation });
+  const op = { phase: "files", startedAt: 123, current: 1, total: 3 };
+  assert.ok(check(op));
+  assert.ok(!check({ ...op, current: -1 }));
+  assert.ok(!check({ ...op, phase: "arbitrary" }));
+});
+
 test("chat activity accepts only typed display data", () => {
   const chat = activity => render({ kind: "chat", title: "Fixture", messages: [{ role: "assistant", id: "1", body: "", activity }] });
   assert.ok(chat([{ kind: "thinking", active: true, text: "Checking" },

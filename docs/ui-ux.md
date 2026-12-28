@@ -282,7 +282,7 @@ Put **Allow agent tool calls** at the top of **Tools** in every chat. Show that 
 
 In **Settings → Beam AI → Tools**, show a single **Web Search** switch, initially off. Reveal the provider fields and explain automatic page reading when enabled. Keep the per-conversation **Web Search** switch in chat **Tools** on one line with the destination in a tooltip. New chats start with it off. If setup is missing, link to **Settings → Beam AI → Tools**. Place compact numbered sources below the answer.
 
-Keep **Thinking** separate from **Activity**, collapsed initially, and preserve manual expansion during streaming. While thinking text is streaming, use that disclosure as the sole thinking indicator.
+Keep **Thinking** separate from **Activity**, collapsed initially, and preserve manual expansion during streaming. Pin one compact activity row above the composer during generation, including while thinking, checking an answer, continuing or summarizing. Show elapsed time and available counts. Announce stage changes without reading timer ticks. Keep Stop accessible.
 
 Use the same Markdown theme in chat and plugin views. Keep wide tables, equations and code within the reading column. Show diagrams at natural size in a scrollable area up to 65% of the window height. Offer inline zoom, Fit and a full-height toggle for tall diagrams alongside Source, Copy and Expand. Support trackpad pinch, Ctrl+wheel zoom and drag to pan both inline and in the expanded preview. Preserve normal scrolling for two-finger swipes and unmodified wheel input. Escape closes the preview. Show readable source while a block is incomplete or cannot render.
 
@@ -290,8 +290,8 @@ Use the same Markdown theme in chat and plugin views. Keep wide tables, equation
 
 | Stage | Required feedback |
 | --- | --- |
-| Reply | Use one progress line for text alone. Open Activity for tool actions, with readable summaries and no raw inputs. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
+| Reply | Open Activity for tool actions, with readable summaries and no raw inputs. Shimmer only the current step or use static text for reduced motion. Keep that step visible when collapsed. Count repeats and preserve each result and failure. |
 | Review | Pause elapsed time and replace animation with **Waiting for your approval**. Expand a single edit. Collapse batch details with separate checkboxes and disclosure buttons. Keep provider, action, title, summary and warnings visible. |
 | Choose | For short fields, show the saved value, an arrow and the proposed value. Label cleared fields **Removed**. For longer text, use red − and green + in the margin, highlight changed words and offer the full text. Update the selected count and keep buttons visible while scrolling. Recheck dependencies after skips. Confirm related single-item deletions from one tool in a separate checklist. Review other destructive operations individually. |
-| Finish | Stream the answer below Activity, collapse on completion and place Copy Response at bottom left. Answer lookups directly. Group successful edits’ Open cards by destination. |
+| Finish | Stream the answer below Activity, collapse on completion and place Copy Response and, for the latest eligible text reply, Continue below the answer. Show summary and cutoff notices outside the copied text. Answer lookups directly. Group successful edits’ Open cards by destination. |
 | Hand off | Open requires a click for manual steps. Confirm before replacing an edited form, draft or active Beam AI reply. Cancel preserves the current view and contents. |

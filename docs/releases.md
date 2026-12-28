@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.4` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.5` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.4` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.4`, the tag is `v0.2.4`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.5`, the tag is `v0.2.5`.
 
 ```sh
-git tag -a v0.2.4 -m "Beam v0.2.4"
-git push upstream v0.2.4
+git tag -a v0.2.5 -m "Beam v0.2.5"
+git push upstream v0.2.5
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -49,11 +49,16 @@ For a breaking SDK change, verify consumers against the built SDK before releasi
 
 ## Release notes
 
-### Unreleased
+### Beam 0.2.5
+
+- Beam AI can continue a cut-off answer up to twice automatically. Choose **Continue** below the latest text reply for another segment. Beam checks suspicious endings with your selected model and keeps tools off during checks and continuations.
+- When a conversation exceeds the model’s input limit, Beam can summarize earlier messages, text files and webpages. Originals stay in local history. Extra model requests may incur charges. Beam asks before each additional batch of eight summary requests.
+- A live status row above the composer shows the current step and elapsed time while you scroll. Choose **Stop** to interrupt recovery.
 
 - Markdown editors save images beside the document by default. Workspace file trees can preview images, reveal attachments, copy files in from Finder or File Explorer and move attachments between folders.
 - Workspace editors can show open drafts in the file tree, prefill rename prompts and explain invalid names beside the input.
 - Plugins can reveal, rename and trash subfolders. Beam confirms folder removal and changes affecting files outside a plugin’s permission. Beam AI retains its existing Markdown-only review rules.
+- **Plugin SDK 0.2.5** adds workspace folder actions, attachment drops, draft rows and chat progress metadata. Workspace listings now require a revision on every file. The manifest API remains at version 1.
 
 ### Beam 0.2.4
 
