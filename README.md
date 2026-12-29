@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 18-second Beam tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.9](docs/releases.md#beam-029)** · Link desktop widgets in rows and columns. Compatible plugins can show interactive month grids, schedule repeating reminders and start a screenshot or GIF recording.
+**New in [Beam 0.2.10](docs/releases.md#beam-0210)** · Resume Beam AI conversations from the history sidebar, review multi-step changes across compatible plugins and pin linked widgets together.
 
 ## What can I do with Beam?
 
