@@ -18,7 +18,7 @@ In **Extend Beam**, choose **Browse plugins** or **Set up Beam AI** to open Sett
 
 ## Find a file
 
-In the [24-second tour](https://beam.x21labs.com/launcher/beam-demo.mp4), typing `brief ext:pdf` narrows the results to two PDFs. Try it with part of a file name you remember, or use `ext:pdf in:downloads` to see PDFs in Downloads. The first scan may take a moment.
+In the [18-second tour](https://beam.x21labs.com/launcher/beam-demo.mp4), typing `forma` finds a design review PDF. After previewing the deck, the user asks [Beam AI](ai-chat.md#work-with-plugins) to check the review time using a task plugin. Try it with part of a file name you remember, or use `ext:pdf in:downloads` to see PDFs in Downloads. The first scan may take a moment.
 
 1. Choose a PDF with the arrow keys. Press **Shift+Space** to preview it.
 2. Use the page arrows to check the document. Press **Esc** to return to the results.

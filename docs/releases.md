@@ -25,7 +25,7 @@ The three build jobs validate the release version, packaged architecture and bui
 
 The release job publishes after the required checks pass. It can resume a draft if an upload is interrupted. A rerun verifies the assets on an already-published release without replacing them.
 
-macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. When signing changes, update the website notice, FAQ and [installation guide](https://beam.x21labs.com/docs/install). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
+macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. If installer prompts change, update the steps in the [installation guide](https://beam.x21labs.com/docs/install). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
 
 ## Desktop widget smoke check
 
@@ -101,7 +101,7 @@ Beam has a new look. The tangerine app icon, search bar and macOS menu bar now s
 - **Preview files from search and Favorites.** Actions now offers Preview only for formats Beam can try to display. For other files, **Shift+Space** shows how to open them. If opening a file fails, the error stays visible in the preview.
 - **Search apps** without being prompted to add a file search folder.
 
-[Watch the new 24-second tour](https://beam.x21labs.com/launcher/beam-demo.mp4) to see how to find a PDF, check its pages and copy its path. The [refreshed demos](https://beam.x21labs.com/#features) also show how Beam AI, optional plugins and desktop widgets work together.
+[Watch the launcher tour](https://beam.x21labs.com/launcher/beam-demo.mp4) to see how to preview a PDF and check a deadline with Beam AI. The [refreshed demos](https://beam.x21labs.com/#features) also show how Beam AI, optional plugins and desktop widgets work together.
 
 ### Beam 0.1.31
 

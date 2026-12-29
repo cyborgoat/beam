@@ -101,9 +101,9 @@ export function Home({ locale = "en" }: LanguageProps) {
         <section aria-labelledby="hero-title" className="hero">
           <div className="hero-intro">
             <p className="hero-kicker">{t("A desktop launcher for macOS and Windows")}</p>
-            <h1 id="hero-title">{t("Find a file.")}<br /> <span>{t("See inside.")}</span></h1>
+            <h1 id="hero-title">{t("Launch apps.")}<br /> <span>{t("Find files.")}</span></h1>
             <p className="hero-description">
-              {t("Press Option+Space on Mac or Alt+Space on Windows. Type part of a filename, flip through a PDF and copy its path, all from the launcher.")}
+              {t("Press Option+Space on Mac or Alt+Space on Windows. Type a name, then press Enter to open an app or Shift+Space to preview a file.")}
             </p>
             <div className="hero-actions">
               <DownloadButton locale={locale} />

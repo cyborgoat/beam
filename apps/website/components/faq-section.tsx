@@ -15,8 +15,8 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
       answer: t("Beam supports Apple silicon and Intel Macs, and Windows x64 PCs."),
     },
     {
-      question: t("Why do I see a security warning when installing Beam?"),
-      answer: t("Beam is still in development. Apple hasn’t notarized the Mac app, and the Windows installer is unsigned. Only continue if you trust the download source. Stop if the warning mentions malware or a damaged file."),
+      question: t("How do I install Beam?"),
+      answer: t("On a Mac, open the DMG and drag Beam into Applications. On Windows, run the x64 installer and follow the prompts."),
       guide: installGuidePath,
       linkText: t("See installation steps"),
     },

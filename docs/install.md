@@ -1,25 +1,21 @@
 # Install Beam
 
-Get Beam from [Downloads](https://beam.x21labs.com/#download) or [x21labs/beam on GitHub](https://github.com/x21labs/beam/releases). Check where the file came from before opening it.
-
-> **When to stop.** If your computer reports malware, a damaged file or a block by your organization, cancel the installation. Keep security protections on. On a managed device, ask your administrator for help.
+Download Beam from the [website](https://beam.x21labs.com/#download) or [GitHub Releases](https://github.com/x21labs/beam/releases).
 
 ## macOS
 
-1. Open **Apple menu → About This Mac**. For an Apple M-series chip, download the Apple silicon DMG. For an Intel processor, choose the Intel DMG.
-2. Open the DMG, drag Beam into **Applications**, then eject the disk image.
-3. Open Beam from Applications. The app has an ad hoc signature and Apple hasn’t notarized it, so macOS may say it can’t verify Beam.
-4. If you see that verification warning and trust this copy, dismiss the alert. Go to **System Settings → Privacy & Security**. Under Security, find Beam, choose **Open Anyway** and confirm when prompted.
-
-[Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445)
+1. Check **Apple menu → About This Mac**. Choose the **Apple silicon** DMG for an M-series chip or the **Intel** DMG for an Intel processor.
+2. Open the DMG, drag **Beam** into **Applications**, then eject the disk image.
+3. Open **Beam** from **Applications**.
+4. If macOS says it can’t verify Beam and you trust the download, dismiss the alert. Go to **System Settings → Privacy & Security**, find Beam under **Security**, then choose **Open Anyway** and confirm.
 
 ## Windows
 
 1. Download and open the **Windows x64** installer ending in `windows-x64.exe`.
-2. The installer is unsigned. If SmartScreen says “Windows protected your PC” for an unrecognized app, select **More info** and check the file name. Only choose **Run anyway** if it’s available and you trust this download.
-3. Follow the installer prompts, then open Beam from the Start menu.
+2. If SmartScreen says “Windows protected your PC,” select **More info** and check the file name. Choose **Run anyway** only if it’s available and you trust the download.
+3. Follow the installer prompts, then open **Beam** from the Start menu.
 
-[Microsoft’s explanation of SmartScreen warnings](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps)
+On either platform, stop if your computer reports malware, a damaged file or a block by your organization.
 
 ## First search
 

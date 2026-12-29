@@ -5,7 +5,7 @@ export const docGroups: {title: string; pages: Topic[]}[] = [
     title: "Get started",
     pages: [
       { slug: "quickstart", title: "Quickstart", description: "Try the first-run tour, launch an app and choose which folders to search." },
-      { slug: "install", title: "Installation", description: "Install or update Beam on macOS and Windows and understand security prompts." },
+      { slug: "install", title: "Installation", description: "Install, open and update Beam on macOS and Windows." },
     ],
   },
   {

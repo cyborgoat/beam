@@ -18,7 +18,7 @@ export function HeroShowcase({ locale = "en" }: LanguageProps) {
         playsInline
         preload="metadata"
         poster="/launcher/beam-demo-poster.webp"
-        aria-label={t("A search for “brief ext:pdf” finds two PDFs. The user previews both pages of the trail guide and chooses Copy Path in Actions.")}
+        aria-label={t("A search for “forma” finds the design review PDF. After previewing it, the user asks Beam AI when the review is. A sample task shows the review is Thursday at 2 PM and the deck is due by noon.")}
       >
         <source src="/launcher/beam-demo.webm" type="video/webm" />
         <source src="/launcher/beam-demo.mp4" type="video/mp4" />

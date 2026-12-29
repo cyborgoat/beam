@@ -23,12 +23,12 @@
   <a href="https://beam.x21labs.com/launcher/beam-demo.mp4">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="apps/website/public/launcher/beam-demo-poster.webp">
-      <img src="docs/media/beam-demo.gif" width="800" alt="Beam filters a search for brief to two PDFs. The user previews both pages of the trail guide and copies its path from Actions.">
+      <img src="docs/media/beam-demo.gif" width="800" alt="A search for “forma” finds the design review PDF. After previewing it, the user asks Beam AI when the review is. A sample task shows the review is Thursday at 2 PM and the deck is due by noon.">
     </picture>
   </a>
 </p>
 
-<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 24-second file search tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
+<p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 18-second Beam tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
 **New in [Beam 0.2.5](docs/releases.md#beam-025)** · Follow Beam AI’s progress above the composer, continue cut-off answers and keep long chats going with summaries. In supported workspaces, manage folders, attachments and drafts in the file tree.
 
@@ -81,7 +81,7 @@ Get Beam from the [download page](https://beam.x21labs.com/#download) or [GitHub
 - **macOS** — Choose the Apple silicon or Intel `.dmg` for your Mac. Drag Beam into Applications, eject the disk image and open Beam from Applications.
 - **Windows** — Download the x64 `.exe` and run the installer.
 
-Beam is under development. The macOS build is signed ad hoc and isn’t notarized. The Windows installer is unsigned. See the [installation guide](https://beam.x21labs.com/docs/install) for help with Gatekeeper, SmartScreen and your first search.
+See the [installation guide](https://beam.x21labs.com/docs/install) for step-by-step instructions and help opening Beam for the first time.
 
 ## Installation from source
 

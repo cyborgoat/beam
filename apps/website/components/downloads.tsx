@@ -39,7 +39,7 @@ export function Downloads({ locale = "en" }: LanguageProps) {
         <span className="font-mono text-xs text-muted-foreground">{t("Latest:")} {version}</span>
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
-        {t("Seeing a security warning?")} <a href={installGuidePath} className="font-medium text-foreground underline underline-offset-4">{t("Read the installation guide")}</a>{t(".")}
+        <a href={installGuidePath} className="font-medium text-foreground underline underline-offset-4">{t("Read the installation guide")}</a>{t(".")}
       </p>
     </div>
   );

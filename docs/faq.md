@@ -8,9 +8,9 @@ Yes. Beam is open source under the [MIT license](../LICENSE).
 
 Beam supports Apple silicon and Intel Macs, and Windows x64 PCs. [Download Beam](https://beam.x21labs.com/#download).
 
-## Why do I see a security warning when installing Beam?
+## How do I install Beam?
 
-Beam is under development. Apple hasn’t notarized the Mac app, and the Windows installer is unsigned. Check the download source and follow the [installation guide](https://beam.x21labs.com/docs/install) for your platform. Stop if your computer reports malware or a damaged file.
+On a Mac, open the DMG and drag Beam into Applications. On Windows, run the x64 installer and follow the prompts. [See installation steps](install.md).
 
 ## Can I skip or replay the first-run tour?
 
