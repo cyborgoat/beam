@@ -253,6 +253,8 @@ pub fn run() {
             plugins::dynamic::list_workspace_attachments,
             plugins::dynamic::reveal_workspace_attachment,
             plugins::dynamic::move_workspace_attachment,
+            plugins::dynamic::move_workspace_folder,
+            plugins::dynamic::rename_workspace_file,
             plugins::dynamic::trash_workspace_attachment,
             plugins::dynamic::import_workspace_file,
             plugins::dynamic::preview_markdown_image,

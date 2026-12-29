@@ -371,6 +371,10 @@ test("sidebars accept virtual data and reject ambiguous or unbounded trees", () 
   const withRow = row => render({...sidebar,sections:[{...tree,items:[row]}]});
   const workspaceFiles = { workspace: "w", sectionId: tree.id, acceptDrops: true };
   assert.ok(render({...sidebar,workspaceFiles}));
+  assert.ok(render({...sidebar,workspaceFiles:{...workspaceFiles,moveFolders:true,imageTabArgument:"preview"}}));
+  assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,moveFolders:1}}));
+  assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,copyRelativePath:"yes"}}));
+  assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,imageTabArgument:false}}));
   assert.ok(withRow({...tree.items[0],workspaceFolder:"Group/Team"}));
   assert.ok(!withRow({...item,workspaceFolder:"Team"}));
   assert.ok(!withRow({...tree.items[0],workspaceFolder:"../private"}));
@@ -378,6 +382,8 @@ test("sidebars accept virtual data and reject ambiguous or unbounded trees", () 
   assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,acceptDrops:"yes"}}));
   assert.ok(render({...sidebar,workspaceFiles:{...workspaceFiles,trashAttachments:true}}));
   assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,trashAttachments:"yes"}}));
+  assert.ok(render({...sidebar,workspaceFiles:{...workspaceFiles,renameAttachments:true}}));
+  assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,renameAttachments:1}}));
   const preview = {...item,documentId:"doc",previewTab:true};
   assert.ok(withRow(preview));
   assert.ok(!withRow({...item,previewTab:true}));
@@ -387,6 +393,10 @@ test("sidebars accept virtual data and reject ambiguous or unbounded trees", () 
   assert.ok(!render({...sidebar,sections:[tree,tree]}));
   assert.ok(!render({...sidebar,actions:[{id:"",label:"Missing ID"}]}));
   const rename = { id:"rename",label:"Rename",prompt:"Name",promptValue:"Folder" };
+  assert.ok(withRow({...item,actions:[{...rename,rename:"file"}]}));
+  assert.ok(withRow({...preview,actions:[{...rename,rename:"file",workspaceRevision:"r1"}]}));
+  assert.ok(!withRow({...item,actions:[{...rename,rename:"folder",workspaceRevision:"r1"}]}));
+  assert.ok(!withRow({...item,actions:[{...rename,rename:"file",promptValue:undefined}]}));
   const confirmation = { title:"Trash?", description:"Entry", confirmLabel:"Trash", value:"r1" };
   const trash = { id:"trash", label:"Trash", confirmation };
   assert.ok(withRow({...item,actions:[trash]}));

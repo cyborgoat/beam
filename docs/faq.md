@@ -78,7 +78,7 @@ In supported editors, the **Draft** badge shows where the new file will go. Hove
 
 ## Do I need to choose my workspace folder again after updating?
 
-Beam keeps your [folder choice](plugins.md#workspace-folders) for compatible updates and reinstalls. If the install source or local plugin code changes, Beam asks before reusing the saved folder. If you disconnected it, deleted saved data, or an earlier version already cleared the folder, choose it once in Settings. A change to file types or write permission also requires a new choice.
+Beam keeps your [folder choice](plugins.md#workspace-folders) for compatible updates and reinstalls. Rebuilt local packages and switches between local packages and the official registry inherit it silently. Beam asks before transferring access to or from a different custom registry. If you disconnected it, deleted saved data, or an earlier version already cleared the folder, choose it once in Settings. A change to file types or write permission also requires a new choice.
 
 ## Where do pasted Markdown images go?
 

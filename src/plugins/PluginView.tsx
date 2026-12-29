@@ -33,6 +33,7 @@ import { beamChatActions, BeamChatButtons, History, type ChatMenu } from "./view
 import { resolveBatchActions, selectRows, type RowModifiers, type RowSelection } from "./batchSelection";
 import { calendarRows } from "./views/calendarRows";
 import { FormBody } from "./views/FormView";
+import { WorkspaceImage } from "./components/WorkspaceImage";
 import { DetailBody } from "./views/DetailView";
 import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
 import { useTablePage } from "./views/useTablePage";
@@ -106,6 +107,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     documents: DataChange["documents"]; changeType?: DataChange["changeType"] } | null>(null);
   const onDataChange = useCallback((payload: DataChange, eventId: number) => {
     const { documents, affectedIds, changeType } = payload;
+    if (payload.folder) tab?.onFolderChange?.(payload.folder);
     setMulti(undefined);
     setConfirmation(current => current?.itemIds ? null : current);
     const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
@@ -118,7 +120,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       documents: mergeDocuments(prior?.documents, documents),
       anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
     };
-  }, []);
+  }, [tab]);
   const { sessionRef, view: currentView, windowView, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
     usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden, onDataChange);
   const [inlineFallback, setInlineFallback] = useState(false);
@@ -611,7 +613,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       {!tab && view?.sidebar && <InlineSidebar key={target.pluginId+":"+view.sidebar.id}
         model={view.sidebar} pluginId={target.pluginId} bundle={bundle ?? undefined} dispatch={(event, reply) => sessionRef.current?.dispatch(event, reply)} />}
       {!paired && <div className="ext-topbar" data-tauri-drag-region={dragRegion}>
-        {!(tab && (panel || (view?.kind === "form" && view.editor))) && back}
+        {!(tab && (tab.image || panel || (view?.kind === "form" && view.editor))) && back}
         {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}
 
         {view?.kind === "list" || view?.kind === "grid" ? (
@@ -645,7 +647,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
           </>
         ) : (
           <div className="ext-topbar-title">
-            <strong>{ownTitle ? target.title : view?.title ?? target.title}</strong>
+            <strong>{tab?.image?.name ?? (ownTitle ? target.title : view?.title ?? target.title)}</strong>
             {statusBadge && <div role="status" className={`ext-form-status ext-chip ext-chip-${statusBadge.color ?? "default"}`}>
               {StatusIcon && <StatusIcon size={15} strokeWidth={2.4} aria-hidden="true" />}
               <span>{statusBadge.label}</span>
@@ -771,7 +773,10 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
           />
         )}
 
-        {view?.kind === "detail" && (
+        {view?.kind === "detail" && (tab?.image && bundle ? <>
+          {view.status && <Status status={view.status} />}
+          {active && <WorkspaceImage image={tab.image} bundle={bundle} />}
+        </> :
           <DetailBody key={screen} view={view} onAction={dispatchAction} openLink={openLink} />
         )}
 

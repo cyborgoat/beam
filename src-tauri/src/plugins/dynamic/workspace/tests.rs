@@ -108,6 +108,38 @@ fn reviewed_folders_cover_the_entire_subtree() {
 }
 
 #[test]
+fn move_folder_into_another_group_and_back_to_root() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("A/nested")).unwrap();
+    fs::create_dir_all(root.join("B")).unwrap();
+    fs::write(root.join("A/nested/Plan.md"), b"plan").unwrap();
+    fs::write(root.join("A/image.png"), [254, 255]).unwrap();
+    let mut files = markdown_workspace(root.clone());
+    let workspace = digest(root.as_os_str().as_encoded_bytes());
+    assert!(folders::move_target("", "B").is_err());
+    assert!(folders::move_target("A", "A").is_err());
+    assert!(folders::move_target("A", "A/nested").is_err());
+    assert!(folders::move_target("A", "Archive").is_ok());
+    let nested = Path::new("B").join("A");
+    let nested = nested.to_str().unwrap();
+    for (from, parent, expected) in [("A", "B", nested), (nested, "", "A")] {
+        files.scan().unwrap();
+        files.validate_folder(&workspace, parent).unwrap();
+        let to = folders::move_target(from, parent).unwrap();
+        assert_eq!(to, Path::new(expected));
+        let snapshot = FolderSnapshot::inspect(&files, from, false).unwrap();
+        assert!(snapshot.requires_confirmation(false));
+        let dest = root.join(to);
+        let map = snapshot.apply(&files, from, Some(&dest)).unwrap();
+        assert_eq!(map.as_object().unwrap().len(), 1);
+        assert_eq!(fs::read(dest.join("nested/Plan.md")).unwrap(), b"plan");
+        assert_eq!(fs::read(dest.join("image.png")).unwrap(), [254, 255]);
+        assert!(!root.join(from).exists());
+    }
+}
+
+#[test]
 fn folder_commands_require_consent_and_only_map_granted_documents() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();

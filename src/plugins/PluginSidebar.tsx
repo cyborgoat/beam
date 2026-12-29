@@ -4,9 +4,12 @@ import { memo, useCallback, useEffect, useRef, useState, useMemo, type ReactNode
 import type { Sidebar, SidebarAction, SidebarItem, SidebarEvent } from "@beam/plugin-sdk";
 import type { DraftRow } from "./editorTabs";
 import type { PluginBundle } from "../bindings";
-import { useWorkspaceFiles, type Attachment } from "./WorkspaceFiles";
+import { useWorkspaceFiles, type Attachment, type RenameSource } from "./WorkspaceFiles";
+import { SidebarRow } from "./components/SidebarRow";
+import { canMoveFolderTo } from "./navigation";
 import { resolveIconGlyph } from "../pluginGlyphs";
-import { t } from "../i18n";
+import { label, t } from "../i18n";
+import { errorMessage } from "../preferences-client";
 import { ConfirmDialog } from "../ui/controls";
 import "../ui/rowMenu.css";
 import "./sidebar.css";
@@ -26,12 +29,21 @@ type Props = {
   openDocument?(documentId: string, preview: boolean): void;
 };
 
-type Prompt = { itemId?: string; action: SidebarAction };
+type MoveSource = Attachment | { path: string };
+const canMoveTo = (source: MoveSource, parent: string) =>
+  "path" in source ? canMoveFolderTo(source.path, parent) : source.folder !== parent;
+
+type Prompt = { itemId?: string; action: SidebarAction; source?: RenameSource };
 type PendingAction = {
   confirmation: NonNullable<SidebarAction["confirmation"]>;
 } & ({ actionId: string; itemId?: string } | { attachment: Attachment });
 
-function SidebarPrompt({ prompt, dispatch, close }: { prompt: Prompt; dispatch: Props["dispatch"]; close(): void }) {
+function SidebarPrompt({ prompt, dispatch, rename, close }: {
+  prompt: Prompt; dispatch: Props["dispatch"]; rename(file: RenameSource, name: string): Promise<void>; close(): void;
+}) {
+  const { itemId, action, source } = prompt;
+  const name = action.promptValue ?? "";
+  const dot = action.rename === "file" ? name.lastIndexOf(".") : -1;
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -39,38 +51,44 @@ function SidebarPrompt({ prompt, dispatch, close }: { prompt: Prompt; dispatch: 
     // Focus after the context menu returns focus to its trigger.
     const frame = requestAnimationFrame(() => {
       input.current?.focus();
-      input.current?.select();
+      input.current?.setSelectionRange(0, dot > 0 ? dot : name.length);
     });
     return () => cancelAnimationFrame(frame);
-  }, [prompt]);
+  }, [prompt, dot, name]);
   useEffect(() => {
     if (error) input.current?.focus();
   }, [error]);
-  const { itemId, action } = prompt;
+  function finish(message?: string) {
+    if (!message) return close();
+    setBusy(false);
+    setError(message);
+  }
   return (
     <div className="plugin-sidebar-prompt">
       <input
         ref={input}
-        defaultValue={action.promptValue}
+        defaultValue={name}
         placeholder={action.prompt}
         aria-label={action.prompt}
         aria-invalid={!!error || undefined}
         readOnly={busy}
         onChange={() => setError(undefined)}
-        onBlur={() => { if (!busy && !error) close(); }}
+        onBlur={() => { if (!busy && (!error || action.rename)) close(); }}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (busy || e.nativeEvent.isComposing || e.repeat) return;
           if (e.key === "Escape") { e.preventDefault(); close(); }
           if (e.key !== "Enter") return;
           e.preventDefault();
-          setBusy(true);
           const value = e.currentTarget.value.trim();
-          const sent = dispatch({ type: "sidebar_action", actionId: action.id, itemId, value }, message => {
-            if (!message) return close();
-            setBusy(false);
-            setError(message);
-          });
+          if (action.rename && !value) return finish(t("Enter a name."));
+          if (action.rename && value === name) return close();
+          setBusy(true);
+          if (source) {
+            void rename(source, value).then(close, reason => finish(label(errorMessage(reason))));
+            return;
+          }
+          const sent = dispatch({ type: "sidebar_action", actionId: action.id, itemId, value }, finish);
           if (sent === undefined) close();
         }}
       />
@@ -109,7 +127,7 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
   const [pending, setPending] = useState<PendingAction>();
   const [drop, setDrop] = useState<string>();
   const [destination, setDestination] = useState<{ folder: string; move: boolean }>();
-  const drag = useRef<string | Attachment>(undefined);
+  const drag = useRef<string | MoveSource>(undefined);
   const current = useRef<HTMLButtonElement>(null);
   const tree = useRef<HTMLDivElement>(null);
   const { items, parents, targets, folders } = useMemo(() => {
@@ -170,16 +188,29 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
       return;
     }
     if (action.prompt && value === undefined) {
-      setPrompt({ action, itemId });
+      const documentId = itemId && items.get(itemId)?.documentId;
+      const workspace = model.workspaceFiles?.workspace;
+      const source = itemId && documentId && workspace && action.workspaceRevision && action.promptValue ? {
+        documentId, workspace, folder: folders.get(parents.get(itemId) ?? "") ?? "",
+        file: { name: action.promptValue, revision: action.workspaceRevision },
+      } : undefined;
+      setPrompt({ action, itemId, source });
       return;
     }
     dispatch({ type: "sidebar_action", actionId: action.id, itemId, value });
   }
-  function naming(itemId?: string) {
+  function renameAttachment(file: Attachment) {
+    setPrompt({ source: file, action: {
+      id: "rename", label: t("Rename"), prompt: t("File name"), promptValue: file.file.name, rename: "file",
+    } });
+  }
+  function naming(itemId?: string, file?: Attachment) {
     if (!prompt || prompt.itemId !== itemId) return;
-    return <SidebarPrompt key={prompt.action.id} prompt={prompt} dispatch={dispatch}
+    if (!itemId && (prompt.source?.folder !== file?.folder || prompt.source?.file.name !== file?.file.name)) return;
+    return <SidebarPrompt key={file?.file.name ?? prompt.action.id} prompt={prompt} dispatch={dispatch} rename={files.rename}
       close={() => setPrompt(old => old === prompt ? undefined : old)} />;
   }
+  const attachmentEditor = (file: Attachment) => naming(undefined, file);
   function draftRows(level: number, parentId?: string, sectionId?: string) {
     const Icon = resolveIconGlyph("file");
     return drafts?.map(draft => draft.parentId === parentId && (!sectionId || sectionId === draft.sectionId) && (
@@ -204,20 +235,28 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
     return entries.map((item) => {
       const Icon = resolveIconGlyph(item.icon ?? (item.children ? "folder" : "file"));
       const shown = expanded.has(item.id);
+      const movable = files.canMoveFolder && folders.get(item.id);
       return (
         <div key={item.id} data-target={item.dropTarget ? item.id : undefined}
           data-workspace-target={fileTree && item.workspaceFolder ? item.id : undefined}>
-          <button
-            type="button"
+          <SidebarRow
+            level={level}
+            icon={<Icon size={15} />}
+            label={item.title}
+            editor={prompt?.action.rename && naming(item.id)}
             data-entry={item.id}
             data-drop={item.id === drop || undefined}
             ref={!activeDraft && item.id === model.selected ? current : undefined}
             aria-current={(!activeDraft && item.id === model.selected) || undefined}
-            className="plugin-sidebar-row"
-            style={{ paddingLeft: 8 + level * 14 }}
             aria-expanded={item.children ? shown : undefined}
-            draggable={!!item.draggable}
+            draggable={!!movable || !!item.draggable}
             onDragStart={(e) => {
+              if (movable) {
+                drag.current = { path: movable };
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("application/x-beam-folder", "1");
+                return;
+              }
               drag.current = item.id;
               e.dataTransfer.setData("text/plain", item.title);
             }}
@@ -235,41 +274,44 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
               dispatch({ type: "sidebar_expand", itemId: item.id, expanded: !shown });
             }}
           >
-            {item.children && <ChevronRight size={13} />}
-            <Icon size={15} />
-            <span>{item.title}</span>
             {item.badge && <small>{item.badge}</small>}
             {item.documentId && dirty?.has(item.documentId) && <i role="img" aria-label={t("Unsaved changes")} />}
-          </button>
-          {naming(item.id)}
+          </SidebarRow>
+          {!prompt?.action.rename && naming(item.id)}
           {shown && item.children && <>
             {rows(item.children, fileTree, level + 1)}
             {draftRows(level + 1, item.id)}
-            {fileTree && item.workspaceFolder && files.rows(item.workspaceFolder, level + 1)}
+            {fileTree && item.workspaceFolder && files.rows(item.workspaceFolder, level + 1, attachmentEditor)}
           </>}
         </div>
       );
     });
   }
   const target = (e: EventTarget) => (e as Element).closest<HTMLElement>("[data-target]")?.dataset.target;
-  function fileTarget(node: EventTarget, source?: Attachment) {
+  function fileTarget(node: EventTarget, source?: MoveSource) {
     const el = node as Element;
-    if (disabled || !files.canDrop || el.closest("[data-file-tree=false]")) return;
+    if (disabled || !(source && "path" in source ? files.canMoveFolder : files.canDrop) || el.closest("[data-file-tree=false]")) return;
     const id = el.closest<HTMLElement>("[data-workspace-target]")?.dataset.workspaceTarget;
     const folder = id ? folders.get(id) : "";
-    if (folder === undefined || source?.folder === folder) return;
+    if (folder === undefined || (source && !canMoveTo(source, folder))) return;
     return { id, folder };
   }
   function clearDrop() {
     setDrop(undefined);
     setDestination(undefined);
   }
-  function receiveFiles(source: Attachment | DataTransfer, id: string | undefined, folder: string) {
-    if (id) setExpanded(old => new Set(old).add(id));
-    if ("file" in source) void files.move(source, folder);
+  async function receiveFiles(source: MoveSource | DataTransfer, id: string | undefined, folder: string) {
+    if ("path" in source) {
+      if (!await files.moveFolder(source.path, folder)) return;
+    } else if ("file" in source) void files.move(source, folder);
     else void files.copy(source, folder);
+    if (id) setExpanded(old => {
+      const next = new Set(old);
+      for (let p: string | undefined = id; p; p = parents.get(p)) next.add(p);
+      return next;
+    });
   }
-  function destinations(action: SidebarAction | undefined, source?: Attachment) {
+  function destinations(action: SidebarAction | undefined, source?: MoveSource) {
     const choices = source ? folders : targets;
     const root = model.rootLabel ?? (source ? t("Workspace root") : undefined);
     function choose(id: string, folder: string) {
@@ -278,22 +320,47 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
     }
     return <ContextMenu.SubmenuRoot key={action?.id ?? "move"}>
       <ContextMenu.SubmenuTrigger>
-        {action?.label ?? t("Move to")}
-        <ChevronRight size={13} />
+        <span>{action?.label ?? t("Move to")}</span>
+        <ChevronRight size={14} aria-hidden />
       </ContextMenu.SubmenuTrigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner className="manager-positioner">
-          <ContextMenu.Popup className="manager-menu row-menu">
-            {root && <ContextMenu.Item disabled={source?.folder === ""} onClick={() => choose("", "")}>{root}</ContextMenu.Item>}
+          <ContextMenu.Popup className="manager-menu row-menu sidebar-menu">
+            {root && <ContextMenu.Item disabled={!!source && !canMoveTo(source, "")} onClick={() => choose("", "")}><span>{root}</span></ContextMenu.Item>}
             {[...choices].map(([id, path]) => (
-              <ContextMenu.Item key={id} disabled={source?.folder === path} onClick={() => choose(id, path)}>
-                {path}
+              <ContextMenu.Item key={id} title={path} disabled={!!source && !canMoveTo(source, path)} onClick={() => choose(id, path)}>
+                <span>{path}</span>
               </ContextMenu.Item>
             ))}
           </ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>
     </ContextMenu.SubmenuRoot>;
+  }
+  const menuFolder = menu && folders.get(menu.id);
+  const parentId = menu && parents.get(menu.id);
+  const parentPath = parentId && folders.get(parentId);
+  const relativePath = attachment ? [attachment.folder, attachment.file.name].filter(Boolean).join("/")
+    : menuFolder || (menu?.documentId && [parentPath, menu.title].filter(Boolean).join("/"));
+  const copyPath = model.workspaceFiles?.copyRelativePath && relativePath &&
+    <ContextMenu.Item onClick={() => void files.copyPath(relativePath.replaceAll("\\", "/"))}>
+      {t("Copy Relative Path")}
+    </ContextMenu.Item>;
+  const actions = attachment ? [] : menu?.actions ?? model.actions ?? [];
+  const mutations = actions.some(a => a.rename) ? actions.filter(a => a.rename || a.style === "destructive") : [];
+  const moves = model.workspaceFiles ? actions.filter(a => a.chooseTarget) : [];
+  const primary = actions.filter(a => !mutations.includes(a) && !moves.includes(a));
+  const moveSource = attachment ? (files.canDrop && folders.size ? attachment : undefined)
+    : files.canMoveFolder && menuFolder ? { path: menuFolder } : undefined;
+  const hasPrimary = !!attachment || primary.length > 0;
+  const hasOrganize = !!moveSource || moves.length > 0 || !!copyPath;
+  const hasMutations = attachment ? files.canRename || files.canTrash : mutations.length > 0;
+  function menuAction(a: SidebarAction) {
+    return a.chooseTarget ? destinations(a) : (
+      <ContextMenu.Item key={a.id} className={a.style === "destructive" ? "danger" : undefined} onClick={() => run(a, menu?.id)}>
+        <span>{a.label}</span>
+      </ContextMenu.Item>
+    );
   }
   return (
     <>
@@ -406,7 +473,7 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
                   {section.title && <strong>{section.title}</strong>}
                   {rows(section.items, section.id === model.workspaceFiles?.sectionId)}
                   {draftRows(0, undefined, section.id)}
-                  {section.id === model.workspaceFiles?.sectionId && files.rows("", 0)}
+                  {section.id === model.workspaceFiles?.sectionId && files.rows("", 0, attachmentEditor)}
                 </section>
               ))}
             </div>
@@ -439,14 +506,29 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
       <ContextMenu.Portal>
         <ContextMenu.Positioner className="manager-positioner" collisionPadding={6}>
           <ContextMenu.Popup
-            className="manager-menu row-menu"
+            className="manager-menu row-menu sidebar-menu"
             onKeyDown={(e) => {
               if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
             }}
           >
             {attachment ? <>
-              {files.canDrop && folders.size > 0 && destinations(undefined, attachment)}
+              {attachment.image && files.imageTabs && <ContextMenu.Item onClick={() => void files.showImage(attachment.folder, attachment.file.name, false)}>
+                {t("Open")}
+              </ContextMenu.Item>}
+              {attachment.image && <ContextMenu.Item onClick={() => void files.showImage(attachment.folder, attachment.file.name)}>
+                {t("Preview")}
+              </ContextMenu.Item>}
               <ContextMenu.Item onClick={() => void files.reveal(attachment)}>{files.revealLabel}</ContextMenu.Item>
+            </> : primary.map(menuAction)}
+            {hasPrimary && hasOrganize && <ContextMenu.Separator className="row-menu-divider" />}
+            {moves.map(menuAction)}
+            {moveSource && destinations(undefined, moveSource)}
+            {copyPath}
+            {hasMutations && (hasPrimary || hasOrganize) && <ContextMenu.Separator className="row-menu-divider" />}
+            {attachment ? <>
+              {files.canRename && <ContextMenu.Item onClick={() => renameAttachment(attachment)}>
+                {t("Rename")}
+              </ContextMenu.Item>}
               {files.canTrash && <ContextMenu.Item className="danger" onClick={() => setPending({
                 attachment, confirmation: {
                   title: t("Move to Trash?"),
@@ -456,13 +538,7 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
               })}>
                 {t("Move to Trash")}
               </ContextMenu.Item>}
-            </> : (menu?.actions ?? model.actions)?.map((a) =>
-              a.chooseTarget ? destinations(a) : (
-                <ContextMenu.Item key={a.id} className={a.style === "destructive" ? "danger" : undefined} onClick={() => run(a, menu?.id)}>
-                  {a.label}
-                </ContextMenu.Item>
-              ),
-            )}
+            </> : mutations.map(menuAction)}
           </ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>

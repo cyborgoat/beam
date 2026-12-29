@@ -814,7 +814,7 @@ mod tests {
     }
 
     #[test]
-    fn workspace_folder_survives_reinstalls_without_authorizing_unknown_code() {
+    fn compatible_reinstalls_inherit_folders_and_custom_registry_switches_need_approval() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
             builtin_dir: dir.path().join("resources"),
@@ -877,7 +877,7 @@ mod tests {
         let initial = stage("1.0.0", "// first", &types);
         let revision = install(&registry, &mut db, &initial, "file", None).unwrap();
         choose(&db, revision);
-        let same = stage("1.0.0", "// first", &["txt", "md"]);
+        let same = stage("1.0.0", "// rebuilt locally", &["txt", "md"]);
         let revision = install(&registry, &mut db, &same, "file", None).unwrap();
         assert_eq!(root(&db), Some(("chosen".into(), revision)));
 
@@ -887,11 +887,21 @@ mod tests {
         drop(db);
         let mut db = Database::open(&dir.path().join("beam.sqlite")).unwrap();
         let registry = Registry::with_paths(&db, paths).unwrap();
-        let upgrade = stage("1.0.1", "// first", &types);
+        let upgrade = stage("1.0.1", "// changed after uninstall", &types);
         let revision = install(&registry, &mut db, &upgrade, "file", None).unwrap();
         assert_eq!(root(&db), Some(("chosen".into(), revision)));
 
-        for (version, source) in [("1.0.2", "file"), ("1.0.3", "registry")] {
+        for (version, source) in [
+            ("1.0.2", "file"),
+            ("1.0.3", PLUGIN_CATALOG_URL),
+            ("1.0.4", "file"),
+        ] {
+            let staged = stage(version, &format!("// build {version}"), &types);
+            let revision = install(&registry, &mut db, &staged, source, None).unwrap();
+            assert_eq!(root(&db), Some(("chosen".into(), revision)));
+        }
+
+        for (version, source) in [("1.0.5", "custom-registry"), ("1.0.6", "registry")] {
             let changed = stage(version, "// changed", &types);
             let proposed = load_plugin_dir(&changed, PluginSource::User).unwrap();
             let approval =

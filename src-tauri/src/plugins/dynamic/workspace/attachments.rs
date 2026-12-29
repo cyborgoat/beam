@@ -62,7 +62,7 @@ impl Workspace {
         file: &WorkspaceAttachment,
     ) -> Result<PathBuf, String> {
         self.validate_folder(&location.workspace, &location.folder)?;
-        // Only a real row from the host index can be moved or trashed. The worker's
+        // Only a real row from the host index can be changed. The worker's
         // own files continue to go through its normal sidebar_drop handler.
         let listed = self
             .attachments
@@ -73,6 +73,35 @@ impl Workspace {
             return Err(CONFLICT.into());
         }
         Ok(self.root.join(&location.folder).join(&file.name))
+    }
+
+    // Only a user editing a filename in the host tree can change which
+    // index owns a file. Worker-initiated renames still check both paths.
+    fn rename_tree_file(
+        &self,
+        location: &WorkspaceLocation,
+        file: &WorkspaceAttachment,
+        document_id: Option<&str>,
+        name: &str,
+    ) -> Result<Value, String> {
+        let from = if let Some(id) = document_id {
+            self.validate_folder(&location.workspace, &location.folder)?;
+            let entry = self.files.get(id).ok_or(CONFLICT)?;
+            let path = self.root.join(&entry.relative);
+            if entry.revision != file.revision
+                || path.parent() != Some(self.root.join(&location.folder).as_path())
+                || path.file_name() != Some(file.name.as_ref())
+            {
+                return Err(CONFLICT.into());
+            }
+            path
+        } else {
+            self.attachment_path(location, file)?
+        };
+        let to = from.with_file_name(valid_name(name)?);
+        let visible = self.scope.allows(&to);
+        let next = relocate(&self.root, &from, Some(to), &file.revision)?;
+        Ok(if visible { next } else { Value::Null })
     }
 
     fn trash_attachment(
@@ -162,6 +191,65 @@ pub(super) fn file_changed(app: &AppHandle, plugin_id: &str) {
         files.stale.store(true, Ordering::Release);
     }
     notify_views(app, plugin_id);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn move_workspace_folder(
+    window: WebviewWindow,
+    plugin_id: String,
+    session: u32,
+    location: WorkspaceLocation,
+    parent: String,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        directory(&window, &plugin_id, session, &location, Access::Write)?;
+        let to = folders::move_target(&location.folder, &parent)?;
+        let result = folders::change(
+            &window,
+            &plugin_id,
+            session,
+            &location.workspace,
+            &location.folder,
+            Some(to),
+        )?;
+        Ok(!result.is_null())
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn rename_workspace_file(
+    window: WebviewWindow,
+    plugin_id: String,
+    session: u32,
+    location: WorkspaceLocation,
+    file: WorkspaceAttachment,
+    document_id: Option<String>,
+    name: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = window.app_handle();
+        let result = host_workspace(&window, &plugin_id, session, Access::Write, |files| {
+            let next = files.rename_tree_file(&location, &file, document_id.as_deref(), &name)?;
+            files.stale.store(true, Ordering::Release);
+            Ok(next)
+        });
+        if result.as_ref().is_err_and(|error| error == CONFLICT) {
+            file_changed(app, &plugin_id);
+        }
+        let next = result?;
+        if document_id.is_some() || !next.is_null() {
+            notify_write(app, &plugin_id, session, document_id, next);
+        } else {
+            notify_views(app, &plugin_id);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -293,6 +381,66 @@ mod tests {
         assert_eq!(listing["Team/Art"][0].name, "art.png");
         assert_eq!(listing[""][0].name, "Data.zip");
         assert_eq!(files.matches("").len(), 1);
+    }
+
+    #[test]
+    fn rename_tree_files_across_extensions_preserves_contents_and_reindexes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("Team")).unwrap();
+        for name in ["art.v1.PNG", "used.PNG", "LICENSE"] {
+            fs::write(root.join("Team").join(name), name).unwrap();
+        }
+        let mut files = Workspace::new(
+            root.clone(),
+            WorkspaceSpec {
+                extensions: vec!["md".into()],
+            },
+        );
+        let location = WorkspaceLocation {
+            workspace: digest(root.as_os_str().as_encoded_bytes()),
+            folder: "Team".into(),
+        };
+        let listing = files.list_attachments(&location.workspace).unwrap();
+        let row = |name: &str| listing["Team"].iter().find(|f| f.name == name).unwrap();
+        let image = row("art.v1.PNG");
+        for bad in ["../escape.PNG", "used.PNG", ".PNG", ""] {
+            assert!(files.rename_tree_file(&location, image, None, bad).is_err());
+        }
+        files
+            .rename_tree_file(&location, image, None, "art.v2.jpg")
+            .unwrap();
+        files
+            .rename_tree_file(&location, row("LICENSE"), None, "NOTICE.md")
+            .unwrap();
+        assert_eq!(
+            fs::read(root.join("Team/art.v2.jpg")).unwrap(),
+            b"art.v1.PNG"
+        );
+        assert_eq!(fs::read(root.join("Team/used.PNG")).unwrap(), b"used.PNG");
+        files.scan().unwrap();
+        let (id, entry) = files.files.iter().next().unwrap();
+        let doc = WorkspaceAttachment {
+            name: "NOTICE.md".into(),
+            revision: entry.revision.clone(),
+        };
+        assert!(files
+            .rename_tree_file(&location, &doc, Some(id), "used.PNG")
+            .is_err());
+        assert!(files
+            .rename_tree_file(&location, &doc, Some(id), "NOTICE")
+            .unwrap()
+            .is_null());
+        files.scan().unwrap();
+        assert!(files.files.is_empty());
+        assert!(files.attachments.as_ref().unwrap()["Team"]
+            .iter()
+            .any(|f| f.name == "NOTICE"));
+        assert_eq!(fs::read(root.join("Team/NOTICE")).unwrap(), b"LICENSE");
+        assert!(!root.join("Team/art.v1.PNG").exists());
+        assert!(files
+            .rename_tree_file(&location, image, None, "stale.PNG")
+            .is_err());
     }
 
     #[test]

@@ -1,6 +1,54 @@
-import type { TabMetadata } from "@beam/plugin-sdk";
+import type { TabMetadata, WorkspaceFolderChange } from "@beam/plugin-sdk";
 
-type Tab = { preview?: boolean; meta?: TabMetadata; stopped?: boolean; pending?: number };
+// Host-only references never appear in the worker's open document IDs or snapshots.
+export type ImageFile = { workspace: string; folder: string; name: string; source: string; removed?: boolean };
+
+export function imageFile(workspace: string, folder: string, name: string): ImageFile {
+  return { workspace, folder, name, source: encodeURIComponent(name) };
+}
+
+export function linkedImage(workspace: string, folder: string, source: string): ImageFile {
+  const raw = source.split(/[?#]/)[0];
+  let path: string;
+  try { path = decodeURIComponent(raw).replaceAll("\\", "/"); }
+  catch { return { workspace, folder, source, name: raw.split("/").pop() || source }; }
+  const segments = path.split("/");
+  const name = segments.pop()!;
+  // Resolve relative links to the same tab as the sidebar. Leave absolute
+  // and out-of-workspace links to the native Markdown resolver.
+  const parts = folder ? folder.split(/[\\/]/) : [];
+  if (!path.startsWith("/") && !path.includes(":")) {
+    for (const segment of segments) {
+      if (segment === "..") {
+        if (!parts.pop()) return { workspace, folder, source, name };
+      } else if (segment && segment !== ".") parts.push(segment);
+    }
+    return imageFile(workspace, parts.join(folder.includes("\\") ? "\\" : "/"), name);
+  }
+  return { workspace, folder, source, name };
+}
+
+export function sameImage(a: ImageFile | undefined, b: ImageFile) {
+  return !!a && !a.removed && a.workspace === b.workspace && a.source === b.source &&
+    a.folder.replaceAll("\\", "/") === b.folder.replaceAll("\\", "/");
+}
+
+export function remapImage(image: ImageFile, change: WorkspaceFolderChange): ImageFile {
+  const from = change.from.replaceAll("\\", "/");
+  const folder = image.folder.replaceAll("\\", "/");
+  if (image.removed || image.workspace !== change.workspace ||
+      (folder !== from && !folder.startsWith(from + "/"))) return image;
+  if (change.to === null) return { ...image, removed: true };
+  return { ...image, folder: change.to + image.folder.slice(from.length) };
+}
+
+type Tab = {
+  mount?: { image?: ImageFile; revision: number };
+  preview?: boolean;
+  meta?: TabMetadata;
+  stopped?: boolean;
+  pending?: number;
+};
 
 export type DraftRow = {
   key: number;
@@ -11,7 +59,7 @@ export type DraftRow = {
   active: boolean;
 };
 
-type Page = Tab & { key: number; fallback: string; target: { pluginId: string }; mount: { revision: number } };
+type Page = Tab & { key: number; fallback: string; target: { pluginId: string }; mount: NonNullable<Tab["mount"]> };
 
 // A draft belongs to a tab, even when two tabs propose the same destination.
 // Leave the shared disk index and each worker's immutable tree alone.
@@ -31,7 +79,7 @@ export function sidebarDrafts(tabs: Page[], active: Page): DraftRow[] {
 // Only an unmodified preview can be replaced. Selecting an existing permanent
 // tab also retires the previous preview without duplicating the destination.
 export function selectEditorTab<T extends Tab>(tabs: T[], next: T): T[] {
-  const index = tabs.findIndex(tab => tab !== next && tab.preview && tab.meta?.documentId &&
+  const index = tabs.findIndex(tab => tab !== next && tab.preview && tab.meta && (tab.meta.documentId || tab.mount?.image) &&
     !tab.meta.dirty && !tab.stopped && tab.pending === undefined);
   if (index < 0) return tabs.includes(next) ? tabs : [...tabs, next];
   if (tabs.includes(next)) return tabs.filter((_, i) => i !== index);

@@ -318,6 +318,10 @@ export interface SidebarAction {
   icon?: string;
   prompt?: string;
   promptValue?: string;
+  /** Edit a row in place. File renames initially select the stem. */
+  rename?: "file" | "folder";
+  /** Let Beam rename an indexed document from the sidebar using this revision. */
+  workspaceRevision?: string;
   /** Requires sidebarConfirmation. Only confirmation dispatches the action and its optional value. */
   confirmation?: ActionItem["confirmation"] & { value?: string };
   style?: "destructive";
@@ -346,7 +350,18 @@ export interface Sidebar {
   rootLabel?: string;
   /** Beam lists attachments outside the plugin's extensions in this tree.
    * With workspace:write, acceptDrops allows external copies and internal attachment moves. */
-  workspaceFiles?: { workspace: string; sectionId: string; acceptDrops?: boolean; trashAttachments?: boolean };
+  workspaceFiles?: {
+    workspace: string;
+    sectionId: string;
+    acceptDrops?: boolean;
+    trashAttachments?: boolean;
+    renameAttachments?: boolean;
+    moveFolders?: boolean;
+    /** Document titles in this tree are filenames. Offer workspace-relative path copying. */
+    copyRelativePath?: boolean;
+    /** Opaque new-tab argument for a detail view hosting a private image preview. */
+    imageTabArgument?: string;
+  };
   selected?: string;
   /** Carry expansion state across changed row IDs. Null removes the old ID. */
   remappedIds?: Record<string, string | null>;

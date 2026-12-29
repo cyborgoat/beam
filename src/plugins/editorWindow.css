@@ -93,3 +93,16 @@
   border: 1px solid var(--border-subtle);
   box-shadow: 0 18px 72px rgb(0 0 0 / 24%);
 }
+
+.editor-image-status { margin: auto; display: flex; gap: 12px; align-items: center; }
+.editor-image {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px var(--document-gutter);
+  gap: 10px;
+}
+.editor-image .ext-image-viewport { flex: 1; min-height: 0; max-height: none; container-type: size; }
+.editor-image .ext-image-viewport button { min-height: 100%; --preview-height: 100cqh; }
+.editor-image small { color: var(--muted); text-align: center; min-height: 1.2em; }

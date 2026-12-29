@@ -1,21 +1,27 @@
 import { listen } from "@tauri-apps/api/event";
 import { Image as ImageIcon, LoaderCircle, Paperclip, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Sidebar } from "@beam/plugin-sdk";
 import { commands, type PluginBundle, type WorkspaceAttachment } from "../bindings";
 import { label, t } from "../i18n";
 import { fileBase64, hasImageExtension } from "../imageFiles";
 import { errorMessage } from "../preferences-client";
 import { mac } from "../shortcuts";
+import { imageFile, sameImage } from "./editorTabs";
+import { ImageTabs } from "./components/WorkspaceImage";
+import { SidebarRow } from "./components/SidebarRow";
 import { FilePreview } from "./components/FilePreview";
 
-export type Attachment = { workspace: string; folder: string; file: WorkspaceAttachment; image: boolean };
+type TreeFile = { workspace: string; folder: string; file: WorkspaceAttachment };
+export type Attachment = TreeFile & { image: boolean };
+export type RenameSource = TreeFile & { documentId?: string };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const failure = (error: unknown) => label(errorMessage(error));
 
 // The sidebar gets host-rendered rows. Names, bytes, drops and click events for
 // attachments never cross the worker boundary.
 export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: PluginBundle | undefined, visible: boolean) {
+  const tabs = useContext(ImageTabs);
   const plugin = bundle?.permissions.includes("workspace:read") ? bundle.plugin_id : undefined;
   const session = bundle?.revision;
   const workspace = files?.workspace;
@@ -27,6 +33,8 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
   const writable = !!(workspace && plugin && bundle?.permissions.includes("workspace:write") && !progress);
   const canDrop = writable && !!files?.acceptDrops;
   const canTrash = writable && !!files?.trashAttachments;
+  const canMoveFolder = writable && !!files?.moveFolders;
+  const canRename = writable && !!files?.renameAttachments;
   const revealLabel = mac ? t("Reveal in Finder") : t("Reveal in File Explorer");
 
   useEffect(() => {
@@ -100,6 +108,19 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
     return entries?.get(row.folder)?.find(entry => entry.file.name === row.attachment);
   }
 
+  async function moveFolder(folder: string, parent: string) {
+    if (!canMoveFolder || !workspace || !plugin || session === undefined) return;
+    setError("");
+    setProgress(t("Moving {0}…", folder));
+    try {
+      return await commands.moveWorkspaceFolder(plugin, session, { workspace, folder }, parent);
+    } catch (e) {
+      setError(folder + " — " + failure(e));
+    } finally {
+      setProgress("");
+    }
+  }
+
   async function change(source: Attachment, folder: string | null) {
     if (!(folder === null ? canTrash : canDrop) || !workspace || !plugin || session === undefined ||
         source.workspace !== workspace || source.folder === folder) return;
@@ -109,11 +130,20 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
     try {
       if (folder === null) await commands.trashWorkspaceAttachment(plugin, session, location, source.file);
       else await commands.moveWorkspaceAttachment(plugin, session, location, source.file, folder);
+      if (source.image) tabs?.changed(imageFile(workspace, source.folder, source.file.name),
+        folder === null ? undefined : imageFile(workspace, folder, source.file.name));
     } catch (e) {
       setError(source.file.name + " — " + failure(e));
     } finally {
       setProgress("");
     }
+  }
+
+  async function rename({ folder, file, documentId, workspace: origin }: RenameSource, name: string) {
+    if (!(documentId ? writable : canRename) || !workspace || origin !== workspace || !plugin || session === undefined)
+      throw Error(t("The attachment changed. Select it again."));
+    await commands.renameWorkspaceFile(plugin, session, { workspace, folder }, file, documentId ?? null, name);
+    tabs?.changed(imageFile(workspace, folder, file.name), imageFile(workspace, folder, name));
   }
 
   async function reveal({ folder, file, workspace: origin }: Attachment) {
@@ -123,8 +153,15 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
     } catch (e) { setError(failure(e)); }
   }
 
-  async function showImage(folder: string, name: string) {
+  async function copyPath(path: string) {
+    setError("");
+    try { await navigator.clipboard.writeText(path); }
+    catch (e) { setError(failure(e)); }
+  }
+
+  async function showImage(folder: string, name: string, preview = true) {
     if (!workspace || !plugin || session === undefined) return;
+    if (tabs) return tabs.open(imageFile(workspace, folder, name), preview);
     const id = ++request.current;
     try {
       const dataUrl = await commands.previewMarkdownImage(plugin, session, { workspace, folder }, encodeURIComponent(name));
@@ -135,24 +172,22 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
     } catch (e) { if (id === request.current) setError(failure(e)); }
   }
 
-  function rows(folder: string, level: number) {
+  function rows(folder: string, level: number, editor?: (attachment: Attachment) => ReactNode) {
     if (!workspace) return;
     return entries?.get(folder)?.map(attachment => {
       const { file: { name }, image } = attachment;
       const Icon = image ? ImageIcon : Paperclip;
-      return <button key={name} type="button" className="plugin-sidebar-row"
+      return <SidebarRow key={name} level={level} icon={<Icon size={15}/>} label={name} editor={editor?.(attachment)}
         draggable={canDrop}
+        aria-current={image && tabs?.active && sameImage(tabs.active, imageFile(workspace, folder, name)) || undefined}
         data-attachment={name} data-folder={folder} title={folder ? folder + "/" + name : name}
         aria-label={image ? t("Preview ") + name : revealLabel + " · " + name}
-        style={{ paddingLeft: 8 + level * 14 }}
-        onClick={() => image ? void showImage(folder, name) : void reveal(attachment)}>
-        <Icon size={15}/><span>{name}</span>
-      </button>;
+        onClick={event => image ? void showImage(folder, name, event.detail === 1) : void reveal(attachment)} />;
     });
   }
 
   return {
-    rows, at, copy, canDrop, canTrash, reveal, revealLabel,
+    rows, at, copy, copyPath, imageTabs: !!tabs, canMoveFolder, moveFolder, canDrop, canTrash, canRename, rename, reveal, revealLabel, showImage,
     move: (source: Attachment, folder: string) => change(source, folder),
     trash: (source: Attachment) => change(source, null),
     dialog: preview && <FilePreview file={preview} close={() => setPreview(undefined)} />,

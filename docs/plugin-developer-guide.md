@@ -442,6 +442,12 @@ With `workspace:write`, `acceptDrops` lets users copy external files into a mapp
 
 Set `trashAttachments: true` in `workspaceFiles` with `workspace:write` to offer **Move to Trash** on host attachment rows. Beam confirms the path and checks the file revision. No attachment event reaches the worker.
 
+Set `moveFolders: true` to enable dragging folder rows and choosing a parent from **Move to**. Give each folder its exact `workspaceFolder` and handle the folder and document mappings in `agent_data_change`. Set `copyRelativePath: true` when document titles are filenames to offer **Copy Relative Path**.
+
+For tabbed editors, supply a fixed `imageTabArgument` in `workspaceFiles`. On receiving that argument in the new-tab command, return a clean detail view with the same workspace and sidebar, without a document ID or draft. Beam renders the image in the tab. The worker gets only the fixed argument.
+
+Set `renameAttachments: true` in the same object to allow inline attachment renames with write access. For plugin rows, add `rename: "file"` or `rename: "folder"` to a prompted action with the full current name in `promptValue`. Beam selects the stem and lets users edit the entire filename. To let Beam handle a document rename across extensions, supply the row’s `documentId` and the file action’s `workspaceRevision` from the listing. Beam validates the original path and revision and refreshes both indexes. Otherwise, Beam sends the full new name in `sidebar_action.value`. Check the original revision before calling `ctx.workspace.rename` within your grant.
+
 For a plugin row, check `ctx.capabilities.includes("sidebarConfirmation")` before offering a sidebar action with `confirmation`. Supply `title`, `description`, `confirmLabel` and an optional string `value` such as the displayed revision. Confirmation sends `sidebar_action` with `confirmed: true` and that value. Cancellation sends nothing. Check the flag and revision before changing the item. Use a separate action for a prompt or destination picker.
 
 Set `promptValue` on a prompted action to prefill and select the current name. Throw an error from the command’s `sidebar_action` handler to display it beside the input and let the user retry. Use `style: "destructive"` for destructive menu actions. When row IDs change, supply `sidebar.remappedIds` with old IDs mapped to their replacements or `null` for removed rows. Beam transfers expansion state.

@@ -630,10 +630,13 @@ pub async fn plugin_workspace(
                 folder,
                 name,
             } => {
-                return folders::change(&window, &plugin_id, session, workspace, folder, Some(name))
+                let to = Path::new(folder).with_file_name(valid_name(name)?);
+                return folders::change(&window, &plugin_id, session, workspace, folder, Some(to))
+                    .map(|result| result.to_string())
             }
             WorkspaceRequest::TrashFolder { workspace, folder } => {
                 return folders::change(&window, &plugin_id, session, workspace, folder, None)
+                    .map(|result| result.to_string())
             }
             _ => {}
         }

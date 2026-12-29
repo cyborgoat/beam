@@ -162,6 +162,8 @@ function sidebar(v: unknown): boolean {
   const actions = (a: unknown) => Array.isArray(a) && a.length <= 32 && new Set(a.map(x=>x?.id)).size===a.length && a.every(x =>
     object(x) && label(x.id) && label(x.label) && optional(x.icon,label) && optional(x.prompt,label) &&
     optional(x.style,s=>s==="destructive") && optional(x.promptValue,s=>!!x.prompt && text(s)) &&
+    optional(x.rename,r=>(r==="file" || r==="folder") && !!x.prompt && label(x.promptValue)) &&
+    optional(x.workspaceRevision,r=>x.rename==="file" && label(r)) &&
     optional(x.chooseTarget,b=>typeof b === "boolean") && !(x.prompt && x.chooseTarget) &&
     optional(x.confirmation,c=>!x.prompt && !x.chooseTarget && confirmation(c) && optional(c.value,text)));
   function item(i:unknown,depth:number):boolean {
@@ -182,6 +184,10 @@ function sidebar(v: unknown): boolean {
     optional(v.workspaceFiles, f => object(f) && label(f.workspace) && label(f.sectionId) &&
       optional(f.acceptDrops, flag => typeof flag === "boolean") &&
       optional(f.trashAttachments, flag => typeof flag === "boolean") &&
+      optional(f.renameAttachments, flag => typeof flag === "boolean") &&
+      optional(f.moveFolders, flag => typeof flag === "boolean") &&
+      optional(f.copyRelativePath, flag => typeof flag === "boolean") &&
+      optional(f.imageTabArgument, label) &&
       Array.isArray(v.sections) && v.sections.some(s => s.kind === "tree" && s.id === f.sectionId));
 }
 

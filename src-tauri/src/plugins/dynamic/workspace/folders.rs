@@ -103,6 +103,19 @@ impl FolderSnapshot {
         let dirs = self.subfolders;
         let zh = crate::i18n::chinese();
         let (title, confirm, mut message) = match (zh, to) {
+            (false, Some(to)) if from.parent() != to.parent() => (
+                "Move folder?",
+                "Move",
+                format!(
+                    "Move this folder and all its contents?\n\n{}\n→ {}",
+                    from.display(), to.display()
+                ),
+            ),
+            (true, Some(to)) if from.parent() != to.parent() => (
+                "移动文件夹？",
+                "移动",
+                format!("移动此文件夹及其全部内容？\n\n{}\n→ {}", from.display(), to.display()),
+            ),
             (false, Some(to)) => (
                 "Rename folder?",
                 "Rename",
@@ -225,30 +238,38 @@ pub(super) fn notify(
     change
 }
 
+pub(super) fn move_target(folder: &str, parent: &str) -> Result<PathBuf, String> {
+    let from = Path::new(folder);
+    let parent = Path::new(parent);
+    let name = from.file_name().ok_or("Choose a workspace subfolder.")?;
+    if parent.starts_with(from) {
+        return Err("Choose a destination outside this folder.".into());
+    }
+    Ok(parent.join(name))
+}
+
 pub(super) fn change(
     window: &WebviewWindow,
     id: &str,
     session: u32,
     workspace: &str,
     folder: &str,
-    name: Option<&str>,
-) -> Result<String, String> {
+    to: Option<PathBuf>,
+) -> Result<Value, String> {
     let app = window.app_handle();
-    let to = name
-        .map(|name| valid_name(name).map(|name| Path::new(folder).with_file_name(name)))
-        .transpose()?;
     let inspect = |files: &mut Workspace| {
         if files.stale.load(Ordering::Acquire) {
             files.scan()?;
         }
         files.validate_folder(workspace, folder)?;
-        let snapshot = FolderSnapshot::inspect(files, folder, false)?;
         if let Some(to) = &to {
+            let parent = to.parent().and_then(Path::to_str).ok_or(CONFLICT)?;
+            files.validate_folder(workspace, parent)?;
             if to != Path::new(folder) && fs::symlink_metadata(files.root.join(to)).is_ok() {
                 return Err(TAKEN.into());
             }
         }
-        Ok(snapshot)
+        FolderSnapshot::inspect(files, folder, false)
     };
     let missing = "Reconnect your workspace folder.";
     let (root, snapshot) = with_workspace(app, id, session, Access::Write, |files| {
@@ -256,15 +277,19 @@ pub(super) fn change(
     })?
     .ok_or(missing)?;
     if to.as_deref() == Some(Path::new(folder)) {
-        return Ok(json!(folder).to_string());
+        return Ok(json!(folder));
     }
     let destination = to.as_ref().map(|path| root.join(path));
     // Never hold the workspace registry lock across a native dialog. Recheck
     // the active grant, parent, and complete snapshot before committing.
-    if snapshot.requires_confirmation(name.is_none())
+    if snapshot.requires_confirmation(to.is_none())
         && !snapshot.confirm(window, id, &root.join(folder), destination.as_deref())?
     {
-        return Ok(if name.is_some() { "null" } else { "false" }.into());
+        return Ok(if to.is_some() {
+            Value::Null
+        } else {
+            json!(false)
+        });
     }
     with_workspace(app, id, session, Access::Write, |files| {
         if files.root != root || inspect(files)?.revision != snapshot.revision {
@@ -280,9 +305,7 @@ pub(super) fn change(
             to.as_deref(),
             documents,
         );
-        Ok(to
-            .as_ref()
-            .map_or_else(|| "true".into(), |path| json!(path).to_string()))
+        Ok(to.as_ref().map_or_else(|| json!(true), |path| json!(path)))
     })?
     .ok_or(missing.into())
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectEditorTab, sidebarDrafts } from "../src/plugins/editorTabs.ts";
-import { backStep, moveSelection } from "../src/plugins/navigation.ts";
+import { imageFile, linkedImage, remapImage, sameImage, selectEditorTab, sidebarDrafts } from "../src/plugins/editorTabs.ts";
+import { backStep, canMoveFolderTo, moveSelection } from "../src/plugins/navigation.ts";
 
 test("Back skips the open AI sidebar and preserves unsaved work", () => {
   const state = { overlay:true, selected:true, side:true, query:"abc", dirty:true, canGoBack:true };
@@ -79,4 +79,31 @@ test("unsaved sidebar rows follow their own tabs, folder and workspace until sav
   b.meta = { workspace: "a", documentId: "new" };
   assert.deepEqual(sidebarDrafts(pages, b).map(d => d.key), [1]);
   assert.deepEqual(sidebarDrafts(pages.slice(1), b), []);
+});
+
+test("groups can move to root or another branch but never inside themselves", () => {
+  assert.ok(canMoveFolderTo("A", "B"));
+  assert.ok(canMoveFolderTo("B/A", ""));
+  assert.ok(canMoveFolderTo("B/A", "B/AB"));
+  assert.ok(!canMoveFolderTo("A", ""));
+  assert.ok(!canMoveFolderTo("B/A", "B"));
+  assert.ok(!canMoveFolderTo("B/A", "B/A"));
+  assert.ok(!canMoveFolderTo("B", "B\\A\\C"));
+});
+
+test("image and document previews share a slot and preserve kept or edited tabs", () => {
+  const image = imageFile("w", "Art", "Sketch #1.png");
+  const picture = { preview: true, mount: { image }, meta: { dirty: false } };
+  const doc = { preview: true, meta: { documentId: "note", dirty: false } };
+  assert.deepEqual(selectEditorTab([doc], picture), [picture]);
+  assert.deepEqual(selectEditorTab([picture], doc), [doc]);
+  doc.meta.dirty = true;
+  assert.deepEqual(selectEditorTab([doc], picture), [doc, picture]);
+  picture.preview = false;
+  assert.deepEqual(selectEditorTab([picture], doc), [picture, doc]);
+  assert.ok(sameImage(image, linkedImage("w", "Notes", "../Art/Sketch%20%231.png")));
+  const moved = remapImage(image, { workspace: "w", from: "Art", to: "Design/Art" });
+  assert.equal(moved.folder, "Design/Art");
+  assert.equal(remapImage(moved, { workspace: "w", from: "Design", to: null }).removed, true);
+  assert.equal(remapImage(moved, { workspace: "w", from: "Des", to: null }), moved);
 });

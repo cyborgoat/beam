@@ -74,7 +74,10 @@ Some plugins open documents directly in a separate window. For inline editors, c
 - Use the sidebar button to show or hide a plugin’s navigation. In a separate editor window, **⌘B** on Mac or **Ctrl+B** on Windows also toggles it. The sidebar docks on the left when there’s room and opens over the content in narrow views. Beam AI stays open independently on the right and keeps the same conversation when you change files.
 - In sidebars that support previews, click a file once to open a temporary tab. Its title appears in italics. Switching files replaces it. Double-click the file or tab to keep it open. Editing a file also keeps its tab open.
 - In file trees that accept drops, drag files from Finder or File Explorer onto a folder or onto blank space for the root. Beam copies files up to 8 MiB each and reports any name conflicts. Click an image attachment to preview it or another attachment to reveal it. Right-click an image to reveal it too.
+- In supported editors, images share the document preview tab. Double-click a file to keep it open. Choose **Copy Relative Path** to copy a file or folder path from the workspace root.
+- Drag a folder into another folder or choose **Move to** to move the whole subtree. Drop on blank space to move it to the root.
 - Drag an attachment within the tree to move it to another folder, or right-click and choose **Move to**. Drop on blank space to return it to the root. Update links to the moved file manually.
+- In supported trees, right-click a file or folder and choose **Rename**. The filename is fully editable, with the portion before the extension selected. Changing the extension leaves the contents unchanged. Press Enter to apply the name or Escape to cancel. Update any links that use the old name.
 - In supported trees, right-click a saved file or folder and choose **Move to Trash**. Check the path before confirming. Moving a folder to Trash includes its contents.
 - In editors that show unsaved files, hover over a **Draft** row to check its proposed path. Click the row to return to that tab. Saving creates the file and discarding removes the draft.
 - Click **+** to create a tab or the magnifying glass to open a saved document. **⌘P** on Mac or **Ctrl+P** on Windows also opens the document picker.
@@ -108,7 +111,7 @@ A plugin can request one folder. Check the allowed file types and whether the pl
 
 When a plugin offers folder actions, moving a folder to Trash affects everything inside it. Beam asks first. It also asks before renaming folders containing files outside the plugin’s permission. Confirming moves those files with their folder without expanding the plugin’s access.
 
-Beam remembers the folder across updates from the same registry and local reinstalls with unchanged plugin code. If the source or local code changes, review the saved path and choose **Install and Keep Folder** to reuse it. A change to file types or write permission requires choosing a folder again.
+Beam automatically keeps the folder for the same plugin ID, file types and write access when you update or reinstall from the same source. This includes rebuilt local packages and switching between a local package and the official registry. Only install files you trust. A local replacement with matching access inherits the folder immediately. Switching to or from a different custom registry requires confirmation. A change to file types or write permission requires choosing a folder again.
 
 Go to **Settings → Plugins** and select the plugin to change or disconnect its folder. Uninstalling with saved data keeps the folder choice for a future reinstall. Disconnecting or selecting **Also delete saved data** forgets it. Your workspace files stay in place. Launcher search folders are managed separately.
 

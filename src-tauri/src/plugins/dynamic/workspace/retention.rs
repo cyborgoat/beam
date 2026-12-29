@@ -64,11 +64,13 @@ pub struct Transfer {
 }
 
 impl Transfer {
-    // A local archive has no registry identity. A matching ID alone must never
-    // hand a different worker access to the user's files.
+    // Compatibility was checked by Folder::transfer. Local builds and the
+    // official catalog can replace each other. A different custom registry
+    // still needs approval before it can inherit another source's grant.
     pub fn needs_confirmation(&self) -> bool {
+        let standard = |source: &str| matches!(source, "file" | PLUGIN_CATALOG_URL);
         self.old.source != self.next.source
-            || (self.next.source == "file" && self.old.worker != self.next.worker)
+            && !(standard(&self.old.source) && standard(&self.next.source))
     }
 
     pub fn confirm(&self, app: &AppHandle, id: &str) -> Result<bool, String> {
@@ -77,9 +79,7 @@ impl Transfer {
             extensions: self.next.extensions.clone(),
         };
         let access = spec.access_description(self.next.write);
-        let reason = if self.old.source == self.next.source {
-            tr("This local package contains different plugin code.").to_owned()
-        } else if chinese() {
+        let reason = if chinese() {
             format!(
                 "安装来源已从 {} 更改为 {}。",
                 self.old.source, self.next.source

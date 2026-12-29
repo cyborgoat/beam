@@ -1,4 +1,5 @@
 import { t } from "../i18n.ts";
+import { hasImageExtension } from "../imageFiles";
 import { Notice } from "../ui/feedback";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -6,7 +7,8 @@ import { Component, createRef } from "react";
 import { askShortcut } from "../ai/AskAIButton";
 import { focusSideChat, SideChat } from "../ai/SideChat";
 import { defaultSideWidth } from "../ai/sideWidth";
-import { selectEditorTab, sidebarDrafts } from "./editorTabs";
+import { ImageTabs } from "./components/WorkspaceImage";
+import { remapImage, sameImage, selectEditorTab, sidebarDrafts, type ImageFile } from "./editorTabs";
 import { PanelLeft, Plus, Search, X } from "lucide-react";
 import type { PluginView as View, SidebarEvent, TabMetadata } from "@beam/plugin-sdk";
 import { commands, type LauncherShortcuts, type PluginBundle, type PluginNotification, type TabTransfer } from "../bindings";
@@ -51,7 +53,7 @@ interface State {
   prompt?: { page: Page; decide: (choice: "save" | "discard" | "cancel") => void };
 }
 
-const label = (page: Page) => page.meta?.title.trim() || page.fallback;
+const label = (page: Page) => page.mount.image?.name || page.meta?.title.trim() || page.fallback;
 const native = getCurrentWebviewWindow();
 // Reserve 160px for the sidebar and 520px for the document beside the chat.
 const compactEditor = window.matchMedia("(width < 680px)");
@@ -174,15 +176,34 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     this.setState({ showSidebarOverlay: false });
   };
 
-  private openSidebarDocument = (documentId: string, preview: boolean) => {
+  private openSidebarDocument = (documentId: string, preview: boolean) => this.openFile({ documentId }, preview);
+  private openImage = (image: ImageFile, preview: boolean) => {
+    const files = this.state.active?.session?.sidebar?.workspaceFiles;
+    if (files?.imageTabArgument && files.workspace === image.workspace)
+      this.openFile({ image, argument: files.imageTabArgument }, preview);
+  };
+
+  private imageChanged = (image: ImageFile, next?: ImageFile) => {
+    const { tabs, opening } = this.state;
+    for (const page of opening ? [...tabs, opening] : tabs) {
+      if (!sameImage(page.mount.image, image)) continue;
+      page.mount.image = next ?? { ...image, removed: true };
+      // A single trashed subtree can remove several open images at once.
+      if ((!next || !hasImageExtension(next.name)) &&
+          (page === opening || tabs.some(t => t !== page && !t.mount.image?.removed))) return this.remove(page);
+      this.forceUpdate();
+    }
+  };
+
+  private openFile(file: { documentId: string } | { image: ImageFile; argument: string }, preview: boolean) {
     if (this.closing || this.state.picker) return;
     window.clearTimeout(this.overlayTimer);
     // Keep the same row under the pointer for the second click in narrow windows.
     if (preview && this.state.showSidebarOverlay) {
       this.overlayTimer = window.setTimeout(this.closeSidebarOverlay, 450);
     }
-    this.add("tab", { documentId, preview });
-  };
+    this.add("tab", { ...file, preview });
+  }
 
   private focusEditor = () => this.state.active?.mount.focus?.();
   private chatToast = (message: string) => this.state.active?.mount.toast?.(message);
@@ -225,18 +246,18 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     this.forceUpdate();
   };
 
-  private add(kind: "tab" | "picker", { documentId, request, payload, argument, preview = false }: {
-    documentId?: string; request?: TabTransfer; payload?: TransferPayload; argument?: string; preview?: boolean;
+  private add(kind: "tab" | "picker", { documentId, request, payload, argument, image, preview = false }: {
+    documentId?: string; image?: ImageFile; request?: TabTransfer; payload?: TransferPayload; argument?: string; preview?: boolean;
   } = {}) {
     const bundle = this.bundle;
     if (!request && !bundle?.presentation) return;
-    if (documentId) {
-      const open = this.find(documentId);
-      if (open) {
-        if (preview && open === this.state.opening) return;
-        if (!preview) this.keep(open);
-        return this.activate(open, preview);
-      }
+    const { tabs, opening } = this.state;
+    const open = image ? (opening && sameImage(opening.mount.image, image) ? opening :
+      tabs.find(page => sameImage(page.mount.image, image))) : this.find(documentId);
+    if (open) {
+      if (!preview) this.keep(open);
+      if (open === opening) return;
+      return this.activate(open, preview);
     }
     const picker = kind === "picker";
     const commandId = request?.commandId ?? (picker || documentId
@@ -253,7 +274,12 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     }
     const mount: EditorTab = {
       presentation: kind,
-      revision, index,
+      revision, index, image,
+      onFolderChange: change => {
+        if (!mount.image) return;
+        const updated = remapImage(mount.image, change);
+        if (updated !== mount.image) this.imageChanged(mount.image, updated.removed ? undefined : updated);
+      },
       documentId: documentId ?? payload?.tab.documentId,
       openDocuments: picker ? this.state.tabs.flatMap(t => t.meta?.documentId ? [t.meta.documentId] : []) : undefined,
       snapshot: payload?.snapshot,
@@ -270,6 +296,8 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       onReady: (session, view, loaded) => {
         const meta = view.tab;
         if (payload?.tab.panel && !meta?.panel) return this.fail(page, t("The command did not return a chat panel."));
+        if (mount.image && (view.kind !== "detail" || meta?.workspace !== mount.image.workspace ||
+            meta.documentId || meta.dirty)) return this.fail(page, t("Could not read image."));
         if (!picker && !meta) return this.fail(page, t("The editor did not return a document."));
         if (!page.session && mount.documentId && meta?.documentId !== mount.documentId) {
           return this.fail(page, t("The document changed while opening."));
@@ -285,7 +313,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         page.meta = meta;
         page.kind = view.kind;
         page.placeholder = view.aiPlaceholder;
-        if (!meta?.documentId || meta.dirty || (view.kind === "form" && view.dirty)) page.preview = false;
+        if ((!meta?.documentId && !mount.image) || meta?.dirty || (view.kind === "form" && view.dirty)) page.preview = false;
         const token = page.pending;
         if (token !== undefined) {
           page.pending = undefined;
@@ -423,7 +451,9 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const { tabs, active, opening, picker, prompt, closing, error, side } = this.state;
     const sidebarId = this.sidebarKey;
     const sidebarVisible = !!sidebarId && (this.compact ? this.state.showSidebarOverlay : localStorage.getItem(sidebarId + ":collapsed") !== "true");
-    return <main className="editor-window">
+    const imageTabs = active?.session?.sidebar?.workspaceFiles?.imageTabArgument
+      ? { active: active.mount.image, open: this.openImage, changed: this.imageChanged } : undefined;
+    return <ImageTabs.Provider value={imageTabs}><main className="editor-window">
       {!active?.meta?.panel && <div className="editor-strip" inert={closing || !!picker}>
         {sidebarId && <button className="icon-button editor-sidebar-toggle" aria-label={t("Toggle sidebar")}
           title={t("Toggle sidebar") + " · " + formatShortcut("mod+KeyB")} aria-pressed={sidebarVisible}
@@ -493,6 +523,6 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         onCancel={() => prompt.decide("cancel")} onConfirm={() => prompt.decide(prompt.page.stopped ? "discard" : "save")}>
         {!prompt.page.stopped && <Button variant="ghost" onClick={() => prompt.decide("discard")}>{t("Discard")}</Button>}
       </ConfirmDialog>}
-    </main>;
+    </main></ImageTabs.Provider>;
   }
 }

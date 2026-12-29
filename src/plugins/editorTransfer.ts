@@ -1,7 +1,8 @@
 import { t } from "../i18n.ts";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ChatDraft, Drafts } from "../ai/chatDraft";
-import type { PluginView, TabMetadata } from "@beam/plugin-sdk";
+import type { ImageFile } from "./editorTabs";
+import type { PluginView, TabMetadata, WorkspaceFolderChange } from "@beam/plugin-sdk";
 import { commands, type PluginBundle } from "../bindings";
 import { errorMessage } from "../preferences-client";
 import type { PluginSession, TabMount } from "./runtime";
@@ -30,6 +31,8 @@ export interface EditorChat {
 }
 
 export interface EditorTab extends TabMount {
+  image?: ImageFile;
+  onFolderChange?(folder: WorkspaceFolderChange): void;
   focus?: () => void;
   toast?: (message: string) => void;
   keep?: () => void;

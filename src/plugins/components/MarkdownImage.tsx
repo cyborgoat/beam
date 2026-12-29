@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ImageOff, LoaderCircle } from "lucide-react";
 import { commands, type WorkspaceLocation } from "../../bindings";
 import { label, t } from "../../i18n";
+import { linkedImage } from "../editorTabs";
+import { ImageTabs } from "./WorkspaceImage";
 import { FilePreview } from "./FilePreview";
 
 export type ImageScope = { pluginId: string; session: number; location: WorkspaceLocation };
@@ -16,6 +18,7 @@ export function MarkdownImage({ source, alt, title }: { source: string; alt: str
 }
 
 function LocalImage({ source, alt, title, scope }: { source: string; alt: string; title?: string; scope: ImageScope }) {
+  const tabs = useContext(ImageTabs);
   const container = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false);
   const [zoom, setZoom] = useState(false);
@@ -46,7 +49,10 @@ function LocalImage({ source, alt, title, scope }: { source: string; alt: string
       title={error + " · " + t("Retry")}>
       <ImageOff size={16} /><span>{name} · {error}</span><strong>{t("Retry")}</strong>
     </button> : data ? <button type="button" className="markdown-image-open" title={title ?? name}
-      aria-label={t("Preview ") + name} onClick={() => setZoom(true)}>
+      aria-label={t("Preview ") + name} onClick={() => {
+        if (tabs) tabs.open(linkedImage(location.workspace, location.folder, source), true);
+        else setZoom(true);
+      }}>
       <img src={data} alt={alt} draggable={false}
         onLoad={({ currentTarget }) => setSize({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
         onError={() => setError(t("Could not read image."))}/>

@@ -25,6 +25,13 @@ export function moveSelection(index: number, count: number, direction: number, c
   return next >= count ? column : next;
 }
 
+export function canMoveFolderTo(path: string, parent: string) {
+  const from = path.replaceAll("\\", "/");
+  const to = parent.replaceAll("\\", "/");
+  return !!from && to !== from.slice(0, Math.max(0, from.lastIndexOf("/"))) &&
+    to !== from && !to.startsWith(from + "/");
+}
+
 export function ownsEscape(target: EventTarget | null) {
   return target instanceof Element && !!target.closest(
     ".ui-dialog, .ext-chat-popover, .ext-tools-trigger[aria-expanded=true], .icon-picker:has([aria-expanded=true]), .ui-select-content, .ui-select-trigger[aria-expanded=true], [role=menu]",

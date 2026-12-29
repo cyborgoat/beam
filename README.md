@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 18-second Beam tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.6](docs/releases.md#beam-026)** · Beam AI’s floating composer expands as you type. In supported file trees, right-click a file to move it to the system Trash after confirmation.
+**New in [Beam 0.2.7](docs/releases.md#beam-027)** · In supported file trees, rename files in place, move entire folders, copy relative paths and open images in document tabs. Compatible plugin updates and reinstalls keep your workspace folder automatically.
 
 ## What can I do with Beam?
 
