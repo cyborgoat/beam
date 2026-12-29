@@ -20,7 +20,7 @@
   align-items: stretch;
   justify-content: space-between;
 }
-.cap :is(header, section, footer, label),
+.cap :is(footer, label),
 .cap-tools,
 .cap section div,
 .cap button {
@@ -28,7 +28,6 @@
   align-items: center;
   gap: 8px;
 }
-.cap header strong,
 .cap footer small {
   margin-right: auto;
 }
@@ -50,20 +49,127 @@
 .cap input[type="number"] {
   width: 65px;
 }
-.cap section div {
-  background: var(--nav-bg);
-  padding: 3px;
-  border-radius: 12px;
+
+.cap-bar {
+  display: block;
+  margin: 5px;
+  font-size: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 17px;
+  background: var(--panel);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 16%);
+}
+.cap-row,
+.cap-access,
+.cap-options > div,
+.cap-bar strong {
+  display: flex;
+  align-items: center;
+}
+.cap-row {
+  height: 72px;
+  padding: 0 9px;
+  gap: 10px;
+}
+.cap-bar section {
   flex: 1;
-  gap: 2px;
+  min-width: 0;
 }
-.cap section button {
-  flex: auto;
+.cap-bar strong {
   justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 560;
+  margin-bottom: 4px;
+  color: var(--muted);
 }
-.cap button[aria-pressed="true"] {
+.cap-bar section div {
+  gap: 3px;
+}
+.cap-bar section button {
+  flex: 1;
+  justify-content: center;
+  height: 31px;
+  padding: 0 5px;
+  gap: 6px;
+  font-weight: 500;
+  background: rgb(var(--ink-rgb) / 5%);
+  border-radius: 8px;
+}
+.cap-bar section + section,
+.cap-access {
+  border-left: 1px solid var(--divider);
+  padding-left: 10px;
+}
+.cap-access {
+  gap: 2px;
+  height: 46px;
+}
+.cap-access button {
+  padding: 7px;
+  color: var(--muted);
+}
+.cap-bar button:is(:hover, :focus-visible, [aria-expanded="true"]) {
   background: var(--selected);
-  font-weight: 550;
+  color: var(--text);
+}
+.cap-bar section button:active {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.cap-options {
+  border-top: 1px solid var(--divider);
+  padding: 12px 15px;
+  display: grid;
+  gap: 9px;
+}
+.cap-options > label,
+.cap-options > div {
+  justify-content: space-between;
+}
+.cap-options select {
+  width: 60%;
+  border: 1px solid var(--divider);
+  appearance: none;
+  padding: 0 27px 0 10px;
+}
+.cap-options > label::after {
+  content: "";
+  height: 5px;
+  width: 5px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  position: absolute;
+  right: 13px;
+  pointer-events: none;
+}
+.cap-options > label {
+  position: relative;
+}
+.cap-options :is(select, input[type="number"]) {
+  height: 33px;
+  background: rgb(var(--ink-rgb) / 6%);
+}
+.cap-options option {
+  background: var(--panel);
+  color: var(--text);
+}
+.cap-options input:invalid {
+  outline: 1px solid var(--error-text);
+}
+.cap-options input[type="checkbox"] {
+  cursor: pointer;
+}
+.cap-options .cap-main {
+  margin-top: 2px;
+}
+.cap-panel footer {
+  min-height: 34px;
+}
+.cap-panel footer button {
+  gap: 5px;
+  white-space: nowrap;
 }
 .cap button.cap-main {
   color: var(--on-accent);
@@ -78,8 +184,7 @@
 .cap button:focus-visible {
   outline: 2px solid #568fea;
 }
-.cap footer,
-.cap header select {
+.cap footer {
   font-size: 13px;
 }
 .cap img {

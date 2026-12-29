@@ -323,15 +323,19 @@ async fn gesture<T: Send + 'static>(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn widget_set_grouped(window: WebviewWindow, grouped: bool) -> Result<bool, String> {
+pub async fn widget_set_grouped(
+    window: WebviewWindow,
+    grouped: bool,
+    vertical: Option<bool>,
+) -> Result<bool, String> {
     gesture(window, move |window, desk, card| {
         let label = window.label();
         // A drag from a different header may already have fulfilled the request.
-        if desk.groups.iter().any(|g| g.contains(label)) == grouped {
+        if vertical.is_none() && desk.groups.iter().any(|g| g.contains(label)) == grouped {
             return Ok(grouped);
         }
         if grouped {
-            snap::attach_nearest(window.app_handle(), desk, label)
+            snap::attach_nearest(window.app_handle(), desk, label, vertical)
         } else {
             desk.detach(window.app_handle(), label, card)?;
             Ok(false)

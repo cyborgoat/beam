@@ -34,3 +34,25 @@ test("native capture commands require explicit permission, a known mode and no a
   assert.throws(() => validate({ capture: "background" }), /command capture/);
   assert.throws(() => validate({ acceptsArgument: true }), /command capture/);
 });
+
+test("capture bindings accept custom keys and labels and reject unknown or incompatible values", async () => {
+  const { validateManifest } = await import("../scripts/plugin-manifest.mjs");
+  const check = captureSettings => validateManifest({
+    apiVersion: 1, id: "sample", name: "Sample", version: "1", entry: "dist/index.js",
+    permissions: ["screen:capture"],
+    commands: [{ id: "pick", name: "Pick", acceptsArgument: false, capture: "bar" }],
+    preferences: [
+      { group: "A", key: "route", label: "Route", type: "select", options: ["Paste", "Ask"] },
+      { group: "A", key: "pointer", label: "Show", type: "toggle" },
+    ],
+    captureSettings,
+  }, "sample");
+  const settings = { actions: ["area"], cursor: "pointer",
+    finish: { preference: "route", values: { Paste: "copy", Ask: "preview" } } };
+  assert.ok(check(settings));
+  for (const bad of [{ actions: [] }, { actions: ["area", "area"] }, { actions: ["upload"] },
+    { cursor: "missing" }, { duration: "pointer" }, { quality: settings.finish },
+    { finish: { preference: "route", values: { Paste: "copy" } } }]) {
+    assert.throws(() => check({ ...settings, ...bad }), /captureSettings/);
+  }
+});

@@ -78,3 +78,11 @@ test("month widgets require one bounded command link per real day", () => {
     assert.ok(!validCard({ month: { ...month, days: [...days.slice(0,-1), { ...days.at(-1), ...bad }] } }));
   }
 });
+
+test("leading labels are bounded and only support RGB markers", () => {
+  const card = leading => validCard({ rows: [{ id: "item", title: "Item", leading }] });
+  assert.ok(card({ label: "08:30", color: "#1188ff" }));
+  assert.ok(card({ label: "A" }));
+  for (const bad of [{ label: "" }, { label: "A", color: "red" }, { label: "A".repeat(17) }, { label: "A", url: "file:" }])
+    assert.equal(card(bad), false);
+});

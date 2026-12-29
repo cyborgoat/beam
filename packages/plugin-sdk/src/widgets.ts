@@ -15,6 +15,8 @@ export interface WidgetLink {
   argument?: string;
 }
 export interface WidgetRow {
+  /** Short aligned label with an optional #RRGGBB marker. Requires rowLeading. */
+  leading?: { label: string; color?: string };
   id: string;
   title: string;
   detail?: string;
@@ -46,6 +48,7 @@ export interface WidgetView {
   refreshAt?: number;
 }
 export interface WidgetContext {
+  rowLeading?: boolean;
   /** YYYY-MM, supplied when browsing away from this month. */
   month?: string;
   /** Stored per card. Omitted on hosts without footer menus. */

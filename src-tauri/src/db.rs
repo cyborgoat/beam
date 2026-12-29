@@ -109,6 +109,10 @@ impl Database {
                  id INTEGER PRIMARY KEY, vertical INTEGER NOT NULL, far_edge INTEGER NOT NULL,
                  x INTEGER NOT NULL, y INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS widget_group_layouts (
+                 group_id INTEGER PRIMARY KEY REFERENCES widget_groups(id) ON DELETE CASCADE,
+                 layout TEXT NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS widget_group_members (
                  plugin TEXT NOT NULL, widget TEXT NOT NULL, ordinal INTEGER NOT NULL,
                  group_id INTEGER NOT NULL REFERENCES widget_groups(id) ON DELETE CASCADE,

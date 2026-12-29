@@ -2,6 +2,7 @@ import type { WidgetControl, WidgetView } from "@beam/plugin-sdk";
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown, length: number): v is string => typeof v === "string" && !!v.trim() && v.length <= length;
+const color = (v: unknown) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 const only = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).every(k => keys.includes(k));
 const link = (v: unknown) => v === undefined || object(v) && only(v, ["label", "commandId", "argument"]) && text(v.label, 64) &&
   text(v.commandId, 40) && (v.argument === undefined || text(v.argument, 256));
@@ -58,13 +59,15 @@ export function validCard(view: unknown): view is WidgetView {
       object(day) && only(day, ["date", "colors", "open"]) &&
       day.date === m.value + "-" + String(index + 1).padStart(2, "0") &&
       !!day.open && link(day.open) && Array.isArray(day.colors) && day.colors.length <= 3 &&
-      day.colors.every(c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)));
+      day.colors.every(color));
   }
   if (!view.rows) return view.rows === undefined && (view.text !== undefined || view.progress !== undefined);
   const seen = new Set<string>();
   return Array.isArray(view.rows) && view.rows.length <= pageSize && view.rows.every(row => {
-    if (!object(row) || !only(row, ["id", "title", "detail", "urgent", "open", "complete"]) ||
+    if (!object(row) || !only(row, ["id", "title", "leading", "detail", "urgent", "open", "complete"]) ||
       !text(row.id, 256) || seen.has(row.id) || !text(row.title, 512) || !link(row.open)) return false;
+    if (row.leading !== undefined && (!object(row.leading) || !only(row.leading, ["label", "color"]) ||
+      !text(row.leading.label, 16) || row.leading.color !== undefined && !color(row.leading.color))) return false;
     seen.add(row.id);
     return (row.detail === undefined || text(row.detail, 64)) &&
       (row.urgent === undefined || typeof row.urgent === "boolean") &&

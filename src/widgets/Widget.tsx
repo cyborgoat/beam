@@ -19,7 +19,7 @@ async function nextPage(input: Input, view: WidgetView, signal: AbortSignal) {
 }
 
 type Card = { input: Input; view?: WidgetView; generation: number };
-type WidgetMenuAction = "small" | "medium" | "hide" | "settings";
+type WidgetMenuAction = "horizontal" | "vertical" | "small" | "medium" | "hide" | "settings";
 type WidgetAction = WidgetMenuAction | "pin" | "unpin" | "connect" | "detach" | "collapse" | "expand";
 
 export default function Widget() {
@@ -229,10 +229,11 @@ export default function Widget() {
     try {
       if (action === "settings") await commands.openPreferences("widgets");
       else if (action === "collapse" || action === "expand") await commands.widgetCollapse(action === "collapse");
-      else if (action === "connect" || action === "detach") {
-        const connected = await commands.widgetSetGrouped(action === "connect");
-        setGrouped(connected);
-        setNoTarget(action === "connect" && !connected);
+      else if (action === "connect" || action === "detach" || action === "horizontal" || action === "vertical") {
+        const vertical = action === "horizontal" ? false : action === "vertical" ? true : null;
+        const connected = await commands.widgetSetGrouped(action !== "detach", vertical);
+        if (vertical === null || connected) setGrouped(connected);
+        setNoTarget(action !== "detach" && !connected);
       } else if (input) {
         if ((action === "small" && input.small) || (action === "medium" && !input.small)) return;
         await commands.configureWidget(input.plugin, input.spec.id, input.revision, action);
@@ -289,7 +290,13 @@ export default function Widget() {
       void drag(event.clientX, event.clientY, event.altKey);
     }}>
       {view?.month ? <MonthHeader value={view.month.value} browse={browse}/> :
-        <><strong>{title}</strong><span>{view?.summary}</span></>}
+        <>
+          {input && <div className="widget-source" title={input.name}>
+            <PluginIcon pluginId={input.plugin} icon={input.icon}/>
+          </div>}
+          <strong title={fullTitle}>{title}</strong>
+          <span className="widget-summary">{view?.summary}</span>
+        </>}
       {input && <>
         <button className="widget-group-toggle" aria-label={groupLabel} aria-pressed={grouped}
           title={grouped ? `${groupLabel} · ${mac ? "Option" : "Alt"}-drag the header to move independently` : groupLabel}
@@ -302,7 +309,7 @@ export default function Widget() {
           onClick={() => void change("collapse")}><Minimize2 size={14}/></button>
       </>}
     </header>
-    {noTarget && !grouped && <div className="widget-notice" role="status">{t("No available widget to connect to")}</div>}
+    {noTarget && <div className="widget-notice" role="status">{t("No available widget to connect to")}</div>}
     {pending && <section className="widget-confirm" inert={refreshing}>
       <span>{pending.complete?.confirm}</span>
       <div><button onClick={() => confirm(undefined)}>{t("Cancel")}</button>
@@ -317,6 +324,10 @@ export default function Widget() {
       {view?.month && <MonthGrid month={view.month} open={open}/>}
       {view?.rows?.map(row =>
         <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
+          {row.leading && <div className="widget-leading" title={row.leading.label}>
+            <small>{row.leading.label}</small>
+            {row.leading.color && <i style={{ backgroundColor: row.leading.color }}/>}
+          </div>}
           {row.complete && <button className="widget-check" title={row.complete.label}
             aria-label={row.complete.label + " " + row.title} disabled={!!saving}
             onClick={() => void complete(row)}><Check size={12}/></button>}

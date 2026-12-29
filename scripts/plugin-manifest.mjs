@@ -1,5 +1,6 @@
 import { aliasToken } from "./alias-token.mjs";
 
+const captureActions = ["display", "area", "gif-display", "gif-area"];
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
 const permissions = new Set(["screen:capture", "search:live", "network", "calendar:read", "reminders", "storage", "workspace:read", "workspace:write", "clipboard", "open_url", "files:pick", "files:open"]);
@@ -85,7 +86,7 @@ export function validateManifest(manifest, folder) {
     check(typeof subtitle === "string" && typeof action === "string" &&
       Array.isArray(keywords) && keywords.every(word => typeof word === "string"), "command metadata");
     check(capture === undefined || requested.includes("screen:capture") && !acceptsArgument &&
-      !panelId && ["bar", "display", "area", "gif-display", "gif-area"].includes(capture), "command capture");
+      !panelId && ["bar", ...captureActions].includes(capture), "command capture");
     check(typeof acceptsArgument === "boolean", "command acceptsArgument");
     check(panelId === undefined || (manifest.presentation != null && slug(panelId)), "command panelId");
     check(slug(id) && !ids.has(id) && label(name, 80), "command");
@@ -197,6 +198,28 @@ export function validateManifest(manifest, folder) {
         field.key,
       );
     }
+  }
+  const capture = manifest.captureSettings;
+  if (capture !== undefined) {
+    check(capture && commands.some(c => c.capture) &&
+      Object.keys(capture).every(k => ["actions", "quality", "finish", "duration", "cursor"].includes(k)) &&
+      Array.isArray(capture.actions) && capture.actions.length && new Set(capture.actions).size === capture.actions.length &&
+      capture.actions.every(a => captureActions.includes(a)), "captureSettings");
+    const find = key => preferences.find(f => f.key === key);
+    for (const [key, choices] of [["quality", ["small", "balanced", "high"]], ["finish", ["preview", "copy", "save"]]]) {
+      const mapping = capture[key];
+      if (mapping === undefined) continue;
+      const field = find(mapping?.preference);
+      check(field?.type === "select" && Object.keys(mapping).every(k => ["preference","values"].includes(k)) &&
+        mapping.values && typeof mapping.values === "object" && !Array.isArray(mapping.values) &&
+        Object.keys(mapping.values).length === field.options.length &&
+        field.options.every(v => Object.hasOwn(mapping.values, v) && choices.includes(mapping.values[v])), "captureSettings." + key);
+    }
+    if (capture.duration !== undefined) {
+      const field = find(capture.duration);
+      check(field?.type === "number" && field.min >= 5 && field.max <= 60 && field.min <= field.max, "captureSettings.duration");
+    }
+    if (capture.cursor !== undefined) check(find(capture.cursor)?.type === "toggle", "captureSettings.cursor");
   }
   const reg = manifest.registeredCommands;
   if (reg !== undefined) {

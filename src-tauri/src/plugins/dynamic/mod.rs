@@ -77,7 +77,6 @@ mod package;
 use package::*;
 #[derive(Serialize, Type)]
 pub struct PluginBundle {
-    pub capture: Option<String>,
     pub has_widgets: bool,
     pub tools: bool,
     pub window_open: bool,
@@ -178,9 +177,6 @@ pub fn plugin_load_bundle(
         .collect();
     let profiles = config.options.profiles.get(&plugin_id);
     Ok(PluginBundle {
-        capture: plugin
-            .enabled_command(&command_id, &config)
-            .and_then(|c| c.capture.clone()),
         has_widgets: !plugin.manifest.widgets.is_empty(),
         tools: plugin.manifest.tools,
         connection_profiles: profiles

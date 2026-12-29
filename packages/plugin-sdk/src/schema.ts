@@ -32,9 +32,21 @@ export interface PluginFieldSpec {
   max?: number;
 }
 
+export type CaptureAction = "display" | "area" | "gif-display" | "gif-area";
+export interface CaptureSettings {
+  /** Actions available on the native toolbar. */
+  actions: CaptureAction[];
+  /** Map the plugin's select labels to stable native values. */
+  quality?: { preference: string; values: Record<string, "small" | "balanced" | "high"> };
+  finish?: { preference: string; values: Record<string, "preview" | "copy" | "save"> };
+  /** Keys of a numeric seconds preference and a pointer visibility toggle. */
+  duration?: string;
+  cursor?: string;
+}
+
 export interface PluginCommandSpec {
   /** Host-owned screen capture. Only an explicit launcher command may start it. */
-  capture?: "bar" | "display" | "area" | "gif-display" | "gif-area";
+  capture?: "bar" | CaptureAction;
   /** Open this panel directly in a detachable window, skipping the launcher view. */
   panelId?: string;
   id: string;
@@ -95,6 +107,7 @@ export interface TabMetadata {
 }
 
 export interface PluginManifest {
+  captureSettings?: CaptureSettings;
   workspace?: {extensions: string[]};
   widgets?: import("./widgets.js").WidgetSpec[];
   /** A command rendered inside the Settings tab, separate from launcher commands. */

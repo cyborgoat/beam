@@ -76,6 +76,8 @@ fn optional_field<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    #[serde(default, deserialize_with = "optional_field")]
+    pub capture_settings: Option<capture::Settings>,
     #[serde(default)]
     pub widgets: Vec<widgets::WidgetSpec>,
     #[serde(default, deserialize_with = "optional_field")]
@@ -844,10 +846,7 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
                 || !manifest
                     .permissions
                     .contains(&PluginPermission::ScreenCapture)
-                || !matches!(
-                    mode.as_str(),
-                    "bar" | "display" | "area" | "gif-display" | "gif-area"
-                )
+                || (mode != "bar" && !capture::ACTIONS.contains(&mode.as_str()))
             {
                 return Err("Invalid screen capture command.".into());
             }
@@ -962,6 +961,9 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
         }
     }
 
+    if let Some(settings) = &manifest.capture_settings {
+        settings.validate(&manifest)?;
+    }
     let mut seen_fields = HashSet::new();
     for pref in &manifest.preferences {
         if !valid_slug(&pref.key) || !seen_fields.insert(pref.key.clone()) {

@@ -145,6 +145,8 @@ defineWidget("overview", {
 
 The synchronous handler receives the raw record or `null`, `size` (`small` or `medium`) and the plugin’s toggle, select and number preferences. Return plain text, progress from 0 to 1, or rows with unique IDs and titles. When `context.page` is present, return up to `page.limit` rows starting at `page.offset` in stable order and set `hasMore` when another page exists. Beam scrolls rows and loads more near the bottom. For older hosts, omit new fields and limit rows to three for Small and five for Medium. An optional `summary` appears in the header. Row `open` and footer `primary` and `secondary` links use a label, an enabled command ID from the same plugin and an optional argument accepted by that command.
 
+When `context.rowLeading` is true, a widget row can provide `leading: { label, color }` for an aligned short label before the title. Keep labels within 16 characters and use an optional #RRGGBB marker. Provide a plain `detail` fallback for older hosts.
+
 For a month grid return `month: { value, days }` in place of rows, progress or text. Use the requested `context.month` (YYYY-MM) or the current local month when absent. Supply one entry per date in order, with a `date` (YYYY-MM-DD), a `colors` array of up to three #RRGGBB values and an `open` command link. Beam handles month navigation within the card. A day click opens its link in the launcher.
 
 When `context.selections` is present, a card may return up to two `controls`. Each has a stable `id`, a `label`, up to 1,000 unique `{ value, label }` options and a `selected` array of option values. Use `kind: "filter"` with a plural label and `allLabel` for multi-select (empty means all), or `kind: "sort"` with one selected value. Beam shows native menus and remembers choices per card. Read `context.selections[id]` on every render and completion. Ignore removed options, apply filters before paging, and return the effective selection. Commands opened by the widget can read the saved choices at initialization with `JSON.parse(ctx.preferences["widget.selections"] ?? "{}")`. The snapshot does not modify plugin settings.
@@ -226,7 +228,20 @@ Downloadable plugins depend on the public SDK and their own dependencies. Keep i
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core` and `ai-chat` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Enabled plugins reserve their group prefix or enabled command aliases, plus aliases for enabled search items. Disabling an item keeps its saved alias available for editing. Beam blocks installs, updates, resets and reactivation that would produce an active conflict. For a plugin copied directly into the plugins folder, Beam disables the conflicting plugin so its alias can be edited.
 
-With `screen:capture`, set `acceptsArgument: false` and declare `capture` on a command without a panel. Supported modes are `bar`, `display`, `area`, `gif-display` and `gif-area`. Optional manifest preferences are `finish` (Preview, Copy immediately, Save As immediately), `quality` (Small, Balanced, High), `duration` (5–60 seconds) and `cursor` (toggle). The host owns permission checks, countdown, preview and export.
+With `screen:capture`, set `acceptsArgument: false` and declare `capture` on a command without a panel. Supported modes are `bar`, `display`, `area`, `gif-display` and `gif-area`. An optional top-level `captureSettings` object selects the toolbar actions and binds plugin preferences. Omit it for all four actions, preview, balanced quality, a 30-second limit and a visible GIF pointer.
+
+```json
+{
+  "captureSettings": {
+    "actions": ["area", "gif-area"],
+    "finish": { "preference": "destination", "values": { "Review": "preview", "Paste": "copy" } },
+    "duration": "seconds",
+    "cursor": "pointer"
+  }
+}
+```
+
+Use unique direct modes in `actions`. Map every option of a declared select preference to `preview`, `copy` or `save` for `finish`, or to `small`, `balanced` or `high` for `quality`. Reference a number preference bounded within 5–60 seconds for `duration` and a toggle for `cursor`. Bindings are optional. The host owns permission checks, countdown, preview and export.
 
 Use `ctx.storage.setJson(key, withReminders(data, reminders))` with a plain object and the complete list of alerts owned by that record. The SDK reserves `$beamReminders` in the saved object. Supply a unique item `id`, an inline `commandId` accepting arguments, local `at` in YYYY-MM-DDTHH:mm format, a short `title` and an optional `subtitle`. The command receives `beam:reminder:<id>` on Open. Avoid sensitive content. Saving an empty list or removing the record cancels its alerts. Use the same helper for reviewed storage effects. Changing the time schedules a new alert. Changing just the title preserves dismissal and snooze.
 

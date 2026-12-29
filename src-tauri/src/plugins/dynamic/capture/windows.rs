@@ -64,7 +64,8 @@ pub fn place(win: &WebviewWindow, d: &Display, mode: i32) -> Result<u32, String>
     pos(d.x, d.y)?;
     let scale = win.scale_factor().map_err(error_message)?;
     let (w, h) = match mode {
-        3 => ((640. * scale) as u32, (188. * scale) as u32),
+        3 => ((464. * scale) as u32, (84. * scale) as u32),
+        4 => ((464. * scale) as u32, (326. * scale) as u32),
         0 => (d.w, d.h),
         1 => ((228. * scale) as u32, (58. * scale) as u32),
         _ => ((640. * scale) as u32, (476. * scale) as u32),
@@ -75,6 +76,10 @@ pub fn place(win: &WebviewWindow, d: &Display, mode: i32) -> Result<u32, String>
         d.x + (d.w as i32 - w as i32) / 2,
         d.y + if mode == 1 {
             18
+        } else if mode >= 3 {
+            ((d.h as i32 - (84. * scale) as i32) / 2)
+                .min(d.h as i32 - h as i32)
+                .max(0)
         } else {
             (d.h as i32 - h as i32) / 2
         },

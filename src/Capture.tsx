@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, Copy, Crop, Download, Monitor, Square, Video, X } from "lucide-react";
+import { Camera, Check, Copy, Crop, Download, Monitor, Square, Video, X, SlidersHorizontal } from "lucide-react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { commands } from "./bindings";
-import { label, t } from "./i18n";
+import type { CaptureAction } from "@beam/plugin-sdk";
+import { t } from "./i18n";
 import "./capture.css";
 
 type Display = { id: number; w: number; h: number; active: boolean };
@@ -11,11 +12,16 @@ type Options = {
   display: number;
   region: Region;
   gif: boolean;
-  quality: string;
+  quality: "small" | "balanced" | "high";
+  finish: "preview" | "copy" | "save";
   duration: number;
   cursor: boolean;
 };
-type Info = { mode: string; displays: Display[]; preferences: Record<string, string> };
+type Info = Pick<Options, "quality" | "finish" | "cursor" | "duration"> & {
+  mode: "bar" | CaptureAction;
+  displays: Display[];
+  actions: CaptureAction[];
+};
 type Result = { w: number; h: number; size: number; gif: boolean };
 const control = (op: string, options?: Options) => commands.captureControl(op, JSON.stringify(options ?? {}));
 const full = (d: Display) => ({ x: 0, y: 0, w: d.w, h: d.h });
@@ -26,7 +32,10 @@ export default function Capture() {
   const [phase, setPhase] = useState<"bar" | "area" | "countdown" | "record" | "working" | "preview">("bar");
   const [info, setInfo] = useState<Info>();
   const [options, set] = useState<Options>();
-  const [area, select] = useState(false);
+  const [expanded, expand] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
+  const barDisplay = useRef<number>(0);
+  const [duration, editDuration] = useState("30");
   const [elapsed, tick] = useState(0);
   const [preview, show] = useState<Result>();
   const [error, fail] = useState("");
@@ -50,9 +59,11 @@ export default function Capture() {
       lock(false);
     }
   }
-  async function start(o: Options, region: boolean, finishMode = info?.preferences.finish) {
+  async function start(o: Options, region: boolean) {
     if (running.current) return;
     running.current = true;
+    expand(false);
+    set(o);
     fail("");
     try {
       if (region) {
@@ -72,7 +83,7 @@ export default function Capture() {
         tick(0);
         setPhase("record");
       } else setPhase("working");
-      await control("start", o);
+      await control("start", { ...o, cursor: o.gif && o.cursor });
       const started = Date.now();
       let result: Result | null = null;
       while (!result) {
@@ -83,7 +94,7 @@ export default function Capture() {
       show(result);
       setPhase("preview");
       await control("panel", o);
-      if (finishMode && finishMode !== "Preview") await finish(finishMode === "Copy immediately");
+      if (o.finish !== "preview") await finish(o.finish === "copy");
     } catch (e) {
       setPhase("bar");
       fail(String(e));
@@ -93,7 +104,8 @@ export default function Capture() {
         const reset = { ...o, display: d.id, region: full(d) };
         setInfo(current);
         set(reset);
-        await control("bar", reset);
+        barDisplay.current = d.id;
+        await control("options", reset);
       } catch {
         await control("fallback");
       }
@@ -107,22 +119,24 @@ export default function Capture() {
       .then(async (raw) => {
         if (!active) return;
         const result: Info = JSON.parse(raw);
-        const { mode, preferences: p, displays } = result;
+        const { mode, displays, quality, cursor, duration, finish } = result;
         const d = displays.find((d) => d.active) ?? displays[0];
         if (!d) throw new Error(t("No display available"));
         const o = {
           display: d.id,
           region: full(d),
           gif: mode.startsWith("gif"),
-          quality: p.quality ?? "Balanced",
-          cursor: mode.startsWith("gif") && p.cursor !== "false",
-          duration: Number(p.duration) || 30,
+          quality,
+          cursor,
+          duration,
+          finish,
         };
+        barDisplay.current = d.id;
+        editDuration(String(duration));
         setInfo(result);
         set(o);
-        select(mode.endsWith("area"));
         if (mode === "bar") await control("bar", o);
-        else await start(o, mode.endsWith("area"), p.finish ?? "Preview");
+        else await start(o, mode.endsWith("area"));
       })
       .catch((e) => {
         fail(String(e));
@@ -133,19 +147,31 @@ export default function Capture() {
     };
   }, []);
   function confirm() {
-    if (!options || !display) return;
-    if (
-      phase === "bar" &&
-      (!options.gif || (Number.isInteger(options.duration) && options.duration >= 5 && options.duration <= 60))
-    )
-      void start({ ...options, region: full(display) }, area);
-    else if (phase === "area" && box?.w && box.h) void start({ ...options, region: box }, false);
+    if (options && phase === "area" && box?.w && box.h) void start({ ...options, region: box }, false);
+  }
+  function toggleOptions(open: boolean) {
+    if (!options) return;
+    const seconds = Math.min(60, Math.max(5, Math.round(Number(duration) || options.duration)));
+    set({ ...options, duration: seconds });
+    editDuration(String(seconds));
+    expand(open);
+    if (!open) menu.current?.focus();
+    void control(open ? "options" : "bar", { ...options, display: barDisplay.current }).catch((e) =>
+      fail(String(e)),
+    );
+  }
+  function dismissError() {
+    fail("");
+    if (phase === "bar") toggleOptions(false);
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.repeat || busy) return;
-      if (e.key === "Escape") close();
-      else if (e.key === "Enter" && !(e.target as HTMLElement).closest("button,input,select")) confirm();
+      if (e.key === "Escape") {
+        if (error && options) dismissError();
+        else if (expanded) toggleOptions(false);
+        else close();
+      } else if (e.key === "Enter" && !(e.target as HTMLElement).closest("button,input,select")) confirm();
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -155,7 +181,7 @@ export default function Capture() {
       <X size={17} />
     </button>
   );
-  if (!options || !display)
+  if (!options || !display || !info)
     return error ? (
       <div className="cap cap-error">
         {error}
@@ -264,8 +290,10 @@ export default function Capture() {
         </div>
       </div>
     );
+  const seconds = Number(duration);
+  const valid = Number.isInteger(seconds) && seconds >= 5 && seconds <= 60;
   return (
-    <main className="cap cap-panel">
+    <main className={phase === "preview" ? "cap cap-panel" : "cap cap-bar"}>
       {phase === "preview" && preview ? (
         <>
           <img src={convertFileSrc("preview", "beam-capture")} alt={preview.gif ? "GIF" : "PNG"} />
@@ -288,91 +316,147 @@ export default function Capture() {
         </>
       ) : (
         <>
-          <header>
-            <strong>{t("Screen Capture")}</strong>
-            <select
-              aria-label={t("Full display")}
-              value={o.display}
-              onChange={(e) => set({ ...o, display: +e.target.value })}
-            >
-              {info?.displays.map((d, i) => (
-                <option key={d.id} value={d.id}>
-                  {t("Display {0}", i + 1)} · {d.w} × {d.h}
-                </option>
-              ))}
-            </select>
-            {cancel}
-          </header>
-          <section>
-            <div>
-              <button aria-pressed={!o.gif} onClick={() => set({ ...o, gif: false, cursor: false })}>
-                <Camera size={16} />
-                {t("Screenshot")}
-              </button>
+          <div className="cap-row">
+            {[false, true].map((gif) => {
+              const actions = info.actions.filter((a) => a.startsWith("gif") === gif);
+              if (!actions.length) return null;
+              const Icon = gif ? Video : Camera;
+              const name = gif ? "GIF" : t("Screenshot");
+              return (
+                <section key={name} aria-label={name}>
+                  <strong>
+                    <Icon size={14} />
+                    {name}
+                  </strong>
+                  <div>
+                    {actions.map((action) => {
+                      const area = action.endsWith("area");
+                      const title = gif
+                        ? area
+                          ? t("Record area as GIF")
+                          : t("Record display as GIF")
+                        : area
+                          ? t("Capture area")
+                          : t("Capture display");
+                      const Target = area ? Crop : Monitor;
+                      return (
+                        <button
+                          key={action}
+                          aria-label={title}
+                          title={title}
+                          disabled={gif && !valid}
+                          onClick={() =>
+                            void start(
+                              {
+                                ...o,
+                                gif,
+                                duration: valid ? seconds : o.duration,
+                                region: full(display),
+                              },
+                              area,
+                            )
+                          }
+                        >
+                          <Target size={16} />
+                          {area ? t("Area") : t("Full")}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+            <div className="cap-access">
               <button
-                aria-pressed={o.gif}
-                onClick={() => set({ ...o, gif: true, cursor: info?.preferences.cursor !== "false" })}
+                ref={menu}
+                title={t("Options")}
+                aria-label={t("Options")}
+                aria-expanded={expanded}
+                onClick={() => toggleOptions(!expanded)}
               >
-                <Video size={16} />
-                GIF
+                <SlidersHorizontal size={17} />
               </button>
+              {cancel}
             </div>
-            <div>
-              <button aria-pressed={!area} onClick={() => select(false)}>
-                <Monitor size={16} />
-                {t("Full display")}
-              </button>
-              <button aria-pressed={area} onClick={() => select(true)}>
-                <Crop size={16} />
-                {t("Select area")}
-              </button>
-            </div>
-          </section>
-          <footer>
-            {o.gif && (
-              <>
-                <select
-                  aria-label={t("GIF quality")}
-                  value={o.quality}
-                  onChange={(e) => set({ ...o, quality: e.target.value })}
-                >
-                  {["Small", "Balanced", "High"].map((q, i) => (
-                    <option value={q} key={q}>
-                      {label(q)} · {[640, 1280, 1600][i]}px
+          </div>
+          {expanded && (
+            <form
+              className="cap-options"
+              onSubmit={(e) => {
+                e.preventDefault();
+                toggleOptions(false);
+              }}
+            >
+              <label>
+                {t("Display")}
+                <select value={o.display} onChange={(e) => set({ ...o, display: +e.target.value })}>
+                  {info.displays.map((d, i) => (
+                    <option key={d.id} value={d.id}>
+                      {t("Display {0}", i + 1)} · {d.w} × {d.h}
                     </option>
                   ))}
                 </select>
-                <label>
-                  <input
-                    aria-label={t("Seconds")}
-                    type="number"
-                    min={5}
-                    max={60}
-                    value={o.duration || ""}
-                    onChange={(e) => set({ ...o, duration: +e.target.value })}
-                  />{" "}
-                  s
-                </label>
-                <label>
-                  <input type="checkbox" checked={o.cursor} onChange={() => set({ ...o, cursor: !o.cursor })} />
-                  {t("Include pointer")}
-                </label>
-              </>
-            )}
-            <button
-              className="cap-main"
-              disabled={o.gif && (!Number.isInteger(o.duration) || o.duration < 5 || o.duration > 60)}
-              onClick={confirm}
-            >
-              {o.gif ? t("Record GIF") : t("Take screenshot")}
-            </button>
-          </footer>
+              </label>
+              <label>
+                {t("After capture")}
+                <select
+                  value={o.finish}
+                  onChange={(e) => set({ ...o, finish: e.target.value as Options["finish"] })}
+                >
+                  <option value="preview">{t("Preview")}</option>
+                  <option value="copy">{t("Copy immediately")}</option>
+                  <option value="save">{t("Save As immediately")}</option>
+                </select>
+              </label>
+              {info.actions.some((a) => a.startsWith("gif")) && (
+                <>
+                  <label>
+                    {t("GIF quality")}
+                    <select
+                      value={o.quality}
+                      onChange={(e) => set({ ...o, quality: e.target.value as Options["quality"] })}
+                    >
+                      <option value="small">{t("Small")} · 640 px</option>
+                      <option value="balanced">{t("Balanced")} · 1280 px</option>
+                      <option value="high">{t("High")} · 1600 px</option>
+                    </select>
+                  </label>
+                  <div>
+                    <label>
+                      {t("Duration")}
+                      <input
+                        aria-label={t("Seconds")}
+                        type="number"
+                        min={5}
+                        max={60}
+                        required
+                        value={duration}
+                        onChange={(e) => editDuration(e.target.value)}
+                      />{" "}
+                      s
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={o.cursor}
+                        onChange={() => set({ ...o, cursor: !o.cursor })}
+                      />
+                      {t("Include pointer")}
+                    </label>
+                  </div>
+                </>
+              )}
+              <button className="cap-main" disabled={!valid}>
+                {t("Done")}
+              </button>
+            </form>
+          )}
         </>
       )}
       {error && (
         <div className="cap-error" role="alert">
           {error}
-          <button onClick={() => fail("")}>{t("Cancel")}</button>
+          <button onClick={dismissError}>{t("Done")}</button>
         </div>
       )}
     </main>

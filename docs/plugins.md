@@ -45,7 +45,7 @@ Scroll inside a widget to see more rows. Hover over a row to highlight it. Use i
 
 When you turn on a widget, Beam restores its place in a saved group. A new or previously detached widget connects to the nearest widget, row or stack with room on that display. If nothing fits, it stays separate.
 
-To group widgets manually, drag a header above, below or beside another widget and release when both glow. Drag any header to move the whole row or stack. Add another widget at either end, or bring the ends of two compatible groups together. Beam remembers groups across restarts.
+To group widgets manually, drag a header above, below or beside another widget and release when both glow. Drag any header to move the whole group. Join stacks side by side, add a widget beside one member or link rows vertically. Right-click **Link Horizontally** or **Link Vertically** to connect the current widget or group to the nearest free edge on that axis. Beam remembers groups across restarts.
 
 Click the broken chain to connect to the nearest available widget or group on the same display. If there’s no room, the card stays in place. Click the linked chain to **Detach widget**. To pull a single widget out in one motion, hold **Option** on macOS or **Alt** on Windows as you start dragging its header. This skips snapping for that drag. The remaining widgets close the gap.
 

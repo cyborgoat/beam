@@ -23,9 +23,11 @@ bool beam_place(void *native,uint32_t display,int mode) {
         if([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]!=display)continue;
         NSRect rect=screen.frame;
         if(mode){
-            CGFloat w=mode==1?228:MIN(640,rect.size.width);
-            CGFloat h=mode==1?58:mode==3?188:MIN(476,rect.size.height);
-            rect=NSMakeRect(NSMidX(rect)-w/2,mode==1?NSMaxY(screen.visibleFrame)-h-14:NSMidY(rect)-h/2,w,h);
+            CGFloat w=MIN(mode==1?228:mode==2?640:464,screen.visibleFrame.size.width);
+            CGFloat h=MIN(mode==1?58:mode==3?84:mode==4?326:476,screen.visibleFrame.size.height);
+            NSRect work=screen.visibleFrame;
+            CGFloat top=mode==1?NSMaxY(work)-14:mode>=3?NSMidY(work)+42:NSMidY(work)+h/2;
+            rect=NSMakeRect(NSMidX(work)-w/2,MAX(NSMinY(work),top-h),w,h);
         }
         window.level=NSStatusWindowLevel+2;
         [window setFrame:rect display:YES];

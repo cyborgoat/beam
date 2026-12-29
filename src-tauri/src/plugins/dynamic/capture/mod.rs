@@ -14,6 +14,92 @@ mod platform;
 #[path = "windows.rs"]
 mod platform;
 
+pub(super) const ACTIONS: [&str; 4] = ["display", "area", "gif-display", "gif-area"];
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Mapping {
+    preference: String,
+    values: HashMap<String, String>,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    actions: Vec<String>,
+    quality: Option<Mapping>,
+    finish: Option<Mapping>,
+    duration: Option<String>,
+    cursor: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            actions: ACTIONS.map(str::to_owned).to_vec(),
+            quality: None,
+            finish: None,
+            duration: None,
+            cursor: None,
+        }
+    }
+}
+impl Settings {
+    pub(super) fn validate(&self, manifest: &PluginManifest) -> Result<(), String> {
+        let field = |key: &str| manifest.preferences.iter().find(|p| p.key == key);
+        let select = |mapping: &Option<Mapping>, choices: [&str; 3]| {
+            mapping.as_ref().is_none_or(|m| {
+                field(&m.preference).is_some_and(|p| {
+                    p.field_type == "select"
+                        && p.options.len() == m.values.len()
+                        && p.options.iter().all(|o| {
+                            m.values
+                                .get(o)
+                                .is_some_and(|v| choices.contains(&v.as_str()))
+                        })
+                })
+            })
+        };
+        let valid_duration = self.duration.as_ref().is_none_or(|key| {
+            field(key).is_some_and(|p| p.field_type == "number" &&
+                matches!((p.min,p.max), (Some(min),Some(max)) if min>=5 && max<=60 && min<=max))
+        });
+        let valid_cursor = self
+            .cursor
+            .as_ref()
+            .is_none_or(|key| field(key).is_some_and(|p| p.field_type == "toggle"));
+        if !manifest.commands.iter().any(|c| c.capture.is_some())
+            || self.actions.is_empty()
+            || self.actions.iter().collect::<HashSet<_>>().len() != self.actions.len()
+            || !self.actions.iter().all(|a| ACTIONS.contains(&a.as_str()))
+            || !select(&self.quality, ["small", "balanced", "high"])
+            || !select(&self.finish, ["preview", "copy", "save"])
+            || !valid_duration
+            || !valid_cursor
+        {
+            return Err("Invalid capture settings or preference binding.".into());
+        }
+        Ok(())
+    }
+
+    fn resolve<'a>(&self, mode: &str, get: impl Fn(&str) -> &'a str) -> Value {
+        let choice = |m: &Option<Mapping>, fallback: &str| {
+            m.as_ref()
+                .and_then(|m| m.values.get(get(&m.preference)))
+                .cloned()
+                .unwrap_or_else(|| fallback.into())
+        };
+        let duration = self
+            .duration
+            .as_ref()
+            .and_then(|k| get(k).parse::<u32>().ok())
+            .unwrap_or(30)
+            .clamp(5, 60);
+        json!({"mode":mode,"actions":self.actions,"duration":duration,
+            "cursor":self.cursor.as_ref().is_none_or(|k|get(k)!="false"),
+            "quality":choice(&self.quality,"balanced"),"finish":choice(&self.finish,"preview")})
+    }
+}
+
 #[derive(Clone, Copy, Serialize, Debug)]
 struct Display {
     id: u32,
@@ -97,14 +183,30 @@ pub async fn capture_open(
         return Err("Open capture from the launcher.".into());
     }
     let app = window.app_handle();
-    let bundle = super::plugin_load_bundle(app.clone(), plugin.clone(), command)?;
     require_plugin_permission(
         &app.state::<Registry>(),
         &plugin,
         revision,
         PluginPermission::ScreenCapture,
     )?;
-    let mode = bundle.capture.ok_or("Invalid capture command.")?;
+    // Only normalized settings cross into the native surface. No worker is loaded.
+    let (info, title) = {
+        let registry = app.state::<Registry>();
+        let config = registry.config.read().unwrap();
+        let owner = config
+            .enabled_plugin(&plugin)
+            .filter(|p| p.fingerprint == revision)
+            .ok_or("Plugin changed.")?;
+        let cmd = owner
+            .enabled_command(&command, &config)
+            .ok_or("Command unavailable.")?;
+        let mode = cmd.capture.as_deref().ok_or("Invalid capture command.")?;
+        let settings = owner.manifest.capture_settings.clone().unwrap_or_default();
+        (
+            settings.resolve(mode, |key| config.options.get(&plugin, key)),
+            cmd.name.clone(),
+        )
+    };
     if let Some(w) = app.get_webview_window("capture") {
         let _ = w.show();
         let _ = w.set_focus();
@@ -118,15 +220,15 @@ pub async fn capture_open(
         *guard = Some(Session {
             plugin,
             revision,
-            info: json!({"mode":mode,"preferences":bundle.preferences}),
+            info,
             stop: Arc::new(AtomicU8::new(0)),
             result: None,
             busy: false,
         });
     }
     let built = tauri::WebviewWindowBuilder::new(app, "capture", tauri::WebviewUrl::default())
-        .title("Screen Capture")
-        .inner_size(640., 476.)
+        .title(title)
+        .inner_size(464., 84.)
         .transparent(true)
         .decorations(false)
         .resizable(false)
@@ -280,6 +382,7 @@ pub fn capture_control(
         "countdown" => Some(1),
         "panel" => Some(2),
         "bar" => Some(3),
+        "options" => Some(4),
         _ => None,
     };
     if let Some(mode) = placement {
@@ -346,8 +449,8 @@ fn record(d: Display, o: Options, exclude: u32, stop: &AtomicU8) -> Result<Outpu
         return Err("Capture cancelled.".into());
     }
     let (edge, fps) = match o.quality.as_str() {
-        "Small" => (640, 8),
-        "High" => (1600, 15),
+        "small" => (640, 8),
+        "high" => (1600, 15),
         _ => (1280, 10),
     };
     let mut source = platform::Source::new(&d, exclude, if o.gif { fps } else { 1 }, o.cursor)?;
@@ -456,6 +559,38 @@ fn delay(elapsed: Duration) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn manifest_binds_only_declared_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        super::super::tests::write_sample_plugin(dir.path(), "fixture", "Sample", "dist/index.js");
+        let path = dir.path().join("manifest.json");
+        let mut manifest: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        manifest["permissions"] = json!(["screen:capture"]);
+        manifest["commands"] =
+            json!([{"id":"choose","name":"Choose","acceptsArgument":false,"capture":"bar"}]);
+        manifest["preferences"] = json!([
+            {"key":"out","group":"A","label":"Result","type":"select","options":["Dupliquer","Voir"]},
+            {"key":"seconds","group":"A","label":"Time","type":"number","min":5,"max":35}
+        ]);
+        manifest["captureSettings"] = json!({"actions":["gif-area"], "duration":"seconds",
+          "finish":{"preference":"out","values":{"Dupliquer":"copy","Voir":"preview"}}});
+        fs::write(&path, manifest.to_string()).unwrap();
+        let plugin = load_plugin_dir(dir.path(), PluginSource::User).unwrap();
+        let settings = plugin.manifest.capture_settings.unwrap();
+        let info = settings.resolve("bar", |key| match key {
+            "out" => "Dupliquer",
+            "seconds" => "17",
+            _ => panic!("unexpected key"),
+        });
+        assert_eq!(
+            info,
+            json!({"mode":"bar","actions":["gif-area"],"duration":17,"cursor":true,"quality":"balanced","finish":"copy"})
+        );
+        manifest["captureSettings"]["duration"] = json!("out");
+        fs::write(&path, manifest.to_string()).unwrap();
+        assert!(load_plugin_dir(dir.path(), PluginSource::User).is_err());
+    }
+
     fn options(gif: bool) -> Options {
         Options {
             display: 1,
@@ -468,7 +603,7 @@ mod tests {
             gif,
             duration: 5,
             cursor: false,
-            quality: "Small".into(),
+            quality: "small".into(),
         }
     }
     #[test]

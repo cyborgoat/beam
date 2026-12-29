@@ -51,7 +51,7 @@ export const commands = {
 	configureWidget: (plugin: string, widget: string, revision: number, change: WidgetChange, options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_widget", { plugin, widget, revision, change }, options),
 	widgetRestore: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_restore", undefined, options),
 	widgetDrag: (offsetX: number | null, offsetY: number | null, independent: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_drag", { offsetX, offsetY, independent }, options),
-	widgetSetGrouped: (grouped: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("widget_set_grouped", { grouped }, options),
+	widgetSetGrouped: (grouped: boolean, vertical: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("widget_set_grouped", { grouped, vertical }, options),
 	widgetCollapse: (collapse: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_collapse", { collapse }, options),
 	widgetMenu: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_menu", undefined, options),
 	/**
@@ -646,7 +646,6 @@ export type PluginArtwork = {
 export type PluginBundle = PluginBundle_Serialize | PluginBundle_Deserialize;
 
 export type PluginBundle_Deserialize = {
-	capture?: string | null,
 	has_widgets: boolean,
 	tools: boolean,
 	window_open: boolean,
@@ -664,7 +663,6 @@ export type PluginBundle_Deserialize = {
 };
 
 export type PluginBundle_Serialize = {
-	capture: string | null,
 	has_widgets: boolean,
 	tools: boolean,
 	window_open: boolean,

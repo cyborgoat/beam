@@ -3,31 +3,45 @@ use super::*;
 
 pub(super) fn read(db: &Database) -> rusqlite::Result<Vec<Group>> {
     let mut stmt = db.0.prepare(
-        "SELECT g.id,g.vertical,g.far_edge,g.x,g.y,m.plugin,m.widget
+        "SELECT g.id,g.vertical,g.far_edge,g.x,g.y,m.plugin,m.widget,l.layout
          FROM widget_groups g JOIN widget_group_members m ON g.id=m.group_id
+         LEFT JOIN widget_group_layouts l ON l.group_id=g.id
          ORDER BY g.id,m.ordinal",
     )?;
     let mut rows = stmt.query([])?;
-    let mut groups = Vec::new();
-    let mut previous = None;
+    let mut rows_by_group: Vec<(i64, Edge, Point, Option<String>, Vec<String>)> = Vec::new();
     while let Some(row) = rows.next()? {
         let id: i64 = row.get(0)?;
-        if previous != Some(id) {
-            groups.push(Group {
-                edge: Edge {
+        if rows_by_group.last().is_none_or(|g| g.0 != id) {
+            rows_by_group.push((
+                id,
+                Edge {
                     vertical: row.get(1)?,
                     far: row.get(2)?,
                 },
-                anchor: Point::new(row.get(3)?, row.get(4)?),
-                members: Vec::new(),
-            });
-            previous = Some(id);
+                Point::new(row.get(3)?, row.get(4)?),
+                row.get(7)?,
+                vec![],
+            ));
         }
-        groups.last_mut().unwrap().members.push(format!(
+        rows_by_group.last_mut().unwrap().4.push(format!(
             "{PREFIX}{}:{}",
             row.get::<_, String>(5)?,
             row.get::<_, String>(6)?
         ));
+    }
+    let mut groups = vec![];
+    for (_, edge, anchor, layout, members) in rows_by_group {
+        // The membership table remains authoritative after placement deletion.
+        // Original groups without a saved tree are already straight lines.
+        let root = layout
+            .and_then(|raw| serde_json::from_str::<Node>(&raw).ok())
+            .and_then(|mut root| {
+                root.retain(&|id| members.iter().any(|m| m == id));
+                (root.members() == members).then_some(root)
+            })
+            .unwrap_or_else(|| Node::Line(edge, members.into_iter().map(Node::Card).collect()));
+        groups.push(Group { root, anchor });
     }
     Ok(groups)
 }
@@ -46,7 +60,7 @@ pub(super) fn write(
 ) -> rusqlite::Result<()> {
     let tx = db.0.unchecked_transaction()?;
     for group in before.iter().filter(|g| !after.contains(g)) {
-        let (plugin, widget) = key(&group.members[0]);
+        let (plugin, widget) = key(group.root.members()[0]);
         tx.execute(
             "DELETE FROM widget_groups WHERE id=(
                 SELECT group_id FROM widget_group_members WHERE plugin=?1 AND widget=?2
@@ -56,19 +70,27 @@ pub(super) fn write(
     }
     for group in after
         .iter()
-        .filter(|g| g.members.len() > 1 && !before.contains(g))
+        .filter(|g| g.root.members().len() > 1 && !before.contains(g))
     {
         tx.execute(
             "INSERT INTO widget_groups(vertical,far_edge,x,y) VALUES (?1,?2,?3,?4)",
             params![
-                group.edge.vertical,
-                group.edge.far,
+                group.root.edge().vertical,
+                group.root.edge().far,
                 group.anchor.x,
                 group.anchor.y
             ],
         )?;
         let id = tx.last_insert_rowid();
-        for (ordinal, label) in group.members.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO widget_group_layouts(group_id,layout) VALUES (?1,?2)",
+            params![
+                id,
+                serde_json::to_string(&group.root)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?
+            ],
+        )?;
+        for (ordinal, label) in group.root.members().into_iter().enumerate() {
             let (plugin, widget) = key(label);
             tx.execute(
                 "INSERT INTO widget_group_members(plugin,widget,ordinal,group_id) VALUES (?1,?2,?3,?4)",
@@ -209,16 +231,22 @@ impl Desktop {
             return Ok(());
         };
         let group = &mut groups[i];
-        group.members.retain(|id| id != label);
+        group.root.retain(&|id| id != label);
         let mut tiles = Vec::new();
-        if let Some(first) = group.members.iter().find_map(|id| self.cards.get(id)) {
+        if let Some(first) = group
+            .root
+            .members()
+            .into_iter()
+            .find_map(|id| self.cards.get(id))
+        {
             let screen = first.screen;
             // Detaching an end shouldn't swap a pair of widgets. Keep the
             // remaining leading card in place and only close interior gaps.
-            group.anchor = group.edge.anchor(first.rect);
             let mut rest = group.tiles(&self.cards, screen.scale);
+            let origin = rest[0].1;
+            shift(&mut rest, first.rect.x - origin.x, first.rect.y - origin.y);
             if fit(&mut rest, screen.area) {
-                group.anchor = group.edge.anchor(rest[0].1);
+                group.anchor = group.root.edge().anchor(bounds(&rest));
                 self.place(&rest, screen.scale)?;
                 tiles = rest;
             }
@@ -230,7 +258,7 @@ impl Desktop {
         let detached = vec![(label.to_string(), rect)];
         self.place(&detached, drop.screen.scale)?;
         tiles.extend(detached);
-        groups.retain(|g| g.members.len() > 1);
+        groups.retain(|g| g.root.members().len() > 1);
         self.commit(app, &groups, &tiles)
     }
 }
@@ -244,7 +272,7 @@ pub(super) fn reflow(
 ) -> Result<(), String> {
     let desk = Desktop::capture(app, pending)?;
     if let Some(label) = pending {
-        if snap::attach_nearest(app, &desk, label)? {
+        if snap::attach_nearest(app, &desk, label, None)? {
             return Ok(());
         }
     }
@@ -278,7 +306,7 @@ pub(super) fn reflow(
                 let room = b.vacant(screen.area, &obstacles, gap(screen.scale));
                 shift(&mut tiles, room.x - b.x, room.y - b.y);
             }
-            group.anchor = group.edge.anchor(tiles[0].1);
+            group.anchor = group.root.edge().anchor(bounds(&tiles));
         } else {
             // A smaller replacement display might not fit the saved line.
             // Keep each header reachable and preserve the line for restoration.
@@ -322,20 +350,25 @@ mod tests {
         db.0.execute_batch("INSERT INTO widget_placements(plugin,widget,small) VALUES ('one','a',1),('two','b',1),('two','c',1);").unwrap();
         assert!(read(&db).unwrap().is_empty());
         let group = Group {
-            members: vec![
-                "widget-one:a".into(),
-                "widget-two:b".into(),
-                "widget-two:c".into(),
-            ],
-            edge: Edge {
-                vertical: true,
-                far: true,
-            },
+            root: Node::Line(
+                Edge {
+                    vertical: true,
+                    far: true,
+                },
+                vec![
+                    "widget-one:a".into(),
+                    "widget-two:b".into(),
+                    "widget-two:c".into(),
+                ]
+                .into_iter()
+                .map(Node::Card)
+                .collect(),
+            ),
             anchor: Point::new(500, 50),
         };
         let original = vec![group.clone()];
         let mut cards = Cards::new();
-        for id in &group.members {
+        for id in group.root.members() {
             let area = Rect {
                 x: 0,
                 y: 0,
@@ -343,7 +376,7 @@ mod tests {
                 h: 1000,
             };
             cards.insert(
-                id.clone(),
+                id.to_owned(),
                 Card {
                     size: SMALL,
                     rect: area,
@@ -352,6 +385,9 @@ mod tests {
             );
         }
         write(&db, &[], &original, &group.tiles(&cards, 1.)).unwrap();
+        db.0.execute("DELETE FROM widget_group_layouts", [])
+            .unwrap();
+        assert_eq!(read(&db).unwrap(), original);
         let mut rows = saved(&db).unwrap();
         assert_eq!(rows[1].y, Some(236));
         save_change(&db, rows.remove(1), WidgetChange::Hide, false).unwrap();
@@ -360,6 +396,16 @@ mod tests {
         assert_eq!(read(&db).unwrap(), original);
         let mut changed = group.clone();
         changed.anchor.x = 680;
+        if let Node::Line(_, children) = &mut changed.root {
+            let pair = children.split_off(1);
+            children.push(Node::Line(
+                Edge {
+                    vertical: false,
+                    far: false,
+                },
+                pair,
+            ));
+        }
         write(
             &db,
             &original,
@@ -369,7 +415,9 @@ mod tests {
         .unwrap();
         let updated = read(&db).unwrap();
         assert_eq!(updated, vec![changed.clone()]);
-        changed.members.push("widget-unknown:stale".into());
+        if let Node::Line(_, ref mut nodes) = changed.root {
+            nodes.push(Node::Card("widget-unknown:stale".into()));
+        }
         assert!(write(&db, &updated, &[changed], &vec![]).is_err());
         assert_eq!(read(&db).unwrap(), updated);
         save_change(
@@ -380,7 +428,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            read(&db).unwrap()[0].members,
+            read(&db).unwrap()[0].root.members(),
             ["widget-one:a", "widget-two:c"]
         );
         db.0.execute("DELETE FROM widget_placements WHERE plugin='two'", [])

@@ -95,7 +95,7 @@ pub(super) struct Card {
     pub screen: Screen,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Edge {
     pub vertical: bool,
     pub far: bool,
@@ -120,55 +120,179 @@ impl Edge {
     }
 }
 
+// Each line lays out the bounding boxes of its children. This lets a stack
+// sit next to a card (or another stack) without changing its internal order.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) enum Node {
+    Card(String),
+    Line(Edge, Vec<Node>),
+}
+
+impl Node {
+    fn visit<'a>(&'a self, nodes: &mut Vec<&'a Self>) {
+        nodes.push(self);
+        if let Self::Line(_, children) = self {
+            for child in children {
+                child.visit(nodes);
+            }
+        }
+    }
+    fn nodes(&self) -> Vec<&Self> {
+        let mut nodes = vec![];
+        self.visit(&mut nodes);
+        nodes
+    }
+    pub fn members(&self) -> Vec<&str> {
+        self.nodes()
+            .into_iter()
+            .filter_map(|node| match node {
+                Self::Card(id) => Some(id.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+    fn contains(&self, label: &str) -> bool {
+        match self {
+            Self::Card(id) => id == label,
+            Self::Line(_, children) => children.iter().any(|c| c.contains(label)),
+        }
+    }
+    pub fn retain(&mut self, keep: &impl Fn(&str) -> bool) -> bool {
+        match self {
+            Self::Card(id) => keep(id),
+            Self::Line(_, children) => {
+                children.retain_mut(|child| child.retain(keep));
+                if children.is_empty() {
+                    return false;
+                }
+                if children.len() == 1 {
+                    *self = children.pop().unwrap();
+                }
+                true
+            }
+        }
+    }
+    pub fn edge(&self) -> Edge {
+        match self {
+            Self::Card(_) => Edge {
+                vertical: true,
+                far: false,
+            },
+            Self::Line(edge, _) => *edge,
+        }
+    }
+    fn insert(&mut self, index: &mut usize, join: Join, moving: &Self) -> bool {
+        if *index == 0 {
+            let mut children = vec![];
+            for child in if join.before {
+                [moving, &*self]
+            } else {
+                [&*self, moving]
+            } {
+                match child {
+                    Self::Line(e, list) if *e == join.edge => children.extend(list.iter().cloned()),
+                    _ => children.push(child.clone()),
+                }
+            }
+            *self = Self::Line(join.edge, children);
+            return true;
+        }
+        *index -= 1;
+        if let Self::Line(edge, children) = self {
+            for child in children {
+                if child.insert(index, join, moving) {
+                    if join.flip && edge.vertical != join.edge.vertical {
+                        edge.far = join.before;
+                    }
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    // Position each subtree relative to its own top left. Hidden leaves
+    // retain their slot in the tree but consume neither space nor a gap.
+    fn tiles(&self, cards: &Cards, scale: f64) -> Tiles {
+        match self {
+            Self::Card(id) => cards.get(id).map_or_else(Vec::new, |card| {
+                vec![(
+                    id.clone(),
+                    Rect {
+                        x: 0,
+                        y: 0,
+                        w: (card.size.0 * scale).round() as i32,
+                        h: (card.size.1 * scale).round() as i32,
+                    },
+                )]
+            }),
+            Self::Line(edge, children) => {
+                let mut out = vec![];
+                let mut cursor = 0;
+                for child in children {
+                    let mut tiles = child.tiles(cards, scale);
+                    if tiles.is_empty() {
+                        continue;
+                    }
+                    let b = bounds(&tiles);
+                    let (dx, dy) = if edge.vertical {
+                        (if edge.far { -b.w } else { 0 }, cursor)
+                    } else {
+                        (cursor, if edge.far { -b.h } else { 0 })
+                    };
+                    shift(&mut tiles, dx, dy);
+                    out.extend(tiles);
+                    cursor += gap(scale) + if edge.vertical { b.h } else { b.w };
+                }
+                if !out.is_empty() && edge.far {
+                    let b = bounds(&out);
+                    shift(&mut out, -b.x, -b.y);
+                }
+                out
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Group {
-    pub members: Vec<String>,
-    pub edge: Edge,
+    pub root: Node,
     pub anchor: Point,
 }
 
 impl Group {
     pub fn single(label: &str, card: Card) -> Self {
         Self {
-            members: vec![label.into()],
-            edge: Edge {
-                vertical: true,
-                far: false,
-            },
+            root: Node::Card(label.into()),
             anchor: card.rect.point(),
         }
     }
-
     pub fn contains(&self, label: &str) -> bool {
-        self.members.iter().any(|id| id == label)
+        self.root.contains(label)
     }
-
     pub fn tiles(&self, cards: &Cards, scale: f64) -> Tiles {
-        let mut cursor = self.anchor;
-        let mut tiles = Vec::new();
-        for id in &self.members {
-            let Some(card) = cards.get(id) else { continue };
-            let (w, h) = card.size;
-            let mut rect = Rect {
-                x: cursor.x,
-                y: cursor.y,
-                w: (w * scale).round() as i32,
-                h: (h * scale).round() as i32,
-            };
-            if self.edge.vertical {
-                if self.edge.far {
-                    rect.x -= rect.w - 1;
-                }
-                cursor.y += rect.h + gap(scale);
-            } else {
-                if self.edge.far {
-                    rect.y -= rect.h - 1;
-                }
-                cursor.x += rect.w + gap(scale);
-            }
-            tiles.push((id.clone(), rect));
+        let mut tiles = self.root.tiles(cards, scale);
+        if !tiles.is_empty() {
+            let at = self.root.edge().anchor(bounds(&tiles));
+            shift(&mut tiles, self.anchor.x - at.x, self.anchor.y - at.y);
         }
         tiles
+    }
+    pub fn joined(&self, moving: &Group, tiles: &Tiles, cards: &Cards, join: Join) -> Self {
+        let mut root = self.root.clone();
+        let mut index = join.target;
+        root.insert(&mut index, join, &moving.root);
+        let mut combined = tiles.clone();
+        combined.extend(
+            self.root
+                .members()
+                .into_iter()
+                .filter_map(|id| cards.get(id).map(|c| (id.into(), c.rect))),
+        );
+        Self {
+            anchor: root.edge().anchor(bounds(&combined)),
+            root,
+        }
     }
 }
 
@@ -203,6 +327,8 @@ pub(super) fn fit(tiles: &mut Tiles, area: Rect) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Join {
     pub peer: usize,
+    target: usize,
+    flip: bool,
     pub before: bool,
     pub edge: Edge,
     dx: i32,
@@ -218,10 +344,11 @@ impl Join {
 pub(super) enum SnapMode {
     Drag(Option<Join>),
     Nearest,
+    Axis(bool),
 }
 
-// The moving line may attach only to a compatible endpoint. Never rotate or
-// rearrange either line just to make a snap fit.
+// Try each exposed subtree edge. Only accept a join if rendering the merged
+// tree reproduces the preview exactly, including every stationary card.
 pub(super) fn nearest(
     moving: &Group,
     tiles: &Tiles,
@@ -234,117 +361,133 @@ pub(super) fn nearest(
     let gap = gap(screen.scale);
     let b = bounds(tiles);
     for (peer, group) in peers.iter().enumerate() {
-        let mut visible = group.members.iter().filter_map(|id| cards.get(id));
-        let Some(first) = visible.next() else {
-            continue;
-        };
-        if first.screen.area != screen.area {
-            continue;
-        }
-        let last = visible.next_back().unwrap_or(first);
-        // A line temporarily spread across a smaller display cannot accept a join.
-        if group.members.len() > 1
-            && group
-                .tiles(cards, screen.scale)
+        let current = group.tiles(cards, screen.scale);
+        if current.is_empty()
+            || current
                 .iter()
-                .any(|(id, r)| cards[id].rect != *r)
+                .any(|(id, r)| cards[id].screen.area != screen.area || cards[id].rect != *r)
         {
             continue;
         }
-        for edge in [
-            Edge {
-                vertical: true,
-                far: false,
-            },
-            Edge {
-                vertical: true,
-                far: true,
-            },
-            Edge {
-                vertical: false,
-                far: false,
-            },
-            Edge {
-                vertical: false,
-                far: true,
-            },
-        ] {
-            if [moving, group]
-                .iter()
-                .any(|g| g.members.len() > 1 && g.edge != edge)
-            {
+        for (target, node) in group.root.nodes().into_iter().enumerate() {
+            let visible: Tiles = node
+                .members()
+                .into_iter()
+                .filter_map(|id| cards.get(id).map(|c| (id.to_owned(), c.rect)))
+                .collect();
+            if visible.is_empty() {
                 continue;
             }
-            for before in [true, false] {
-                let (src, dst) = if before {
-                    (tiles.last()?.1, first.rect)
-                } else {
-                    (tiles.first()?.1, last.rect)
-                };
-                let a = edge.anchor(src);
-                let z = edge.anchor(dst);
-                let (dx, dy) = if edge.vertical {
-                    (
-                        z.x - a.x,
-                        if before {
-                            dst.y - gap - src.h
-                        } else {
-                            dst.y + dst.h + gap
-                        } - src.y,
-                    )
-                } else {
-                    (
-                        if before {
-                            dst.x - gap - src.w
-                        } else {
-                            dst.x + dst.w + gap
-                        } - src.x,
-                        z.y - a.y,
-                    )
-                };
-                // An explicit connection searches for free ends across the
-                // display. A manual drag only engages close to an endpoint.
-                let locked = matches!(mode, SnapMode::Drag(Some(j)) if j.peer == peer && j.before == before && j.edge == edge);
-                if matches!(mode, SnapMode::Drag(_)) {
-                    let limit = ((if locked { 22. } else { 16. }) * screen.scale).round() as i32;
-                    if dx.abs() > limit || dy.abs() > limit {
+            let dst = bounds(&visible);
+            let src = b;
+            for edge in [
+                Edge {
+                    vertical: true,
+                    far: false,
+                },
+                Edge {
+                    vertical: true,
+                    far: true,
+                },
+                Edge {
+                    vertical: false,
+                    far: false,
+                },
+                Edge {
+                    vertical: false,
+                    far: true,
+                },
+            ] {
+                if matches!(mode,SnapMode::Axis(vertical) if edge.vertical!=vertical) {
+                    continue;
+                }
+                for before in [true, false] {
+                    let a = edge.anchor(src);
+                    let z = edge.anchor(dst);
+                    let (dx, dy) = if edge.vertical {
+                        (
+                            z.x - a.x,
+                            if before {
+                                dst.y - gap - src.h
+                            } else {
+                                dst.y + dst.h + gap
+                            } - src.y,
+                        )
+                    } else {
+                        (
+                            if before {
+                                dst.x - gap - src.w
+                            } else {
+                                dst.x + dst.w + gap
+                            } - src.x,
+                            z.y - a.y,
+                        )
+                    };
+                    // An explicit connection searches for free ends across the
+                    // display. A manual drag only engages close to an endpoint.
+                    let locked = matches!(mode, SnapMode::Drag(Some(j)) if j.peer == peer && j.target==target && j.before == before && j.edge == edge);
+                    if matches!(mode, SnapMode::Drag(_)) {
+                        let limit =
+                            ((if locked { 22. } else { 16. }) * screen.scale).round() as i32;
+                        if dx.abs() > limit || dy.abs() > limit {
+                            continue;
+                        }
+                    }
+                    let area = Rect {
+                        x: b.x + dx,
+                        y: b.y + dy,
+                        ..b
+                    };
+                    if area.clamp(screen.area) != area {
                         continue;
                     }
-                }
-                let target = Rect {
-                    x: b.x + dx,
-                    y: b.y + dy,
-                    ..b
-                };
-                if target.clamp(screen.area) != target {
-                    continue;
-                }
-                if cards.iter().any(|(id, c)| {
-                    !moving.contains(id)
-                        && c.screen.area == screen.area
-                        && tiles.iter().any(|(_, r)| {
-                            c.rect.overlaps(Rect {
-                                x: r.x + dx,
-                                y: r.y + dy,
-                                ..*r
+                    if cards.iter().any(|(id, c)| {
+                        !moving.contains(id)
+                            && c.screen.area == screen.area
+                            && tiles.iter().any(|(_, r)| {
+                                c.rect.overlaps(Rect {
+                                    x: r.x + dx,
+                                    y: r.y + dy,
+                                    ..*r
+                                })
                             })
-                        })
-                }) {
-                    continue;
-                }
-                let join = Join {
-                    peer,
-                    before,
-                    edge,
-                    dx,
-                    dy,
-                };
-                if locked {
-                    return Some(join);
-                }
-                let distance = i64::from(dx).pow(2) + i64::from(dy).pow(2);
-                if best.is_none_or(|(d, _)| distance < d) {
-                    best = Some((distance, join));
+                    }) {
+                        continue;
+                    }
+                    let mut proposed = tiles.clone();
+                    shift(&mut proposed, dx, dy);
+                    let Some(join) = [false, true].into_iter().find_map(|flip| {
+                        let join = Join {
+                            peer,
+                            target,
+                            flip,
+                            before,
+                            edge,
+                            dx,
+                            dy,
+                        };
+                        let merged = group.joined(moving, &proposed, cards, join);
+                        merged
+                            .tiles(cards, screen.scale)
+                            .iter()
+                            .all(|(id, rect)| {
+                                proposed
+                                    .iter()
+                                    .find(|(key, _)| key == id)
+                                    .map_or(cards[id].rect, |(_, r)| *r)
+                                    == *rect
+                            })
+                            .then_some(join)
+                    }) else {
+                        continue;
+                    };
+                    if locked {
+                        return Some(join);
+                    }
+                    let distance = i64::from(dx).pow(2) + i64::from(dy).pow(2);
+                    if best.is_none_or(|(d, _)| distance < d) {
+                        best = Some((distance, join));
+                    }
                 }
             }
         }
