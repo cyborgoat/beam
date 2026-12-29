@@ -13,6 +13,8 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
+The shorter command `pnpm create beam-plugin my-plugin` generates the same project. Use either command once in a fresh directory.
+
 The build checks TypeScript, validates the manifest and bundles the worker with the SDK. Look for `my-plugin.beam-plugin` in the new folder.
 
 ## Run it in Beam

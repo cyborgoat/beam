@@ -13,7 +13,7 @@ const open = {
   argument: "Draft",
 };
 const call = (name) => ({ tool_calls: [{ id: "id-1", function: { name, arguments: "{}" } }] });
-const done = { summary: "Local title", value: { applied: true }, open };
+const done = { summary: "Local title", changedData: true, value: { applied: true }, open };
 
 async function turn(messages, results) {
   const requests = [];
@@ -107,4 +107,11 @@ test("batch cards open the common list instead of filtering to the first item", 
   assert.equal(actions.length, 1);
   assert.equal(actions[0].card.subtitle, "2 changes applied");
   assert.equal(actions[0].payload.argument, undefined);
+});
+
+test("plugin lookup data cannot impersonate a commit or handoff on a failed follow-up", async () => {
+  const result = await turn([call("tasks__search")], [{
+    summary: "Read", value: { applied: true, status: "manual" },
+  }]);
+  assert.doesNotMatch(result.text, /change was applied|Use Open/);
 });
