@@ -440,6 +440,10 @@ To include files outside the plugin’s declared extensions, set `sidebar.worksp
 
 With `workspace:write`, `acceptDrops` lets users copy external files into a mapped folder or the root and move existing attachments by dragging or choosing **Move to**. External copies have an 8 MiB limit. Internal moves preserve file bytes and leave document links unchanged. Both operations keep the filename and refuse collisions. Declared file types appear in normal workspace searches. Drags of plugin-provided rows still use `sidebar_drop`.
 
+Set `trashAttachments: true` in `workspaceFiles` with `workspace:write` to offer **Move to Trash** on host attachment rows. Beam confirms the path and checks the file revision. No attachment event reaches the worker.
+
+For a plugin row, check `ctx.capabilities.includes("sidebarConfirmation")` before offering a sidebar action with `confirmation`. Supply `title`, `description`, `confirmLabel` and an optional string `value` such as the displayed revision. Confirmation sends `sidebar_action` with `confirmed: true` and that value. Cancellation sends nothing. Check the flag and revision before changing the item. Use a separate action for a prompt or destination picker.
+
 Set `promptValue` on a prompted action to prefill and select the current name. Throw an error from the command’s `sidebar_action` handler to display it beside the input and let the user retry. Use `style: "destructive"` for destructive menu actions. When row IDs change, supply `sidebar.remappedIds` with old IDs mapped to their replacements or `null` for removed rows. Beam transfers expansion state.
 
 ## Detachable editors

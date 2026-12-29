@@ -88,7 +88,7 @@ You can also [write a local path](plugins.md#edit-markdown-and-insert-images) in
 
 ## What happens when I move an attachment?
 
-In supported file trees, drag an attachment to another folder or choose **Move to** from its context menu. The file keeps its name and the source folder no longer contains a copy. Beam leaves document text unchanged, so update links to the new location manually. If a file with that name already exists, both files stay in place.
+In supported file trees, drag an attachment to another folder or choose **Move to** from its context menu. The file keeps its name and the source folder no longer contains a copy. Beam leaves document text unchanged, so update links to the new location manually. If a file with that name already exists, both files stay in place. If you choose **Move to Trash** and confirm, Beam moves the attachment to the system Trash. Links to that attachment remain in your document.
 
 ## What if Beam AI stops halfway through a reply?
 

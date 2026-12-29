@@ -376,6 +376,8 @@ test("sidebars accept virtual data and reject ambiguous or unbounded trees", () 
   assert.ok(!withRow({...tree.items[0],workspaceFolder:"../private"}));
   assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,sectionId:"absent"}}));
   assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,acceptDrops:"yes"}}));
+  assert.ok(render({...sidebar,workspaceFiles:{...workspaceFiles,trashAttachments:true}}));
+  assert.ok(!render({...sidebar,workspaceFiles:{...workspaceFiles,trashAttachments:"yes"}}));
   const preview = {...item,documentId:"doc",previewTab:true};
   assert.ok(withRow(preview));
   assert.ok(!withRow({...item,previewTab:true}));
@@ -385,6 +387,12 @@ test("sidebars accept virtual data and reject ambiguous or unbounded trees", () 
   assert.ok(!render({...sidebar,sections:[tree,tree]}));
   assert.ok(!render({...sidebar,actions:[{id:"",label:"Missing ID"}]}));
   const rename = { id:"rename",label:"Rename",prompt:"Name",promptValue:"Folder" };
+  const confirmation = { title:"Trash?", description:"Entry", confirmLabel:"Trash", value:"r1" };
+  const trash = { id:"trash", label:"Trash", confirmation };
+  assert.ok(withRow({...item,actions:[trash]}));
+  assert.ok(!withRow({...item,actions:[{...rename,confirmation}]}));
+  assert.ok(!withRow({...item,actions:[{...trash,chooseTarget:true}]}));
+  assert.ok(!withRow({...item,actions:[{...trash,confirmation:{...confirmation,value:1}}]}));
   assert.ok(withRow({...item,actions:[rename,{ id:"trash",label:"Trash",style:"destructive" }]}));
   assert.ok(!withRow({...item,actions:[{ ...rename,prompt:undefined }]}));
   assert.ok(!withRow({...item,actions:[{ ...rename,style:"unknown" }]}));

@@ -380,6 +380,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
 
   private keyDown = (event: KeyboardEvent) => {
     if (ignoreKey(event) || this.closing) return;
+    if (event.target instanceof Element && event.target.closest("[role=alertdialog]")) return;
     const { tabs, active, picker } = this.state;
     if (!active) return;
     const match = (keys: string) => matchesShortcut(event, keys);

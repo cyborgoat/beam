@@ -318,6 +318,8 @@ export interface SidebarAction {
   icon?: string;
   prompt?: string;
   promptValue?: string;
+  /** Requires sidebarConfirmation. Only confirmation dispatches the action and its optional value. */
+  confirmation?: ActionItem["confirmation"] & { value?: string };
   style?: "destructive";
   chooseTarget?: boolean;
 }
@@ -344,7 +346,7 @@ export interface Sidebar {
   rootLabel?: string;
   /** Beam lists attachments outside the plugin's extensions in this tree.
    * With workspace:write, acceptDrops allows external copies and internal attachment moves. */
-  workspaceFiles?: { workspace: string; sectionId: string; acceptDrops?: boolean };
+  workspaceFiles?: { workspace: string; sectionId: string; acceptDrops?: boolean; trashAttachments?: boolean };
   selected?: string;
   /** Carry expansion state across changed row IDs. Null removes the old ID. */
   remappedIds?: Record<string, string | null>;
@@ -356,7 +358,7 @@ export type SidebarEvent =
   | {type:"sidebar_select"; itemId:string}
   | {type:"sidebar_expand"; itemId:string; expanded:boolean}
   | {type:"sidebar_search"; value:string}
-  | {type:"sidebar_action"; actionId:string; itemId?:string; value?:string}
+  | {type:"sidebar_action"; actionId:string; itemId?:string; value?:string; confirmed?:true}
   | {type:"sidebar_drop"; itemId:string; targetId?:string};
 
 export type FormField =

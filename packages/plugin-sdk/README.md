@@ -51,6 +51,8 @@ Return a `Sidebar` in a command view for virtual lists, trees, search and contex
 
 Set `sidebar.workspaceFiles` to `{ workspace, sectionId, acceptDrops: true }` and provide `workspaceFolder` on folder rows for host-rendered attachments, external file drops and internal attachment moves. Beam copies external files up to 8 MiB each. Moves and copies both refuse collisions. Files outside the manifest’s extensions stay private to the host.
 
+With `workspace:write`, set `workspaceFiles.trashAttachments` to offer confirmed removal of attachments. For plugin rows, check for the `sidebarConfirmation` capability and set `SidebarAction.confirmation`. Check `event.confirmed` and the supplied `event.value` before acting.
+
 For an unsaved tab, supply `tab.sidebarDraft` with a section, optional parent row, relative folder and proposed filename. Beam shows the tab in that tree until you return a saved `documentId` or close the tab. Use `tab.newTabArgument` to pass the current location to the next tab.
 
 Use `workspaceNameError(value)` to check a single name and throw an error from a prompted sidebar action to keep its input open. Workspace commands can reveal, rename and trash subfolders with `revealFolder`, `renameFolder` and `trashFolder`. Beam confirms folder removal and mixed folder changes.

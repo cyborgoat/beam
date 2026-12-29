@@ -56,24 +56,42 @@ impl Workspace {
         Ok(self.attachments.clone().unwrap_or_default())
     }
 
-    fn move_attachment(
+    fn attachment_path(
         &self,
         location: &WorkspaceLocation,
         file: &WorkspaceAttachment,
-        folder: &str,
-    ) -> Result<(), String> {
+    ) -> Result<PathBuf, String> {
         self.validate_folder(&location.workspace, &location.folder)?;
-        // Only a real row from the host index can be moved. The worker's
+        // Only a real row from the host index can be moved or trashed. The worker's
         // own files continue to go through its normal sidebar_drop handler.
         let listed = self
             .attachments
             .as_ref()
             .and_then(|entries| entries.get(&location.folder))
             .is_some_and(|entries| entries.contains(file));
-        let from = self.root.join(&location.folder).join(&file.name);
         if !listed {
             return Err(CONFLICT.into());
         }
+        Ok(self.root.join(&location.folder).join(&file.name))
+    }
+
+    fn trash_attachment(
+        &self,
+        location: &WorkspaceLocation,
+        file: &WorkspaceAttachment,
+    ) -> Result<(), String> {
+        let path = self.attachment_path(location, file)?;
+        relocate(&self.root, &path, None, &file.revision)?;
+        Ok(())
+    }
+
+    fn move_attachment(
+        &self,
+        location: &WorkspaceLocation,
+        file: &WorkspaceAttachment,
+        folder: &str,
+    ) -> Result<(), String> {
+        let from = self.attachment_path(location, file)?;
         self.move_file(&from, &file.revision, &location.workspace, folder)?;
         Ok(())
     }
@@ -156,17 +174,48 @@ pub async fn move_workspace_attachment(
     file: WorkspaceAttachment,
     folder: String,
 ) -> Result<(), String> {
+    change_attachment(window, plugin_id, session, location, file, Some(folder)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_workspace_attachment(
+    window: WebviewWindow,
+    plugin_id: String,
+    session: u32,
+    location: WorkspaceLocation,
+    file: WorkspaceAttachment,
+) -> Result<(), String> {
+    change_attachment(window, plugin_id, session, location, file, None).await
+}
+
+async fn change_attachment(
+    window: WebviewWindow,
+    plugin_id: String,
+    session: u32,
+    location: WorkspaceLocation,
+    file: WorkspaceAttachment,
+    destination: Option<String>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let result = host_workspace(&window, &plugin_id, session, Access::Write, |files| {
-            files.move_attachment(&location, &file, &folder)
-        });
-        // Reconcile a stale drag even when filesystem watching is unavailable.
+        let result =
+            host_workspace(
+                &window,
+                &plugin_id,
+                session,
+                Access::Write,
+                |files| match destination {
+                    Some(folder) => files.move_attachment(&location, &file, &folder),
+                    None => files.trash_attachment(&location, &file),
+                },
+            );
+        // Reconcile a stale selection even when filesystem watching is unavailable.
         if result.is_ok() || result.as_ref().is_err_and(|error| error == CONFLICT) {
             file_changed(window.app_handle(), &plugin_id);
         }
         result.map_err(|error| {
             if error == CONFLICT {
-                "The attachment changed. Try dragging it again.".into()
+                "The attachment changed. Select it again.".into()
             } else {
                 error
             }
@@ -247,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn attachment_moves_refuse_collisions_and_stale_or_forged_sources() {
+    fn attachment_changes_refuse_collisions_and_stale_or_forged_sources() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
         fs::create_dir(root.join("Team")).unwrap();
@@ -281,12 +330,14 @@ mod tests {
             folder: String::new(),
         };
         assert!(files.move_attachment(&invalid, file, "Team").is_err());
+        assert!(files.trash_attachment(&invalid, file).is_err());
         for name in ["Note.md", "../data.pdf", ".hidden"] {
             let forged = WorkspaceAttachment {
                 name: name.into(),
                 revision: file.revision.clone(),
             };
             assert!(files.move_attachment(&location, &forged, "Team").is_err());
+            assert!(files.trash_attachment(&location, &forged).is_err());
         }
         fs::remove_file(root.join("Team/data.pdf")).unwrap();
         fs::write(root.join("data.pdf"), b"changed after drag").unwrap();
@@ -294,11 +345,20 @@ mod tests {
             files.move_attachment(&location, file, "Team").unwrap_err(),
             CONFLICT
         );
+        assert_eq!(
+            files.trash_attachment(&location, file).unwrap_err(),
+            CONFLICT
+        );
+        assert_eq!(
+            fs::read(root.join("data.pdf")).unwrap(),
+            b"changed after drag"
+        );
         #[cfg(unix)]
         {
             fs::remove_file(root.join("data.pdf")).unwrap();
             std::os::unix::fs::symlink(root.join("Note.md"), root.join("data.pdf")).unwrap();
             assert!(files.move_attachment(&location, file, "Team").is_err());
+            assert!(files.trash_attachment(&location, file).is_err());
         }
         assert!(!root.join("Team/data.pdf").exists());
         assert_eq!(fs::read(root.join("Note.md")).unwrap(), b"note");

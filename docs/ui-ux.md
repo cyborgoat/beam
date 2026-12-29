@@ -193,6 +193,8 @@ Tell users in the composer that Beam reads up to five public HTTPS links when th
 
 Switch directly between launcher search and the composer, preserving the query on entry. Back or Esc returns to search. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.
 
+Use a floating pill for the Beam AI composer in the launcher, separate window and plugin side panels. Keep the paperclip on the left and Send or Stop on the right. Let multiline drafts grow upward and end the scrolling conversation above the composer.
+
 - Keep the lock beside the composer in the launcher and the expanded Beam AI window. Sync the locked state between them. Unlocking the expanded window restores normal stacking and keeps the chat open. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.
 - Enter sends, Shift+Enter adds a line. Anchor each question above the streaming reply. Scroll up to pause following and use **Latest message** to resume. Expanding details never executes tools.
 - Horizontal tabs preserve drafts in memory until closed. Chat History manages recent and archived conversations. See [Beam AI](#beam-ai) for shared controls.
@@ -242,7 +244,7 @@ When a sidebar supports temporary tabs, a single click opens a file with an ital
 
 Show unsaved files in their proposed location with an italic name and a **Draft** badge. Expand the destination and keep keyboard focus in the editor. Clicking the row returns to its tab. Keep rejected names editable with the reason beside the field. Prefill rename prompts and select the current name.
 
-When dragging files, highlight the destination and show its relative path. Label a drag from another app as a copy and an attachment drag within the tree as a move. Use the workspace root for blank space. Offer **Move to** in the attachment context menu and disable the current folder. Report failures with the filename and reason. Use image and paperclip icons to distinguish previewable images from other attachments. Keep the active editor and conversation open while previewing an image.
+When dragging files, highlight the destination and show its relative path. Label a drag from another app as a copy and an attachment drag within the tree as a move. Use the workspace root for blank space. Offer **Move to** in the attachment context menu and disable the current folder. Report failures with the filename and reason. Use image and paperclip icons to distinguish previewable images from other attachments. Keep the active editor and conversation open while previewing an image. For file actions that require confirmation, show the path and focus Cancel. Keep the workspace root and unsaved drafts out of the trash menu.
 
 Open Markdown documents in Rich text. Keep the title, metadata, status and footer in place when switching to Source. Center a spinner in the body while the editor loads. Use the same body bounds and base typography for both modes. Give the document 94% of the space left after sidebars, with at least 16 px of padding on each side. Preserve the editor selection and scroll each mode independently. Keep Insert Image and the Source toggle available at narrow widths. Show local pictures at up to their natural size within the document width. Escape dismisses a zoomed picture first.
 

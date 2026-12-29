@@ -91,6 +91,9 @@ export function validToolReview(v: unknown): v is ToolReview {
       }));
 }
 
+function confirmation(c: unknown): c is RecordValue {
+  return object(c) && text(c.title) && text(c.description) && text(c.confirmLabel);
+}
 function validAction(v: unknown): boolean {
   return (
     object(v) &&
@@ -98,7 +101,7 @@ function validAction(v: unknown): boolean {
     text(v.label) &&
     strings(v, "icon", "keybinding", "style") &&
     optional(v.shortcut, (keys) => array(keys, text)) &&
-    optional(v.confirmation, (c) => object(c) && text(c.title) && text(c.description) && text(c.confirmLabel))
+    optional(v.confirmation, confirmation)
   );
 }
 function batchActions(value: unknown) {
@@ -159,7 +162,8 @@ function sidebar(v: unknown): boolean {
   const actions = (a: unknown) => Array.isArray(a) && a.length <= 32 && new Set(a.map(x=>x?.id)).size===a.length && a.every(x =>
     object(x) && label(x.id) && label(x.label) && optional(x.icon,label) && optional(x.prompt,label) &&
     optional(x.style,s=>s==="destructive") && optional(x.promptValue,s=>!!x.prompt && text(s)) &&
-    optional(x.chooseTarget,b=>typeof b === "boolean") && !(x.prompt && x.chooseTarget));
+    optional(x.chooseTarget,b=>typeof b === "boolean") && !(x.prompt && x.chooseTarget) &&
+    optional(x.confirmation,c=>!x.prompt && !x.chooseTarget && confirmation(c) && optional(c.value,text)));
   function item(i:unknown,depth:number):boolean {
     if (!object(i) || !text(i.id) || !label(i.id) || ids.has(i.id) || depth>64 || ++count>20000) return false;
     ids.add(i.id);
@@ -177,6 +181,7 @@ function sidebar(v: unknown): boolean {
       array(s.items,i=>item(i,s.kind==="tree"?1:0))) &&
     optional(v.workspaceFiles, f => object(f) && label(f.workspace) && label(f.sectionId) &&
       optional(f.acceptDrops, flag => typeof flag === "boolean") &&
+      optional(f.trashAttachments, flag => typeof flag === "boolean") &&
       Array.isArray(v.sections) && v.sections.some(s => s.kind === "tree" && s.id === f.sectionId));
 }
 

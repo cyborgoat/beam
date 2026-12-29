@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 18-second Beam tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.5](docs/releases.md#beam-025)** · Follow Beam AI’s progress above the composer, continue cut-off answers and keep long chats going with summaries. In supported workspaces, manage folders, attachments and drafts in the file tree.
+**New in [Beam 0.2.6](docs/releases.md#beam-026)** · Beam AI’s floating composer expands as you type. In supported file trees, right-click a file to move it to the system Trash after confirmation.
 
 ## What can I do with Beam?
 

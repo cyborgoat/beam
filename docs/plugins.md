@@ -75,6 +75,7 @@ Some plugins open documents directly in a separate window. For inline editors, c
 - In sidebars that support previews, click a file once to open a temporary tab. Its title appears in italics. Switching files replaces it. Double-click the file or tab to keep it open. Editing a file also keeps its tab open.
 - In file trees that accept drops, drag files from Finder or File Explorer onto a folder or onto blank space for the root. Beam copies files up to 8 MiB each and reports any name conflicts. Click an image attachment to preview it or another attachment to reveal it. Right-click an image to reveal it too.
 - Drag an attachment within the tree to move it to another folder, or right-click and choose **Move to**. Drop on blank space to return it to the root. Update links to the moved file manually.
+- In supported trees, right-click a saved file or folder and choose **Move to Trash**. Check the path before confirming. Moving a folder to Trash includes its contents.
 - In editors that show unsaved files, hover over a **Draft** row to check its proposed path. Click the row to return to that tab. Saving creates the file and discarding removes the draft.
 - Click **+** to create a tab or the magnifying glass to open a saved document. **⌘P** on Mac or **Ctrl+P** on Windows also opens the document picker.
 - In folder-backed editors, click the lock in the bottom-right corner to keep the window above other apps. Click again to unpin it.

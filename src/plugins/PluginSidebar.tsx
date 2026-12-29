@@ -7,6 +7,7 @@ import type { PluginBundle } from "../bindings";
 import { useWorkspaceFiles, type Attachment } from "./WorkspaceFiles";
 import { resolveIconGlyph } from "../pluginGlyphs";
 import { t } from "../i18n";
+import { ConfirmDialog } from "../ui/controls";
 import "../ui/rowMenu.css";
 import "./sidebar.css";
 
@@ -26,6 +27,9 @@ type Props = {
 };
 
 type Prompt = { itemId?: string; action: SidebarAction };
+type PendingAction = {
+  confirmation: NonNullable<SidebarAction["confirmation"]>;
+} & ({ actionId: string; itemId?: string } | { attachment: Attachment });
 
 function SidebarPrompt({ prompt, dispatch, close }: { prompt: Prompt; dispatch: Props["dispatch"]; close(): void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -102,6 +106,7 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
   const [menu, setMenu] = useState<SidebarItem>();
   const [attachment, setAttachment] = useState<Attachment>();
   const [prompt, setPrompt] = useState<Prompt>();
+  const [pending, setPending] = useState<PendingAction>();
   const [drop, setDrop] = useState<string>();
   const [destination, setDestination] = useState<{ folder: string; move: boolean }>();
   const drag = useRef<string | Attachment>(undefined);
@@ -160,6 +165,10 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
     return () => clearTimeout(timer);
   }, [drop, expanded]);
   function run(action: SidebarAction, itemId?: string, value?: string) {
+    if (action.confirmation) {
+      setPending({ actionId: action.id, itemId, confirmation: action.confirmation });
+      return;
+    }
     if (action.prompt && value === undefined) {
       setPrompt({ action, itemId });
       return;
@@ -438,6 +447,15 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
             {attachment ? <>
               {files.canDrop && folders.size > 0 && destinations(undefined, attachment)}
               <ContextMenu.Item onClick={() => void files.reveal(attachment)}>{files.revealLabel}</ContextMenu.Item>
+              {files.canTrash && <ContextMenu.Item className="danger" onClick={() => setPending({
+                attachment, confirmation: {
+                  title: t("Move to Trash?"),
+                  description: [attachment.folder, attachment.file.name].filter(Boolean).join("/"),
+                  confirmLabel: t("Move to Trash"),
+                },
+              })}>
+                {t("Move to Trash")}
+              </ContextMenu.Item>}
             </> : (menu?.actions ?? model.actions)?.map((a) =>
               a.chooseTarget ? destinations(a) : (
                 <ContextMenu.Item key={a.id} className={a.style === "destructive" ? "danger" : undefined} onClick={() => run(a, menu?.id)}>
@@ -449,6 +467,14 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
         </ContextMenu.Positioner>
       </ContextMenu.Portal>
     </ContextMenu.Root>
+    {pending && <ConfirmDialog {...pending.confirmation} initialFocus="cancel"
+      onCancel={() => setPending(undefined)}
+      onConfirm={() => {
+        setPending(undefined);
+        if ("attachment" in pending) void files.trash(pending.attachment);
+        else dispatch({ type: "sidebar_action", actionId: pending.actionId, itemId: pending.itemId,
+          confirmed: true, value: pending.confirmation.value });
+      }} />}
     {files.dialog}
     </>
   );
@@ -490,7 +516,7 @@ export function InlineSidebar({ model, pluginId, bundle, dispatch }: Pick<Props,
     const close = (e: KeyboardEvent) => {
       if (
         e.key === "Escape" &&
-        !(e.target instanceof Element && e.target.closest(".plugin-sidebar input,[role=menu],[role=dialog]"))
+        !(e.target instanceof Element && e.target.closest(".plugin-sidebar input,[role=menu],[role=dialog],[role=alertdialog]"))
       ) {
         e.stopPropagation();
         e.preventDefault();

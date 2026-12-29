@@ -24,7 +24,9 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const request = useRef(0);
-  const canDrop = !!(workspace && plugin && files?.acceptDrops && bundle?.permissions.includes("workspace:write") && !progress);
+  const writable = !!(workspace && plugin && bundle?.permissions.includes("workspace:write") && !progress);
+  const canDrop = writable && !!files?.acceptDrops;
+  const canTrash = writable && !!files?.trashAttachments;
   const revealLabel = mac ? t("Reveal in Finder") : t("Reveal in File Explorer");
 
   useEffect(() => {
@@ -98,13 +100,15 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
     return entries?.get(row.folder)?.find(entry => entry.file.name === row.attachment);
   }
 
-  async function move(source: Attachment, folder: string) {
-    if (!canDrop || !workspace || !plugin || session === undefined ||
+  async function change(source: Attachment, folder: string | null) {
+    if (!(folder === null ? canTrash : canDrop) || !workspace || !plugin || session === undefined ||
         source.workspace !== workspace || source.folder === folder) return;
     setError("");
-    setProgress(t("Moving {0}…", source.file.name));
+    setProgress(t(folder === null ? "Moving {0} to Trash…" : "Moving {0}…", source.file.name));
+    const location = { workspace, folder: source.folder };
     try {
-      await commands.moveWorkspaceAttachment(plugin, session, { workspace, folder: source.folder }, source.file, folder);
+      if (folder === null) await commands.trashWorkspaceAttachment(plugin, session, location, source.file);
+      else await commands.moveWorkspaceAttachment(plugin, session, location, source.file, folder);
     } catch (e) {
       setError(source.file.name + " — " + failure(e));
     } finally {
@@ -148,7 +152,9 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
   }
 
   return {
-    rows, at, copy, move, canDrop, reveal, revealLabel,
+    rows, at, copy, canDrop, canTrash, reveal, revealLabel,
+    move: (source: Attachment, folder: string) => change(source, folder),
+    trash: (source: Attachment) => change(source, null),
     dialog: preview && <FilePreview file={preview} close={() => setPreview(undefined)} />,
     notice: progress ? <div role="status" className="plugin-sidebar-status">
       <LoaderCircle size={14} className="spin"/>{progress}

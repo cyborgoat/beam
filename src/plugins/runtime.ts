@@ -41,7 +41,7 @@ export interface PluginSessionCallbacks {
 // API v1 features shared by every command. Only the remaining capabilities
 // depend on the current surface, plugin metadata or privileged host services.
 const standardCapabilities = [
-  "icons", "markdown", "code", "detailStatus", "split", "editor", "sidebar", "tags",
+  "icons", "markdown", "code", "detailStatus", "split", "editor", "sidebar", "sidebarConfirmation", "tags",
   "document", "composer", "preferredHeight", "suggestions", "colorField", "listControls", "formOutputs",
   "trackSelection", "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus",
   "timeFields", "choiceFields", "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",

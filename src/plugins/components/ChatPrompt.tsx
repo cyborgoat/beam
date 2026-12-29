@@ -155,7 +155,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
           edit(changeText(draft, text.slice(0, missing.start) + text.slice(missing.end)))}>{t("remove mention")}</button>.</>
         : overLimit ? t("Image limit reached. Remove images or start a new chat.") : error}
     </div>}
-    <div className="ext-compose-row">
+    <div className="ext-compose-row" data-ai={!!ai || undefined}>
       {range && <MentionMenu id={listId} rows={options} active={index} choose={choose} status={status} />}
       {view.attachAction && <InlineAction action={{ ...view.attachAction, icon: view.attachAction.icon ?? "paperclip" }} run={run} />}
       <form className="ext-prompt" data-dirty={dirty || undefined}

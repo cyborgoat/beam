@@ -447,16 +447,43 @@
 
 .ext-message-input { position: relative; min-width: 0; flex: 1; display: flex; }
 .ext-message-input textarea { width: 100%; position: relative; }
-.ext-prompt .ext-attach { flex: none; width: 26px; height: 28px; color: var(--muted); }
+/* Keep the composer in flow so a growing draft never covers the last reply. */
+.ext-compose-row[data-ai] {
+  --prompt-control: 32px;
+  --prompt-padding: 7px;
+  align-self: center;
+  width: min(100%, 832px);
+  padding-inline: 16px;
+}
+.ext-compose-row[data-ai] > .ext-window-lock { margin-bottom: 9px; }
+.ext-compose-row[data-ai] .ext-prompt {
+  gap: 4px;
+  padding: var(--prompt-padding);
+  border-radius: 24px;
+  background: var(--raised);
+  box-shadow: 0 2px 4px #0000000a, 0 5px 14px #00000012;
+}
+:root[data-theme="light"] .ext-compose-row[data-ai] .ext-prompt { background: var(--panel); }
+.ext-compose-row[data-ai] .ext-prompt:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--search-border));
+}
+.ext-compose-row[data-ai] :is(.ext-attach, .ui-button) {
+  flex: none;
+  width: var(--prompt-control);
+  height: var(--prompt-control);
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+.ext-compose-row[data-ai] .ext-message-input { margin-block: 2px; }
+.ext-prompt .ext-attach { color: var(--muted); }
 .ext-prompt .ext-attach:hover { color: var(--text); background: var(--selected); }
-.ext-prompt:has(.ext-attach) { padding-inline-start: 5px; gap: 4px; }
 .ext-mention-mirror {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
   font: inherit; font-size: 14px; line-height: 1.5; padding: 3px 4px; color: transparent;
   white-space: pre-wrap; overflow-wrap: break-word;
 }
 .ext-side-chat .ext-mention-mirror { font-size: 13px; line-height: 1.45; padding: 3px 2px; }
-.ext-side-chat .ext-prompt .ext-attach { height: 26px; }
 .ext-mention-mirror mark, .ext-mentioned mark {
   color: inherit; border-radius: 4px;
   box-shadow: 0 0 0 1px var(--border-subtle);
@@ -801,14 +828,13 @@
 .ext-side-chat .ext-activity summary, .ext-side-chat .ext-activity-line { min-height: 21px; }
 .ext-side-chat .ext-welcome { font-size: 11px; }
 .ext-side-chat .ext-welcome strong { font-size: 14px; }
-.ext-side-chat .ext-compose-row { padding: 0; border-top: 1px solid var(--divider); }
-.ext-side-chat .ext-prompt {
-  padding: 5px 8px 5px 10px; min-height: 37px; align-items: center;
-  border: 0; background: transparent; border-radius: 0;
+.ext-side-chat .ext-compose-row[data-ai] {
+  --prompt-control: 28px;
+  --prompt-padding: 6px;
+  padding-inline: 12px;
 }
-.ext-side-chat .ext-compose-row:focus-within { border-color: var(--line-strong); }
+.ext-side-chat .ext-compose-row[data-ai] .ext-message-input { margin-block: 1px; }
 .ext-side-chat .ext-prompt textarea { min-height: 26px; padding: 3px 2px; }
-.ext-side-chat .ext-prompt .ui-button { width: 24px; min-height: 24px; height: 24px; padding: 4px; }
 .ext-side-chat > .toolbar-button { margin: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .editor-content > .ext-side-chat {
