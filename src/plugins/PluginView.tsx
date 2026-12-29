@@ -696,7 +696,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             {activeFilter === mainFilter ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
         )}
-        {list?.headerActions?.map(action => <InlineAction key={action.id} action={action} run={dispatchAction} />)}
+        {(view?.kind === "calendar" ? view.headerActions : list?.headerActions)?.map(action => <InlineAction key={action.id} action={action} run={dispatchAction} />)}
         {beamChat && <ChatTools sessions={chatSessions} dispatch={dispatch}/>}
         {chat && bundle && bundle.connection_profiles.length > 1 &&
           <Select label={t("Connection profile")} options={bundle.connection_profiles} value={bundle.connection_profiles[0]}

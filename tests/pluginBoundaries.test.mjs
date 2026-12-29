@@ -22,3 +22,15 @@ test("desktop and SDK sources stay independent of the downloadable catalog", () 
     }
   }
 });
+
+test("native capture commands require explicit permission, a known mode and no argument", async () => {
+  const { validateManifest } = await import("../scripts/plugin-manifest.mjs");
+  const spec = { apiVersion: 1, id: "sample", name: "Sample", version: "1", entry: "dist/index.js" };
+  const validate = (command, permissions = ["screen:capture"]) => validateManifest({
+    ...spec, permissions, commands: [{ id: "action", name: "Action", acceptsArgument: false, capture: "area", ...command }],
+  }, "sample");
+  assert.ok(validate({}));
+  assert.throws(() => validate({}, []), /command capture/);
+  assert.throws(() => validate({ capture: "background" }), /command capture/);
+  assert.throws(() => validate({ acceptsArgument: true }), /command capture/);
+});

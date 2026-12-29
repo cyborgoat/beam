@@ -137,6 +137,8 @@ Workspace plugins can offer [rich Markdown editing](docs/plugins.md#edit-markdow
 
 In [supported editors](docs/plugins.md#edit-in-a-separate-window), click a file to preview it or double-click to keep its tab open. Your Beam AI chat stays with the window as you switch files.
 
+Plugins can also offer interactive month widgets and repeating reminders. Commands with screen capture access use Beam’s native controls. The plugin never receives the image or the save location.
+
 Beam matches saved plugin commands locally. You can give them aliases and pin them to Favorites without enabling live search.
 
 See [Plugins and commands](docs/plugins.md) for local installs, aliases, editor windows and troubleshooting. To build your own, follow [Build your first plugin](docs/build-a-plugin.md).

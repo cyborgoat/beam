@@ -11,6 +11,7 @@ export type PluginPermission =
   | "workspace:read"
   | "workspace:write"
   | "network"
+  | "screen:capture"
   | "calendar:read"
   | "reminders"
   | "search:live"
@@ -32,6 +33,8 @@ export interface PluginFieldSpec {
 }
 
 export interface PluginCommandSpec {
+  /** Host-owned screen capture. Only an explicit launcher command may start it. */
+  capture?: "bar" | "display" | "area" | "gif-display" | "gif-area";
   /** Open this panel directly in a detachable window, skipping the launcher view. */
   panelId?: string;
   id: string;
@@ -300,6 +303,8 @@ export interface ChecklistItem {
 
 /** Local calendar time. The host opens the owning plugin command with the item id. */
 export interface Reminder {
+  /** Anchor at the event, before subtracting the alert lead time. */
+  repeat?: { frequency: "daily" | "weekly" | "monthly" | "yearly"; start: string; until?: string; except?: string[] };
   id: string;
   commandId: string;
   at: string; // YYYY-MM-DDTHH:mm
@@ -691,6 +696,7 @@ export interface GridView extends Workspace {
 }
 
 export interface CalendarView extends Workspace {
+  headerActions?: ActionItem[];
   batchActions?: BatchAction[];
   kind: "calendar";
   /** Group calendar rows by date, starting at the selected date. */

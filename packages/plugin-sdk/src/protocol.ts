@@ -391,7 +391,8 @@ function view(v: unknown): boolean {
           object(item) && validItem(item) && strings(item, "emoji", "imageFileId") &&
           optional(item.swatch, c => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c))));
     case "calendar":
-      return optional(v.batchActions, batchActions) && text(v.title) && date(v.date) && optional(v.agenda, b => typeof b === "boolean") &&
+      return optional(v.headerActions, a => array(a, validAction)) &&
+        optional(v.batchActions, batchActions) && text(v.title) && date(v.date) && optional(v.agenda, b => typeof b === "boolean") &&
         optional(v.showCounts, b => typeof b === "boolean") && optional(v.filter, validFilter) && array(v.events, e =>
         object(e) && validItem(e) && date(e.date) && strings(e, "time", "color"));
     case "table":

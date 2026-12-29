@@ -33,6 +33,10 @@ Enable two different-sized cards from the switches in Actions. Verify automatic 
 
 For changes to desktop widgets, check both macOS and Windows with a newly installed test plugin. Confirm its widgets appear automatically. Verify that clicking a row leaves the current app focused, opening a command summons Beam, a moved card returns after relaunch and disabling or uninstalling the plugin closes it. Use a plugin with multiple widgets to check independent visibility and pinning across restarts, both launcher commands and contextual Actions. Check that Hide All matches the tray and that showing one restores only the previously visible set plus the requested widget. Pin and unpin twice, then reveal the desktop and verify that the widgets are still visible in place. Verify recovery after disconnecting a display.
 
+## Native capture smoke check
+
+Use a non-sensitive test display on macOS and Windows. Check permission denial, mixed display scales, selection bounds and full-display capture. Confirm that the countdown is visible and the stop control stays out of the GIF. Check preview, save cancellation, animated clipboard paste and attachment cleanup on clipboard replacement and exit.
+
 ## macOS DMG window
 
 The Finder window for the `.dmg` uses a custom light background and icon layout from [`src-tauri/dmg/`](../src-tauri/dmg/) via `bundle.macOS.dmg` in [tauri.conf.json](../src-tauri/tauri.conf.json). The committed asset is a Retina multi-resolution TIFF so labels stay sharp; the light canvas keeps Finder’s “Beam” / “Applications” names readable. The background includes a short Gatekeeper tip for macOS users. Release builds set `TAURI_BUNDLER_DMG_IGNORE_CI=true` on macOS so Tauri still applies that layout in GitHub Actions.

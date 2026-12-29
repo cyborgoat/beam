@@ -1,0 +1,160 @@
+.cap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  user-select: none;
+}
+.cap-panel,
+.cap-tools,
+.cap-error {
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  border-radius: 18px;
+  padding: 14px;
+}
+.cap-panel {
+  flex-direction: column;
+  margin: 5px;
+  height: calc(100vh - 10px);
+  align-items: stretch;
+  justify-content: space-between;
+}
+.cap :is(header, section, footer, label),
+.cap-tools,
+.cap section div,
+.cap button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cap header strong,
+.cap footer small {
+  margin-right: auto;
+}
+.cap button,
+.cap select,
+.cap input[type="number"] {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cap :is(select, input[type="number"]),
+.cap button:hover {
+  background: var(--selected);
+}
+.cap input[type="number"] {
+  width: 65px;
+}
+.cap section div {
+  background: var(--nav-bg);
+  padding: 3px;
+  border-radius: 12px;
+  flex: 1;
+  gap: 2px;
+}
+.cap section button {
+  flex: auto;
+  justify-content: center;
+}
+.cap button[aria-pressed="true"] {
+  background: var(--selected);
+  font-weight: 550;
+}
+.cap button.cap-main {
+  color: var(--on-accent);
+  background: var(--accent);
+  padding: 9px 15px;
+  font-weight: 600;
+  margin-left: auto;
+}
+.cap button:disabled {
+  opacity: 0.5;
+}
+.cap button:focus-visible {
+  outline: 2px solid #568fea;
+}
+.cap footer,
+.cap header select {
+  font-size: 13px;
+}
+.cap img {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
+  background: var(--nav-bg);
+  border-radius: 10px;
+}
+.cap-error {
+  position: absolute;
+  inset: 6px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+.cap-area,
+.cap-center {
+  position: fixed;
+  inset: 0;
+  justify-content: center;
+}
+.cap-area {
+  cursor: crosshair;
+  background: rgba(0, 0, 0, 0.32);
+  touch-action: none;
+}
+.cap-area:has(.cap-box) {
+  background: rgba(0, 0, 0, 0.004);
+}
+.cap-box {
+  position: absolute;
+  cursor: move;
+  outline: 1px solid white;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.4);
+}
+.cap-box i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: white;
+  border: 1px solid #456;
+  border-radius: 4px;
+  cursor: nwse-resize;
+}
+.cap-box [data-corner^="t"] {
+  top: -6px;
+}
+.cap-box [data-corner^="b"] {
+  bottom: -6px;
+}
+.cap-box [data-corner$="l"] {
+  left: -6px;
+}
+.cap-box [data-corner$="r"] {
+  right: -6px;
+}
+.cap-box :is([data-corner="tr"], [data-corner="bl"]) {
+  cursor: nesw-resize;
+}
+.cap-tools {
+  padding: 5px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.cap-tools i {
+  background: #ef4444;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.cap-area .cap-tools {
+  position: absolute;
+  bottom: 5vh;
+  cursor: default;
+}

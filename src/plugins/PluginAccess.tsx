@@ -9,6 +9,7 @@ import { Alert, Button, Input } from "../ui/controls";
 
 const permissionsInfo: Record<string, string[]> = {
   get network() { return [t("Network"), t("Connect to the configured endpoint or approved domains")]; },
+  get "screen:capture"() { return [t("Screen Capture"), t("Capture the screen when you start a capture command")]; },
   get "calendar:read"() { return [t("Calendar"), t("Read attached iCalendar files")]; },
   get "workspace:read"() { return [t("Workspace folder"), t("Read approved files in a folder you choose")]; },
   get "workspace:write"() { return [t("Write workspace files"), t("Create folders and edit, move or trash approved files")]; },

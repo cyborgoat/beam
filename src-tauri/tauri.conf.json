@@ -40,7 +40,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://beam.x21labs.com; style-src 'self'; worker-src 'self' blob:; img-src 'self' https: data: beam-icon: http://beam-icon.localhost https://beam-icon.localhost"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://beam.x21labs.com; style-src 'self'; worker-src 'self' blob:; img-src 'self' https: data: beam-capture: http://beam-capture.localhost https://beam-capture.localhost beam-icon: http://beam-icon.localhost https://beam-icon.localhost"
     }
   },
   "plugins": {

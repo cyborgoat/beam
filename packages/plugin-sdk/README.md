@@ -47,6 +47,12 @@ The package version identifies the Beam release that shipped the SDK. The plugin
 
 Workspace-backed Markdown document forms can use [local images](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#local-markdown-images). Opt in with `markdownImages: { workspace, folder }`. Beam provides Rich text and Source, renders Mermaid diagrams inline and saves pasted images beside the document by default. Set `assetFolder` to opt into a shared image directory. Use `rebaseMarkdownImages(body, fromFolder, toFolder)` when moving a document.
 
+## Calendar and capture capabilities
+
+`CalendarView.headerActions` displays compact controls beside the filter. Widget renderers can use `context.month` to return a month grid with command links and colored dots. A `Reminder` can include a repeat rule with an optional inclusive end and excluded dates.
+
+Declare `screen:capture` and a `capture` mode on an argument-free command to start a host-owned screenshot or recording from the launcher. Screen data stays outside the worker.
+
 ## Workspaces and sidebars
 
 Return a `Sidebar` in a command view for virtual lists, trees, search and context actions. Handle `SidebarEvent` in the worker. Set `previewTab: true` with a `documentId` on a leaf to offer temporary tabs in a detached editor. Access local files separately through `ctx.workspace` with an explicit folder grant and declared extensions. See the [developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#plugin-sidebars).

@@ -19,6 +19,8 @@ pub enum PluginPermission {
     OpenUrl,
     #[serde(rename = "network")]
     Network,
+    #[serde(rename = "screen:capture")]
+    ScreenCapture,
     #[serde(rename = "calendar:read")]
     CalendarRead,
     #[serde(rename = "reminders")]
@@ -37,6 +39,7 @@ impl PluginPermission {
             Self::FilesOpen => "files:open",
             Self::Clipboard => "clipboard",
             Self::Network => "network",
+            Self::ScreenCapture => "screen:capture",
             Self::CalendarRead => "calendar:read",
             Self::OpenUrl => "open_url",
         }

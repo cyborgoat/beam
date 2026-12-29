@@ -32,6 +32,12 @@ When you turn on a widget, Beam restores its place in a saved group or connects 
 
 Yes. Leave Beam running in the tray. If you quit, pending reminders appear the next time you start Beam. Up to three stay visible at once. Snooze waits ten minutes. Choose **Dismiss** or **×** to clear just that alert. Titles and subtitles can be seen by anyone viewing your screen.
 
+## Can plugins see my screen?
+
+A plugin can declare a screen capture command. Starting that command from the launcher opens Beam’s capture controls or starts the selected mode. Only Beam handles the pixels, preview, clipboard and file picker. On macOS, screen capture requires macOS 12.3 or newer and permission for Beam under **System Settings → Privacy & Security**.
+
+Copying an animated GIF also puts a temporary file on the clipboard for apps that paste attachments. Paste before changing the clipboard or quitting Beam. Choose **Save As** for a permanent copy.
+
 ## How do I open Beam?
 
 Press **Option+Space** on macOS or **Alt+Space** on Windows. To change the shortcut, open **Settings → General → Hotkeys** from the menu bar or system tray.

@@ -64,3 +64,17 @@ test("widget menus validate selections and toggle filters independently of sort 
     assert.equal(validCard({ text: "Empty", controls }), false);
   }
 });
+
+test("month widgets require one bounded command link per real day", () => {
+  const open = { commandId: "view", label: "Open day" };
+  const days = Array.from({ length: 29 }, (_, i) => ({
+    date: "2024-02-" + String(i + 1).padStart(2, "0"), colors: ["#aa2200"], open,
+  }));
+  const month = { value: "2024-02", days };
+  assert.ok(validCard({ month }));
+  assert.ok(!validCard({ month, rows: [] }));
+  assert.ok(!validCard({ month: { ...month, days: days.slice(1) } }));
+  for (const bad of [{ open: { url: "file:///test" } }, { colors: ["red"] }, { date: "2024-02-31" }]) {
+    assert.ok(!validCard({ month: { ...month, days: [...days.slice(0,-1), { ...days.at(-1), ...bad }] } }));
+  }
+});

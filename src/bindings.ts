@@ -113,6 +113,9 @@ export const commands = {
 	closePluginWindow: (cancel: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_plugin_window", { cancel }, options),
 	reminderList: (options?: InvokeOptions) => __TAURI_INVOKE<Alert[]>("reminder_list", undefined, options),
 	reminderAction: (id: number, action: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reminder_action", { id, action }, options),
+	captureOpen: (plugin: string, command: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("capture_open", { plugin, command, revision }, options),
+	captureSave: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("capture_save", undefined, options),
+	captureControl: (op: string, request: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("capture_control", { op, request }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	setLauncherKeepVisible: (keepVisible: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_launcher_keep_visible", { keepVisible }, options),
 	setLauncherLeaveGuard: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_launcher_leave_guard", { enabled }, options),
@@ -563,7 +566,11 @@ export type Outcome = Outcome_Serialize | Outcome_Deserialize;
 
 export type Outcome_Deserialize = { kind: "done" } | { kind: "copied"; value: {
 	hide: boolean,
-} } | { kind: "prompt"; value: string } | { kind: "open_view"; value: {
+} } | { kind: "prompt"; value: string } | { kind: "capture"; value: {
+	plugin: string,
+	command: string,
+	revision: number,
+} } | { kind: "open_view"; value: {
 	plugin_id: string,
 	command_id: string,
 	title: string,
@@ -573,7 +580,11 @@ export type Outcome_Deserialize = { kind: "done" } | { kind: "copied"; value: {
 
 export type Outcome_Serialize = { kind: "done" } | { kind: "copied"; value: {
 	hide: boolean,
-} } | { kind: "prompt"; value: string } | { kind: "open_view"; value: {
+} } | { kind: "prompt"; value: string } | { kind: "capture"; value: {
+	plugin: string,
+	command: string,
+	revision: number,
+} } | { kind: "open_view"; value: {
 	plugin_id: string,
 	command_id: string,
 	title: string,
@@ -635,6 +646,7 @@ export type PluginArtwork = {
 export type PluginBundle = PluginBundle_Serialize | PluginBundle_Deserialize;
 
 export type PluginBundle_Deserialize = {
+	capture?: string | null,
 	has_widgets: boolean,
 	tools: boolean,
 	window_open: boolean,
@@ -652,6 +664,7 @@ export type PluginBundle_Deserialize = {
 };
 
 export type PluginBundle_Serialize = {
+	capture: string | null,
 	has_widgets: boolean,
 	tools: boolean,
 	window_open: boolean,
@@ -699,7 +712,7 @@ export type PluginNotification = {
 	revision: number,
 };
 
-export type PluginPermission = "search:live" | "storage" | "files:pick" | "workspace:read" | "workspace:write" | "files:open" | "clipboard" | "open_url" | "network" | "calendar:read" | "reminders";
+export type PluginPermission = "search:live" | "storage" | "files:pick" | "workspace:read" | "workspace:write" | "files:open" | "clipboard" | "open_url" | "network" | "screen:capture" | "calendar:read" | "reminders";
 
 export type PluginPresentation = {
 	mode: string,

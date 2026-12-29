@@ -182,6 +182,7 @@ impl Registration {
             terms.extend(item.keywords.iter().map(String::as_str));
         }
         let spec = PluginCommandSpec {
+            capture: None,
             id: item.id.clone(),
             name: item.name.clone(),
             title: crate::core::title::Title::new(&item.name),

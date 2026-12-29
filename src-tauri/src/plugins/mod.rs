@@ -105,6 +105,11 @@ pub enum Outcome {
         hide: bool,
     },
     Prompt(String),
+    Capture {
+        plugin: String,
+        command: String,
+        revision: u32,
+    },
     OpenView {
         plugin_id: String,
         command_id: String,
@@ -115,6 +120,11 @@ pub enum Outcome {
 }
 enum Effect {
     Prompt(String),
+    Capture {
+        plugin: String,
+        command: String,
+        revision: u32,
+    },
     Widget {
         plugin: String,
         widget: String,
@@ -306,6 +316,17 @@ pub async fn run_command(app: AppHandle, request: Invocation) -> Result<Outcome,
                 false,
             )
             .await?;
+        }
+        Effect::Capture {
+            plugin,
+            command,
+            revision,
+        } => {
+            return Ok(Outcome::Capture {
+                plugin,
+                command,
+                revision,
+            })
         }
         Effect::Prompt(label) => return Ok(Outcome::Prompt(label)),
         Effect::Settings(section) => crate::preferences::open_preferences(app.clone(), section)?,

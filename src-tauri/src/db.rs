@@ -65,6 +65,11 @@ impl Database {
                 UNIQUE(plugin_id,key,item),
                 FOREIGN KEY(plugin_id,key) REFERENCES plugin_kv(plugin_id,key) ON DELETE CASCADE
              );
+             CREATE TABLE IF NOT EXISTS plugin_repeat_schedules (
+                plugin_id TEXT NOT NULL, key TEXT NOT NULL, refresh TEXT NOT NULL,
+                PRIMARY KEY(plugin_id,key),
+                FOREIGN KEY(plugin_id,key) REFERENCES plugin_kv(plugin_id,key) ON DELETE CASCADE
+             );
              CREATE INDEX IF NOT EXISTS pending_reminders ON plugin_reminders(local_time) WHERE dismissed=0;
              CREATE TABLE IF NOT EXISTS plugin_files (
                 id TEXT PRIMARY KEY NOT NULL,

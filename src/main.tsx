@@ -9,6 +9,7 @@ import { lazy, Suspense } from "react";
 import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";
 import "./styles.css";
 
+const Capture = lazy(() => import("./Capture"));
 const Widget = lazy(() => import("./widgets/Widget"));
 const Reminders = lazy(() => import("./Reminders"));
 const PreferencesPanel = lazy(() => import("./Preferences").then(module => ({ default: module.PreferencesPanel })));
@@ -18,7 +19,7 @@ const preferencesWindow = label === "preferences";
 
 // Let the launcher search shortcut and Markdown editor handle Tab first.
 // Elsewhere only forms, dialogs and the setup tour need native focus traversal.
-if (!preferencesWindow) {
+if (!preferencesWindow && label !== "capture") {
   window.addEventListener("keydown", event => {
     if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey ||
         event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
@@ -47,6 +48,7 @@ if (import.meta.hot && isTauri() && label === "main") {
 
 function Beam() {
   const { settings, setSettings, error } = usePreferences();
+  if (label === "capture") return <Suspense fallback={null}><Capture /></Suspense>;
   if (label.startsWith("widget-")) return <Suspense fallback={null}><Widget /></Suspense>;
   if (label === "reminders") return <Suspense fallback={null}><Reminders /></Suspense>;
   if (label.startsWith("editor-")) {

@@ -2,14 +2,14 @@
 //! go through save, so previews cannot schedule anything and undo restores the schedule.
 use super::*;
 use crate::{db::Database, error_message};
-use chrono::{Local, NaiveDateTime};
+use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, TimeZone};
 use rusqlite::params;
 use serde_json::{json, Value};
 
 const LABEL: &str = "reminders";
 const FORMAT: &str = "%Y-%m-%dT%H:%M";
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Schedule {
     id: String,
@@ -18,6 +18,71 @@ struct Schedule {
     #[serde(default)]
     subtitle: String,
     at: String,
+    repeat: Option<Repeat>,
+    #[serde(skip)]
+    occurrence: bool,
+}
+
+#[derive(Clone, Deserialize)]
+struct Repeat {
+    start: String,
+    frequency: String,
+    until: Option<NaiveDate>,
+    #[serde(default)]
+    except: HashSet<NaiveDate>,
+}
+
+fn expand(schedule: &[Schedule], today: NaiveDate) -> Result<Vec<Schedule>, String> {
+    let mut result = Vec::new();
+    for entry in schedule {
+        let Some(rule) = &entry.repeat else {
+            result.push(entry.clone());
+            continue;
+        };
+        let start = NaiveDateTime::parse_from_str(&rule.start, FORMAT).map_err(error_message)?;
+        let lead =
+            start - NaiveDateTime::parse_from_str(&entry.at, FORMAT).map_err(error_message)?;
+        if lead.num_minutes() < 0
+            || lead.num_minutes() > 1440
+            || rule.until.is_some_and(|d| d < start.date())
+            || entry.id.len() > 110
+            || !matches!(
+                rule.frequency.as_str(),
+                "daily" | "weekly" | "monthly" | "yearly"
+            )
+        {
+            return Err("Invalid repeating reminder.".into());
+        }
+        // Include the previous day for overnight sleep and two days ahead for advance alerts.
+        for offset in -1..=2 {
+            let date = today + chrono::Duration::days(offset);
+            if date < start.date()
+                || rule.until.is_some_and(|d| d < date)
+                || rule.except.contains(&date)
+            {
+                continue;
+            }
+            let matches = match rule.frequency.as_str() {
+                "daily" => true,
+                "weekly" => date.weekday() == start.weekday(),
+                "monthly" => date.day() == start.day(),
+                _ => date.month() == start.month() && date.day() == start.day(),
+            };
+            let time = date.and_time(start.time());
+            if matches && Local.from_local_datetime(&time).earliest().is_some() {
+                result.push(Schedule {
+                    id: format!("{}@{}", entry.id, date),
+                    at: (time - lead).format(FORMAT).to_string(),
+                    repeat: None,
+                    occurrence: true,
+                    command_id: entry.command_id.clone(),
+                    title: entry.title.clone(),
+                    subtitle: entry.subtitle.clone(),
+                });
+            }
+        }
+    }
+    Ok(result)
 }
 
 fn parse(value: &str) -> Result<Vec<Schedule>, String> {
@@ -36,9 +101,11 @@ fn parse(value: &str) -> Result<Vec<Schedule>, String> {
     if list.len() > 2000 {
         return Err("Too many reminders in this record.".into());
     }
+    let repeating = list.iter().any(|s| s.repeat.is_some());
     for r in &list {
         if r.id.is_empty()
             || r.id.len() > 128
+            || (r.id.contains('@') && repeating)
             || !ids.insert(&r.id)
             || r.title.trim().is_empty()
             || r.title.chars().count() > 200
@@ -77,18 +144,44 @@ pub(super) fn save(
             return Err("Choose a plugin command that accepts a reminder.".into());
         }
     }
-    replace(db, plugin, key, value, &schedule).map_err(error_message)
+    replace(db, plugin, key, value, &schedule)
 }
-
 fn replace(
     db: &Database,
     plugin: &str,
     key: &str,
     value: &str,
     schedule: &[Schedule],
+) -> Result<(), String> {
+    let today = Local::now().date_naive();
+    let expanded = expand(schedule, today)?;
+    let tx = db.0.unchecked_transaction().map_err(error_message)?;
+    db.plugin_kv_set(plugin, key, value)
+        .map_err(error_message)?;
+    if schedule.iter().any(|r| r.repeat.is_some()) {
+        tx.execute(
+            "INSERT OR REPLACE INTO plugin_repeat_schedules VALUES(?,?,?)",
+            params![plugin, key, today.to_string()],
+        )
+        .map_err(error_message)?;
+    } else {
+        tx.execute(
+            "DELETE FROM plugin_repeat_schedules WHERE plugin_id=? AND key=?",
+            params![plugin, key],
+        )
+        .map_err(error_message)?;
+    }
+    sync_rows(db, plugin, key, &expanded).map_err(error_message)?;
+    tx.commit().map_err(error_message)
+}
+
+fn sync_rows(
+    db: &Database,
+    plugin: &str,
+    key: &str,
+    schedule: &[Schedule],
 ) -> rusqlite::Result<()> {
-    let tx = db.0.unchecked_transaction()?;
-    db.plugin_kv_set(plugin, key, value)?;
+    let tx = &db.0;
     // Retain acknowledgements and snoozes on unrelated edits. A new time gets
     // a fresh row id so stale notification clicks cannot affect the new alarm.
     let keep: HashMap<_, _> = schedule
@@ -114,15 +207,47 @@ fn replace(
             }
         }
     }
+    let now = Local::now().format(FORMAT).to_string();
     for r in schedule {
+        // Do not deliver past occurrences when a series is first created.
+        // A previously scheduled row remains pending across sleep and restart.
+        let historical = r.occurrence && r.at < now;
         tx.execute(
-            "INSERT INTO plugin_reminders(plugin_id,key,item,command,title,subtitle,local_time)
-            VALUES (?,?,?,?,?,?,?) ON CONFLICT(plugin_id,key,item) DO UPDATE SET
+            "INSERT INTO plugin_reminders(plugin_id,key,item,command,title,subtitle,local_time,dismissed)
+            VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(plugin_id,key,item) DO UPDATE SET
             title=excluded.title,subtitle=excluded.subtitle,command=excluded.command",
-            params![plugin, key, r.id, r.command_id, r.title, r.subtitle, r.at],
+            params![plugin, key, r.id, r.command_id, r.title, r.subtitle, r.at, historical],
         )?;
     }
-    tx.commit()
+    Ok(())
+}
+
+// Refresh just the derived alert rows, without rewriting the plugin record.
+fn refresh_series(db: &Database, today: NaiveDate) -> Result<(), String> {
+    let records =
+        db.0.prepare_cached("SELECT plugin_id,key FROM plugin_repeat_schedules WHERE refresh<>?")
+            .map_err(error_message)?
+            .query_map([today.to_string()], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(error_message)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(error_message)?;
+    for (plugin, key) in records {
+        let Some(value) = db.plugin_kv_get(&plugin, &key).map_err(error_message)? else {
+            continue;
+        };
+        let entries = expand(&parse(&value)?, today)?;
+        let tx = db.0.unchecked_transaction().map_err(error_message)?;
+        sync_rows(db, &plugin, &key, &entries).map_err(error_message)?;
+        tx.execute(
+            "UPDATE plugin_repeat_schedules SET refresh=? WHERE plugin_id=? AND key=?",
+            params![today.to_string(), plugin, key],
+        )
+        .map_err(error_message)?;
+        tx.commit().map_err(error_message)?;
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Type, Clone, Debug, PartialEq)]
@@ -185,6 +310,7 @@ fn due(
 fn pending(app: &AppHandle) -> Result<Vec<Alert>, String> {
     let index = app.state::<Index>();
     let db = index.db.lock().unwrap();
+    refresh_series(&db, Local::now().date_naive())?;
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
     due(&db, Local::now(), |id, cmd| {
@@ -398,6 +524,17 @@ mod tests {
     use super::*;
     fn snapshot(db: &Database, now: chrono::DateTime<Local>) -> Vec<Alert> {
         due(db, now, |_, _| Some(("Sample".into(), "bell".into()))).unwrap()
+    }
+    #[test]
+    fn daily_expansion_respects_anchor_lead_and_exceptions() {
+        let raw = r#"{"$beamReminders":[{"id":"x","title":"Test","commandId":"view","at":"2026-01-30T23:55","repeat":{"start":"2026-01-31T00:05","frequency":"monthly","except":["2026-03-31"],"until":"2026-06-30"}}]}"#;
+        let rows = parse(raw).unwrap();
+        let run = |s: &str| expand(&rows, s.parse().unwrap()).unwrap();
+        assert_eq!(run("2026-01-30")[0].at, "2026-01-30T23:55");
+        assert!(run("2026-02-28").is_empty());
+        assert!(run("2026-03-30").is_empty());
+        assert_eq!(run("2026-05-31")[0].id, "x@2026-05-31");
+        assert!(run("2026-07-30").is_empty());
     }
     #[test]
     fn alerts_use_the_target_work_area_and_scale() {

@@ -2,7 +2,7 @@ import { aliasToken } from "./alias-token.mjs";
 
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
 const label = (value, max) => typeof value === "string" && value.trim() && [...value].length <= max;
-const permissions = new Set(["search:live", "network", "calendar:read", "reminders", "storage", "workspace:read", "workspace:write", "clipboard", "open_url", "files:pick", "files:open"]);
+const permissions = new Set(["screen:capture", "search:live", "network", "calendar:read", "reminders", "storage", "workspace:read", "workspace:write", "clipboard", "open_url", "files:pick", "files:open"]);
 
 // Both publishing paths consume the same package layout.
 export function validateManifest(manifest, folder) {
@@ -81,9 +81,11 @@ export function validateManifest(manifest, folder) {
   check(Array.isArray(commands) && commands.length && commands.length <= 32, "commands");
   const ids = new Set();
   const aliases = new Set();
-  for (const { id, name, panelId, acceptsArgument = true, alias = "", subtitle = "", label: action = "", keywords = [] } of commands) {
+  for (const { id, name, capture, panelId, acceptsArgument = true, alias = "", subtitle = "", label: action = "", keywords = [] } of commands) {
     check(typeof subtitle === "string" && typeof action === "string" &&
       Array.isArray(keywords) && keywords.every(word => typeof word === "string"), "command metadata");
+    check(capture === undefined || requested.includes("screen:capture") && !acceptsArgument &&
+      !panelId && ["bar", "display", "area", "gif-display", "gif-area"].includes(capture), "command capture");
     check(typeof acceptsArgument === "boolean", "command acceptsArgument");
     check(panelId === undefined || (manifest.presentation != null && slug(panelId)), "command panelId");
     check(slug(id) && !ids.has(id) && label(name, 80), "command");

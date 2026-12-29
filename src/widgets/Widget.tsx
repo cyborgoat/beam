@@ -1,7 +1,7 @@
-import { t } from "../i18n.ts";
+import { t, locale } from "../i18n.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { ArrowUpDown, ArrowUpRight, Check, ChevronDown, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
+import { ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
 import { choose } from "./contract";
 import type { WidgetControl, WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
 import { commands, type WidgetInput_Serialize as Input } from "../bindings";
@@ -25,6 +25,7 @@ type WidgetAction = WidgetMenuAction | "pin" | "unpin" | "connect" | "detach" | 
 export default function Widget() {
   const [card, setCard] = useState<Card>();
   const [error, setError] = useState<Parameters<typeof t>[0]>();
+  const [month, browse] = useState<string>();
   const [pending, confirm] = useState<WidgetRow>();
   const paging = useRef<AbortController | null>(null);
   const content = useRef<HTMLElement>(null);
@@ -141,7 +142,7 @@ export default function Widget() {
       setPinned(input.pinned);
       let view: WidgetView;
       try {
-        view = await runWidget(input, signal);
+        view = await runWidget(input, signal, 0, month);
         const needed = Math.ceil(scrollTop.current / (input.small ? 31 : 34)) + 6;
         while (view.hasMore && (view.rows?.length ?? 0) < needed && !signal.aborted)
           view = await nextPage(input, view, signal);
@@ -167,7 +168,7 @@ export default function Widget() {
       paging.current?.abort();
       window.clearTimeout(timer);
     };
-  }, [revision]);
+  }, [revision, month]);
 
   async function loadMore() {
     const pane = content.current;
@@ -287,8 +288,8 @@ export default function Widget() {
       event.preventDefault();
       void drag(event.clientX, event.clientY, event.altKey);
     }}>
-      <strong>{title}</strong>
-      <span>{view?.summary}</span>
+      {view?.month ? <MonthHeader value={view.month.value} browse={browse}/> :
+        <><strong>{title}</strong><span>{view?.summary}</span></>}
       {input && <>
         <button className="widget-group-toggle" aria-label={groupLabel} aria-pressed={grouped}
           title={grouped ? `${groupLabel} · ${mac ? "Option" : "Alt"}-drag the header to move independently` : groupLabel}
@@ -313,6 +314,7 @@ export default function Widget() {
       void loadMore();
     }}>
       {view?.text && <p>{view.text}</p>}
+      {view?.month && <MonthGrid month={view.month} open={open}/>}
       {view?.rows?.map(row =>
         <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
           {row.complete && <button className="widget-check" title={row.complete.label}
@@ -344,4 +346,36 @@ export default function Widget() {
         </>}
     </footer>}
   </main>;
+}
+
+function MonthHeader({ value, browse }: { value: string; browse: (month?: string) => void }) {
+  const first = new Date(value + "-01T12:00:00");
+  function move(delta: number) {
+    const date = new Date(first.getFullYear(), first.getMonth() + delta, 1);
+    browse(date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0"));
+  }
+  return <>
+    <button className="month-name" title={t("Today")} onClick={() => browse()}>
+      {first.toLocaleDateString(locale, { month: "short", year: "numeric" })}
+    </button>
+    <button aria-label={t("Previous month")} onClick={() => move(-1)}><ChevronLeft size={16}/></button>
+    <button aria-label={t("Next month")} onClick={() => move(1)}><ChevronRight size={16}/></button>
+  </>;
+}
+
+function MonthGrid({ month, open }: { month: NonNullable<WidgetView["month"]>; open: (link: WidgetLink) => void }) {
+  const first = new Date(month.value + "-01T12:00:00");
+  const offset = (first.getDay() + (locale === "zh-CN" ? 6 : 0)) % 7;
+  return <div className="widget-month">
+    {Array.from({ length: 7 }, (_, i) => {
+      const day = new Date(first);
+      day.setDate(1 - offset + i);
+      return <small key={i}>{day.toLocaleDateString(locale, { weekday: "narrow" })}</small>;
+    })}
+    {month.days.map((day, i) => <button key={day.date} title={day.open.label}
+      aria-current={new Date(day.date + "T12:00:00").toDateString() === new Date().toDateString() ? "date" : undefined}
+      style={i ? undefined : {gridColumnStart: offset + 1}} onClick={() => open(day.open)}>
+      {i+1}<span>{day.colors.map(color => <i key={color} style={{ background: color }}/>)}</span>
+    </button>)}
+  </div>;
 }

@@ -282,6 +282,9 @@ pub fn run() {
             editor_windows::close_plugin_window,
             plugins::dynamic::reminders::reminder_list,
             plugins::dynamic::reminders::reminder_action,
+            plugins::dynamic::capture::capture_open,
+            plugins::dynamic::capture::capture_save,
+            plugins::dynamic::capture::capture_control,
             launcher_window::hide_window,
             launcher_window::set_launcher_keep_visible,
             launcher_window::set_launcher_leave_guard,
@@ -313,6 +316,9 @@ pub fn run() {
             launcher_window::should_show_on_launch(std::env::args().skip(1)),
         ))
         .manage(editor_windows::Windows::default())
+        .register_uri_scheme_protocol("beam-capture", |context, _| {
+            plugins::dynamic::capture::preview(context.webview_label())
+        })
         .register_asynchronous_uri_scheme_protocol("beam-icon", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -444,11 +450,17 @@ pub fn run() {
                 ..
             } = _event
             {
+                if label == "capture" {
+                    plugins::dynamic::capture::close();
+                }
                 plugins::dynamic::drafts::flush(_app, Some(label));
                 plugins::dynamic::history::forget_window(label);
                 if label.starts_with(editor_windows::PREFIX) {
                     editor_windows::destroyed(_app, label);
                 }
+            }
+            if matches!(_event, tauri::RunEvent::Exit) {
+                plugins::dynamic::capture::cleanup();
             }
             if matches!(_event, tauri::RunEvent::Resumed) {
                 plugins::dynamic::widgets::sync(_app);

@@ -313,6 +313,12 @@ pub(crate) fn launcher_ready(app: AppHandle) {
 }
 
 fn present_launcher(app: &AppHandle, window: &WebviewWindow, toggle: bool) {
+    if toggle {
+        if let Some(active) = app.get_webview_window("capture") {
+            let _ = active.set_focus();
+            return;
+        }
+    }
     // Resolve once before showing or focusing Beam can change the active window.
     let target = launcher_screen(window);
     let location = launcher_location(window, target.as_ref());

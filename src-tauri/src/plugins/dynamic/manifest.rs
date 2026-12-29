@@ -27,6 +27,7 @@ pub struct PluginFieldSpec {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginCommandSpec {
+    pub capture: Option<String>,
     pub panel_id: Option<String>,
     #[serde(default = "default_accepts_argument")]
     pub accepts_argument: bool,
@@ -608,6 +609,13 @@ impl Plugin for DynamicPlugin {
                 .ok_or(STALE_COMMAND)?
                 .argument
         };
+        if cmd.capture.is_some() {
+            return Ok(Effect::Capture {
+                plugin: self.id().into(),
+                command: cmd.id.clone(),
+                revision: self.fingerprint,
+            });
+        }
         if let Some(panel_id) = &cmd.panel_id {
             return Ok(Effect::OpenPanel {
                 plugin_id: self.manifest.id.clone(),
@@ -830,6 +838,20 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     let mut seen_aliases = HashSet::new();
     let mut seen_cmds = HashSet::new();
     for cmd in &mut manifest.commands {
+        if let Some(mode) = &cmd.capture {
+            if cmd.accepts_argument
+                || cmd.panel_id.is_some()
+                || !manifest
+                    .permissions
+                    .contains(&PluginPermission::ScreenCapture)
+                || !matches!(
+                    mode.as_str(),
+                    "bar" | "display" | "area" | "gif-display" | "gif-area"
+                )
+            {
+                return Err("Invalid screen capture command.".into());
+            }
+        }
         cmd.full_id = crate::plugins::command_id(&manifest.id, &cmd.id);
         cmd.title = crate::core::title::Title::new(&cmd.name);
         cmd.search_text = format!(

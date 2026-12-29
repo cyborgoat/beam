@@ -424,6 +424,11 @@ export function App({
         if (input.current?.value.trim() !== searchTerm) return;
         setArgument("");
         setPrompt({ row, label: outcome.value, action });
+      } else if (outcome.kind === "capture") {
+        if (!stillCurrent() || isLiveRow(row)) return;
+        const { plugin, command, revision } = outcome.value;
+        await commands.captureOpen(plugin, command, revision);
+        clearSearch();
       } else if (outcome.kind === "copied") {
         if (outcome.value.hide) await commands.hideWindow();
         else showToast(t("Copied"));

@@ -12,7 +12,7 @@ export function civilDate(date: Date) {
 }
 
 const CalendarContext = createContext<{
-  counts?: Map<string, number>; onChange: (date: string) => void;
+  colors?: Map<string, string>; counts?: Map<string, number>; onChange: (date: string) => void;
 } | null>(null);
 
 function CalendarCaption({ children, ...props }: MonthCaptionProps) {
@@ -24,15 +24,18 @@ function CalendarCaption({ children, ...props }: MonthCaptionProps) {
 }
 
 function CountedDay(props: DayButtonProps) {
-  const count = useContext(CalendarContext)?.counts?.get(civilDate(props.day.date));
+  const calendar = useContext(CalendarContext);
+  const count = calendar?.counts?.get(civilDate(props.day.date));
+  const color = calendar?.colors?.get(civilDate(props.day.date));
   if (!count) return <DayButton {...props} />;
   const label = count === 1 ? t("1 item") : t("{0} items", count);
   return <DayButton {...props} aria-label={`${props["aria-label"]}, ${label}`}
+    style={color ? { ...props.style, "--dot-color": color } as React.CSSProperties : props.style}
     data-count-label={label} data-density={count <= 2 ? "low" : count <= 5 ? "medium" : "high"} />;
 }
 
-export function Calendar({ value, marked, counts, onChange }: {
-  value: string; counts?: Map<string, number>; marked: Set<string>; onChange: (value: string) => void;
+export function Calendar({ colors, value, marked, counts, onChange }: {
+  colors?: Map<string, string>; value: string; counts?: Map<string, number>; marked: Set<string>; onChange: (value: string) => void;
 }) {
   const selected = new Date(value + "T12:00:00");
   // Initial autofocus should not cover a neighboring date with a tooltip.
@@ -40,7 +43,7 @@ export function Calendar({ value, marked, counts, onChange }: {
   return <div className="ui-calendar" data-counts={!!counts || undefined}
     data-keyboard={keyboard || undefined} onKeyDownCapture={() => setKeyboard(true)}
     onPointerMove={() => setKeyboard(false)} onPointerDown={() => setKeyboard(false)}>
-    <CalendarContext.Provider value={{ counts, onChange }}>
+    <CalendarContext.Provider value={{ colors, counts, onChange }}>
       <DayPicker locale={locale === "zh-CN" ? zhCN : undefined} mode="single" required showOutsideDays fixedWeeks autoFocus navLayout="after"
         month={selected} selected={selected} onSelect={day => onChange(civilDate(day))}
         onMonthChange={month => onChange(civilDate(month))}

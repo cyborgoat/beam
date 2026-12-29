@@ -218,6 +218,7 @@ export const messages = {
   "Build your own plugin →": "开发自己的插件 →",
   "Connect to domains you allow in Settings": "连接你在设置中允许访问的域名",
   "Read attached iCalendar files": "读取附加的 iCalendar 文件",
+  "Capture the screen when you start a capture command": "仅在启动截屏命令时捕捉屏幕",
   "Show scheduled desktop reminders": "显示定时桌面提醒",
   "Read text typed in launcher search when allowed": "经允许后读取启动器中的实时搜索内容",
   "Save data locally": "在本地保存数据",

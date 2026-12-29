@@ -162,6 +162,16 @@ Check archives on startup, hourly and when history opens. Coordinate profile tab
 
 Serialize updates under the database lock. Confirmed batch deletion removes both copies in one transaction and invalidates IDs across windows so late saves cannot revive them.
 
+## Native capture commands
+
+The manifest declares an argument-free capture mode and the `screen:capture` permission. The command registry returns a typed outcome to the visible launcher. The host rechecks the active plugin revision and permission before starting a capture. Workers have no capture RPC.
+
+One transient webview owns selection, recording controls and export. The host uses ScreenCaptureKit on macOS and DXGI desktop duplication on Windows. It validates the pixel rectangle before allocating an encoder buffer and excludes recording controls from frames. Only the capture webview can request the in-memory result over the no-store preview scheme. Clipboard changes and app exit release the temporary GIF attachment.
+
+## Repeating alerts
+
+The saved plugin record owns the repeat rule. A SQLite index tracks records with recurring reminders. On a local date change the host refreshes nearby occurrences, retaining dismissals and snoozes for unchanged times. Each occurrence has its own dated ID. A reviewed storage change uses the same transaction as a direct edit.
+
 ## Hot-swappable plugins
 
 [beam-plugins](https://github.com/x21labs/beam-plugins) owns downloadable packages and examples. Catalog workers bundle the workspace’s pinned SDK. Beam owns the SDK, core commands, Beam AI, runtime and catalog tooling. Website staging consumes archives. Desktop builds require no catalog checkout or archives.

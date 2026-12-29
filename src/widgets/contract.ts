@@ -38,7 +38,7 @@ export function choose(control: WidgetControl, index: number) {
 }
 
 export function validCard(view: unknown): view is WidgetView {
-  if (!object(view) || !only(view, ["summary", "text", "progress", "rows", "hasMore", "primary", "secondary", "refreshAt", "controls"]) ||
+  if (!object(view) || !only(view, ["month", "summary", "text", "progress", "rows", "hasMore", "primary", "secondary", "refreshAt", "controls"]) ||
     !link(view.primary) || !link(view.secondary)) return false;
   if (view.controls !== undefined && !validControls(view.controls)) return false;
   if (view.summary !== undefined && !text(view.summary, 64)) return false;
@@ -47,6 +47,19 @@ export function validCard(view: unknown): view is WidgetView {
   if (view.progress !== undefined && !(typeof view.progress === "number" && view.progress >= 0 && view.progress <= 1)) return false;
   if (view.hasMore !== undefined && typeof view.hasMore !== "boolean") return false;
   if (view.hasMore && (!Array.isArray(view.rows) || !view.rows.length)) return false;
+  if (view.month !== undefined) {
+    const m = view.month;
+    if (!object(m) || !only(m, ["value", "days"]) || typeof m.value !== "string" ||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(m.value) || !Array.isArray(m.days) ||
+        view.rows || view.text || view.progress !== undefined || view.hasMore) return false;
+    const start = new Date(m.value + "-01T12:00:00");
+    const count = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+    return m.days.length === count && m.days.every((day, index) =>
+      object(day) && only(day, ["date", "colors", "open"]) &&
+      day.date === m.value + "-" + String(index + 1).padStart(2, "0") &&
+      !!day.open && link(day.open) && Array.isArray(day.colors) && day.colors.length <= 3 &&
+      day.colors.every(c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)));
+  }
   if (!view.rows) return view.rows === undefined && (view.text !== undefined || view.progress !== undefined);
   const seen = new Set<string>();
   return Array.isArray(view.rows) && view.rows.length <= pageSize && view.rows.every(row => {

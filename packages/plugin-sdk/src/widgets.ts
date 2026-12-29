@@ -31,6 +31,8 @@ export interface WidgetMenu {
 }
 export type WidgetControl = (WidgetMenu & { kind: "filter"; allLabel: string }) | (WidgetMenu & { kind: "sort" });
 export interface WidgetView {
+  /** Civil month grid. Only day links can open commands. */
+  month?: { value: string; days: { date: string; colors: string[]; open: WidgetLink }[] };
   controls?: WidgetControl[];
   summary?: string;
   text?: string;
@@ -44,6 +46,8 @@ export interface WidgetView {
   refreshAt?: number;
 }
 export interface WidgetContext {
+  /** YYYY-MM, supplied when browsing away from this month. */
+  month?: string;
   /** Stored per card. Omitted on hosts without footer menus. */
   selections?: Readonly<Record<string, string[]>>;
   record: string | null;

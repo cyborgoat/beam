@@ -5,9 +5,9 @@ import { SandboxWorker } from "../plugins/sandbox";
 import { pageSize, validCard } from "./contract";
 
 // No RPC dispatcher. Only a user-initiated completion can produce a record.
-export function runWidget(input: Input, signal: AbortSignal, offset?: number): Promise<WidgetView>;
+export function runWidget(input: Input, signal: AbortSignal, offset?: number, month?: string): Promise<WidgetView>;
 export function runWidget(input: Input, signal: AbortSignal, rowId: string): Promise<string>;
-export function runWidget(input: Input, signal: AbortSignal, request: number | string = 0) {
+export function runWidget(input: Input, signal: AbortSignal, request: number | string = 0, month?: string) {
   const rowId = typeof request === "string" ? request : undefined;
   const page = typeof request === "number" ? { offset: request, limit: pageSize } : undefined;
   return new Promise<WidgetView | string>((resolve, reject) => {
@@ -26,6 +26,6 @@ export function runWidget(input: Input, signal: AbortSignal, request: number | s
       else fail();
     };
     worker.post({ type: "beam.widget", id: input.spec.id, rowId,
-      context: { page, selections: input.selections, record: input.record, preferences: input.preferences, size: input.small ? "small" : "medium" } });
+      context: { page, month, selections: input.selections, record: input.record, preferences: input.preferences, size: input.small ? "small" : "medium" } });
   });
 }

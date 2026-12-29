@@ -34,6 +34,7 @@ const PLUGIN_WATCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PLUGIN_POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const AI_ID: &str = "ai-chat";
 mod agent;
+pub(crate) mod capture;
 pub(crate) mod history;
 pub(in crate::plugins) mod web_search;
 pub use agent::*;
@@ -76,6 +77,7 @@ mod package;
 use package::*;
 #[derive(Serialize, Type)]
 pub struct PluginBundle {
+    pub capture: Option<String>,
     pub has_widgets: bool,
     pub tools: bool,
     pub window_open: bool,
@@ -176,6 +178,9 @@ pub fn plugin_load_bundle(
         .collect();
     let profiles = config.options.profiles.get(&plugin_id);
     Ok(PluginBundle {
+        capture: plugin
+            .enabled_command(&command_id, &config)
+            .and_then(|c| c.capture.clone()),
         has_widgets: !plugin.manifest.widgets.is_empty(),
         tools: plugin.manifest.tools,
         connection_profiles: profiles

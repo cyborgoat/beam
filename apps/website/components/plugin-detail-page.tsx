@@ -25,6 +25,7 @@ export function PluginDetailPage({ id, locale = "en" }: LanguageProps & { id: st
   if (!plugin) notFound();
   const access: Record<string, string> = {
     network: t("Connect to domains you allow in Settings"),
+    "screen:capture": t("Capture the screen when you start a capture command"),
     "calendar:read": t("Read attached iCalendar files"),
     reminders: t("Show scheduled desktop reminders"),
     "search:live": t("Read text typed in launcher search when allowed"),

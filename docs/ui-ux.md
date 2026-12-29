@@ -258,6 +258,12 @@ Let the plugin define section order, labels, search results, context actions and
 
 Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to create, S to save, W to close the active tab and 1–9 to select a tab. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs on both platforms. Escape dismisses the picker or nested view. Closing the last tab closes the window. Save, Discard and Cancel resolve pending edits before a tab, window or Beam itself closes. Confirmation dialogs focus the primary action. Enter confirms and Esc cancels. For editable documents the default is Save. Tab to another button to use it instead.
 
+### Calendar controls and capture surfaces
+
+Calendar views can place compact actions beside the filter. Dots use the first event’s semantic color when supplied. Month widgets use arrows for local navigation, the month name for today and day buttons for opening the associated command. Up to three colored dots fit under each date.
+
+Screen capture starts on the display under the pointer. The bar offers a display picker, output type and area selector. Drag a rectangle, move it or resize from a corner. Enter accepts the selection and Escape cancels. A three-second countdown precedes recording. The timer includes Stop and Cancel. Preview offers Copy, Save As and Discard. Cancelling the save dialog keeps the result available.
+
 ## Favorites and file previews
 
 The empty launcher shows Favorites when pins are available. Pin or unpin from Actions. Active searches keep their regular ranking and show a pin beside saved items. Filters such as `ext:pdf`, `in:downloads`, `type:folder` and `modified:today` work alongside search words.

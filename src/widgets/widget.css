@@ -150,3 +150,12 @@
 .widget-confirm div { justify-content: end; gap: 14px; }
 .widget-confirm button:last-child { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .desktop-widget, .widget-item { transition: none; } }
+.desktop-widget header .month-name { font-size: 14px; font-weight: 600; width: auto; margin-right: auto; }
+.widget-month { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 1fr; height: 100%; text-align: center; }
+.widget-month small { color: var(--muted); align-self: center; }
+.widget-month button { position: relative; justify-content: center; border-radius: 7px; padding-bottom: 3px; line-height: 1; }
+.desktop-widget[data-small] .widget-month button { font-size: 11px; }
+.widget-month button:hover { background: var(--selected); }
+.widget-month button[aria-current] { color: var(--on-accent); background: var(--accent); font-weight: 700; }
+.widget-month span { position: absolute; bottom: 1px; display: flex; gap: 1px; }
+.widget-month i { width: 3px; height: 3px; border-radius: 50%; }
