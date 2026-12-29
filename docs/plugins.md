@@ -41,6 +41,8 @@ Plugins can register saved items as commands. You can find them by name, assign 
 
 Open **Settings → Widgets** or search Beam for **Widgets**. Each plugin’s card lists its widgets and what they do. Use the switch to show or hide a widget. Open its **…** menu to choose **Small** or **Medium**, reset its position or remove its saved placement. Removing a widget preserves the plugin’s data.
 
+List widgets show the plugin icon beside the title. In a month widget, use the arrows to browse months, click the month name to return to today and click a day to open it.
+
 Scroll inside a widget to see more rows. Hover over a row to highlight it. Use its title to open it or its check button to complete it when available.
 
 When you turn on a widget, Beam restores its place in a saved group. A new or previously detached widget connects to the nearest widget, row or stack with room on that display. If nothing fits, it stays separate.
@@ -49,7 +51,7 @@ To group widgets manually, drag a header above, below or beside another widget a
 
 Click the broken chain to connect to the nearest available widget or group on the same display. If there’s no room, the card stays in place. Click the linked chain to **Detach widget**. To pull a single widget out in one motion, hold **Option** on macOS or **Alt** on Windows as you start dragging its header. This skips snapping for that drag. The remaining widgets close the gap.
 
-Hiding one member closes the gap until it returns. **Reset Position** detaches the widget, and **Remove** forgets its placement. Each widget keeps its own pin setting.
+Beam closes the gap when you detach or hide a widget. A taller widget in the next column leaves the spacing in your column unchanged. **Reset Position** detaches the widget, and **Remove** forgets its placement. Each widget keeps its own pin setting.
 
 To free up space temporarily, click **Collapse widget** in the header. The widget becomes a slim bar with its icon, plugin name and title. It keeps its width, pin setting and place in the group. Drag the bar to move it or click anywhere on it to expand. Reopening a hidden widget or restarting Beam restores the full card.
 

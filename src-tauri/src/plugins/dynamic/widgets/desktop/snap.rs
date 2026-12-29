@@ -468,6 +468,78 @@ mod tests {
     }
 
     #[test]
+    fn relinking_below_collapsed_cards_ignores_a_taller_neighbor() {
+        let mut cards = Cards::from([("side".into(), card(324, 50, true))]);
+        for (id, y) in [("a", 50), ("b", 96), ("c", 142), ("last", 236)] {
+            let mut bar = card(50, y, true);
+            bar.size = widget_size(true, true);
+            bar.rect.h = bar.size.1 as i32;
+            cards.insert(id.into(), bar);
+        }
+        let mut peer = column(&["a", "b", "c"], 50, 50);
+        peer.root = Node::Line(
+            Edge {
+                vertical: false,
+                far: false,
+            },
+            vec![peer.root, Node::Card("side".into())],
+        );
+        for _ in 0..2 {
+            let moving = Group::single("last", cards["last"]);
+            let mut tiles = moving.tiles(&cards, SCREEN.scale);
+            let join = nearest(
+                &moving,
+                &tiles,
+                &[peer.clone()],
+                &cards,
+                SCREEN,
+                SnapMode::Nearest,
+            )
+            .unwrap();
+            join.apply(&mut tiles);
+            assert_eq!(tiles[0].1.point(), Point::new(50, 188));
+            peer = peer.joined(&moving, &tiles, &cards, join);
+            cards.get_mut("last").unwrap().rect = tiles[0].1;
+            for scale in [1., 2.] {
+                let layout = peer.tiles(&cards, scale);
+                let rect = |name| layout.iter().find(|(id, _)| id == name).unwrap().1;
+                assert_eq!(rect("last").y - rect("c").y - rect("c").h, gap(scale));
+                assert_eq!(
+                    rect("side").point(),
+                    Point::new(50 + (274. * scale) as i32, 50)
+                );
+            }
+            peer.root.retain(&|id| id != "last");
+        }
+    }
+
+    #[test]
+    fn horizontal_spacing_accounts_for_the_height_of_the_incoming_card() {
+        let mut cards = Cards::from([
+            ("wide".into(), card(50, 50, false)),
+            ("narrow".into(), card(50, 316, true)),
+            ("next".into(), card(324, 316, true)),
+        ]);
+        let row = Group {
+            root: Node::Line(
+                Edge {
+                    vertical: false,
+                    far: true,
+                },
+                vec![
+                    column(&["wide", "narrow"], 50, 50).root,
+                    Node::Card("next".into()),
+                ],
+            ),
+            anchor: Point::new(50, 493),
+        };
+        assert_eq!(row.tiles(&cards, 1.)[2].1, cards["next"].rect);
+        // A taller card spans both rows and must clear the wider one too.
+        cards.get_mut("next").unwrap().size = MEDIUM;
+        assert_eq!(row.tiles(&cards, 1.)[2].1.point(), Point::new(382, 236));
+    }
+
+    #[test]
     fn collapsed_member_keeps_its_place_and_expands_at_the_saved_size() {
         let mut cards = Cards::from([
             ("a".into(), card(10, 10, false)),

@@ -22,6 +22,7 @@ export const messages = {
   "Select area": "选取区域",
   "Include pointer": "显示指针",
   "Record GIF": "录制 GIF",
+  "Starting GIF…": "即将录制 GIF…",
   "Take screenshot": "截取屏幕",
   "Drag to select an area": "拖动选择区域",
   "Save As…": "另存为…",

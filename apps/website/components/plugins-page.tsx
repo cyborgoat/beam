@@ -29,7 +29,7 @@ export function PluginsPage({ locale = "en" }: LanguageProps) {
           {t("Install a plugin to add commands,")}{" "}
           <a href="/docs/plugins#desktop-widgets" className="underline underline-offset-4">{t("desktop widgets")}</a> {t("or")}{" "}
           <a href="/docs/ai-chat#work-with-plugins" className="underline underline-offset-4">{t("tools for Beam AI")}</a>
-          {t(". Search for “widgets” or “saved commands” to see which plugins support them.")}
+          {t(". Search by name, command, shortcut or capability such as “widgets” or “saved commands”.")}
         </p>
         <PluginDirectory locale={locale} entries={plugins.map(plugin => ({
           id: plugin.id,
@@ -38,7 +38,7 @@ export function PluginsPage({ locale = "en" }: LanguageProps) {
             ...(plugin.tools ? ["Beam AI", "AI tools", t("tools for Beam AI")] : ["Open in Beam", t("Open in Beam")]),
             ...(plugin.savedCommands ? ["saved commands", t("Saved commands")] : []),
             ...plugin.widgets.flatMap(widget => ["desktop widgets", t("desktop widgets"), widget.title, widget.description]),
-            ...plugin.commands.flatMap(command => [command.name, command.alias, ...(command.shortcuts ?? [])]),
+            ...plugin.commands.flatMap(command => [command.name, command.alias, ...(command.keywords ?? []), ...(command.shortcuts ?? [])]),
           ].join("\n").toLowerCase(),
           row: (
             <a href={localizedPath(plugin.detailPath, locale)}

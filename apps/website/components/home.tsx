@@ -144,7 +144,7 @@ export function Home({ locale = "en" }: LanguageProps) {
         <section aria-labelledby="plugins-title" className="plugin-section">
           <div>
             <h2 id="plugins-title" className="section-title">{t("Plugins")}</h2>
-            <p className="mt-2 max-w-[42ch] text-muted-foreground">{t("Install the tools you want. Plugins can add saved commands, desktop widgets and tools for Beam AI. You choose which plugins can see live searches or work with your model.")}</p>
+            <p className="mt-2 max-w-[42ch] text-muted-foreground">{t("Plan your day with interactive widgets or capture a screenshot or GIF. You choose which plugins can see live searches or work with Beam AI.")}</p>
             <a className="mt-6 inline-block text-sm font-medium underline underline-offset-4" href={localizedPath("/plugins", locale)}>{t("Browse plugins →")}</a>
           </div>
           {plugins.length > 0 && (

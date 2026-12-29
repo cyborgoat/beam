@@ -26,7 +26,7 @@ New plugins show their widgets automatically. Open [Settings → Widgets](plugin
 
 ## How do I stack widgets?
 
-When you turn on a widget, Beam restores its place in a saved group or connects it to the nearest widget or group with room on that display. Click a broken chain to connect to the nearest available widget. Drag a widget or stack beside another stack to put them side by side. You can also drop above or below an exposed edge. Release when the group glows. Right-click for **Link Horizontally** or **Link Vertically** to find the closest available space in that direction. Drag either header to move the stack. You can also form horizontal rows. To separate a widget, click its chain button or hold Option on Mac or Alt on Windows while starting a drag. Hiding a widget temporarily closes the gap and preserves its place.
+When you turn on a widget, Beam restores its place in a saved group or connects it to the nearest widget or group with room on that display. Click a broken chain to connect to the nearest available widget. Drag a widget or stack beside another stack to put them side by side. You can also drop above or below an exposed edge. Release when the group glows. Right-click for **Link Horizontally** or **Link Vertically** to find the closest available space in that direction. Drag any header to move the whole group. To separate a widget, click its chain button or hold Option on Mac or Alt on Windows while starting a drag. Hiding a widget temporarily closes the gap and preserves its place.
 
 ## Do reminders work with Beam hidden?
 
@@ -35,6 +35,8 @@ Yes. Leave Beam running in the tray. If you quit, pending reminders appear the n
 ## Can plugins see my screen?
 
 A plugin can declare a screen capture command. Starting that command from the launcher opens Beam’s capture controls or starts the selected mode. Only Beam handles the pixels, preview, clipboard and file picker. On macOS, screen capture requires macOS 12.3 or newer and permission for Beam under **System Settings → Privacy & Security**.
+
+Before recording, a ring counts down for three seconds. Press Esc to cancel or use the square button to stop early. In the preview, choose **Discard**, **Save As** or **Copy**. Cancelling the save dialog returns to the preview.
 
 Copying an animated GIF also puts a temporary file on the clipboard for apps that paste attachments. Paste before changing the clipboard or quitting Beam. Choose **Save As** for a permanent copy.
 

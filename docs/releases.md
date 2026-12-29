@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.8` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.9` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.8` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.8`, the tag is `v0.2.8`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.9`, the tag is `v0.2.9`.
 
 ```sh
-git tag -a v0.2.8 -m "Beam v0.2.8"
-git push upstream v0.2.8
+git tag -a v0.2.9 -m "Beam v0.2.9"
+git push upstream v0.2.9
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -52,6 +52,14 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 For a breaking SDK change, verify consumers against the built SDK before releasing. In a separate plugin checkout run `pnpm verify:candidate <path-to-sdk-dist>`. After npm publication, sync the plugin pins and lockfiles, compare archives with the last compatible plugin commit and verify the published SDK. The website waits for a catalog build with the workspace API before deploying the new manifest format.
 
 ## Release notes
+
+### Beam 0.2.9
+
+- Drag a widget or a stack beside another stack to link them. Right-click to link horizontally or vertically. Relinking a collapsed card keeps the gap even when a neighboring column is taller.
+- List widgets show their plugin icon. Supported widgets can show aligned times and color markers or an interactive month with event dots.
+- Plugins can schedule repeating reminders with an end date and exceptions.
+- Start a screenshot or GIF from a compatible launcher command. Choose a display or area, watch the three-second countdown before recording, then copy, save or discard the result. Beam keeps the image and destination path out of plugin code.
+- **Plugin SDK 0.2.9** adds native capture actions and preference bindings, calendar header actions, month grids, leading row labels and repeating reminders. Manifest API version 1 is unchanged.
 
 ### Beam 0.2.8
 

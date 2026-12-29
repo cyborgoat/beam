@@ -23,7 +23,7 @@ Use [registered commands](https://github.com/x21labs/beam/blob/main/docs/plugin-
 
 For launcher forms, set `dirty` and `confirmLeave: {}` to offer Save, Discard and Cancel before leaving. Validate the normal `form_submit` event and change screens only after a successful save.
 
-Use `defineWidget` to offer opt-in [desktop cards](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#desktop-widgets) backed by one plugin storage record. Register the card at module scope alongside your commands.
+Use `defineWidget` to offer [desktop cards](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#desktop-widgets) backed by one plugin storage record. Register the card at module scope alongside your commands.
 
 For AI tools that propose changes, use `toolReview` and `reviewField` to provide a structured local preview and a readable text fallback. See [Presenting a proposed change](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#presenting-a-proposed-change).
 
@@ -49,7 +49,7 @@ Workspace-backed Markdown document forms can use [local images](https://github.c
 
 ## Calendar and capture capabilities
 
-`CalendarView.headerActions` displays compact controls beside the filter. Widget renderers can use `context.month` to return a month grid with command links and colored dots. A `Reminder` can include a repeat rule with an optional inclusive end and excluded dates.
+`CalendarView.headerActions` displays compact controls beside the filter. Widget renderers can use `context.month` to return a month grid with command links and colored dots. When `context.rowLeading` is true, give a list row a short `leading.label` and an optional `leading.color` in #RRGGBB format. On earlier hosts, include the label in `detail` instead. A `Reminder` can include a repeat rule with an optional inclusive end and excluded dates.
 
 Declare `screen:capture` and a `capture` mode on an argument-free command to start a host-owned screenshot or recording from the launcher. Use `captureSettings.actions` to select the actions on the bar. Bind your own preference keys and option labels to native capture defaults with `captureSettings`. Screen data stays outside the worker.
 

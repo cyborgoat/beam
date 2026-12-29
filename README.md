@@ -30,7 +30,7 @@
 
 <p align="center"><a href="https://beam.x21labs.com/launcher/beam-demo.mp4">Watch the 18-second Beam tour</a> · <a href="https://beam.x21labs.com/examples/widgets.mp4">Watch two desktop widgets stay in sync</a></p>
 
-**New in [Beam 0.2.8](docs/releases.md#beam-028)** · Save or discard changes before leaving supported forms, give each widget its own filters and sort order, and move supported private editors into a separate window.
+**New in [Beam 0.2.9](docs/releases.md#beam-029)** · Link desktop widgets in rows and columns. Compatible plugins can show interactive month grids, schedule repeating reminders and start a screenshot or GIF recording.
 
 ## What can I do with Beam?
 

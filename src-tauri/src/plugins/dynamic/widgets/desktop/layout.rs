@@ -102,6 +102,28 @@ pub(super) struct Edge {
 }
 
 impl Edge {
+    // Stop at the furthest card in the incoming branch's path. Using the
+    // whole previous group's bounds would reserve a tall neighbor's empty
+    // space. Keep the incoming branch together so it cannot wrap backwards
+    // around earlier siblings and join the wrong column.
+    fn advance(self, placed: &Tiles, incoming: Rect, cross: i32, gap: i32) -> i32 {
+        placed
+            .iter()
+            .filter_map(|(_, r)| {
+                if self.vertical {
+                    let x = incoming.x + cross;
+                    (x < r.x + r.w + gap && r.x < x + incoming.w + gap)
+                        .then_some(r.y + r.h + gap - incoming.y)
+                } else {
+                    let y = incoming.y + cross;
+                    (y < r.y + r.h + gap && r.y < y + incoming.h + gap)
+                        .then_some(r.x + r.w + gap - incoming.x)
+                }
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     // The anchor is the leading corner on the common edge. Use the last inside
     // pixel for a far edge so a flush stack still belongs to the right display.
     pub fn anchor(self, r: Rect) -> Point {
@@ -120,8 +142,7 @@ impl Edge {
     }
 }
 
-// Each line lays out the bounding boxes of its children. This lets a stack
-// sit next to a card (or another stack) without changing its internal order.
+// Each line aligns its children on a common edge while preserving their internal order.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Node {
     Card(String),
@@ -228,21 +249,29 @@ impl Node {
             }),
             Self::Line(edge, children) => {
                 let mut out = vec![];
-                let mut cursor = 0;
                 for child in children {
                     let mut tiles = child.tiles(cards, scale);
                     if tiles.is_empty() {
                         continue;
                     }
                     let b = bounds(&tiles);
-                    let (dx, dy) = if edge.vertical {
-                        (if edge.far { -b.w } else { 0 }, cursor)
+                    let cross = if edge.far {
+                        if edge.vertical {
+                            -b.w
+                        } else {
+                            -b.h
+                        }
                     } else {
-                        (cursor, if edge.far { -b.h } else { 0 })
+                        0
+                    };
+                    let cursor = edge.advance(&out, b, cross, gap(scale));
+                    let (dx, dy) = if edge.vertical {
+                        (cross, cursor)
+                    } else {
+                        (cursor, cross)
                     };
                     shift(&mut tiles, dx, dy);
                     out.extend(tiles);
-                    cursor += gap(scale) + if edge.vertical { b.h } else { b.w };
                 }
                 if !out.is_empty() && edge.far {
                     let b = bounds(&out);
@@ -404,24 +433,16 @@ pub(super) fn nearest(
                 for before in [true, false] {
                     let a = edge.anchor(src);
                     let z = edge.anchor(dst);
-                    let (dx, dy) = if edge.vertical {
-                        (
-                            z.x - a.x,
-                            if before {
-                                dst.y - gap - src.h
-                            } else {
-                                dst.y + dst.h + gap
-                            } - src.y,
-                        )
+                    let cross = if edge.vertical { z.x - a.x } else { z.y - a.y };
+                    let offset = if before {
+                        -edge.advance(tiles, dst, -cross, gap)
                     } else {
-                        (
-                            if before {
-                                dst.x - gap - src.w
-                            } else {
-                                dst.x + dst.w + gap
-                            } - src.x,
-                            z.y - a.y,
-                        )
+                        edge.advance(&visible, src, cross, gap)
+                    };
+                    let (dx, dy) = if edge.vertical {
+                        (cross, offset)
+                    } else {
+                        (offset, cross)
                     };
                     // An explicit connection searches for free ends across the
                     // display. A manual drag only engages close to an endpoint.

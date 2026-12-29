@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, Copy, Crop, Download, Monitor, Square, Video, X, SlidersHorizontal } from "lucide-react";
+import { Camera, Check, Copy, Crop, Download, Monitor, SlidersHorizontal, Square, Trash2, Video, X } from "lucide-react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { commands } from "./bindings";
 import type { CaptureAction } from "@beam/plugin-sdk";
@@ -27,6 +27,7 @@ const control = (op: string, options?: Options) => commands.captureControl(op, J
 const full = (d: Display) => ({ x: 0, y: 0, w: d.w, h: d.h });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const close = () => void control("close");
+const countdownSeconds = 3;
 
 export default function Capture() {
   const [phase, setPhase] = useState<"bar" | "area" | "countdown" | "record" | "working" | "preview">("bar");
@@ -74,13 +75,12 @@ export default function Capture() {
       }
       if (o.gif) {
         setPhase("countdown");
-        tick(3);
+        tick(countdownSeconds);
         await control("countdown", o);
-        for (let n = 3; n; n--) {
-          tick(n);
+        for (let n = countdownSeconds; n; n--) {
           await sleep(1000);
+          tick(n - 1);
         }
-        tick(0);
         setPhase("record");
       } else setPhase("working");
       await control("start", { ...o, cursor: o.gif && o.cursor });
@@ -267,24 +267,38 @@ export default function Capture() {
   if (phase === "countdown" || phase === "record" || phase === "working")
     return (
       <div className="cap cap-center">
-        <div className="cap-tools">
+        <div className="cap-tools cap-timer">
           {phase === "record" ? (
             <>
-              <i /> {elapsed}s / {o.duration}s
+              <i />
+              <span>
+                {elapsed}s <span className="cap-limit">/ {o.duration}s</span>
+              </span>
               <button
+                className="cap-stop"
+                aria-label={t("Stop recording")}
                 title={t("Stop recording")}
                 onClick={() => {
                   void control("stop");
                   setPhase("working");
                 }}
               >
-                <Square fill="currentColor" size={14} />
+                <Square fill="currentColor" size={12} />
               </button>
             </>
           ) : phase === "countdown" ? (
-            elapsed
+            <>
+              <span className="cap-countdown" role="timer">
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                  <circle cx="16" cy="16" r="14" />
+                  <circle cx="16" cy="16" r="14" pathLength="100" style={{ animationDuration: countdownSeconds + "s" }} />
+                </svg>
+                <strong key={elapsed}>{elapsed}</strong>
+              </span>
+              <span>{t("Starting GIF…")}</span>
+            </>
           ) : (
-            t("Preparing capture…")
+            <span>{t("Preparing capture…")}</span>
           )}
           {cancel}
         </div>
@@ -299,12 +313,14 @@ export default function Capture() {
           <img src={convertFileSrc("preview", "beam-capture")} alt={preview.gif ? "GIF" : "PNG"} />
           <footer>
             <small>
-              {preview.w} × {preview.h} · {preview.gif ? "GIF" : "PNG"} · {(preview.size / 1048576).toFixed(2)} MB
+              <b>{preview.gif ? "GIF" : "PNG"}</b>
+              <span>{preview.w} × {preview.h} · {(preview.size / 1048576).toFixed(2)} MB</span>
             </small>
-            <button disabled={busy} onClick={close}>
+            <button disabled={busy} className="cap-discard" onClick={close}>
+              <Trash2 size={15} />
               {t("Discard")}
             </button>
-            <button disabled={busy} onClick={() => void finish(false)}>
+            <button disabled={busy} className="cap-save" onClick={() => void finish(false)}>
               <Download size={15} />
               {t("Save As…")}
             </button>

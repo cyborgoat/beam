@@ -262,7 +262,7 @@ Use ⌘ on macOS and Ctrl on Windows with Shift+Enter to detach, T or N to creat
 
 Calendar views can place compact actions beside the filter. Dots use the first event’s semantic color when supplied. Month widgets use arrows for local navigation, the month name for today and day buttons for opening the associated command. Up to three colored dots fit under each date.
 
-Screen capture starts on the display under the pointer. The compact bar groups direct Full and Area actions by output format. Options expands in place with display, output and applicable recording controls. Changes last for the session. Drag a rectangle, move it or resize from a corner. Enter accepts the selection and Escape cancels. A three-second countdown precedes recording. The timer includes Stop and Cancel. Preview offers Copy, Save As and Discard. Cancelling the save dialog keeps the result available.
+Screen capture starts on the display under the pointer. The compact bar groups direct Full and Area actions by output format. Options expands in place with display, output and applicable recording controls. Changes last for the session. Drag a rectangle, move it or resize from a corner. Enter accepts the selection and Escape cancels. A three-second countdown pairs each digit with a shrinking progress ring. With reduced motion enabled, only the digit changes. The same compact timer shows elapsed time, Stop and Cancel during recording. The preview footer puts the format, dimensions and file size on the left and groups Discard, Save As and Copy on the right. Copy is the primary action. Cancelling the save dialog keeps the result available.
 
 ## Favorites and file previews
 

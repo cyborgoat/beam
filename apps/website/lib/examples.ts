@@ -6,7 +6,7 @@ export const getExamples = (t: Translator) => [
     id: "widgets",
     icon: LayoutGrid,
     title: t("Keep tasks on your desktop"),
-    description: t("Select a plugin and open Actions. Turn on two widgets, move them together and check off a task. Both lists update."),
+    description: t("Turn on two widgets in Actions. Link them side by side or stack them, then drag either header to move both. Check off a task to update both lists."),
     alt: t("The Today and Upcoming widgets appear on the desktop and move as a stack. Completing a task updates both counts. View all opens the calendar."),
   },
   {

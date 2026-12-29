@@ -228,6 +228,8 @@ Downloadable plugins depend on the public SDK and their own dependencies. Keep i
 
 The repository build and website share [manifest checks](../scripts/plugin-manifest.mjs). Reserve `core` and `ai-chat` for Beam. Use unique command IDs and preference keys. Aliases start with a letter and contain up to 32 ASCII letters, digits, underscores or hyphens. Enabled plugins reserve their group prefix or enabled command aliases, plus aliases for enabled search items. Disabling an item keeps its saved alias available for editing. Beam blocks installs, updates, resets and reactivation that would produce an active conflict. For a plugin copied directly into the plugins folder, Beam disables the conflicting plugin so its alias can be edited.
 
+Beam 0.2.9 adds native capture commands. The host handles display selection, recording, preview, clipboard and saving. The worker never receives captured pixels or a destination path.
+
 With `screen:capture`, set `acceptsArgument: false` and declare `capture` on a command without a panel. Supported modes are `bar`, `display`, `area`, `gif-display` and `gif-area`. An optional top-level `captureSettings` object selects the toolbar actions and binds plugin preferences. Omit it for all four actions, preview, balanced quality, a 30-second limit and a visible GIF pointer.
 
 ```json
