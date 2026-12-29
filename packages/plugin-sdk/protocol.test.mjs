@@ -53,6 +53,18 @@ test("review metadata and its plain-text fallback show only changed fields", () 
 });
 
 const render = view => validMessage({ type: "render", view });
+
+test("leave confirmation requires an ordinary editable form and a distinct cancel action", () => {
+  const form = { kind: "form", title: "Edit", fields: [], dirty: true, submitLabel: "Save",
+    submitActionId: "save", actions: [{ id: "back", label: "Cancel" }], confirmLeave: {} };
+  assert.ok(render(form));
+  assert.ok(render({ ...form, confirmLeave: { cancelActionId: "back", parentDirty: true } }));
+  for (const confirmLeave of [{ cancelActionId: "save" }, { cancelActionId: "missing" }, { parentDirty: 1 }]) {
+    assert.equal(render({ ...form, confirmLeave }), false);
+  }
+  assert.equal(render({ ...form, sensitiveSession: true }), false);
+  assert.equal(render({ ...form, dirty: undefined }), false);
+});
 test("image previews and thumbnails only admit bounded inline stills", () => {
   const thumbnail = { name: "test.png", thumbnail: "data:image/png;base64,AAAA", width: 10, height: 10 };
   const image = { ...thumbnail, dataUrl: "data:image/jpeg;base64,AQ==" };

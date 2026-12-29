@@ -91,7 +91,7 @@
 }
 .ext-form[data-layout="composer"][data-checklist] .ext-field[data-body] .ext-textarea {
   flex: 1 0 auto;
-  min-height: 7.75em;
+  min-height: 10lh;
   max-height: max(12.4em, 50vh);
 }
 

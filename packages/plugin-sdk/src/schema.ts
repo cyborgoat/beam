@@ -478,6 +478,8 @@ export interface FormView extends ViewLayout {
   /** Enable local image rendering and user-initiated insertion in a Markdown document. */
   markdownImages?: MarkdownImages;
   dirty?: boolean;
+  /** Ask to save before leaving a launcher form. On success navigate away from this form. */
+  confirmLeave?: { cancelActionId?: string; parentDirty?: boolean };
   notice?: string;
   toolbar?: ActionItem[];
   kind: "form";

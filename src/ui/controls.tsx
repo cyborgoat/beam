@@ -95,7 +95,7 @@ export function Alert({ children }: { children: ReactNode }) {
   return <div data-slot="alert" className="ui-alert" role="alert">{children}</div>;
 }
 
-export function ConfirmDialog({ neutral, confirmDisabled, title, description, confirmLabel, cancelLabel, busy, error, children, initialFocus, returnFocus, onCancel, onConfirm }: {
+export function ConfirmDialog({ onDiscard, neutral, confirmDisabled, title, description, confirmLabel, cancelLabel, busy, error, children, initialFocus, returnFocus, onCancel, onConfirm }: {
   title: string;
   description: string;
   confirmLabel: string;
@@ -109,6 +109,7 @@ export function ConfirmDialog({ neutral, confirmDisabled, title, description, co
   returnFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
   onCancel: () => void;
   onConfirm: () => void;
+  onDiscard?: () => void;
 }) {
   const confirm = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -136,6 +137,7 @@ export function ConfirmDialog({ neutral, confirmDisabled, title, description, co
           {children}
           {error && <Alert>{error}</Alert>}
           <div data-slot="alert-dialog-footer" className="ui-dialog-footer">
+            {onDiscard && <Button variant="destructive" disabled={busy} onClick={onDiscard}>{t("Discard")}</Button>}
             <AlertDialog.Close ref={cancel} render={<Button disabled={busy} />}>{cancelLabel ?? t("Cancel")}</AlertDialog.Close>
             <Button ref={confirm} variant={neutral ? "default" : "destructive"} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
           </div>

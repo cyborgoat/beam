@@ -21,6 +21,8 @@ Import `definePlugin`, `defineCommand` and view types from `@x21labs/beam-plugin
 
 Use [registered commands](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#register-saved-commands) and `storage` for saved entries with aliases, arguments and Favorites. Request `search:live` only to compute results as the user types.
 
+For launcher forms, set `dirty` and `confirmLeave: {}` to offer Save, Discard and Cancel before leaving. Validate the normal `form_submit` event and change screens only after a successful save.
+
 Use `defineWidget` to offer opt-in [desktop cards](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#desktop-widgets) backed by one plugin storage record. Register the card at module scope alongside your commands.
 
 For AI tools that propose changes, use `toolReview` and `reviewField` to provide a structured local preview and a readable text fallback. See [Presenting a proposed change](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#presenting-a-proposed-change).

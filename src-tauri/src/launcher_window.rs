@@ -39,6 +39,7 @@ struct VerticalAnchor {
 
 pub(crate) struct NativeState {
     launcher_keep_visible: AtomicBool,
+    confirm_hide: AtomicBool,
     picking_dialog: AtomicBool,
     pending_initial_show: AtomicBool,
     anchor_y: Mutex<Option<VerticalAnchor>>,
@@ -48,6 +49,7 @@ impl NativeState {
     pub(crate) fn new(show_on_launch: bool) -> Self {
         Self {
             launcher_keep_visible: AtomicBool::new(false),
+            confirm_hide: AtomicBool::new(false),
             picking_dialog: AtomicBool::new(false),
             pending_initial_show: AtomicBool::new(show_on_launch),
             anchor_y: Mutex::new(None),
@@ -182,11 +184,35 @@ pub(crate) fn hide_window(window: WebviewWindow) -> Result<(), String> {
     if !window.is_visible().map_err(error_message)? {
         return Ok(());
     }
+    // Blur, the global shortcut and the close button must all wait for the editor.
+    if window.label() == "main"
+        && window
+            .state::<NativeState>()
+            .confirm_hide
+            .load(Ordering::Acquire)
+    {
+        return window
+            .emit_to("main", "launcher://hide-requested", ())
+            .map_err(error_message);
+    }
     window.hide().map_err(error_message)?;
     if window.label() == "main" {
         window.state::<NativeState>().reset_anchor_y();
         let _ = window.emit("launcher://hidden", ());
     }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn set_launcher_leave_guard(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the launcher can guard its own edits.".into());
+    }
+    window
+        .state::<NativeState>()
+        .confirm_hide
+        .store(enabled, Ordering::Release);
     Ok(())
 }
 

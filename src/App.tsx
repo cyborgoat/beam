@@ -102,7 +102,7 @@ export function App({
   const resultsListRef = useRef<HTMLUListElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionPending = useRef(false);
-  const guardHandoff = useRef<((open: () => void) => void) | null>(null);
+  const guardHandoff = useRef<((open: () => void, hiding?: boolean) => void) | null>(null);
   const [pendingOpen] = useState(() => new PendingOpen<Search>());
   const readySignaled = useRef(false);
   const input = useRef<HTMLInputElement>(null);
@@ -219,6 +219,15 @@ export function App({
       if (active) update();
       return stop;
     }).catch(reportError);
+    const onHideRequest = listen("launcher://hide-requested", () => {
+      if (!active) return;
+      const hide = () => {
+        setViewStack([]);
+        void commands.setLauncherLeaveGuard(false).then(() => commands.hideWindow()).catch(reportError);
+      };
+      if (guardHandoff.current) guardHandoff.current(hide, true);
+      else hide();
+    }).catch(reportError);
     const onHide = listen("launcher://hidden", () => {
       if (!active) return;
       reset.hide();
@@ -246,6 +255,7 @@ export function App({
       void onPluginOpen.then((stop) => stop?.(), reportError);
       void onPlugins.then((stop) => stop?.(), reportError);
       void onIndex.then((stop) => stop?.(), reportError);
+      void onHideRequest.then((stop) => stop?.(), reportError);
       void onHide.then((stop) => stop?.(), reportError);
       void onSummon.then((stop) => stop?.(), reportError);
     };

@@ -257,6 +257,8 @@ A tap on a list row selects it. Double-click runs its optional `openAction` and 
 
 Use `FormView.statusBadge` for a short, persistent state beside the form title. Supply a `label` and optional `icon` and semantic `color`, for example `{ label: "Ready", icon: "circle-check", color: "green" }`. Keep the label meaningful without color.
 
+Set `confirmLeave: {}` and a boolean `dirty` on a launcher form to offer Save, Discard and Cancel when leaving or hiding. Give each screen a distinct `navigationKey`. Save sends the normal `form_submit` event. Stay on the same screen with errors on failure and navigate away only after a successful save. Set `confirmLeave.cancelActionId` to route an explicit cancel action through this prompt. Handle `pop` to discard. Set `confirmLeave.parentDirty` on a nested form that covers an edited parent. Sensitive forms, tabs and forms with recovery use their own flows.
+
 A launcher `FormView` can promote up to two entries from `actions` using `footerActionIds`. The first button shows its label and shortcut. The second requires an icon and shows its label on hover. Each ID must reference one distinct action other than `submitActionId`. Both dispatch an `action` event and honor confirmation. Masked fields are sent on submission and, for opted-in private drafts, on suspension.
 
 To give the footer action ⌘Enter or Ctrl+Enter while editing, assign it `shortcuts.submit` and bind the primary submit action to `shortcuts.save`. Forms without that footer binding keep the usual submit shortcut.

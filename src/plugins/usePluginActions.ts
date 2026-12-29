@@ -81,7 +81,7 @@ export function usePluginActions({ view, target, detached, sessionRef, contentRe
     if (!view) return;
     beforeAction();
     const entry = batch?.find(candidate => candidate.action === action) ?? { action, itemId };
-    if (action.confirmation) {
+    if (action.confirmation || (view.kind === "form" && view.dirty && view.confirmLeave?.cancelActionId === action.id)) {
       confirm(entry);
       return;
     }

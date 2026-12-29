@@ -24,6 +24,7 @@ The [Tauri entry point](../src-tauri/src/lib.rs) registers commands and wires up
 | Shortcut, Open Beam, second instance or Dock/Finder reopen | Emit `launcher://summoned`. Target the focused display, falling back to the pointer. On Windows skip desktop hosts because the shell spans monitors. |
 | Resize | React measures content. Resize once with the search bar fixed in place. |
 | Blur | Recheck focus and `set_launcher_keep_visible` before hiding. The launcher stores pinned plugin IDs locally. Native and WebView pickers suppress dismissal. |
+| `launcher://hide-requested` | While a launcher form guards unsaved edits, defer native hide, close and unpinned focus loss until the user decides. The launcher releases the guard before completing an approved hide. |
 | `launcher://hidden` | Clear search and unmount private inputs. Private sessions lock immediately unless the current view explicitly supports a 60-second return. After 10 seconds hidden, unmount the launcher’s plugin stack. Check the deadline on summon and targeted opens in case sleep delayed the timer. |
 | Settings | Stay open on blur and own the folder picker. Switch to regular macOS activation or clear Windows `skipTaskbar`. Restore tray-only presence after the last Settings or plugin window closes. |
 

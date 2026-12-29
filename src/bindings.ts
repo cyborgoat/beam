@@ -115,6 +115,7 @@ export const commands = {
 	reminderAction: (id: number, action: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reminder_action", { id, action }, options),
 	hideWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_window", undefined, options),
 	setLauncherKeepVisible: (keepVisible: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_launcher_keep_visible", { keepVisible }, options),
+	setLauncherLeaveGuard: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_launcher_leave_guard", { enabled }, options),
 	resizeLauncher: (height: number, sideChat: boolean, sideWidth: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_launcher", { height, sideChat, sideWidth }, options),
 	launcherReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_ready", undefined, options),
 };

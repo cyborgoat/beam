@@ -284,6 +284,7 @@ pub fn run() {
             plugins::dynamic::reminders::reminder_action,
             launcher_window::hide_window,
             launcher_window::set_launcher_keep_visible,
+            launcher_window::set_launcher_leave_guard,
             launcher_window::resize_launcher,
             launcher_window::launcher_ready
         ]);

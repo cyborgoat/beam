@@ -14,6 +14,7 @@ import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutE
 import type { LauncherLock } from "../useLauncherLock";
 import { PendingOpen } from "../launcherActivation";
 import { useWidgetActions } from "../widgets/useWidgetActions";
+import { useFormLeave } from "./useFormLeave";
 import { usePluginActions } from "./usePluginActions";
 import { usePluginFilter } from "./usePluginFilter";
 import { usePluginFocus } from "./usePluginFocus";
@@ -54,7 +55,7 @@ const CalendarBody = lazy(() => import("./views/CalendarView"));
 type Props = {
   onSideChat?: (open: boolean) => void;
   editorChat?: EditorChat;
-  guardHandoff?: React.Ref<(open: () => void) => void>;
+  guardHandoff?: React.Ref<(open: () => void, hiding?: boolean) => void>;
   tab?: EditorTab;
   active?: boolean;
   target: ActivePluginTarget;
@@ -121,8 +122,13 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       anchor: first?.dataset.listId, offset: (first?.getBoundingClientRect().top ?? top) - top,
     };
   }, [tab]);
+  const saving = useRef<{ popped: boolean } | null>(null);
+  function popSession() {
+    if (saving.current) saving.current.popped = true;
+    else onPop();
+  }
   const { sessionRef, view: currentView, windowView, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
-    usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden, onDataChange, contentRef);
+    usePluginSession(target, revision, popSession, showToast, tab, onLock, hidden, onDataChange, contentRef);
   const [inlineFallback, setInlineFallback] = useState(false);
   const openInWindow = !!windowView;
   useLayoutEffect(() => {
@@ -130,8 +136,10 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   }, [openInWindow]);
   const view = inlineFallback && windowView ? windowView : currentView;
 
+  const editor = guardHandoff && !tab && !target.privateWindow && view?.kind === "form" && view.confirmLeave ? view : undefined;
+  const leave = useFormLeave(editor, sessionRef, contentRef, acknowledgedEvent, generation, saving, onPop, setError);
   const formDirty = useCallback(() => view?.kind === "form" &&
-    (view.dirty || !!contentRef.current?.querySelector(".ext-form[data-edited]")), [view]);
+    (leave.dirty || view.dirty || !!contentRef.current?.querySelector(".ext-form[data-edited]")), [view, leave.dirty]);
 
   function hasUnsavedWork(transferred = false) {
     return sideBusy || (!transferred && sidePanel.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")) ||
@@ -174,8 +182,14 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     else if (tab && view && bundle && sessionRef.current) tab.onReady(sessionRef.current, view, bundle);
   }, [tab, stopped, error, view, bundle, sessionRef]);
   // An Open card in another window can replace the mounted launcher worker.
-  useImperativeHandle(guardHandoff, () => (open) => {
-    if (moving) return;
+  useImperativeHandle(guardHandoff, () => (open, hiding) => {
+    if (moving || leave.busy || (hiding && leave.pending)) return;
+    if (leave.guard) {
+      setActionMenu(null);
+      setConfirmation(null);
+      leave.handoff(open);
+      return;
+    }
     if (!hasUnsavedWork()) return open();
     setConfirmation(null);
     setPendingHandoff(() => open);
@@ -219,7 +233,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     if (pendingConfirmation?.leaving && !formDirty()) setConfirmation(null);
   }, [pendingConfirmation, formDirty]);
 
-  const overlay = pendingConfirmation || pendingHandoff ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
+  const overlay = pendingConfirmation || pendingHandoff || leave.pending ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
   const { searchInputRef, firstFormInputRef, focusTarget, restoreWidgetFocus } = usePluginFocus({
     view, tab, active, moving, summonTick, hasPairedControls: !!paired, overlay, filter, lastField, contentRef,
   });
@@ -409,7 +423,11 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     pendingOpen.cancel();
     closeActions();
   }, [pendingOpen, closeActions]);
-  const confirmAction = useCallback((entry: ViewAction) => setConfirmation({ ...entry, generation }), [generation]);
+  const confirmAction = useCallback((entry: ViewAction) => {
+    if (entry.action.id === editor?.confirmLeave?.cancelActionId && leave.dirty) {
+      leave.setPending({ discard: () => sessionRef.current?.dispatch({ type: "pop" }) });
+    } else setConfirmation({ ...entry, generation });
+  }, [generation, editor, leave.dirty, leave.setPending, sessionRef]);
   const actions = usePluginActions({
     view, target, detached: !!tab || !!target.privateWindow, sessionRef, contentRef, searchInputRef, batch, selectedItem, setError,
     clearSelection, trackListChange, beforeAction, confirm: confirmAction,
@@ -496,6 +514,10 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       case "clear": changeSearch(""); searchInputRef.current?.focus(); return;
       case "stay": return;
       case "confirm":
+        if (editor) {
+          leave.setPending({ discard: () => navigateBack(true) });
+          return;
+        }
         setConfirmation({ generation, leaving: true, action: {
           id: "discard", label: t("Discard changes"), style: "destructive", confirmation: {
             title: t("Discard changes?"), description: t("Your unsaved edits will be lost."), confirmLabel: t("Discard"),
@@ -768,7 +790,9 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             onFieldChange={(fieldId, value) => {
               // Protect the tab before a slow worker acknowledges the first edit.
               tab?.keep?.();
-              return sessionRef.current?.dispatch({ type: "form_change", fieldId, value });
+              const id = sessionRef.current?.dispatch({ type: "form_change", fieldId, value });
+              if (editor && id !== undefined) leave.setLastEdit(id);
+              return id;
             }}
             onAction={dispatchAction}
             onSubmit={() => { if (activePrimaryAction) dispatchAction(activePrimaryAction.action); }}
@@ -876,6 +900,13 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             triggerRef={actionsTriggerRef}
             onClose={closeActions}
           />
+        )}
+        {leave.pending && editor && (
+          <ConfirmDialog title={editor.title} description={t("Save your changes before closing?")}
+            confirmLabel={t("Save")} neutral busy={leave.busy} returnFocus={focusTarget}
+            onCancel={() => leave.setPending(undefined)}
+            onDiscard={() => void leave.decide(false)}
+            onConfirm={() => void leave.decide(true)} />
         )}
         {pendingHandoff && (
           <ConfirmDialog title={chat ? t("Leave Beam AI?") : t("Discard changes?")}

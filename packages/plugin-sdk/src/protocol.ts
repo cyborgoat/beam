@@ -429,6 +429,10 @@ function view(v: unknown): boolean {
       return (
         text(v.title) &&
         optional(v.dirty, b => typeof b === "boolean") &&
+        optional(v.confirmLeave, c => object(c) && !v.sensitiveSession && !v.recovery && !v.tab &&
+          typeof v.dirty === "boolean" && optional(c.parentDirty, b => typeof b === "boolean") &&
+          optional(c.cancelActionId, id => text(id) && id !== v.submitActionId &&
+            Array.isArray(v.actions) && v.actions.some(a => a.id === id))) &&
         optional(v.editor, b => typeof b === "boolean") &&
         optional(v.layout, validLayout) &&
         optional(v.markdownDocument, flag => typeof flag === "boolean" && (!flag || v.layout === "document")) &&

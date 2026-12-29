@@ -102,6 +102,7 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
       confirmLabel={t("Discard")} onCancel={() => setDiscard(false)}
       onConfirm={() => { setDiscard(false); goBack(true); }} />}
     {error && <Alert>{error}</Alert>}
+    {view?.status?.kind === "error" && <Alert>{view.status.message}</Alert>}
     {view && (view.kind !== "list" || view.title !== view.sections[0]?.title) && <h2 className="preferences-section-label">{view.title}</h2>}
     {view?.kind === "form" ? <div className="preference-card">
       <FormBody view={view} acknowledgedEvent={ack} firstInputRef={first}

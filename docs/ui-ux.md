@@ -131,7 +131,7 @@ Use [Base UI Menu](https://base-ui.com/react/components/menu) for menu semantics
 
 ## Plugins
 
-Escape and Back dismiss one layer per press. Close overlays, clear a multi-selection, then clear any plugin search before leaving a screen. Confirm before leaving an edited form. At the root, the launcher restores search focus, embedded Settings returns to the plugin row and a standalone editor keeps its tab open. In a list, use ↑ and ↓ to select and Enter to run the primary action. Grid navigation wraps within the same column.
+Escape and Back dismiss one layer per press. Close overlays, clear a multi-selection, then clear any plugin search before leaving a screen. Confirm before leaving an edited form. Launcher forms that opt into save confirmation offer **Save**, **Discard** and **Cancel** before Back, Esc, a targeted open or a hide. Keep invalid edits visible with the error. Handle nested edits one at a time. At the root, the launcher restores search focus, embedded Settings returns to the plugin row and a standalone editor keeps its tab open. In a list, use ↑ and ↓ to select and Enter to run the primary action. Grid navigation wraps within the same column.
 
 ### Window and focus
 

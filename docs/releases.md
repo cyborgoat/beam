@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.7` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.8` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.7` to the source repository (`x21labs/beam`)
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.7`, the tag is `v0.2.7`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.8`, the tag is `v0.2.8`.
 
 ```sh
-git tag -a v0.2.7 -m "Beam v0.2.7"
-git push upstream v0.2.7
+git tag -a v0.2.8 -m "Beam v0.2.8"
+git push upstream v0.2.8
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -48,6 +48,14 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 For a breaking SDK change, verify consumers against the built SDK before releasing. In a separate plugin checkout run `pnpm verify:candidate <path-to-sdk-dist>`. After npm publication, sync the plugin pins and lockfiles, compare archives with the last compatible plugin commit and verify the published SDK. The website waits for a catalog build with the workspace API before deploying the new manifest format.
 
 ## Release notes
+
+### Beam 0.2.8
+
+- When you leave a supported launcher form, choose **Save**, **Discard** or **Cancel**. Beam also asks before hiding the launcher or opening another item. If a required field is missing, the editor stays open with the error.
+- Long notes and code have more space in launcher forms. Older password generator fields work again.
+- Supported desktop widgets remember their own filters and sort order. Opening the full view carries those choices into the launcher.
+- Private editors can move to a separate window without another unlock. For commands that support a 60-second return, open the command explicitly to resume. The normal launcher shortcut opens search.
+- **Plugin SDK 0.2.8** adds form leave confirmation, widget selection menus and private session transfers.
 
 ### Beam 0.2.7
 
