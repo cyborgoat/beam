@@ -508,6 +508,7 @@ pub(super) fn changed(app: &AppHandle, plugin: &str, key: &str) {
 
 #[derive(Serialize, Type)]
 pub struct WidgetInput {
+    pub selections: HashMap<String, Vec<String>>,
     pub plugin: String,
     pub name: String,
     pub icon: String,
@@ -519,6 +520,57 @@ pub struct WidgetInput {
     pub code: String,
     pub record: Option<String>,
     pub preferences: HashMap<String, String>,
+}
+
+fn selections(db: &Database, p: &Placement) -> Result<HashMap<String, Vec<String>>, String> {
+    use rusqlite::OptionalExtension;
+    let raw: Option<String> =
+        db.0.query_row(
+            "SELECT selections FROM widget_selections WHERE plugin=?1 AND widget=?2",
+            params![p.plugin, p.widget],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error_message)?;
+    Ok(raw
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn widget_select(
+    window: WebviewWindow,
+    revision: u32,
+    selections: HashMap<String, Vec<String>>,
+) -> Result<(), String> {
+    let index = window.state::<Index>();
+    let db = index.db.lock().unwrap();
+    let p = placement(&window, &db)?;
+    let registry = window.state::<Registry>();
+    let config = registry.config.read().unwrap();
+    provider(&config, &p)
+        .filter(|(plugin, _)| plugin.fingerprint == revision)
+        .ok_or("Widget changed.")?;
+    save_selections(&db, &p, &selections)
+}
+
+fn save_selections(
+    db: &Database,
+    p: &Placement,
+    selections: &HashMap<String, Vec<String>>,
+) -> Result<(), String> {
+    let raw = serde_json::to_string(selections).map_err(error_message)?;
+    if selections.len() > 2 || raw.len() > 256 * 1024 {
+        return Err("Invalid widget selection.".into());
+    }
+    db.0.execute(
+        "INSERT INTO widget_selections(plugin,widget,selections) VALUES (?1,?2,?3)
+         ON CONFLICT(plugin,widget) DO UPDATE SET selections=excluded.selections",
+        params![p.plugin, p.widget, raw],
+    )
+    .map_err(error_message)?;
+    Ok(())
 }
 
 fn placement(window: &WebviewWindow, db: &Database) -> Result<Placement, String> {
@@ -569,6 +621,7 @@ fn read_input(window: &WebviewWindow) -> Result<WidgetInput, String> {
         })
         .collect();
     Ok(WidgetInput {
+        selections: selections(&db, &p)?,
         name: plugin.name().into(),
         icon: plugin.icon().into(),
         spec: spec.clone(),
@@ -667,7 +720,7 @@ pub fn widget_open(
         {
             return Err("Command unavailable.".into());
         }
-        json!({"pluginId":p.plugin,"commandId":command_id,"title":plugin.name(),"icon":plugin.icon(),"argument":argument})
+        json!({"pluginId":p.plugin,"commandId":command_id,"title":plugin.name(),"icon":plugin.icon(),"argument":argument,"widgetSelections": selections(&db, &p)?})
     };
     crate::show_launcher(app, false);
     app.emit_to("main", "beam://plugin-open", target)
@@ -700,6 +753,11 @@ mod tests {
             save_change(&db, first, Show, false).unwrap(),
             PlacementEffect::Enable
         );
+        let choices = HashMap::from([(
+            "scope".to_owned(),
+            vec!["alpha".to_owned(), "beta".to_owned()],
+        )]);
+        save_selections(&db, &card("one"), &choices).unwrap();
         // Clicking the header pin twice must leave the original card visible in place.
         for change in [Pin, Unpin] {
             assert_eq!(
@@ -726,6 +784,8 @@ mod tests {
         );
         let db = Database::open(&path).unwrap();
         let rows = saved(&db).unwrap();
+        assert_eq!(selections(&db, &rows[0]).unwrap(), choices);
+        assert!(selections(&db, &rows[1]).unwrap().is_empty());
         assert!(rows[0].hidden && rows[0].pinned && rows[0].small);
         assert_eq!(rows[0].x.zip(rows[0].y), Some((10, 20)));
         assert!(rows[1].pinned && !rows[1].hidden && !rows[1].small);
@@ -758,6 +818,7 @@ mod tests {
             PlacementEffect::Enable
         );
         save_change(&db, card("one"), Remove, false).unwrap();
+        assert!(selections(&db, &card("one")).unwrap().is_empty());
         assert_eq!(saved(&db).unwrap()[0].widget, "two");
         assert_eq!(
             save_change(&db, card("one"), ToggleVisibility, false).unwrap(),

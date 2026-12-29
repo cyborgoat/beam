@@ -26,6 +26,6 @@ export function runWidget(input: Input, signal: AbortSignal, request: number | s
       else fail();
     };
     worker.post({ type: "beam.widget", id: input.spec.id, rowId,
-      context: { page, record: input.record, preferences: input.preferences, size: input.small ? "small" : "medium" } });
+      context: { page, selections: input.selections, record: input.record, preferences: input.preferences, size: input.small ? "small" : "medium" } });
   });
 }

@@ -267,7 +267,7 @@ const activity = (v: unknown) => object(v) && (v.kind === "thinking"
     (v.state === "pending" || v.state === "unavailable" || v.state === "success" || v.state === "error"));
 const tool = (v: unknown) => object(v) && (v.kind === "action"
   ? validAction(v.action) && optional(v.disabled, b => typeof b === "boolean")
-  : (v.kind === "combobox" || v.kind === "tabs" || v.kind === "segmented") &&
+  : ((v.kind === "combobox" && optional(v.style, s => s === "sort")) || v.kind === "tabs" || v.kind === "segmented") &&
     text(v.id) && option(v) && array(v.options, option));
 
 function chatSessions(value: unknown): boolean {

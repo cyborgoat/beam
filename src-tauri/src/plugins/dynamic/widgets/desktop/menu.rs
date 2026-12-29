@@ -32,6 +32,44 @@ pub async fn widget_menu(window: WebviewWindow) -> Result<(), String> {
     .map_err(error_message)?
 }
 
+/// Only numeric indices travel through app-wide menu events. Plugin text
+/// cannot collide with window actions or identify another widget.
+#[tauri::command]
+#[specta::specta]
+pub async fn widget_choices(
+    window: WebviewWindow,
+    token: u32,
+    options: Vec<(String, bool)>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        {
+            let index = window.state::<Index>();
+            let db = index.db.lock().unwrap();
+            placement(&window, &db)?;
+        }
+        if options.is_empty() || options.len() > 1001 {
+            return Err("Invalid menu.".into());
+        }
+        let menu = MenuBuilder::new(&window).build().map_err(error_message)?;
+        for (i, (label, checked)) in options.into_iter().enumerate() {
+            let id = format!("{}/choice/{token}/{i}", window.label());
+            let item = CheckMenuItem::with_id(
+                &window,
+                id,
+                label.replace('&', "&&"),
+                true,
+                checked,
+                None::<&str>,
+            )
+            .map_err(error_message)?;
+            menu.append(&item).map_err(error_message)?;
+        }
+        window.popup_menu(&menu).map_err(error_message)
+    })
+    .await
+    .map_err(error_message)?
+}
+
 fn popup(window: &WebviewWindow, small: bool) -> tauri::Result<()> {
     let id = |action: &str| format!("{}/{action}", window.label());
     let check = |action: &str, text: &str, checked: bool| {

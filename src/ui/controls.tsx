@@ -51,10 +51,11 @@ export function Switch(props: Omit<SwitchPrimitive.Root.Props, "className" | "ch
   );
 }
 
-export function Select({ id, label, options, value, disabled, onChange, renderOption, optionDisabled }: {
+export function Select({ id, label, trigger, options, value, disabled, onChange, renderOption, optionDisabled }: {
   id?: string;
   label: string;
   options: string[];
+  trigger?: ReactNode;
   renderOption?: (value: string) => ReactNode;
   optionDisabled?: (value: string) => boolean;
   value: string;
@@ -64,8 +65,8 @@ export function Select({ id, label, options, value, disabled, onChange, renderOp
   return (
     <SelectPrimitive.Root value={value} items={options.map((option) => ({ label: option, value: option }))}
       disabled={disabled} onValueChange={(next) => { if (next !== null) onChange(next); }}>
-      <SelectPrimitive.Trigger id={id} data-slot="select-trigger" className="ui-select-trigger" aria-label={label}>
-        <SelectPrimitive.Value className="ui-select-value">{renderOption?.(value)}</SelectPrimitive.Value>
+      <SelectPrimitive.Trigger id={id} data-slot="select-trigger" className="ui-select-trigger" aria-label={label} title={trigger ? label : undefined}>
+        {trigger ?? <SelectPrimitive.Value className="ui-select-value">{renderOption?.(value)}</SelectPrimitive.Value>}
         <SelectPrimitive.Icon render={<ChevronDown size={14} aria-hidden="true" />} />
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>

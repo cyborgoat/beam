@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validCard } from "../src/widgets/contract.ts";
+import { choose, validCard } from "../src/widgets/contract.ts";
 
 test("desktop cards support bounded rows, text and progress and exclude sensitive forms", () => {
   const row = { id: "a", title: "Entry", complete: { label: "Check" }, open: { commandId: "open", label: "Open" } };
@@ -47,4 +47,20 @@ test("widget pages bound scrollable rows and reject unsupported actions", () => 
   assert.equal(validCard({ rows: [], hasMore: true }), false);
   assert.equal(validCard({ rows: [...rows, {id:"x", title:"Extra"}] }), false);
   assert.equal(validCard({ rows: [{ ...rows[0], remove: {label:"Delete", confirm:"Remove item?"} }] }), false);
+});
+
+test("widget menus validate selections and toggle filters independently of sort order", () => {
+  const options = ["a", "b"].map(value => ({ value, label: value.toUpperCase() }));
+  const filter = { kind: "filter", id: "scope", label: "Sources", allLabel: "All", options, selected: ["a"] };
+  const sort = { kind: "sort", id: "order", label: "Order", options, selected: ["b"] };
+  assert.ok(validCard({ text: "Empty", controls: [filter, sort] }));
+  assert.deepEqual(choose(filter, 2), ["a", "b"]);
+  assert.deepEqual(choose(filter, 1), []);
+  assert.deepEqual(choose(filter, 0), []);
+  assert.deepEqual(choose(sort, 0), ["a"]);
+  assert.equal(choose(sort, 2), undefined);
+  for (const controls of [[sort, sort], [{ ...filter, selected: ["x"] }], [{ ...sort, selected: [] }],
+      [{ ...filter, options: [options[0], options[0]] }], [{ ...filter, selected: ["a", "a"] }]]) {
+    assert.equal(validCard({ text: "Empty", controls }), false);
+  }
 });

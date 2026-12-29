@@ -227,6 +227,8 @@ pub fn run() {
             plugins::dynamic::widgets::widget_set_grouped,
             plugins::dynamic::widgets::widget_collapse,
             plugins::dynamic::widgets::widget_menu,
+            plugins::dynamic::widgets::widget_choices,
+            plugins::dynamic::widgets::widget_select,
             plugins::dynamic::widgets::widget_input,
             plugins::dynamic::widgets::widget_commit,
             plugins::dynamic::widgets::widget_open,

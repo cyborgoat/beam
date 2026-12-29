@@ -163,6 +163,7 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
                       type="button"
                       role={option.checked === undefined ? "menuitem" : "menuitemcheckbox"}
                       aria-checked={option.checked}
+                      title={option.label}
                       className={"ext-filter-option" + (active ? " is-active" : "")}
                       onMouseEnter={() => setFilterActiveIndex(idx)}
                       onClick={() => selectFilterOption(option)}

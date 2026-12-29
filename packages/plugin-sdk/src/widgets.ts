@@ -22,7 +22,16 @@ export interface WidgetRow {
   open?: WidgetLink;
   complete?: { label: string; confirm?: string };
 }
+export interface WidgetMenu {
+  id: string;
+  label: string;
+  options: { value: string; label: string }[];
+  /** An empty filter selects everything. Sort menus select exactly one option. */
+  selected: string[];
+}
+export type WidgetControl = (WidgetMenu & { kind: "filter"; allLabel: string }) | (WidgetMenu & { kind: "sort" });
 export interface WidgetView {
+  controls?: WidgetControl[];
   summary?: string;
   text?: string;
   /** Fraction from 0 to 1. */
@@ -35,6 +44,8 @@ export interface WidgetView {
   refreshAt?: number;
 }
 export interface WidgetContext {
+  /** Stored per card. Omitted on hosts without footer menus. */
+  selections?: Readonly<Record<string, string[]>>;
   record: string | null;
   preferences: Readonly<Record<string, string>>;
   size: "small" | "medium";

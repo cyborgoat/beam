@@ -95,6 +95,11 @@ impl Database {
                  x INTEGER, y INTEGER, hidden INTEGER NOT NULL DEFAULT 0,
                  pinned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(plugin, widget)
              );
+             CREATE TABLE IF NOT EXISTS widget_selections (
+                 plugin TEXT NOT NULL, widget TEXT NOT NULL, selections TEXT NOT NULL,
+                 FOREIGN KEY(plugin,widget) REFERENCES widget_placements(plugin,widget) ON DELETE CASCADE,
+                 PRIMARY KEY(plugin,widget)
+             );
              CREATE TABLE IF NOT EXISTS widget_groups (
                  id INTEGER PRIMARY KEY, vertical INTEGER NOT NULL, far_edge INTEGER NOT NULL,
                  x INTEGER NOT NULL, y INTEGER NOT NULL

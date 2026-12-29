@@ -661,6 +661,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             type="button"
             className={"ext-filter-trigger" + (activeFilter === mainFilter ? " is-open" : "")}
             aria-haspopup="menu"
+            title={mainFilter.label}
             aria-expanded={activeFilter === mainFilter}
             onClick={event => toggleFilter(mainFilter.id, event.currentTarget)}
           >

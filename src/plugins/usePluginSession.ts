@@ -14,6 +14,7 @@ export interface ActivePluginTarget {
   title: string;
   icon: string;
   argument: LaunchArgument;
+  widgetSelections?: Record<string, string[]>;
   /** Editable launcher text. Unlike a Beam AI command argument, this is never sent on mount. */
   initialPrompt?: string;
   sideContext?: (chatId: string) => SideContext;
@@ -23,7 +24,7 @@ export function usePluginSession(
   target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void,
   tab?: TabMount, onLock?: () => void, hidden = false, onDataChange?: PluginSessionCallbacks["onDataChange"],
 ) {
-  const { pluginId, commandId, argument, sideContext } = target;
+  const { pluginId, commandId, argument, sideContext, widgetSelections } = target;
   const sessionRef = useRef<PluginSession | null>(null);
   const onPopRef = useRef(onPop);
   onPopRef.current = onPop;
@@ -90,7 +91,7 @@ export function usePluginSession(
       },
       onToast,
       onPop: () => onPopRef.current(),
-    }, tab, sideContext);
+    }, tab, sideContext, false, widgetSelections);
     sessionRef.current = session;
     const listeners = pluginId === AI_CHAT_ID ? ["beam://agent-settings", "beam://plugins-changed"].map(event =>
       listen(event, () => {
@@ -111,11 +112,11 @@ export function usePluginSession(
       else session.terminate();
       sessionRef.current = null;
     };
-  }, [pluginId, commandId, argument, onToast, tab, sideContext, onDataChange]);
+  }, [pluginId, commandId, argument, widgetSelections, onToast, tab, sideContext, onDataChange]);
 
   useEffect(() => {
     void sessionRef.current?.refresh();
-  }, [pluginId, commandId, argument, revision, onToast, sideContext, tab, onDataChange]);
+  }, [pluginId, commandId, argument, widgetSelections, revision, onToast, sideContext, tab, onDataChange]);
 
   // A suspended WebView can miss notifications. Reconcile silently on resume
   // without treating an unchanged snapshot as an AI edit in the UI.

@@ -115,6 +115,10 @@
   color: var(--muted);
 }
 .ext-tools > * { flex-shrink: 0; }
+.ext-sort { margin-inline-start: auto; }
+.ext-sort .ui-select-trigger { background: transparent; border-color: transparent; color: var(--muted); }
+.ext-sort .ui-select-trigger:is(:hover, [aria-expanded=true]) { color: var(--text); background: var(--raised); }
+@media (max-width: 450px) { .ext-sort .ui-select-trigger span { display: none; } }
 .ext-status { max-height: 72px; overflow-wrap: anywhere; }
 .ext-status[role="alert"] { color: var(--error-text); }
 .ext-status progress { accent-color: var(--accent); }

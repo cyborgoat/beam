@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ActionItem, PluginEvent, ListControl, ListFilter, ViewStatus } from "@beam/plugin-sdk";
-import { ChevronDown, LoaderCircle } from "lucide-react";
+import { Select } from "../../ui/controls";
+import { ArrowUpDown, ChevronDown, LoaderCircle } from "lucide-react";
 import { Choices } from "../../ui/choices";
 import { resolveIconGlyph } from "../../PluginIcon";
 
@@ -34,6 +35,15 @@ export function ViewTools({ controls, run, onChange, activeFilter, toggleFilter 
           <small>{filter.label}</small>
           <strong>{selected?.label ?? filter.value}</strong><ChevronDown size={14} />
         </button>;
+      }
+      if (tool.kind === "combobox" && tool.style === "sort") {
+        const label = (value: string) => tool.options.find(o => o.value === value)?.label ?? value;
+        return <div className="ext-sort" key={tool.id}>
+          <Select label={tool.label + " · " + label(tool.value)} value={tool.value}
+            trigger={<><ArrowUpDown size={14} /><span>{tool.label}</span></>}
+            options={tool.options.map(o => o.value)} renderOption={label}
+            onChange={value => onChange(tool.id, value)} />
+        </div>;
       }
       if (tool.kind !== "action") return <Choices {...tool} key={tool.id}
         onChange={value => onChange(tool.id, value)} />;

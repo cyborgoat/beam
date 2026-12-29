@@ -542,7 +542,7 @@ interface ChoiceControl<Kind extends string> {
 
 export type ViewControl =
   | { kind: "action"; action: ActionItem; disabled?: boolean }
-  | ChoiceControl<"combobox">
+  | (ChoiceControl<"combobox"> & { style?: "sort" })
   | ChoiceControl<"tabs">
   | ChoiceControl<"segmented">;
 

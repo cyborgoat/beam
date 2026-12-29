@@ -1,8 +1,9 @@
 import { t } from "../i18n.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { ArrowUpRight, Check, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
-import type { WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
+import { ArrowUpDown, ArrowUpRight, Check, ChevronDown, Link2, Minimize2, Pin, Plus, RotateCw, Unlink } from "lucide-react";
+import { choose } from "./contract";
+import type { WidgetControl, WidgetView, WidgetLink, WidgetRow } from "@beam/plugin-sdk";
 import { commands, type WidgetInput_Serialize as Input } from "../bindings";
 import { PluginIcon } from "../PluginIcon";
 import { mac } from "../shortcuts";
@@ -48,7 +49,37 @@ export default function Widget() {
       reload();
     }, 60);
   }
-  const menuSelection = useEffectEvent((action: WidgetMenuAction) => void change(action));
+  const menu = useRef<{ token: number; generation: number; control: WidgetControl } | null>(null);
+  const sequence = useRef(0);
+  function showChoices(control: WidgetControl) {
+    const token = ++sequence.current;
+    menu.current = { token, generation: revision, control };
+    const selected = new Set(control.selected);
+    const options = control.options.map(({ label, value }): [string, boolean] => [label, selected.has(value)]);
+    if (control.kind === "filter") options.unshift([control.allLabel, !selected.size]);
+    void commands.widgetChoices(token, options).catch(() => setError("Couldn’t open widget menu"));
+  }
+  const menuSelection = useEffectEvent(async (action: WidgetMenuAction | `choice/${number}/${number}`) => {
+    if (!action.startsWith("choice/")) return change(action as WidgetMenuAction);
+    const [, token, index] = action.split("/");
+    const current = menu.current;
+    if (!current || current.token !== Number(token) || current.generation !== revision ||
+        card?.generation !== revision || !card.view?.controls || changing || completion.current) return;
+    menu.current = null;
+    const values = choose(current.control, Number(index));
+    if (!values) return;
+    const selections = Object.fromEntries(card.view.controls.flatMap(c =>
+      c.id === current.control.id ? [[c.id, values]] :
+      card.input.selections[c.id] ? [[c.id, c.selected]] : []));
+    setChanging(true);
+    try {
+      await commands.widgetSelect(card.input.revision, selections);
+      scrollTop.current = 0;
+      content.current?.scrollTo(0, 0);
+      reload();
+    } catch { setError("Couldn’t update widget"); }
+    finally { setChanging(false); }
+  });
 
   useEffect(() => {
     // A sleeping or occluded webview can miss a calendar boundary or display change.
@@ -292,10 +323,24 @@ export default function Widget() {
           {row.detail && <small data-urgent={row.urgent || undefined}>{row.detail}</small>}
         </div>)}
     </section>
-    {!pending && <footer inert={refreshing}>
+    {!pending && <footer inert={refreshing || changing} data-controls={!!view?.controls?.length || undefined}>
         {error ? <button role="alert" onClick={() => { setError(undefined); reload(); }}><RotateCw size={13}/>{t(error)}</button> : <>
-          {view?.primary && <button onClick={() => void open(view.primary!)}><Plus size={14}/>{view.primary.label}</button>}
-          {view?.secondary && <button onClick={() => void open(view.secondary!)}>{view.secondary.label}<ArrowUpRight size={13}/></button>}
+          {view?.controls?.map(control => {
+            const labels = control.options.filter(o => control.selected.includes(o.value)).map(o => o.label);
+            const caption = control.kind === "filter"
+              ? labels.length > 1 ? labels.length + " " + control.label : labels[0] ?? control.allLabel
+              : control.label;
+            const hint = labels.length ? control.label + " · " + labels.join(", ") : caption;
+            return <button key={control.id} className={"widget-" + control.kind}
+              aria-label={hint} title={hint} aria-haspopup="menu" disabled={!!saving}
+              onClick={() => showChoices(control)}>
+              {control.kind === "filter" ? <><span>{caption}</span><ChevronDown size={13}/></> : <ArrowUpDown size={15}/>}
+            </button>;
+          })}
+          {view?.primary && <button title={view.primary.label} aria-label={view.primary.label}
+            onClick={() => void open(view.primary!)}><Plus size={15}/>{!view.controls?.length && view.primary.label}</button>}
+          {view?.secondary && <button title={view.secondary.label} aria-label={view.secondary.label}
+            onClick={() => void open(view.secondary!)}>{!view.controls?.length && view.secondary.label}<ArrowUpRight size={15}/></button>}
         </>}
     </footer>}
   </main>;

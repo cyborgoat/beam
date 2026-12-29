@@ -46,7 +46,7 @@ const standardCapabilities = [
   "trackSelection", "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus",
   "timeFields", "choiceFields", "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",
   "batchActions", "navigation", "canGoBack", "http", "networkEndpoint", "chatActivity", "chatSessions",
-  "calendarRead", "managedImages",
+  "calendarRead", "managedImages", "sortControl",
 ];
 
 const pendingWrites = new Map<string, Set<Promise<unknown>>>();
@@ -100,6 +100,7 @@ export class PluginSession {
     private readonly tab?: TabMount,
     private readonly sideContext?: (chatId: string) => SideContext,
     private readonly settings = false,
+    private readonly widgetSelections?: Record<string, string[]>,
   ) {}
 
   async refresh(force = false): Promise<void> {
@@ -375,7 +376,12 @@ export class PluginSession {
         ],
         commandId: this.commandId,
         argument: typeof this.argument === "function" ? this.argument() : this.argument,
-        preferences: this.bundle ? workerPreferences(this.bundle) : {},
+        // An opening snapshot, never written to plugin settings. A reserved key
+        // also works with workers bundled against earlier v1 SDKs.
+        preferences: {
+          ...(this.bundle ? workerPreferences(this.bundle) : {}),
+          ...(this.widgetSelections && { "widget.selections": JSON.stringify(this.widgetSelections) }),
+        },
       });
       return;
     }

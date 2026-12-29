@@ -1,4 +1,4 @@
-import type { WidgetView } from "@beam/plugin-sdk";
+import type { WidgetControl, WidgetView } from "@beam/plugin-sdk";
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown, length: number): v is string => typeof v === "string" && !!v.trim() && v.length <= length;
@@ -8,9 +8,39 @@ const link = (v: unknown) => v === undefined || object(v) && only(v, ["label", "
 
 export const pageSize = 40;
 
+function validControls(value: unknown) {
+  if (!Array.isArray(value) || value.length > 2) return false;
+  const ids = new Set<string>();
+  return value.every(c => {
+    if (!object(c) || !only(c, ["kind", "label", "id", "options", "selected", "allLabel"]) ||
+        !text(c.id, 64) || ids.has(c.id) || !text(c.label, 64) ||
+        !Array.isArray(c.options) || c.options.length > 1000 || !Array.isArray(c.selected)) return false;
+    ids.add(c.id);
+    if (c.kind === "filter" ? !text(c.allLabel, 64) : c.kind !== "sort" || c.selected.length !== 1) return false;
+    const values = new Set<string>();
+    for (const o of c.options) {
+      if (!object(o) || !only(o, ["value", "label"]) || !text(o.value, 256) ||
+          values.has(o.value) || !text(o.label, 256)) return false;
+      values.add(o.value);
+    }
+    return c.selected.every(v => values.delete(v));
+  });
+}
+
+export function choose(control: WidgetControl, index: number) {
+  if (control.kind === "filter" && index === 0) return [];
+  const option = control.options[control.kind === "filter" ? index - 1 : index];
+  if (!option) return;
+  if (control.kind === "sort") return [option.value];
+  return control.selected.includes(option.value)
+    ? control.selected.filter(v => v !== option.value)
+    : [...control.selected, option.value];
+}
+
 export function validCard(view: unknown): view is WidgetView {
-  if (!object(view) || !only(view, ["summary", "text", "progress", "rows", "hasMore", "primary", "secondary", "refreshAt"]) ||
+  if (!object(view) || !only(view, ["summary", "text", "progress", "rows", "hasMore", "primary", "secondary", "refreshAt", "controls"]) ||
     !link(view.primary) || !link(view.secondary)) return false;
+  if (view.controls !== undefined && !validControls(view.controls)) return false;
   if (view.summary !== undefined && !text(view.summary, 64)) return false;
   if (view.text !== undefined && !text(view.text, 480)) return false;
   if (view.refreshAt !== undefined && !Number.isSafeInteger(view.refreshAt)) return false;

@@ -113,6 +113,7 @@
 .widget-item { position: relative; min-height: 0; flex: 0 0 34px; padding-inline: 6px; border-radius: 7px; transition: background-color 100ms, opacity 140ms; }
 .widget-item:is(:hover, :focus-within) { background-color: rgb(var(--ink-rgb) / 6%); }
 .desktop-widget[data-small] .widget-item { flex-basis: 31px; }
+.desktop-widget[data-small]:has(footer[data-controls]) .widget-item { flex-basis: calc(100% / 3); }
 .widget-item + .widget-item::before {
   content: "";
   position: absolute;
@@ -134,6 +135,16 @@
 .desktop-widget footer { justify-content: space-between; color: var(--muted); font-size: 12px; min-height: 23px; }
 .desktop-widget footer button { height: 23px; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .desktop-widget button:hover { color: var(--accent); }
+.desktop-widget footer[data-controls] { gap: 3px; margin-inline: -5px; justify-content: flex-end; }
+.desktop-widget footer[data-controls] button {
+  flex: none; justify-content: center; min-width: 26px; padding-inline: 5px; border-radius: 6px;
+}
+.desktop-widget footer[data-controls] .widget-filter { margin-right: auto; flex-shrink: 1; }
+.widget-filter span { overflow: hidden; text-overflow: ellipsis; }
+.widget-filter svg { flex: none; }
+.desktop-widget footer[data-controls] button:is(:hover, :focus-visible) {
+  color: var(--text); background: rgb(var(--ink-rgb) / 7%);
+}
 .widget-confirm { flex: 1; display: grid; align-content: center; gap: 14px; min-height: 0; }
 .widget-confirm > span { overflow-wrap: anywhere; overflow-y: auto; }
 .widget-confirm div { justify-content: end; gap: 14px; }

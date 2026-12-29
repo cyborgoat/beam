@@ -54,6 +54,12 @@ export const commands = {
 	widgetSetGrouped: (grouped: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("widget_set_grouped", { grouped }, options),
 	widgetCollapse: (collapse: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_collapse", { collapse }, options),
 	widgetMenu: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_menu", undefined, options),
+	/**
+	 *  Only numeric indices travel through app-wide menu events. Plugin text
+	 *  cannot collide with window actions or identify another widget.
+	 */
+	widgetChoices: (token: number, options: ([string, boolean])[], _options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_choices", { token, options }, _options),
+	widgetSelect: (revision: number, selections: { [key in string]: string[] }, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_select", { revision, selections }, options),
 	widgetInput: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetInput_Serialize>("widget_input", undefined, options),
 	widgetCommit: (revision: number, before: string | null, after: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_commit", { revision, before, after }, options),
 	widgetOpen: (revision: number, commandId: string, argument: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_open", { revision, commandId, argument }, options),
@@ -921,6 +927,7 @@ export type WidgetControl = {
 export type WidgetInput = WidgetInput_Serialize | WidgetInput_Deserialize;
 
 export type WidgetInput_Deserialize = {
+	selections: { [key in string]: string[] },
 	plugin: string,
 	name: string,
 	icon: string,
@@ -935,6 +942,7 @@ export type WidgetInput_Deserialize = {
 };
 
 export type WidgetInput_Serialize = {
+	selections: { [key in string]: string[] },
 	plugin: string,
 	name: string,
 	icon: string,

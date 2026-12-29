@@ -219,6 +219,12 @@
   text-align: left;
 }
 
+.ext-filter-list:has(.ext-filter-group-label ~ .ext-filter-group-label) {
+  gap: 0;
+  .ext-filter-option { min-height: 28px; }
+  .ext-filter-group-label { padding-top: 4px; }
+  .ext-filter-divider { flex: none; margin-block: 3px; }
+}
 .ext-filter-option.is-active { background: var(--selected); }
 .ext-filter-list:has([role="menuitemcheckbox"]) .ext-filter-option[role="menuitem"] { padding-inline-start: 30px; }
 
