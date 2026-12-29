@@ -420,7 +420,7 @@ export function liveTransport(
                     type: "tool-output-available",
                     dynamic: true,
                     toolCallId: call.id,
-                    output: { summary: refs.visible(summary), ...(sources?.length && { sources }), open: open && {
+                    output: { summary: refs.visible(summary), ...(results[i].changedData && { changedData: true }), ...(sources?.length && { sources }), open: open && {
                       ...open, argument: open.argument ? refs.visible(open.argument) : undefined,
                     } },
                   });

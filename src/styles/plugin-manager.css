@@ -67,8 +67,8 @@
   padding: 0;
 }
 .manager-summary:focus-visible { outline-offset: -2px; }
-.manager-summary .plugin-icon { width: 24px; height: 24px; border-radius: 7px; }
-.manager-summary strong { font-size: 13px; font-weight: 500; }
+.manager-summary .plugin-icon, .widget-group-trigger .plugin-icon { width: 24px; height: 24px; border-radius: 7px; }
+.manager-summary strong, .widget-group-trigger strong { font-size: 13px; font-weight: 500; }
 .manager-summary .ui-badge { font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 5px; }
 .manager-row small, .manager-summary strong {
   overflow: hidden;

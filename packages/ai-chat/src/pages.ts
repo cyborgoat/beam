@@ -1,7 +1,7 @@
 import type { ChatContext } from "@x21labs/beam-plugin-sdk";
 
 import type { PageSnapshot } from "./agent.ts";
-export type MessageContext = ChatContext & { pages?: PageSnapshot[] };
+export type MessageContext = ChatContext & { pages?: PageSnapshot[]; followedLink?: boolean };
 export type PageReader = (urls: string[], signal: AbortSignal, follow?: boolean) => Promise<PageSnapshot[]>;
 
 export function pageUrls(text: string) {

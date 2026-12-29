@@ -377,6 +377,9 @@ fn apply(db: &Database, id: i32, snooze: Option<i64>) -> rusqlite::Result<()> {
         "UPDATE plugin_reminders SET dismissed=?1,snooze_until=?2 WHERE id=?3 AND dismissed=0",
         params![snooze.is_none(), snooze, id],
     )?;
+    if let Some(worker) = SCHEDULER.get() {
+        worker.unpark();
+    }
     Ok(())
 }
 
@@ -473,12 +476,15 @@ fn present(window: &WebviewWindow, count: usize) -> tauri::Result<()> {
     Ok(())
 }
 
+static SCHEDULER: std::sync::OnceLock<thread::Thread> = std::sync::OnceLock::new();
+
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
+        let _ = SCHEDULER.set(thread::current());
         let mut previous = Vec::new();
         loop {
-            thread::sleep(Duration::from_secs(1));
+            thread::park_timeout(Duration::from_secs(1));
             let Ok(alerts) = pending(&app) else { continue };
             if alerts == previous && (alerts.is_empty() || app.get_webview_window(LABEL).is_some())
             {
@@ -504,6 +510,7 @@ pub fn start(app: &AppHandle) {
                             .skip_taskbar(true)
                             .focused(false)
                             .focusable(false)
+                            .accept_first_mouse(true)
                             .visible_on_all_workspaces(true)
                             .disable_drag_drop_handler()
                             .build()

@@ -1,6 +1,6 @@
 # Beam AI
 
-Choose **Beam AI** in the launcher or a supported plugin to start chatting inline. Select **↗ Open in Separate Window** in the top right to move the conversation and draft into a window with tabs. Both views share model profiles and chat history. Beam AI starts enabled. It contacts your model when you test a connection or send a message.
+Choose **Beam AI** in the launcher or a supported plugin to start chatting inline. Select **↗ Open in Separate Window** in the top right to move the conversation and draft into a window with a collapsible history sidebar. Both views share model profiles and chat history. Beam AI starts enabled. It contacts your model when you test a connection or send a message.
 
 ## Test a connection
 
@@ -21,7 +21,11 @@ For a redirect, enter the final Base URL. For 401 or 403, check your API key and
 3. Enter the exact **Model** identifier your server provides. Add the API key if the provider requires one, then choose **Save Profile**.
 4. Open Beam and type `ai Give me three ideas for a team lunch`. Press **Enter** to send it. Type follow-ups below the answer or select **↗ Open in Separate Window** to continue in a larger window.
 
-Use **New Chat** (pencil) or **Chat History** (clock) in the top bar of any chat. Open **…** for **Beam AI Settings** and, when chatting inline, **Open in Separate Window**. The Actions shortcut (⌘K or Ctrl+K by default) opens the same menu.
+Opening Beam AI in the launcher starts a fresh chat. Use **Chat History** (clock) to resume a saved conversation. The separate window shows the same history in its sidebar. Switch chats to return to a draft or check a running reply. Use the sidebar button to hide or show the list. On narrow windows the list opens over the chat.
+
+Beam opens or focuses that window when you send your third prompt, or on your next send after a tool successfully changes saved data, whichever comes first. The reply streams there. Reopening a conversation keeps its prompt count. Retry, Continue and following a page link do not add prompts. Lookups, declined changes and failed actions do not trigger an early move. Plugin side chats stay inline until you move them yourself.
+
+Use **New Chat** (pencil) in the top bar to start another conversation. Open **…** for **Beam AI Settings** and, when chatting inline, **Open in Separate Window**. The Actions shortcut (⌘K or Ctrl+K by default) opens the same menu.
 
 To review a question first, type it in Beam’s search bar and click the **Beam AI** button. You can also press **Tab** after completing or skipping the first-run tour. Beam AI opens inline with an editable draft. Press **Enter** to send it.
 
@@ -161,7 +165,7 @@ To collapse the panel, press **⌘J** on macOS or **Ctrl+J** on Windows, or clic
 
 Use **Undo** beneath the conversation to review and reverse supported changes from the latest applied batch. Supported operations include reversible plugin storage edits, pins and creating, editing or moving Markdown documents. Undoing document creation moves the file to Trash. Deletes and folder operations have no undo.
 
-Undo is available only in this chat session. Closing or transferring the chat, changing access or applying another batch can clear it. Beam checks for newer data and reports skipped changes. If a plugin stores several records together, editing any one of them can prevent undo for the whole group.
+Undo is available only in this chat session. Moving a live launcher conversation to its window carries Undo with it. Closing the chat, changing access or applying another batch can clear it. Beam checks for newer data and reports skipped changes. If a plugin stores several records together, editing any one of them can prevent undo for the whole group.
 
 ## What your provider receives
 
@@ -177,7 +181,7 @@ A provider may retain what you send. Later replies can quote shared content. Use
 
 ## Organize chat history
 
-Choose **Chat History** in the top bar. Beam moves conversations to **Archived** after three days without activity. Sending a message, opening the conversation to read it, or restoring it restarts that timer. Background tabs can be archived. Active conversations, pinned chats, unsent drafts and running replies are protected. Archiving keeps messages and attachments on this device.
+Open the window sidebar or choose **Chat History** in the launcher. Beam moves conversations to **Archived** after three days without activity. Sending a message, opening the conversation to read it, or restoring it restarts that timer. Inactive chats can be archived. Active conversations, pinned chats, unsent drafts and running replies are protected. Archiving keeps messages and attachments on this device.
 
 Choose **Pin** from a conversation’s menu to keep it at the top. Use **Settings → Beam AI → Auto-archive inactive chats** to choose Never, 3, 7, 14 or 30 days. The interval applies across profiles. Each profile has its own history.
 

@@ -20,8 +20,8 @@ export function SettingsOverview({ locale = "en" }: LanguageProps) {
       title: t("Widgets"),
       summary: t("Manage desktop widgets from all your plugins."),
       items: [
-        t("Show individual widgets and link them in rows or columns"),
-        t("Choose a size, reset the position or pin a widget above apps"),
+        t("Expand a plugin to see its widgets"),
+        t("Turn individual desktop widgets on or off"),
         t("Use Hide All and Show All to put widgets away temporarily"),
       ],
     },

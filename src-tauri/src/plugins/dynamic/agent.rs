@@ -36,6 +36,19 @@ struct Ticket {
 
 static PENDING: LazyLock<Mutex<HashMap<String, Ticket>>> = LazyLock::new(Default::default);
 
+// Only live undo capabilities travel with a successful launcher handoff.
+// Pending proposals stay bound to the webview that presented their review.
+pub(crate) fn transfer_chat_undo(tokens: &[String], destination: &str) {
+    let mut pending = PENDING.lock().unwrap();
+    for token in tokens {
+        if let Some(ticket) = pending.get_mut(token) {
+            if ticket.window == "main" && !matches!(ticket.change, Change::Proposal(_)) {
+                ticket.window = destination.to_owned();
+            }
+        }
+    }
+}
+
 pub(super) fn context(config: &Config) -> String {
     use sha2::{Digest, Sha256};
     let identity = (
@@ -87,7 +100,7 @@ fn source_id(db: &crate::db::Database, plugin: &DynamicPlugin) -> Result<String,
     ))
 }
 
-fn integration_key(id: &str) -> String {
+pub(super) fn integration_key(id: &str) -> String {
     format!("agent.integration.{id}")
 }
 
@@ -541,14 +554,15 @@ pub async fn agent_request(
                         } else {
                             &req.value
                         };
-                        let ticket = PENDING
-                            .lock()
-                            .unwrap()
-                            .remove(primary.as_str().ok_or(STALE)?)
-                            .ok_or(STALE)?;
-                        if ticket.window != label || ticket.target != target {
-                            return Err(STALE.into());
-                        }
+                        let ticket = {
+                            let mut pending = PENDING.lock().unwrap();
+                            let key = primary.as_str().ok_or(STALE)?;
+                            let ticket = pending.get(key).ok_or(STALE)?;
+                            if ticket.window != label || ticket.target != target {
+                                return Err(STALE.into());
+                            }
+                            pending.remove(key).unwrap()
+                        };
                         match (req.op.as_str(), ticket.change) {
                             ("cancel", _) => Value::Null,
                             ("undo", Change::LinkedUndo(effect, other)) => {

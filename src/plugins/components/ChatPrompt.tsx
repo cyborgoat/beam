@@ -192,6 +192,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
             }
           }
           recordUsage(mentions);
+          if (ai?.moveOnSend) return ai.moveOnSend();
           dispatch({ type: "chat_submit", value: text, ...(context && { context }) });
           setRange(undefined);
           edit({ text: "" });

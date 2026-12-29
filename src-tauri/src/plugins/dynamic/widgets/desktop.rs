@@ -100,16 +100,29 @@ pub(super) fn reconcile(
     if hidden {
         return Ok(());
     }
-    // Pinning a visible card changes its layer without moving or resizing it
-    // or touching the rest of the group. Recreate a missing window below.
+    // Change the whole layer without disturbing scroll positions or layout.
     if let Some((label, PlacementEffect::Layer)) = change {
-        if let Some(p) = placements.iter().find(|p| !p.hidden && p.label() == label) {
-            if let Some(window) = app.get_webview_window(label) {
+        let group = groups::read(&app.state::<Index>().db.lock().unwrap())
+            .map_err(error_message)?
+            .into_iter()
+            .find(|g| g.contains(label));
+        let mut missing = false;
+        for p in placements.iter().filter(|p| {
+            !p.hidden
+                && (p.label() == label || group.as_ref().is_some_and(|g| g.contains(&p.label())))
+        }) {
+            let id = p.label();
+            if let Some(window) = app.get_webview_window(&id) {
                 present(&window, p.pinned).map_err(error_message)?;
-                return window
-                    .emit_to(label, "beam://widget-pinned", p.pinned)
-                    .map_err(error_message);
+                window
+                    .emit_to(&id, "beam://widget-pinned", p.pinned)
+                    .map_err(error_message)?;
+            } else {
+                missing = true;
             }
+        }
+        if !missing {
+            return Ok(());
         }
     }
     for (slot, p) in placements.iter().enumerate().filter(|(_, p)| !p.hidden) {
@@ -151,7 +164,14 @@ pub(super) fn reconcile(
     }
     let result = groups::reflow(app, changed, pending.as_ref().map(|(w, _)| w.label()));
     if let Some((window, pinned)) = pending {
-        show(&window, pinned)?;
+        let current = saved(&app.state::<Index>().db.lock().unwrap()).map_err(error_message)?;
+        show(
+            &window,
+            current
+                .iter()
+                .find(|p| p.label() == window.label())
+                .map_or(pinned, |p| p.pinned),
+        )?;
     }
     result
 }
@@ -323,23 +343,9 @@ async fn gesture<T: Send + 'static>(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn widget_set_grouped(
-    window: WebviewWindow,
-    grouped: bool,
-    vertical: Option<bool>,
-) -> Result<bool, String> {
-    gesture(window, move |window, desk, card| {
-        let label = window.label();
-        // A drag from a different header may already have fulfilled the request.
-        if vertical.is_none() && desk.groups.iter().any(|g| g.contains(label)) == grouped {
-            return Ok(grouped);
-        }
-        if grouped {
-            snap::attach_nearest(window.app_handle(), desk, label, vertical)
-        } else {
-            desk.detach(window.app_handle(), label, card)?;
-            Ok(false)
-        }
+pub async fn widget_detach(window: WebviewWindow) -> Result<(), String> {
+    gesture(window, |window, desk, card| {
+        desk.detach(window.app_handle(), window.label(), card)
     })
     .await
 }

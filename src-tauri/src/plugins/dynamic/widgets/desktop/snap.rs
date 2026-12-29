@@ -161,14 +161,7 @@ pub(super) fn drag(
                 let join = if independent || oversized {
                     None
                 } else {
-                    nearest(
-                        &moving,
-                        &tiles,
-                        &peers,
-                        &desk.cards,
-                        dest,
-                        SnapMode::Drag(held),
-                    )
+                    nearest(&moving, &tiles, &peers, &desk.cards, dest, held)
                 };
                 if let Some(j) = join {
                     j.apply(&mut tiles);
@@ -219,36 +212,6 @@ pub(super) fn drag(
     commit_line(window.app_handle(), desk, moving, peers, last, held)
 }
 
-pub(super) fn attach_nearest(
-    app: &AppHandle,
-    desk: &Desktop,
-    label: &str,
-    vertical: Option<bool>,
-) -> Result<bool, String> {
-    let Some(card) = desk.cards.get(label) else {
-        return Ok(false);
-    };
-    if vertical.is_none() && desk.groups.iter().any(|g| g.contains(label)) {
-        return Ok(false);
-    }
-    let (moving, peers) = lines(desk, label, false);
-    let mut tiles = moving.tiles(&desk.cards, card.screen.scale);
-    let Some(join) = nearest(
-        &moving,
-        &tiles,
-        &peers,
-        &desk.cards,
-        card.screen,
-        vertical.map_or(SnapMode::Nearest, SnapMode::Axis),
-    ) else {
-        return Ok(false);
-    };
-    join.apply(&mut tiles);
-    desk.place(&tiles, card.screen.scale)?;
-    commit_line(app, desk, moving, peers, tiles, Some(join))?;
-    Ok(true)
-}
-
 fn commit_line(
     app: &AppHandle,
     desk: &Desktop,
@@ -265,8 +228,9 @@ fn commit_line(
             }
         }
     }
+    let stationary = join.map(|j| peers[j.peer].root.members()[0].to_owned());
     let groups = dropped(moving, peers, &tiles, &desk.cards, join);
-    desk.commit(app, &groups, &tiles)
+    desk.commit_join(app, &groups, &tiles, stationary.as_deref())
 }
 
 #[cfg(test)]
@@ -305,34 +269,15 @@ mod tests {
     }
 
     #[test]
-    fn enabling_joins_the_nearest_free_end_beyond_drag_range() {
-        let mut cards = Cards::from([
+    fn drag_outside_snap_range_keeps_cards_independent() {
+        let cards = Cards::from([
             ("a".into(), card(1158, 16, true)),
             ("b".into(), card(1100, 282, false)),
         ]);
-        let mut peers = vec![Group::single("a", cards["a"])];
-        for (id, y) in [("b", 202), ("c", 468)] {
-            let moving = Group::single(id, cards[id]);
-            let mut tiles = moving.tiles(&cards, 1.);
-            assert!(nearest(
-                &moving,
-                &tiles,
-                &peers,
-                &cards,
-                SCREEN,
-                SnapMode::Drag(None)
-            )
-            .is_none());
-            let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Nearest).unwrap();
-            join.apply(&mut tiles);
-            assert_eq!(tiles[0].1.point(), Point::new(1100, y));
-            peers = dropped(moving, peers, &tiles, &cards, Some(join));
-            cards.get_mut(id).unwrap().rect = tiles[0].1;
-            if id == "b" {
-                cards.insert("c".into(), card(1100, 548, false));
-            }
-        }
-        assert_eq!(peers[0].root.members(), ["a", "b", "c"]);
+        let peers = [Group::single("a", cards["a"])];
+        let moving = Group::single("b", cards["b"]);
+        let tiles = moving.tiles(&cards, SCREEN.scale);
+        assert!(nearest(&moving, &tiles, &peers, &cards, SCREEN, None).is_none());
     }
 
     #[test]
@@ -340,19 +285,19 @@ mod tests {
         let cards = Cards::from([
             ("far".into(), card(50, 100, true)),
             ("near".into(), card(1050, 100, true)),
-            ("free".into(), card(930, 540, false)),
+            ("free".into(), card(1050, 292, false)),
         ]);
         let moving = Group::single("free", cards["free"]);
         let tiles = moving.tiles(&cards, SCREEN.scale);
         for ids in [["far", "near"], ["near", "far"]] {
             let peers = ids.map(|id| Group::single(id, cards[id]));
-            let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Nearest).unwrap();
+            let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, None).unwrap();
             assert!(peers[join.peer].contains("near"));
         }
     }
 
     #[test]
-    fn enabling_stays_independent_without_room_on_the_same_display() {
+    fn drag_stays_independent_without_room_on_the_same_display() {
         let tight = Screen {
             area: Rect {
                 w: 400,
@@ -367,9 +312,9 @@ mod tests {
         let moving = Group::single("b", a);
         let tiles = moving.tiles(&cards, 1.);
         let peers = [Group::single("a", a)];
-        assert!(nearest(&moving, &tiles, &[], &cards, tight, SnapMode::Nearest).is_none());
-        assert!(nearest(&moving, &tiles, &peers, &cards, tight, SnapMode::Nearest).is_none());
-        assert!(nearest(&moving, &tiles, &peers, &cards, SCREEN, SnapMode::Nearest).is_none());
+        assert!(nearest(&moving, &tiles, &[], &cards, tight, None).is_none());
+        assert!(nearest(&moving, &tiles, &peers, &cards, tight, None).is_none());
+        assert!(nearest(&moving, &tiles, &peers, &cards, SCREEN, None).is_none());
     }
 
     #[test]
@@ -387,15 +332,7 @@ mod tests {
             let moving = Group::single("b", cards["b"]);
             let peers = vec![Group::single("a", cards["a"])];
             let mut tiles = moving.tiles(&cards, 1.);
-            let join = nearest(
-                &moving,
-                &tiles,
-                &peers,
-                &cards,
-                SCREEN,
-                SnapMode::Drag(None),
-            )
-            .unwrap();
+            let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, None).unwrap();
             assert_eq!((join.before, join.edge.vertical), (before, vertical));
             join.apply(&mut tiles);
             assert_eq!(tiles[0].1.point(), Point::new(x, y));
@@ -425,7 +362,7 @@ mod tests {
         let right = column(&["c", "d"], 324, 50);
         let mut tiles = right.tiles(&cards, 1.);
         let peers = [left.clone()];
-        let join = nearest(&right, &tiles, &peers, &cards, SCREEN, SnapMode::Drag(None)).unwrap();
+        let join = nearest(&right, &tiles, &peers, &cards, SCREEN, None).unwrap();
         assert!(!join.edge.vertical);
         join.apply(&mut tiles);
         let mut merged = left.joined(&right, &tiles, &cards, join);
@@ -443,34 +380,20 @@ mod tests {
         let single = Group::single("d", cards["d"]);
         let tiles = single.tiles(&cards, 1.);
         let peers = [stack.clone()];
-        let join = nearest(
-            &single,
-            &tiles,
-            &peers,
-            &cards,
-            SCREEN,
-            SnapMode::Axis(false),
-        )
-        .unwrap();
+        let join = nearest(&single, &tiles, &peers, &cards, SCREEN, None).unwrap();
         let mixed = stack.joined(&single, &tiles, &cards, join);
         assert_eq!(mixed.root.members(), ["a", "b", "d", "e"]);
         assert_eq!(mixed.tiles(&cards, 1.)[2].1, cards["d"].rect);
-        let vertical = nearest(
-            &single,
-            &tiles,
-            &peers,
-            &cards,
-            SCREEN,
-            SnapMode::Axis(true),
-        )
-        .unwrap();
+        let below = Group::single("d", card(50, 614, true));
+        let tiles = below.tiles(&cards, 1.);
+        let vertical = nearest(&below, &tiles, &peers, &cards, SCREEN, None).unwrap();
         assert!(vertical.edge.vertical);
     }
 
     #[test]
     fn relinking_below_collapsed_cards_ignores_a_taller_neighbor() {
         let mut cards = Cards::from([("side".into(), card(324, 50, true))]);
-        for (id, y) in [("a", 50), ("b", 96), ("c", 142), ("last", 236)] {
+        for (id, y) in [("a", 50), ("b", 96), ("c", 142), ("last", 196)] {
             let mut bar = card(50, y, true);
             bar.size = widget_size(true, true);
             bar.rect.h = bar.size.1 as i32;
@@ -487,15 +410,7 @@ mod tests {
         for _ in 0..2 {
             let moving = Group::single("last", cards["last"]);
             let mut tiles = moving.tiles(&cards, SCREEN.scale);
-            let join = nearest(
-                &moving,
-                &tiles,
-                &[peer.clone()],
-                &cards,
-                SCREEN,
-                SnapMode::Nearest,
-            )
-            .unwrap();
+            let join = nearest(&moving, &tiles, &[peer.clone()], &cards, SCREEN, None).unwrap();
             join.apply(&mut tiles);
             assert_eq!(tiles[0].1.point(), Point::new(50, 188));
             peer = peer.joined(&moving, &tiles, &cards, join);
@@ -585,15 +500,7 @@ mod tests {
         let peers = vec![column(&["a", "hidden", "b"], 100, 10)];
         let moving = column(&["c", "d"], 100, 382);
         let tiles = moving.tiles(&cards, 1.);
-        let join = nearest(
-            &moving,
-            &tiles,
-            &peers,
-            &cards,
-            SCREEN,
-            SnapMode::Drag(None),
-        )
-        .unwrap();
+        let join = nearest(&moving, &tiles, &peers, &cards, SCREEN, None).unwrap();
         let mut groups = dropped(moving, peers, &tiles, &cards, Some(join));
         assert_eq!(groups[0].root.members(), ["a", "hidden", "b", "c", "d"]);
         groups[0].anchor = Point::new(420, 30);
@@ -625,15 +532,7 @@ mod tests {
         if let Node::Line(ref mut edge, _) = row.root {
             edge.vertical = false;
         }
-        assert!(nearest(
-            &moving,
-            &tiles,
-            &[row],
-            &cards,
-            SCREEN,
-            SnapMode::Drag(None)
-        )
-        .is_none());
+        assert!(nearest(&moving, &tiles, &[row], &cards, SCREEN, None).is_none());
         let short = Screen {
             area: Rect {
                 h: 800,
@@ -644,28 +543,12 @@ mod tests {
         for c in cards.values_mut() {
             c.screen = short;
         }
-        assert!(nearest(
-            &moving,
-            &tiles,
-            &[peer.clone()],
-            &cards,
-            short,
-            SnapMode::Drag(None)
-        )
-        .is_none());
+        assert!(nearest(&moving, &tiles, &[peer.clone()], &cards, short, None).is_none());
         cards.insert("obstacle".into(), card(340, 700, true));
         for c in cards.values_mut() {
             c.screen = SCREEN;
         }
-        assert!(nearest(
-            &moving,
-            &tiles,
-            &[peer],
-            &cards,
-            SCREEN,
-            SnapMode::Drag(None)
-        )
-        .is_none());
+        assert!(nearest(&moving, &tiles, &[peer], &cards, SCREEN, None).is_none());
     }
 
     #[test]
@@ -704,7 +587,7 @@ mod tests {
                 &peers,
                 &cards,
                 screen,
-                SnapMode::Drag(held),
+                held,
             )
         };
         let held = at(-960, None);

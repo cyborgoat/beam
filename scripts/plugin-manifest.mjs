@@ -13,6 +13,8 @@ export function validateManifest(manifest, folder) {
   check(manifest?.apiVersion === 1, "apiVersion");
   check(manifest.tools === undefined || typeof manifest.tools === "boolean", "tools");
   check(slug(manifest.id) && !["core"].includes(manifest.id), "id");
+  if (manifest.previousId !== undefined) check(slug(manifest.previousId) &&
+    !["core", "ai-chat", manifest.id].includes(manifest.previousId), "previousId");
   check(label(manifest.name, 64), "name");
   for (const key of ["icon", "description"]) {
     check(manifest[key] === undefined || typeof manifest[key] === "string", key);

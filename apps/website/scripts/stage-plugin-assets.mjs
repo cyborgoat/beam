@@ -30,7 +30,7 @@ async function stage(staging, { plugins: source, revision }) {
   await mkdir(previewsOut);
   const plugins = [];
   for await (const { entry, bytes, files } of source) {
-    checkUpgrade(previous.get(entry.id), entry);
+    checkUpgrade(previous.get(entry.id) ?? previous.get(entry.previousId), entry);
     const download = new URL(entry.downloadUrl);
     if (dev) entry.downloadUrl = download.pathname + download.search;
     const destination = path.join(pluginsOut, entry.id);
@@ -45,6 +45,11 @@ async function stage(staging, { plugins: source, revision }) {
     }
     plugins.push(entry);
     console.log(entry.id, entry.version, entry.sha256);
+  }
+  const ids = new Set(plugins.map(p => p.id));
+  for (const { previousId } of plugins) if (previousId) {
+    if (ids.has(previousId)) throw Error("Conflicting plugin identity " + previousId);
+    ids.add(previousId);
   }
   const catalog = { updatedAt: new Date().toISOString(), revision, plugins };
   await writeFile(path.join(pluginsOut, "catalog.json"), JSON.stringify(catalog, null, 2));

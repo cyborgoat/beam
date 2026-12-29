@@ -77,3 +77,7 @@ Use `toolReview` and `reviewField` to [present a proposed change](plugin-develop
 ## Package and share
 
 Keep command IDs stable when adding aliases. Test a fresh install and an upgrade with existing preferences. Increase the manifest version before distributing a new archive. The [reference](plugin-developer-guide.md#publishing-previews-and-configuring-a-registry) explains how to add screenshots and command examples.
+
+## Renaming a package
+
+Keep the plugin ID stable for ordinary releases. For a coordinated ID change, set the optional manifest field `previousId` to the old ID, increase the version and publish only the new package. The official registry must agree with the archive. Beam migrates a compatible installation, including saved settings and folder access, during the upgrade. A local package requires confirmation before assuming another ID’s data. Custom registries cannot authorize that migration. Conflicting installations block the change.

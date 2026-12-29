@@ -42,7 +42,7 @@ Press **Option+Space** on macOS or **Alt+Space** on Windows to open Beam. Start 
 | Check a file before opening it | Press Shift+Space to preview a PDF, image, text file or source code. |
 | Start a terminal in a project | Select a folder, press Command+K on Mac or Ctrl+K on Windows and choose **Open in Terminal**. |
 | Open a plugin | Type its full name and press Enter on the **Plugin** result. Search by command title for a specific action. |
-| Add a [desktop widget](docs/plugins.md#desktop-widgets) | Use the switch under **Actions → Widgets** or in **Settings → Widgets**. Drag widgets beside or above each other to combine rows and stacks. Click the chain to detach or reconnect. Use **Collapse widget** to keep just the icon, plugin name and widget title in a slim bar. Right-click to resize or hide it. |
+| Add a [desktop widget](docs/plugins.md#desktop-widgets) | Use the switch under **Actions → Widgets** or in **Settings → Widgets**. Drag widgets beside or above each other to combine rows and stacks. Click the chain to detach a widget. Use the top-left pin to keep the group above other apps. Use **Collapse widget** to keep just the icon, plugin name and widget title in a slim bar. Right-click a desktop card to resize or remove it. |
 | Keep a command close at hand | Choose **Pin to Favorites** in Actions. Clear the search field to see it. |
 
 Use the [first-run tour](docs/quickstart.md#take-the-first-run-tour) to choose a language, turn off **Open at login** or add a search folder. Skip keeps your changes. To replay it, open **Settings → General → Help** and choose **Show** beside **Tutorial**.
@@ -62,7 +62,7 @@ Ask Beam AI to turn a webpage checklist into tomorrow’s tasks. In this [18-sec
   </a>
 </p>
 
-Connect an OpenAI-compatible model in **Settings → Beam AI**. Use [Test Connection](docs/ai-chat.md#test-a-connection) to send a short prompt and verify that the model replies. Your provider may charge for the test. Type `ai` followed by a question and press **Enter** to send it. To review first, type the question alone and press **Tab**. Choose **↗** to continue the chat in a separate window.
+Connect an OpenAI-compatible model in **Settings → Beam AI**. Use [Test Connection](docs/ai-chat.md#test-a-connection) to send a short prompt and verify that the model replies. Your provider may charge for the test. Type `ai` followed by a question and press **Enter** to send it. To review first, type the question alone and press **Tab**. Beam saves sent messages in the current profile’s **Chat History**. The third prompt or the next prompt after a tool saves a change opens the conversation in a separate window. Choose **↗** to move there sooner.
 
 [Attach images or text files](docs/ai-chat.md#attach-images-and-text-files) with the paperclip or drag them into chat. With a vision-capable model, you can also paste a screenshot and ask what an error means. Beam saves the attachments with the conversation and sends them to your model again on follow-ups.
 

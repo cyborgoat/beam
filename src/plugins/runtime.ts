@@ -2,7 +2,7 @@ import { t } from "../i18n.ts";
 import type { LaunchArgument } from "../launcherActivation";
 import { AI_CHAT_ID } from "../ai/access";
 import { mergeDocuments, watchChanges, type DataChange } from "../ai/dataChanges";
-import type { Broker, SideContext, ToolRun } from "../ai/broker";
+import type { Broker, Inverse, SideContext, ToolRun } from "../ai/broker";
 import { Channel } from "@tauri-apps/api/core";
 import { rpcTimeoutMs, viewError, validMessage, validateRpc, type RpcMethod } from "@beam/plugin-sdk";
 import type {
@@ -203,6 +203,10 @@ export class PluginSession {
     this.post({ type: "event", event, eventId });
     return eventId;
   }
+
+  undoBatch(chatId: string) { return this.broker?.undoBatch(chatId); }
+
+  restoreUndo(chatId: string, batch: Inverse[]) { this.broker?.restoreUndo(chatId, batch); }
 
   undoAction(chatId: string) {
     return this.broker?.undoAction(chatId, this.sideContext?.(chatId)?.excluded);

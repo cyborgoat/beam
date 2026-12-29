@@ -274,7 +274,7 @@ export function definePlugin(definition: PluginDefinition): void {
       .then(async () => {
         if (message.type === "checkpoint") {
           try {
-            const snapshot = message.exportState ? JSON.stringify(activeHandler?.exportState?.(activeState)) : undefined;
+            const snapshot = message.exportState ? JSON.stringify(await activeHandler?.exportState?.(activeState)) : undefined;
             if (message.exportState && snapshot === undefined) throw new Error("This editor cannot transfer its current state.");
             scope.postMessage({ type: "checkpoint", id: message.id, snapshot });
           } catch (error) {

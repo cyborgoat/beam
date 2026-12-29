@@ -68,6 +68,7 @@ export async function inspectArchive(bytes, folder) {
     bytes, files,
     entry: {
       id, name, description, icon, iconWebp, version, permissions, detailPath, sha256,
+      ...(spec.previousId && { previousId: spec.previousId }),
       downloadUrl: download.href,
       tools: spec.tools === true,
       widgets: (spec.widgets ?? []).map(({ title, description }) => ({ title, description })),

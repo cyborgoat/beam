@@ -85,12 +85,9 @@ fn popup(window: &WebviewWindow, small: bool) -> tauri::Result<()> {
         .item(&check("small", crate::i18n::tr("Small"), small)?)
         .item(&check("medium", crate::i18n::tr("Medium"), !small)?)
         .separator()
-        .text(id("horizontal"), crate::i18n::tr("Link Horizontally"))
-        .text(id("vertical"), crate::i18n::tr("Link Vertically"))
-        .separator()
-        .text(id("hide"), crate::i18n::tr("Hide Widget"))
-        .separator()
         .text(id("settings"), crate::i18n::tr("Edit Widgets…"))
+        .separator()
+        .text(id("remove"), crate::i18n::tr("Remove Widget"))
         .build()?;
     window.popup_menu(&menu)
 }
@@ -102,9 +99,12 @@ mod tests {
     #[test]
     fn menu_selection_is_scoped_to_the_exact_widget() {
         let label = "widget-fixture:one";
-        assert_eq!(action_for(label, "widget-fixture:one/hide"), Some("hide"));
-        assert_eq!(action_for(label, "widget-fixture:one-more/hide"), None);
-        assert_eq!(action_for(label, "widget-other:one/hide"), None);
+        assert_eq!(
+            action_for(label, "widget-fixture:one/remove"),
+            Some("remove")
+        );
+        assert_eq!(action_for(label, "widget-fixture:one-more/remove"), None);
+        assert_eq!(action_for(label, "widget-other:one/remove"), None);
         assert_eq!(action_for(label, "quit"), None);
     }
 }

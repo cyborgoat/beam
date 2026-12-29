@@ -51,7 +51,7 @@ export const commands = {
 	configureWidget: (plugin: string, widget: string, revision: number, change: WidgetChange, options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_widget", { plugin, widget, revision, change }, options),
 	widgetRestore: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_restore", undefined, options),
 	widgetDrag: (offsetX: number | null, offsetY: number | null, independent: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_drag", { offsetX, offsetY, independent }, options),
-	widgetSetGrouped: (grouped: boolean, vertical: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("widget_set_grouped", { grouped, vertical }, options),
+	widgetDetach: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_detach", undefined, options),
 	widgetCollapse: (collapse: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_collapse", { collapse }, options),
 	widgetMenu: (options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_menu", undefined, options),
 	/**
@@ -177,6 +177,7 @@ export type CatalogCommand_Serialize = {
 export type CatalogPlugin = CatalogPlugin_Serialize | CatalogPlugin_Deserialize;
 
 export type CatalogPlugin_Deserialize = {
+	previousId?: string | null,
 	id: string,
 	name: string,
 	version: string,
@@ -195,6 +196,7 @@ export type CatalogPlugin_Deserialize = {
 };
 
 export type CatalogPlugin_Serialize = {
+	previousId: string | null,
 	id: string,
 	name: string,
 	version: string,
@@ -925,7 +927,7 @@ export type UsageExample_Serialize = {
 	description: string,
 };
 
-export type WidgetChange = "show" | "hide" | "pin" | "unpin" | "small" | "medium" | "reset" | "remove" | "toggle_visibility" | "toggle_pin";
+export type WidgetChange = "show" | "hide" | "pin" | "unpin" | "small" | "medium" | "remove" | "toggle_visibility" | "toggle_pin";
 
 export type WidgetControl = {
 	id: string,
@@ -948,6 +950,7 @@ export type WidgetInput_Deserialize = {
 	small: boolean,
 	pinned: boolean,
 	grouped: boolean,
+	pin_owner: boolean,
 	code: string,
 	record?: string | null,
 	preferences: { [key in string]: string },
@@ -963,6 +966,7 @@ export type WidgetInput_Serialize = {
 	small: boolean,
 	pinned: boolean,
 	grouped: boolean,
+	pin_owner: boolean,
 	code: string,
 	record: string | null,
 	preferences: { [key in string]: string },

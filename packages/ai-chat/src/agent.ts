@@ -51,6 +51,7 @@ export class Run {
 }
 
 export interface Result {
+  changedData?: boolean;
   error?: string;
   summary: string;
   value?: unknown;

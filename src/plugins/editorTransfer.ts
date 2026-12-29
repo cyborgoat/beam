@@ -1,5 +1,6 @@
 import { t } from "../i18n.ts";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import type { Inverse } from "../ai/broker";
 import type { ChatDraft, Drafts } from "../ai/chatDraft";
 import type { ImageFile } from "./editorTabs";
 import type { PluginView, TabMetadata, WorkspaceFolderChange } from "@beam/plugin-sdk";
@@ -18,6 +19,8 @@ export interface EditorPosition {
 }
 
 export interface TransferPayload {
+  submit?: boolean;
+  undo?: Inverse[];
   draft?: { sessionId: string; content: ChatDraft };
   tab: TabMetadata;
   snapshot?: string;
@@ -80,7 +83,7 @@ export function useDetach(
   const busy = useRef(false);
   const lastField = useRef<Element | null>(null);
   const [moving, setMoving] = useState(false);
-  const detach = useCallback(async (automatic: boolean) => {
+  const detach = useCallback(async (automatic: boolean, submit = false) => {
     const source = session.current;
     if (!enabled || !source || !bundle || busy.current || !root.current) return;
     busy.current = true;
@@ -104,8 +107,12 @@ export function useDetach(
       }
       const { snapshot, tab } = await source.checkpoint(true);
       if (!tab || snapshot === undefined || source !== session.current) throw new Error(t("This editor has changed."));
+      const view = source.currentView;
+      if ((submit && !draft) || (draft && (view?.kind !== "chat" || view.sessions?.activeId !== draft.sessionId)))
+        throw new Error(t("This editor has changed."));
+      const undo = panel && view?.kind === "chat" && view.sessions ? source.undoBatch(view.sessions.activeId) : undefined;
       const moved = await commands.openPluginTab(source.pluginId, source.commandId, bundle.revision,
-        JSON.stringify({ snapshot, tab, position, draft } satisfies TransferPayload), automatic && !openInWindow);
+        JSON.stringify({ snapshot, tab, position, draft, submit, undo } satisfies TransferPayload), automatic && !openInWindow);
       if (moved && source === session.current) {
         onTransferred();
         return;

@@ -138,8 +138,8 @@ function InstalledRow({ item, state, update, open, ask }: {
         {update && <PermissionChanges local={item} entry={update}/>}
       </span>
     </button>
-    <DownloadStatus transfer={state.pending.get(item.id)}>
-      {update && <Button className="plugin-update" disabled={saving || !state.canDownload(item.id)} title={t("Update to v") + update.version}
+    <DownloadStatus transfer={state.pending.get(update?.id ?? item.id)}>
+      {update && <Button className="plugin-update" disabled={saving || !state.canDownload(update.id)} title={t("Update to v") + update.version}
         aria-label={t("Update {0} to {1}", item.name, update.version)} onClick={() => void state.installFromCatalog(update)}>{t("Update")}</Button>}
     </DownloadStatus>
     {conflict && <Button variant="ghost" disabled={busy} title={conflict.issue}
@@ -197,6 +197,10 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
   const query = queries[tab] ?? "";
   const installedPlugins = modules.filter(item => item.id !== AI_CHAT_ID);
   const byId = new Map(installedPlugins.map(item => [item.id, item]));
+  for (const entry of catalog ?? []) {
+    const previous = entry.previousId && byId.get(entry.previousId);
+    if (previous && !byId.has(entry.id)) byId.set(entry.id, previous);
+  }
   const matches = (item: ModuleInfo | Entry) => matchesPlugin(item, byId.get(item.id), query);
   const localItems = installedPlugins.filter(matches).sort((a, b) =>
     Number(b.source === "builtin") - Number(a.source === "builtin") || a.name.localeCompare(b.name));
@@ -257,9 +261,10 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
 
   const detail = module ?? selected;
   if (detail) {
-    const local = state.settings?.modules.find(item => item.id === detail.id);
+    const entry = catalog?.find(item => item.id === detail.id || item.previousId === detail.id);
+    const local = byId.get(entry?.id ?? detail.id) ?? modules.find(item => item.id === detail.id);
     return <PluginDetails showToast={showToast} key={detail.id} state={state} fallback={detail} module={local}
-      entry={local?.source === "builtin" ? undefined : catalog?.find(item => item.id === detail.id)}
+      entry={local?.source === "builtin" ? undefined : entry}
       openTools={openTools} configure={!browse || configure} back={() => { setSelected(undefined); if (!browse) onBrowse(); }}
       retain={() => setSelected(detail)} />;
   }
@@ -351,7 +356,7 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
         {!loading && !error && !available.length && <p>{query.trim() ? t("No matching plugins.") : t("No plugins in this registry.")}</p>}
         <div className="preference-card manager-list">{available.map(entry => {
           const local = byId.get(entry.id);
-          const action = local ? updates.has(entry.id) ? "Update" : null : "Install";
+          const action = local ? updates.has(local.id) ? "Update" : null : "Install";
           return <div className="manager-row registry-row" key={entry.id}>
             <button className="manager-summary" data-plugin-row={entry.id} onClick={() => open(entry)}>
               <PluginIcon icon={entry.icon} pluginId={entry.id} />
@@ -475,15 +480,15 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         <p>{description}</p>
         {module && canInstall && <PermissionChanges local={module} entry={entry}/>}
       </div>
-      <DownloadStatus transfer={state.pending.get(id)}>
-        {canInstall && <Button disabled={!state.canDownload(id)} onClick={() => {
+      <DownloadStatus transfer={state.pending.get(entry?.id ?? id)}>
+        {canInstall && <Button disabled={!state.canDownload(entry.id)} onClick={() => {
           setNotice("");
           void state.installFromCatalog(entry);
         }}><CloudDownload size={14} />{module ? t("Update to v") + entry.version : t("Install")}</Button>}
       </DownloadStatus>
     </header>
     {notice && <p role="status">{notice}</p>}
-    {!action && !creating && !firstProfile && <PluginIssue state={state} id={id}/>}
+    {!action && !creating && !firstProfile && <PluginIssue state={state} id={entry?.id ?? id}/>}
     {conflict && tab !== "commands" && <Alert>{conflict.issue}
       <Button variant="ghost" onClick={() => setTab("commands")}>{t("Edit alias")}</Button>
     </Alert>}

@@ -49,6 +49,12 @@ export function FaqSection({ locale = "en" }: LanguageProps) {
       answer: t("Search, file previews, Favorites and Beam AI are built in. Install plugins separately for extra commands, desktop widgets and AI tools. Saved plugin commands can appear in search without giving a plugin access to everything you type."),
     },
     {
+      question: t("When does Beam AI open a separate window?"),
+      answer: t("Launcher chats open in a separate window on your third prompt or your next message after a tool saves a change. Use the sidebar to resume chats from the current profile. Plugin side chats stay in place."),
+      guide: "/docs/ai-chat#organize-chat-history",
+      linkText: t("Read the Beam AI guide"),
+    },
+    {
       question: t("What can Beam AI see or change?"),
       answer: t("Your model receives your messages, pasted URLs, attached files and text from pages you share. Beam saves snapshots with the chat and resends them on follow-ups. Installing a plugin tagged Beam AI enables tool calls unless you turned them off. Enabled tools can share private data with the model. You review proposed changes before Beam applies them."),
       guide: "/docs/ai-chat#what-your-provider-receives",

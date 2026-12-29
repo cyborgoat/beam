@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 export interface SitePlugin {
+  previousId?: string;
   id: string;
   name: string;
   description: string;

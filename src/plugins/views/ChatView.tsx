@@ -13,7 +13,7 @@ import { FileChips, ImageChips, MentionText, type AiComposer } from "../componen
 import { useHistoryProtection } from "../../ai/history";
 import { ChatPrompt } from "../components/ChatPrompt";
 import type { EditorTab } from "../editorTransfer";
-import { SessionTabs } from "./ChatSessions";
+import { SessionTabs, History, type HistorySidebar } from "./ChatSessions";
 import { Button } from "../../ui/controls";
 import { AttachmentList, Content } from "../components/Content";
 import { InlineAction } from "../components/InlineAction";
@@ -21,6 +21,7 @@ import { Status, type Dispatch, type Run } from "../components/ViewTools";
 
 type ChatProps = {
   tab?: EditorTab;
+  sidebar?: HistorySidebar;
   toolRun?: ToolRun;
   drafts: Drafts;
   initialPrompt?: string;
@@ -283,12 +284,19 @@ export default function ChatBody(props: ChatProps) {
   const pinned = !props.ai && status?.kind === "loading" && view.stopAction && last?.activityLabel;
   const stage = progress && activeStage(groupActivity(last?.activity ?? []), progress);
   const welcome = empty && (!view.status || view.status.kind === "empty");
-  return <div className="ext-chat">
+  const sidebar = props.sidebar;
+  return <>
+  {sidebar?.open && view.sessions && <>
+    {sidebar.compact && <button className="ext-history-backdrop" aria-label={t("Toggle sidebar")} onClick={sidebar.close} />}
+    <History sidebar open sessions={view.sessions} dispatch={props.dispatch} anchor={sidebar.anchor}
+      inlineDrafts={drafts} aiDrafts={drafts} onClose={sidebar.close} />
+  </>}
+  <div className="ext-chat">
     {props.ai && view.imagePreview && <FilePreview file={view.imagePreview}
       close={() => props.dispatch({ type: "action", actionId: "chat.previewImage" })} />}
     {view.textPreview && <FilePreview file={view.textPreview}
       close={() => props.dispatch({ type: "action", actionId: "chat.preview" })} />}
-    {view.sessions && (!props.ai || props.tab) && <SessionTabs sessions={view.sessions} run={run} />}
+    {view.sessions && !props.ai && <SessionTabs sessions={view.sessions} run={run} />}
     <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollEdgeThreshold={36} scrollPreviousItemPeek={24}>
       <MessageScroller.Root className="ext-thread">
         <MessageScroller.Viewport className="ext-scroll" aria-label={t("Conversation")}>
@@ -321,5 +329,6 @@ export default function ChatBody(props: ChatProps) {
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />
     {grip}
-  </div>;
+  </div>
+  </>;
 }

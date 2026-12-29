@@ -30,7 +30,7 @@ import { Button, ConfirmDialog, Select } from "../ui/controls";
 import { hasSelectableRows, primaryAction, toPanelEntry, type ViewAction } from "./actions";
 import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
-import { beamChatActions, BeamChatButtons, History, type ChatMenu } from "./views/ChatSessions";
+import { beamChatActions, BeamChatButtons, History, useHistorySidebar, type ChatMenu } from "./views/ChatSessions";
 import { resolveBatchActions, selectRows, type RowModifiers, type RowSelection } from "./batchSelection";
 import { calendarRows } from "./views/calendarRows";
 import { FormBody } from "./views/FormView";
@@ -90,6 +90,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   onPop, onTransferred, windowLock, hidden, onLock }: Props & { onLock: () => void }) {
   const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
   const [drafts] = useState<Drafts>(() => tab?.chatDrafts ?? new Map());
+  const historySidebar = useHistorySidebar(!!tab && target.pluginId === AI_CHAT_ID);
   const [sideBusy, setSideBusy] = useState(false);
   const sidePanel = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -710,7 +711,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
           aria-label={popOutLabel} disabled={moving || !detachable} onMouseDown={e => e.preventDefault()} onClick={() => void detach(false)}>
           <ExternalLink size={16} />{panel && popOutLabel}
         </button>}
-        {beamChat && <BeamChatButtons sessions={chatSessions} drafts={drafts} inline={inlineChat} dispatch={dispatch}
+        {beamChat && <BeamChatButtons sidebar={tab ? historySidebar : undefined} sessions={chatSessions} drafts={drafts} inline={inlineChat} dispatch={dispatch}
           detach={detachable && !moving ? () => void detach(false) : undefined}
           menu={actionMenu} setMenu={setActionMenu} />}
         {chat && !setupRequired && actionsTrigger}
@@ -815,8 +816,10 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
               <Button onClick={configurePlugin}>{t("Open Settings")}</Button>
             </div>
             {lockButton}
-          </div> : <ChatBody view={view} toolRun={toolRun} tab={tab} drafts={drafts} initialPrompt={target.initialPrompt}
-            ai={target.pluginId === AI_CHAT_ID ? { session: sessionRef } : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
+          </div> : <ChatBody sidebar={beamChat && tab ? historySidebar : undefined} view={view} toolRun={toolRun} tab={tab} drafts={drafts} initialPrompt={target.initialPrompt}
+            ai={beamChat ? { session: sessionRef,
+              moveOnSend: inlineChat && detachable && chatSessions && "moveOnSend" in chatSessions && chatSessions.moveOnSend
+                ? () => void detach(false, true) : undefined } : undefined} dispatch={dispatch} run={dispatchAction} openLink={openLink}
             lockButton={lockButton} feedback={feedback} grip={tab ? null : grip} />)}
           {transform && <TransformBody view={view} dispatch={dispatch}
             panes={paired} back={<>{back}{paired && askButton}</>} onControlChange={changeControl}

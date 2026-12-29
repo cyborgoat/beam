@@ -52,11 +52,17 @@ fn key(label: &str) -> (&str, &str) {
 }
 
 // Membership, order and individual fallback positions must survive a restart together.
-pub(super) fn write(
+#[cfg(test)]
+fn write(db: &Database, before: &[Group], after: &[Group], tiles: &Tiles) -> rusqlite::Result<()> {
+    write_layout(db, before, after, tiles, &[])
+}
+
+fn write_layout(
     db: &Database,
     before: &[Group],
     after: &[Group],
     tiles: &Tiles,
+    pins: &[&Placement],
 ) -> rusqlite::Result<()> {
     let tx = db.0.unchecked_transaction()?;
     for group in before.iter().filter(|g| !after.contains(g)) {
@@ -104,6 +110,9 @@ pub(super) fn write(
             "UPDATE widget_placements SET x=?3,y=?4 WHERE plugin=?1 AND widget=?2 AND hidden=0",
             params![plugin, widget, rect.x, rect.y],
         )?;
+    }
+    for p in pins {
+        pin_group(&tx, &p.plugin, &p.widget, p.pinned)?;
     }
     tx.commit()
 }
@@ -188,7 +197,38 @@ impl Desktop {
     }
 
     pub fn commit(&self, app: &AppHandle, groups: &[Group], tiles: &Tiles) -> Result<(), String> {
-        {
+        self.commit_join(app, groups, tiles, None)
+    }
+
+    pub fn commit_join(
+        &self,
+        app: &AppHandle,
+        groups: &[Group],
+        tiles: &Tiles,
+        stationary: Option<&str>,
+    ) -> Result<(), String> {
+        let mut pins = vec![];
+        for group in groups {
+            // Existing mixed groups adopt the top-left member's layer on first reflow.
+            let members = || {
+                self.placements
+                    .iter()
+                    .filter(|p| group.contains(&p.label()))
+            };
+            let Some(owner) = members()
+                .find(|p| Some(p.label().as_str()) == stationary)
+                .or_else(|| {
+                    members()
+                        .min_by_key(|p| (!self.cards.contains_key(&p.label()), p.y, p.x, p.label()))
+                })
+            else {
+                continue;
+            };
+            if members().any(|p| p.pinned != owner.pinned) {
+                pins.push(owner);
+            }
+        }
+        let states = {
             let index = app.state::<Index>();
             let db = index.db.lock().unwrap();
             if saved(&db).map_err(error_message)? != self.placements
@@ -196,11 +236,34 @@ impl Desktop {
             {
                 return Err("Widget layout changed.".into());
             }
-            write(&db, &self.groups, groups, tiles).map_err(error_message)?;
+            write_layout(&db, &self.groups, groups, tiles, &pins).map_err(error_message)?;
+            let mut states = vec![];
+            for p in saved(&db).map_err(error_message)? {
+                let id = p.label();
+                if !self.windows.contains_key(&id) {
+                    continue;
+                }
+                let owner = pin_owner(&db, &p, |row| self.cards.contains_key(&row.label()))
+                    .map_err(error_message)?;
+                states.push((id, owner, p.pinned));
+            }
+            states
+        };
+        for (id, owner, pinned) in states {
+            let w = &self.windows[&id];
+            let grouped = groups.iter().any(|g| g.contains(&id));
+            let _ = w.emit_to(&id, "beam://widget-grouped", (grouped, owner));
+            if self
+                .placements
+                .iter()
+                .any(|p| p.label() == id && p.pinned != pinned)
+            {
+                present(w, pinned).map_err(error_message)?;
+                let _ = w.emit_to(&id, "beam://widget-pinned", pinned);
+            }
         }
-        for (id, w) in &self.windows {
-            let grouped = groups.iter().any(|g| g.contains(id));
-            let _ = w.emit_to(id, "beam://widget-grouped", grouped);
+        if !pins.is_empty() {
+            notify(app);
         }
         Ok(())
     }
@@ -271,11 +334,6 @@ pub(super) fn reflow(
     pending: Option<&str>,
 ) -> Result<(), String> {
     let desk = Desktop::capture(app, pending)?;
-    if let Some(label) = pending {
-        if snap::attach_nearest(app, &desk, label, None)? {
-            return Ok(());
-        }
-    }
     let screens = app.available_monitors().map_err(error_message)?;
     let primary = app.primary_monitor().map_err(error_message)?;
     let mut updates = Vec::new();
@@ -390,7 +448,13 @@ mod tests {
         assert_eq!(read(&db).unwrap(), original);
         let mut rows = saved(&db).unwrap();
         assert_eq!(rows[1].y, Some(236));
+        assert!(pin_owner(&db, &rows[0], |_| true).unwrap());
+        assert!(!pin_owner(&db, &rows[1], |_| true).unwrap());
+        save_change(&db, rows[1].clone(), WidgetChange::Pin, false).unwrap();
+        assert!(saved(&db).unwrap().iter().all(|p| p.pinned));
         save_change(&db, rows.remove(1), WidgetChange::Hide, false).unwrap();
+        save_change(&db, rows[0].clone(), WidgetChange::Unpin, false).unwrap();
+        assert!(saved(&db).unwrap().iter().all(|p| !p.pinned));
         drop(db);
         let db = Database::open(&path).unwrap();
         assert_eq!(read(&db).unwrap(), original);
@@ -423,7 +487,7 @@ mod tests {
         save_change(
             &db,
             saved(&db).unwrap().remove(1),
-            WidgetChange::Reset,
+            WidgetChange::Remove,
             false,
         )
         .unwrap();

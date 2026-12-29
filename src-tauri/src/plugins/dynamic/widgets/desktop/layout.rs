@@ -370,12 +370,6 @@ impl Join {
     }
 }
 
-pub(super) enum SnapMode {
-    Drag(Option<Join>),
-    Nearest,
-    Axis(bool),
-}
-
 // Try each exposed subtree edge. Only accept a join if rendering the merged
 // tree reproduces the preview exactly, including every stationary card.
 pub(super) fn nearest(
@@ -384,7 +378,7 @@ pub(super) fn nearest(
     peers: &[Group],
     cards: &Cards,
     screen: Screen,
-    mode: SnapMode,
+    held: Option<Join>,
 ) -> Option<Join> {
     let mut best = None;
     let gap = gap(screen.scale);
@@ -427,9 +421,6 @@ pub(super) fn nearest(
                     far: true,
                 },
             ] {
-                if matches!(mode,SnapMode::Axis(vertical) if edge.vertical!=vertical) {
-                    continue;
-                }
                 for before in [true, false] {
                     let a = edge.anchor(src);
                     let z = edge.anchor(dst);
@@ -444,15 +435,13 @@ pub(super) fn nearest(
                     } else {
                         (offset, cross)
                     };
-                    // An explicit connection searches for free ends across the
-                    // display. A manual drag only engages close to an endpoint.
-                    let locked = matches!(mode, SnapMode::Drag(Some(j)) if j.peer == peer && j.target==target && j.before == before && j.edge == edge);
-                    if matches!(mode, SnapMode::Drag(_)) {
-                        let limit =
-                            ((if locked { 22. } else { 16. }) * screen.scale).round() as i32;
-                        if dx.abs() > limit || dy.abs() > limit {
-                            continue;
-                        }
+                    // Allow a little more movement once a snap preview is visible.
+                    let locked = held.is_some_and(|j| {
+                        j.peer == peer && j.target == target && j.before == before && j.edge == edge
+                    });
+                    let limit = ((if locked { 22. } else { 16. }) * screen.scale).round() as i32;
+                    if dx.abs() > limit || dy.abs() > limit {
+                        continue;
                     }
                     let area = Rect {
                         x: b.x + dx,

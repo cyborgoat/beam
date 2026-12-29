@@ -107,6 +107,8 @@ export interface TabMetadata {
 }
 
 export interface PluginManifest {
+  /** Former package identity for a verified catalog upgrade. */
+  previousId?: string;
   captureSettings?: CaptureSettings;
   workspace?: {extensions: string[]};
   widgets?: import("./widgets.js").WidgetSpec[];
@@ -747,7 +749,7 @@ export type PluginEvent =
   /** The host discarded a recovery copy after confirmation. */
   | { type: "draft_discard"; key: string }
   | { type: "control_change"; controlId: string; value: string }
-  | { type: "chat_submit"; value: string; context?: ChatContext }
+  | { type: "chat_submit"; sessionId?: string; value: string; context?: ChatContext }
   | { type: "transform_change"; value: string }
   | { type: "transform_submit"; value: string }
   | { type: "date_change"; value: string }

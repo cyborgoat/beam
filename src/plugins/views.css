@@ -749,6 +749,19 @@
 .ext-tool-list .plugin-icon { width: 19px; height: 19px; }
 .ext-tool-list label[data-off] .plugin-icon { opacity: .55; }
 .ext-tool-list span[title] { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ext-view[data-view=chat] .ext-body:has(> .ext-history-sidebar) { flex-direction: row; }
+.ext-sidebar-toggle { order: -1; }
+.ext-history-sidebar {
+  display: flex; flex-direction: column; flex: 0 0 240px; min-height: 0; min-width: 0;
+  background: var(--panel); border-right: 1px solid var(--divider); padding: 12px 9px;
+  color: var(--text); font-size: 13px;
+}
+.ext-history-sidebar .ext-history-row[data-current] { background: var(--selected); }
+.ext-history-sidebar .ext-history-list { flex: 1; }
+.ext-history-backdrop { position: absolute; inset: 0; background: #0003; z-index: 8; }
+.ext-history-backdrop + .ext-history-sidebar {
+  position: absolute; inset: 0 auto 0 0; width: 240px; z-index: 9; box-shadow: 6px 0 24px #0002;
+}
 .ext-history-heading, .ext-history-select, .ext-history-delete {
   display: flex; align-items: center; justify-content: space-between; flex: none;
 }

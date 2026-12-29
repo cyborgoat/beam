@@ -224,7 +224,7 @@ pub fn run() {
             plugins::dynamic::widgets::configure_widget,
             plugins::dynamic::widgets::widget_restore,
             plugins::dynamic::widgets::widget_drag,
-            plugins::dynamic::widgets::widget_set_grouped,
+            plugins::dynamic::widgets::widget_detach,
             plugins::dynamic::widgets::widget_collapse,
             plugins::dynamic::widgets::widget_menu,
             plugins::dynamic::widgets::widget_choices,

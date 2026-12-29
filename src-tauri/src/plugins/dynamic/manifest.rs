@@ -77,6 +77,8 @@ fn optional_field<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
     #[serde(default, deserialize_with = "optional_field")]
+    pub previous_id: Option<String>,
+    #[serde(default, deserialize_with = "optional_field")]
     pub capture_settings: Option<capture::Settings>,
     #[serde(default)]
     pub widgets: Vec<widgets::WidgetSpec>,
@@ -844,6 +846,14 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     manifest.id = manifest.id.trim().to_owned();
     manifest.name = manifest.name.trim().to_owned();
     manifest.version = manifest.version.trim().to_owned();
+    if manifest.previous_id.as_ref().is_some_and(|old| {
+        !valid_slug(old)
+            || old == &manifest.id
+            || old == AI_ID
+            || RESERVED_IDS.contains(&old.as_str())
+    }) {
+        return Err("Invalid previous plugin ID.".into());
+    }
     if !valid_slug(&manifest.id) {
         return Err(
             "Plugin id must start with a lowercase letter and use only lowercase letters, digits, hyphens, or underscores."

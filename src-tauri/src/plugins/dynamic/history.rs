@@ -114,12 +114,15 @@ fn repair_active(index: &mut Value) {
     }
 }
 
-pub(super) fn save(db: &Database, key: &str, value: &str) -> Result<(), String> {
-    let live = LIVE.lock().unwrap();
-    store(db, &live, key, value)
+pub(super) fn save(app: &AppHandle, db: &Database, key: &str, value: &str) -> Result<(), String> {
+    let ids = store(db, &LIVE.lock().unwrap(), key, value)?;
+    if !ids.is_empty() {
+        let _ = app.emit(EVENT, json!({"scope": &key[..70], "ids": ids}));
+    }
+    Ok(())
 }
 
-fn store(db: &Database, live: &Live, key: &str, value: &str) -> Result<(), String> {
+fn store(db: &Database, live: &Live, key: &str, value: &str) -> Result<Vec<String>, String> {
     let (scope, suffix) = key
         .get(..70)
         .zip(key.get(70..))
@@ -136,7 +139,8 @@ fn store(db: &Database, live: &Live, key: &str, value: &str) -> Result<(), Strin
             return Err("This chat was deleted in another window.".into());
         }
         if !suffix.starts_with(":quick:") {
-            return db.plugin_kv_set(AI_ID, key, value).map_err(error_message);
+            db.plugin_kv_set(AI_ID, key, value).map_err(error_message)?;
+            return Ok(vec![]);
         }
     }
     let mut next: Value = serde_json::from_str(value).map_err(error_message)?;
@@ -147,6 +151,7 @@ fn store(db: &Database, live: &Live, key: &str, value: &str) -> Result<(), Strin
         .transpose()
         .map_err(error_message)?
         .unwrap_or_default();
+    let mut changed = Vec::new();
     if suffix.is_empty() {
         let saved: HashMap<_, _> = old["items"]
             .as_array()
@@ -162,20 +167,29 @@ fn store(db: &Database, live: &Live, key: &str, value: &str) -> Result<(), Strin
             if live.deleted.contains(&(scope.to_owned(), id.to_owned())) {
                 return false;
             }
-            if let Some(previous) = saved.get(id) {
+            let previous = saved.get(id).copied();
+            if let Some(previous) = previous {
                 merge(row, previous);
+            }
+            if previous != Some(row) {
+                changed.push(row["id"].as_str().unwrap().to_owned());
             }
             true
         });
         repair_active(&mut next);
-    } else if old["item"].is_object() {
-        merge(&mut next["item"], &old["item"]);
+    } else if let Some(id) = suffix.strip_prefix(":quick:") {
+        if old["item"].is_object() {
+            merge(&mut next["item"], &old["item"]);
+        }
+        changed.push(id.to_owned());
     }
     let value = next.to_string();
     if value.len() > value_limit(key) {
         return Err("Chat history exceeds the storage limit.".into());
     }
-    db.plugin_kv_set(AI_ID, key, &value).map_err(error_message)
+    db.plugin_kv_set(AI_ID, key, &value)
+        .map_err(error_message)?;
+    Ok(changed)
 }
 
 #[derive(Default)]

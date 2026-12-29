@@ -70,7 +70,8 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
     }
     return state;
   },
-  exportState({ sessions }) {
+  async exportState({ sessions }) {
+    await sessions.flush();
     return sessions.transfer();
   },
   async restoreState(snapshot, ctx) {
@@ -170,7 +171,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       return event.type === "pop" ? ctx.popToRoot() : newChat(ctx);
     }
     if (event.type === "chat_submit") {
-      if (!setupRequired) sessions.send(event.value, event.context);
+      if (!setupRequired) sessions.send(event.value, event.context, undefined, event.sessionId);
       return;
     }
     if (event.type !== "action") return;

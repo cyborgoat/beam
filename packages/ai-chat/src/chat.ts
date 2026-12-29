@@ -131,6 +131,7 @@ export class Conversation {
     for (const { start, end } of [...(context?.mentions ?? [])].reverse()) {
       linkText = linkText.slice(0, start) + " " + linkText.slice(end);
     }
+    if (selectedLink) context = { ...context, followedLink: true };
     const urls = selectedLink ? [selectedLink] : !retry && this.readPages ? pageUrls(linkText) : [];
     // An edited branch may have removed or replaced links.
     const saved = this.branchPages;

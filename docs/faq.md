@@ -22,11 +22,11 @@ Turn off **Open at login** in step two of the tour or under **Settings → Gener
 
 ## Where is my desktop widget?
 
-New plugins show their widgets automatically. Open [Settings → Widgets](plugins.md#desktop-widgets) and find the plugin’s card. If widgets are temporarily hidden, choose **Show All**. If you chose **Hide Widget** in the right-click menu, turn that widget back on individually. Make sure the plugin and widget are on. If you see a narrow bar with the widget’s name, click it to expand the card. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top. If it was on another monitor, open the widget’s **…** menu in Settings and choose **Reset Position**.
+New plugins show their widgets automatically. Open [Settings → Widgets](plugins.md#desktop-widgets) and find the plugin’s card. If widgets are temporarily hidden, choose **Show All**. Make sure the plugin and widget are on. If you see a narrow bar with the widget’s name, click it to expand the card. Unpinned cards sit behind app windows while Beam runs. Reveal the desktop or click the pin to keep a card on top.
 
 ## How do I stack widgets?
 
-When you turn on a widget, Beam restores its place in a saved group or connects it to the nearest widget or group with room on that display. Click a broken chain to connect to the nearest available widget. Drag a widget or stack beside another stack to put them side by side. You can also drop above or below an exposed edge. Release when the group glows. Right-click for **Link Horizontally** or **Link Vertically** to find the closest available space in that direction. Drag any header to move the whole group. To separate a widget, click its chain button or hold Option on Mac or Alt on Windows while starting a drag. Hiding a widget temporarily closes the gap and preserves its place.
+Drag a widget or stack by its header beside another widget or stack to put them side by side. You can also drop above or below an exposed edge. Release when the group glows. Drag any header to move the whole group. To separate a widget, click its chain button or hold Option on Mac or Alt on Windows while starting a drag. Hiding a widget temporarily closes the gap and preserves its place.
 
 ## Do reminders work with Beam hidden?
 
@@ -176,7 +176,7 @@ Beam returns the selected color as a hex value. Press Escape to cancel. On Windo
 
 ## Where did my older chats go?
 
-With the same Beam AI profile selected, open **Chat History → Archived** from the top bar and choose a chat to restore it. Beam archives inactive conversations after three days by default and never deletes them automatically. Pin a chat to keep it in Recent, or change the interval in **Settings → Beam AI → Auto-archive inactive chats**.
+With the same Beam AI profile selected, open **Archived** in the window sidebar or **Chat History → Archived** in the launcher and choose a chat to restore it. Beam archives inactive conversations after three days by default and never deletes them automatically. Pin a chat to keep it in Recent, or change the interval in **Settings → Beam AI → Auto-archive inactive chats**.
 
 ## Can I paste screenshots into Beam AI?
 

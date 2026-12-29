@@ -39,6 +39,7 @@ struct Pending {
     label: String,
     from_launcher: bool,
     token: u32,
+    undo_tokens: Vec<String>,
     transfer: Option<TabTransfer>,
     reply: oneshot::Sender<Result<(), String>>,
 }
@@ -176,7 +177,8 @@ pub async fn open_plugin_tab(
         && plugin_id == AI_ID
         && command_id == "chat"
         && !only_existing;
-    if (!launcher && !side_chat) || payload.len() > 4 * 1024 * 1024 {
+    let limit = if plugin_id == AI_ID { 8 } else { 4 } * 1024 * 1024;
+    if (!launcher && !side_chat) || payload.len() > limit {
         return Err("Invalid or oversized tab transfer.".into());
     }
     open_tab(
@@ -216,6 +218,25 @@ pub(crate) async fn open_tab(
     let state = app.state::<Windows>();
     let token = state.next.fetch_add(1, Ordering::Relaxed);
     let (reply, rx) = oneshot::channel();
+    let undo_tokens = if from_launcher && plugin_id == AI_ID {
+        #[derive(serde::Deserialize)]
+        struct Undo {
+            token: String,
+        }
+        #[derive(serde::Deserialize)]
+        struct Handoff {
+            undo: Option<Vec<Undo>>,
+        }
+        serde_json::from_str::<Handoff>(&payload)
+            .map_err(error_message)?
+            .undo
+            .unwrap_or_default()
+            .into_iter()
+            .map(|item| item.token)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let transfer = TabTransfer {
         token,
         plugin_id,
@@ -232,6 +253,7 @@ pub(crate) async fn open_tab(
             label: label.clone(),
             from_launcher,
             token,
+            undo_tokens,
             transfer: Some(transfer),
             reply,
         });
@@ -445,6 +467,9 @@ pub async fn finish_plugin_tab(
         })
         .await
     };
+    if result.is_ok() && !pending.undo_tokens.is_empty() {
+        crate::plugins::dynamic::transfer_chat_undo(&pending.undo_tokens, &pending.label);
+    }
     pending
         .reply
         .send(result.clone())
@@ -690,6 +715,7 @@ mod tests {
             label: label.clone(),
             token: 1,
             from_launcher: true,
+            undo_tokens: vec![],
             transfer: Some(TabTransfer {
                 token: 1,
                 plugin_id: AI_ID.into(),

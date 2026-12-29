@@ -327,7 +327,6 @@ pub enum WidgetChange {
     Unpin,
     Small,
     Medium,
-    Reset,
     Remove,
     ToggleVisibility,
     TogglePin,
@@ -352,13 +351,8 @@ impl Placement {
             Hide => self.hidden = true,
             Unpin => self.pinned = false,
             Small | Medium => self.small = matches!(change, Small),
-            Reset => {
-                self.x = None;
-                self.y = None;
-            }
             Remove | ToggleVisibility | TogglePin => unreachable!(),
         }
-        // Only explicit off-to-on actions should connect a standalone widget.
         if !visible && matches!(change, Show | Pin) {
             PlacementEffect::Enable
         } else if visible && matches!(change, Pin | Unpin) {
@@ -374,6 +368,54 @@ enum PlacementEffect {
     Enable,
     Layer,
     Update,
+}
+
+fn pin_group(
+    db: &rusqlite::Connection,
+    plugin: &str,
+    widget: &str,
+    pin: bool,
+) -> rusqlite::Result<usize> {
+    db.execute(
+        "UPDATE widget_placements SET pinned=?3 WHERE pinned<>?3 AND (plugin,widget) IN
+      (SELECT plugin,widget FROM widget_group_members WHERE group_id=
+        (SELECT group_id FROM widget_group_members WHERE plugin=?1 AND widget=?2))",
+        params![plugin, widget, pin],
+    )
+}
+
+fn pin_owner(
+    db: &Database,
+    p: &Placement,
+    active: impl Fn(&Placement) -> bool,
+) -> rusqlite::Result<bool> {
+    let mut query = db.0.prepare(
+        "SELECT plugin,widget FROM widget_group_members WHERE group_id=
+        (SELECT group_id FROM widget_group_members WHERE plugin=?1 AND widget=?2)",
+    )?;
+    let members = query
+        .query_map(params![p.plugin, p.widget], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<HashSet<_>>>()?;
+    if members.is_empty() {
+        return Ok(true);
+    }
+    Ok(saved(db)?
+        .iter()
+        .filter(|row| {
+            !row.hidden
+                && members.contains(&(row.plugin.clone(), row.widget.clone()))
+                && active(row)
+        })
+        .min_by_key(|row| {
+            (
+                row.y.unwrap_or(i32::MAX),
+                row.x.unwrap_or(i32::MAX),
+                row.label(),
+            )
+        })
+        .is_some_and(|row| row.label() == p.label()))
 }
 
 fn save_change(
@@ -406,18 +448,14 @@ fn save_change(
     }
     let effect = p.update(change, suspended);
     let tx = db.0.unchecked_transaction().map_err(error_message)?;
-    if matches!(change, Reset) {
-        tx.execute(
-            "DELETE FROM widget_group_members WHERE plugin=?1 AND widget=?2",
-            params![p.plugin, p.widget],
-        )
-        .map_err(error_message)?;
-    }
     tx.execute(
         "INSERT INTO widget_placements(plugin,widget,small,x,y,hidden,pinned) VALUES (?1,?2,?3,?4,?5,?6,?7)
          ON CONFLICT(plugin,widget) DO UPDATE SET small=?3,x=?4,y=?5,hidden=?6,pinned=?7",
         params![p.plugin, p.widget, p.small, p.x, p.y, p.hidden, p.pinned],
     ).map_err(error_message)?;
+    if matches!(change, Pin | Unpin | TogglePin) {
+        pin_group(&tx, &p.plugin, &p.widget, p.pinned).map_err(error_message)?;
+    }
     tx.commit().map_err(error_message)?;
     Ok(effect)
 }
@@ -433,12 +471,12 @@ pub async fn configure_widget(
 ) -> Result<(), String> {
     use WidgetChange::*;
     let allowed = if window.label() == crate::preferences::WINDOW_LABEL {
-        true
+        matches!(change, Show | Hide)
     } else if action_window(&window) {
         matches!(change, Show | Hide | Pin | Unpin)
     } else {
         window.label() == format!("{PREFIX}{plugin}:{widget}")
-            && matches!(change, Hide | Pin | Unpin | Small | Medium)
+            && matches!(change, Pin | Unpin | Small | Medium | Remove)
     };
     if !allowed {
         return Err("Invalid widget action.".into());
@@ -517,6 +555,7 @@ pub struct WidgetInput {
     pub small: bool,
     pub pinned: bool,
     pub grouped: bool,
+    pub pin_owner: bool,
     pub code: String,
     pub record: Option<String>,
     pub preferences: HashMap<String, String>,
@@ -626,6 +665,8 @@ fn read_input(window: &WebviewWindow) -> Result<WidgetInput, String> {
         icon: plugin.icon().into(),
         spec: spec.clone(),
         grouped: p.grouped(&db)?,
+        pin_owner: pin_owner(&db, &p, |row| provider(&config, row).is_some())
+            .map_err(error_message)?,
         small: p.small,
         pinned: p.pinned,
         revision: plugin.fingerprint,
@@ -802,12 +843,9 @@ mod tests {
             save_change(&db, card("one"), TogglePin, false).unwrap(),
             PlacementEffect::Layer
         );
-        assert_eq!(
-            save_change(&db, card("one"), Reset, false).unwrap(),
-            PlacementEffect::Update
-        );
         let one = saved(&db).unwrap().remove(0);
-        assert!(one.small && !one.pinned && !one.hidden && one.x.is_none() && one.y.is_none());
+        assert!(one.small && !one.pinned && !one.hidden);
+        assert_eq!(one.x.zip(one.y), Some((10, 20)));
         assert_eq!(
             save_change(&db, one, Show, false).unwrap(),
             PlacementEffect::Update

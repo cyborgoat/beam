@@ -367,3 +367,66 @@ test("search belongs to a conversation across handoff and history, thinking only
   await restored.action("new");
   assert.ok(!active(restored).webSearch);
 });
+
+test("the next send moves a restored two-prompt launcher chat, excluding generated link requests", async () => {
+  const { load } = fixture();
+  const quick = await load({}, "inline");
+  await send(quick, "First");
+  quick.send("Read the page", undefined, "https://example.com");
+  while (quick.current.busy) await new Promise(resolve => setTimeout(resolve, 1));
+  await quick.flush();
+  assert.equal(quick.view.moveOnSend, false);
+  await send(quick, "Second");
+  assert.equal(quick.view.moveOnSend, true);
+  const restored = await load({}, "inline");
+  assert.equal(restored.current.messages.length, 0);
+  await restored.action("history");
+  await restored.action("select", quick.activeId);
+  assert.equal(restored.view.moveOnSend, true);
+  const panel = await load();
+  await panel.openPanel(quick.transfer());
+  assert.equal(panel.view.moveOnSend, false);
+  assert.deepEqual(panel.current.messages.map(textOf), quick.current.messages.map(textOf));
+});
+
+test("only a successful data change moves the next prompt, including after reopening", async () => {
+  const { load, values } = fixture();
+  const quick = await load({}, "inline");
+  await send(quick, "Schedule this");
+  const reply = quick.current.messages.at(-1);
+  const part = { type: "dynamic-tool", toolName: "test", toolCallId: "example", input: {},
+    state: "output-available", output: { summary: "Read", applied: true } };
+  reply.parts.push(part);
+  assert.equal(quick.view.moveOnSend, false);
+  reply.parts.push({ ...part, state: "output-error", errorText: "Declined" });
+  assert.equal(quick.view.moveOnSend, false);
+  part.output.changedData = true;
+  assert.equal(quick.view.moveOnSend, true);
+  const { scope, id } = quick.transfer();
+  const key = scope + ":quick:" + id;
+  values.set(key, JSON.stringify({ ...JSON.parse(values.get(key)), messages: quick.current.messages }));
+  const restored = await load({}, "inline");
+  await restored.action("history");
+  await restored.action("select", id);
+  assert.equal(restored.view.moveOnSend, true);
+});
+
+test("live saves discover launcher chats and refresh idle messages without stealing focus", async () => {
+  const { load } = fixture();
+  const panel = await load();
+  await send(panel, "Keep this open");
+  const original = panel.activeId;
+  const quick = await load({}, "inline");
+  await send(quick, "One");
+  const { scope, id } = quick.transfer();
+  await panel.action("history.sync", scope, false, [id]);
+  assert.equal(panel.activeId, original);
+  assert.equal(panel.view.items.find(row => row.id === id).state, "closed");
+  await panel.action("select", id);
+  assert.equal(textOf(panel.current.messages[0]), "One");
+  await send(quick, "Two");
+  await panel.action("history.sync", scope, false, [id]);
+  assert.equal(textOf(panel.current.messages[2]), "Two");
+  await panel.openPanel(quick.transfer());
+  assert.equal(panel.view.items.filter(row => row.id === id).length, 1);
+});

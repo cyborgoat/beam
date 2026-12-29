@@ -159,13 +159,20 @@ export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
   }
 }
 
-type Inverse = { provider: Provider; peer?: string; token: string; profile: string; label: string };
+export type Inverse = { provider: Provider; peer?: string; token: string; profile: string; label: string };
 export type ToolRun = { label?: string; count: number; startedAt: number; pausedAt?: number };
 
 export class Broker {
   private readonly controller = new AbortController();
 
   private readonly batches = new Map<string, Inverse[]>();
+
+  undoBatch(chatId: string) { return this.batches.get(chatId); }
+
+  restoreUndo(chatId: string, batch: Inverse[]) {
+    this.forget(chatId);
+    this.batches.set(chatId, batch);
+  }
 
   forget(chatId: string) {
     const batch = this.batches.get(chatId);
@@ -371,7 +378,7 @@ export class Broker {
         const label = (move ? t("Move") : t("Copy")) + " · " + rows.length + " · " + source.name + " → " + destination.name;
         if (this.controller.signal.aborted) void agentRequest("cancel", token, destination, profile).catch(() => {});
         else this.batches.set(chatId, [{ token, provider: destination, peer: move ? source.id : undefined, label, profile }]);
-        return { summary: label, value: { applied: true, operation: move ? "move" : "copy", count: rows.length, skipped: total - rows.length } };
+        return { summary: label, changedData: true, value: { applied: true, operation: move ? "move" : "copy", count: rows.length, skipped: total - rows.length } };
       } catch {
         return failed("Transfer could not finish. Recheck saved records, permissions and edited fields before reviewing again.");
       } finally {
@@ -675,7 +682,7 @@ export class Broker {
             const suggestion = command(p, "list", item.argument);
             results[i] = {
               summary: item.label,
-              value: { applied: true },
+              changedData: true, value: { applied: true },
               open: item.danger || p.id === side?.pluginId ? undefined : suggestion,
             };
           } catch {

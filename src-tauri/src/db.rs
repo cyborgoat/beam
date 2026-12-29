@@ -127,6 +127,7 @@ impl Database {
              CREATE TABLE IF NOT EXISTS plugin_search_access (plugin TEXT PRIMARY KEY, digest TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS disabled_plugins (id TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE IF NOT EXISTS plugin_installs (id TEXT PRIMARY KEY, source TEXT NOT NULL, version TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS plugin_moves (old_id TEXT PRIMARY KEY, new_id TEXT UNIQUE NOT NULL, committed INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS plugin_operations (id TEXT PRIMARY KEY, had_user INTEGER NOT NULL, committed INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS plugin_registry (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS favorites (id TEXT PRIMARY KEY NOT NULL);

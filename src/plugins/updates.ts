@@ -12,7 +12,7 @@ export function reserveDownloads(active: Set<string>, requested: Entry[]) {
 }
 
 function isPluginUpdate(item: ModuleInfo, entry: Entry) {
-  return item.source !== "builtin" && item.id === entry.id &&
+  return item.source !== "builtin" && (item.id === entry.id || item.id === entry.previousId) &&
     entry.action === "Update" && item.version !== entry.version;
 }
 
@@ -21,8 +21,8 @@ export function availableUpdates(modules: ModuleInfo[], catalog: Entry[]) {
   const installed = new Map(modules.map(item => [item.id, item]));
   const updates = new Map<string, Entry>();
   for (const entry of catalog) {
-    const local = installed.get(entry.id);
-    if (local && isPluginUpdate(local, entry)) updates.set(entry.id, entry);
+    const local = installed.get(entry.id) ?? (entry.previousId && installed.get(entry.previousId));
+    if (local && isPluginUpdate(local, entry)) updates.set(local.id, entry);
   }
   return updates;
 }

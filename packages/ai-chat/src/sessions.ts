@@ -9,6 +9,7 @@ type Session = {
   title: string;
   state: "open" | "closed" | "archived";
   updatedAt: number;
+  revision?: number;
   lastActiveAt?: number;
   pinned?: boolean;
   pinChangedAt?: number;
@@ -20,6 +21,10 @@ type Session = {
 };
 type QuickChat = { item: Session; messages: UIMessage[] };
 type Index = { activeId: string; items: Session[] };
+
+// A streamed checkpoint and the final reply can share a timestamp.
+const newer = (a: Session, b: Session) => a.updatedAt > b.updatedAt ||
+  (a.updatedAt === b.updatedAt && (a.revision ?? 0) > (b.revision ?? 0));
 
 const actions = {
   select: { id: "select", label: "Open chat" },
@@ -104,11 +109,27 @@ export class Sessions {
     return this.conversations.get(this.activeId)!;
   }
 
+  private get moveOnSend() {
+    if (!this.quick) return false;
+    let prompts = 0;
+    for (const message of this.current.messages) {
+      if (message.role === "user" && !contextOf(message)?.followedLink && ++prompts >= 2)
+        return true;
+      if (message.role === "assistant" && message.parts.some(part => part.type === "dynamic-tool" &&
+          part.state === "output-available" && (part.output as { changedData?: boolean })?.changedData === true))
+        return true;
+    }
+    return false;
+  }
+
+  flush() { return this.pending; }
+
   get view() {
     if (!this.key) return undefined;
     return {
       ...actions,
       historyScope: this.key,
+      moveOnSend: this.moveOnSend,
       activeId: this.activeId,
       items: this.items.map(item => ({ ...item, busy: this.conversations.get(item.id)?.busy })),
     };
@@ -147,7 +168,7 @@ export class Sessions {
     const index = await this.storage.getJson<Index>(this.key);
     for (const item of index?.items ?? []) {
       const quick = saved.get(item.id);
-      if (!quick || quick.updatedAt <= item.updatedAt) saved.set(item.id, item);
+      if (!quick || !newer(quick, item)) saved.set(item.id, item);
     }
     const local = this.items.filter(item => this.conversations.has(item.id));
     for (const item of local) saved.delete(item.id);
@@ -160,6 +181,8 @@ export class Sessions {
     if (incoming && (!this.key || incoming.scope !== this.key)) throw new Error("The connection changed. Reopen Beam AI.");
     const prefix = this.key + ":quick:";
     await this.pending;
+    if (incoming?.id && this.conversations.get(incoming.id)?.busy)
+      throw new Error("Finish the reply in the window before transferring.");
     const pending = (await this.storage.list()).filter(key => key.startsWith(prefix));
     const imported: string[] = [];
     for (const key of pending) {
@@ -169,13 +192,14 @@ export class Sessions {
       const messages = restoreMessages(record.messages);
       const existing = this.items.find(other => other.id === item.id);
       // A previous history import may predate the launcher's final exchange.
-      if (existing && (existing.updatedAt > item.updatedAt || this.conversations.get(item.id)?.busy)) {
+      if (existing && (newer(existing, item) || this.conversations.get(item.id)?.busy)) {
         if (incoming?.id === item.id) throw new Error("This chat changed in the window. Finish there before transferring.");
         continue;
       }
       await this.storage.set(this.key + ":" + item.id, JSON.stringify(messages));
       if (existing) {
         existing.updatedAt = item.updatedAt;
+        existing.revision = item.revision;
         existing.lastActiveAt = Math.max(item.lastActiveAt ?? 0, existing.lastActiveAt ?? 0, item.updatedAt);
         if ((item.pinChangedAt ?? 0) > (existing.pinChangedAt ?? 0)) {
           existing.pinned = item.pinned;
@@ -221,6 +245,7 @@ export class Sessions {
   // Serialize writes, including deletion, so late stream updates cannot resurrect a chat.
   private save(item?: Session) {
     if (!this.key) return this.pending;
+    if (item) item.revision = (item.revision ?? 0) + 1;
     if (this.quick) {
       if (!item) return this.pending;
       const data = JSON.stringify({ item, messages: this.conversations.get(item.id)!.messages });
@@ -289,8 +314,8 @@ export class Sessions {
 
   private async activate(item: Session) {
     if (!this.conversations.has(item.id)) {
-      const quick = this.quick && await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id);
-      const messages = quick && quick.item.id === item.id && quick.item.updatedAt >= item.updatedAt
+      const quick = await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id);
+      const messages = quick && quick.item.id === item.id && !newer(item, quick.item)
         ? quick.messages : await this.storage.getJson<UIMessage[]>(this.key + ":" + item.id);
       if (!messages) throw new Error("Could not load the saved conversation.");
       this.conversation(item).messages.push(...restoreMessages(messages));
@@ -299,13 +324,14 @@ export class Sessions {
     this.activeId = item.id;
   }
 
-  send(value: string, context?: ChatContext, selectedLink?: string) {
-    if ((!value.trim() && !context?.images?.length) || this.current.busy) return;
-    const item = this.items.find(item => item.id === this.activeId)!;
+  send(value: string, context?: ChatContext, selectedLink?: string, id = this.activeId) {
+    const chat = this.conversations.get(id);
+    const item = this.items.find(item => item.id === id);
+    if (!chat || !item || (!value.trim() && !context?.images?.length) || chat.busy) return;
     if (!item.updatedAt) item.title = Array.from((value.trim() || context?.images?.[0]?.name || "Image").replace(/\s+/g, " ")).slice(0, 64).join("");
     item.lastActiveAt = item.updatedAt = Date.now();
     if (item.webSearch && !item.searchChangedAt) item.searchChangedAt = item.updatedAt;
-    void this.current.send(value, context, false, selectedLink);
+    void chat.send(value, context, false, selectedLink);
     void this.save(item);
   }
 
@@ -345,12 +371,37 @@ export class Sessions {
     const changed = new Set(ids);
     const index = await this.storage.getJson<Index>(this.key);
     const saved = new Map(index?.items.map(item => [item.id, item]));
+    for (const id of changed) {
+      const quick = await this.storage.getJson<QuickChat>(this.key + ":quick:" + id);
+      const indexed = saved.get(id);
+      if (quick?.item.id === id && (!indexed || newer(quick.item, indexed)))
+        saved.set(id, quick.item);
+      const row = saved.get(id);
+      if (row && !this.items.some(item => item.id === id))
+        this.items.push({ ...row, state: row.state === "archived" ? "archived" : "closed" });
+    }
     // Dismiss background tabs first so a deleted chat is never selected as a fallback.
     const affected = this.items.filter(item => item.updatedAt && changed.has(item.id))
       .sort((a, b) => Number(a.id === this.activeId) - Number(b.id === this.activeId));
     for (const item of affected) {
-      const row = saved.get(item.id) ?? (await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id))?.item;
+      const row = saved.get(item.id);
       if (!row) { await this.dismiss(item); continue; }
+      const chat = this.conversations.get(item.id);
+      if (chat?.busy || newer(item, row)) continue;
+      if (newer(row, item)) {
+        if (chat) {
+          const quick = await this.storage.getJson<QuickChat>(this.key + ":quick:" + item.id);
+          const messages = quick && !newer(row, quick.item) ? quick.messages
+            : await this.storage.getJson<UIMessage[]>(this.key + ":" + item.id);
+          if (!messages || chat.busy || !newer(row, item)) continue;
+          chat.messages.splice(0, chat.messages.length, ...restoreMessages(messages));
+          chat.thinking.clear();
+          chat.retryId = undefined;
+          chat.error = undefined;
+        }
+        item.updatedAt = row.updatedAt;
+        item.revision = row.revision;
+      }
       item.title = row.title;
       item.pinned = row.pinned;
       item.pinChangedAt = row.pinChangedAt;
@@ -452,7 +503,7 @@ export class Sessions {
       const source = messages[index];
       this.create(true);
       this.current.messages.push(...messages.slice(0, index));
-      const { pages, ...draft } = contextOf(source) ?? {};
+      const { pages, followedLink, ...draft } = contextOf(source) ?? {};
       this.current.branchPages = pages;
       this.current.branchDraft = { text: textOf(source), ...draft };
       return;

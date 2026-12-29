@@ -4,6 +4,7 @@ import { Notice } from "../ui/feedback";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Component, createRef } from "react";
+import { AI_CHAT_ID } from "../ai/access";
 import { askShortcut } from "../ai/AskAIButton";
 import { focusSideChat, SideChat } from "../ai/SideChat";
 import { defaultSideWidth } from "../ai/sideWidth";
@@ -134,10 +135,10 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           }
           const draft = payload.draft;
           const local = draft && existing.mount.chatDrafts?.get(draft.sessionId);
-          if (local && JSON.stringify(local) !== JSON.stringify(draft?.content)) {
+          if (local && (payload.submit || JSON.stringify(local) !== JSON.stringify(draft?.content))) {
             throw new Error(t("This chat already has an unsent message in Beam AI. Finish it there first."));
           }
-          existing.mount.draft = draft;
+          existing.mount.draft = payload.submit ? undefined : draft;
           try {
             await existing.session.openPanel(payload.snapshot);
           } catch (error) {
@@ -149,6 +150,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         this.keep(existing);
         this.activate(existing);
         await commands.finishPluginTab(request.token, null);
+        if (existing.session) this.completeTransfer(existing.session, payload);
         return;
       }
       this.add("tab", { request, payload });
@@ -156,6 +158,19 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       await commands.finishPluginTab(request.token, errorMessage(reason)).catch(this.report);
     }
   };
+
+  // The single-use native acknowledgement commits ownership before generation.
+  private completeTransfer(session: PluginSession, payload: TransferPayload) {
+    if (session.pluginId !== AI_CHAT_ID) return;
+    const view = session.currentView;
+    if (view?.kind !== "chat" || !view.sessions) return;
+    const id = payload.draft?.sessionId ?? view.sessions.activeId;
+    if (payload.undo?.length) session.restoreUndo(id, payload.undo);
+    if (payload.submit && payload.draft) {
+      const { text, ...context } = payload.draft.content;
+      session.dispatch({ type: "chat_submit", value: text, context, sessionId: id });
+    } else if (payload.undo?.length) this.forceUpdate();
+  }
 
   private find(id?: string) {
     if (!id) return;
@@ -298,7 +313,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       openDocuments: picker ? this.state.tabs.flatMap(t => t.meta?.documentId ? [t.meta.documentId] : []) : undefined,
       snapshot: payload?.snapshot,
       position: payload?.position,
-      draft: payload?.draft,
+      draft: payload?.submit ? undefined : payload?.draft,
       chatDrafts: payload?.tab.panel ? new Map() : undefined,
       keep: () => this.keep(page),
       onAction: (action, id) => {
@@ -331,7 +346,10 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         const token = page.pending;
         if (token !== undefined) {
           page.pending = undefined;
-          void commands.finishPluginTab(token, null).catch(reason => { this.remove(page); this.report(reason); });
+          void commands.finishPluginTab(token, null).then(
+            () => { if (payload) this.completeTransfer(session, payload); },
+            reason => { this.remove(page); this.report(reason); },
+          );
         }
         if (page === this.state.opening) this.activate(page, true);
         else this.forceUpdate();

@@ -1,3 +1,4 @@
+mod rename;
 use super::*;
 use tauri::ipc::Channel;
 use tokio::{sync::Semaphore, task::JoinSet};
@@ -113,6 +114,7 @@ pub(crate) fn recover_operations(
     db: &crate::db::Database,
     paths: &PluginPaths,
 ) -> Result<(), String> {
+    rename::recover(db, paths)?;
     let rows =
         db.0.prepare("SELECT id, had_user, committed FROM plugin_operations")
             .map_err(crate::error_message)?
@@ -174,12 +176,25 @@ fn transition(
     purge: bool,
     approved: Option<&retention::Transfer>,
 ) -> Result<PluginSettings, String> {
+    transition_from(registry, db, id, install, purge, approved, None)
+}
+
+fn transition_from(
+    registry: &Registry,
+    db: &mut crate::db::Database,
+    id: &str,
+    install: Option<(&Path, &str, &str)>,
+    purge: bool,
+    approved: Option<&retention::Transfer>,
+    previous: Option<&str>,
+) -> Result<PluginSettings, String> {
     let paths = registry.paths();
     recover_operations(db, paths)?;
+    let prior = previous.unwrap_or(id);
     let folder = if purge {
         None
     } else {
-        retention::Folder::load(&db.0, &registry.config.read().unwrap(), id)?
+        retention::Folder::load(&db.0, &registry.config.read().unwrap(), prior)?
     };
     let old_domains = {
         let config = registry.config.read().unwrap();
@@ -211,6 +226,9 @@ fn transition(
     )
     .map_err(crate::error_message)?;
     let result = (|| {
+        if let Some(old) = previous {
+            rename::prepare(db, paths, old, id)?;
+        }
         for base in [&paths.user_dir, &paths.data_dir] {
             if base == &paths.data_dir && !purge {
                 continue;
@@ -222,6 +240,10 @@ fn transition(
             }
         }
         let tx = db.0.unchecked_transaction().map_err(crate::error_message)?;
+        if let Some(old) = previous {
+            rename::migrate(&tx, old, id).map_err(crate::error_message)?;
+            retention::forget(&tx, old)?;
+        }
         if let Some((package, source, version)) = install {
             fs::rename(package, &target).map_err(crate::error_message)?;
             tx.execute(
@@ -253,7 +275,7 @@ fn transition(
         {
             return Err("Could not activate the requested plugin state.".to_owned());
         }
-        if let Some(plugin) = active.filter(|_| !had_user) {
+        if let Some(plugin) = active.filter(|_| !had_user && previous.is_none()) {
             widgets::install_defaults(&tx, &plugin.manifest).map_err(crate::error_message)?;
             if plugin.manifest.tools && next.enabled(plugin) {
                 agent::enable_tools_by_default(db).map_err(crate::error_message)?;
@@ -327,9 +349,55 @@ fn activate(
     let registry = app.state::<Registry>();
     let index = app.state::<Index>();
     let id = &plugin.manifest.id;
+    let old = plugin.manifest.previous_id.as_deref();
+    let previous = {
+        let config = registry.config.read().unwrap();
+        if config
+            .plugins
+            .iter()
+            .any(|p| p.manifest.previous_id.as_ref() == Some(id))
+        {
+            return Err("This plugin was renamed. Install the current package instead.".into());
+        }
+        if let Some(prior) = old.and_then(|old| config.plugin(old)) {
+            if prior.source != PluginSource::User
+                || config.plugin(id).is_some()
+                || prior.manifest.network_profiles.is_some()
+                || plugin.manifest.network_profiles.is_some()
+                || !plugin
+                    .manifest
+                    .permissions
+                    .iter()
+                    .all(|p| prior.has_permission(*p))
+                || prior.manifest.tools != plugin.manifest.tools
+                || catalog_action(&config, id, old, &plugin.manifest.version)
+                    != Some(CatalogAction::Update)
+            {
+                return Err("Conflicting or incompatible plugin rename.".into());
+            }
+            Some((prior.id().to_owned(), prior.fingerprint))
+        } else {
+            None
+        }
+    };
+    let prior = previous.as_ref().map_or(id.as_str(), |p| p.0.as_str());
+    if previous.is_some() {
+        // Only the verified first-party registry may authorize an ID change silently.
+        if source != PLUGIN_CATALOG_URL {
+            if source != "file" {
+                return Err("A custom catalog cannot rename an installed plugin.".into());
+            }
+            let _guard = crate::acquire_dialog_guard(app).ok_or("Another dialog is open.")?;
+            if !app.dialog().message(format!("Replace {prior} with {id} and transfer its saved data and folder access? Only continue if you trust this local package."))
+                .title("Plugin identity change").buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel).blocking_show() {
+                return Ok(None);
+            }
+        }
+        drafts::flush(app, None);
+    }
     let approved = {
         let db = index.db.lock().unwrap();
-        retention::Folder::load(&db.0, &registry.config.read().unwrap(), id)?
+        retention::Folder::load(&db.0, &registry.config.read().unwrap(), prior)?
             .and_then(|folder| folder.transfer(&plugin, source))
             .filter(retention::Transfer::needs_confirmation)
     };
@@ -340,21 +408,36 @@ fn activate(
     }
     // Keep the database lock from the final eligibility check through activation.
     let mut db = index.db.lock().unwrap();
+    {
+        let config = registry.config.read().unwrap();
+        if previous.as_ref().map(|p| p.1)
+            != old
+                .and_then(|old| config.plugin(old))
+                .map(|p| p.fingerprint)
+        {
+            return Err("Plugin changed while updating.".into());
+        }
+    }
     if source != "file" {
         let config = registry.config.read().unwrap();
-        if !mode.accepts(catalog_action(&config, id, &plugin.manifest.version)) {
+        if !mode.accepts(catalog_action(&config, id, old, &plugin.manifest.version)) {
             return Ok((mode != InstallMode::UpdateOnly).then(|| registry.settings(&config)));
         }
     }
-    let settings = transition(
+    let settings = transition_from(
         &registry,
         &mut db,
         id,
         Some((package.path(), source, &plugin.manifest.version)),
         false,
         approved.as_ref(),
+        previous.as_ref().map(|p| p.0.as_str()),
     )?;
     drop(db);
+    if previous.is_some() {
+        refresh_grants(app, prior);
+        registry.notify(app, prior, "removed");
+    }
     refresh_grants(app, id);
     registry.notify(app, id, "installed");
     Ok(Some(settings))
@@ -370,7 +453,12 @@ async fn install_package(
     {
         let host = app.state::<Registry>();
         let config = host.config.read().unwrap();
-        if !mode.accepts(catalog_action(&config, &entry.id, &entry.version)) {
+        if !mode.accepts(catalog_action(
+            &config,
+            &entry.id,
+            entry.previous_id.as_deref(),
+            &entry.version,
+        )) {
             return Ok((mode != InstallMode::UpdateOnly).then(|| host.settings(&config)));
         }
     }
@@ -384,7 +472,8 @@ async fn install_package(
     )?;
     let (package, plugin) = prepare_package(&app, bytes).await?;
     let manifest = &plugin.manifest;
-    if entry.id != manifest.id
+    if entry.previous_id != manifest.previous_id
+        || entry.id != manifest.id
         || entry.version != manifest.version
         || entry
             .permissions
@@ -434,7 +523,7 @@ async fn install_requested(
         .await?
         .plugins
         .into_iter()
-        .find(|plugin| plugin.id == plugin_id)
+        .find(|plugin| plugin.id == plugin_id || plugin.previous_id.as_deref() == Some(plugin_id))
         .ok_or_else(|| format!("Plugin “{plugin_id}” was not found in the catalog."))?;
     if version.is_some_and(|v| v != entry.version) {
         return Err("The catalog version changed. Check for updates and try again.".into());
@@ -642,6 +731,119 @@ mod tests {
         assert!(!InstallMode::UpdateOnly.accepts(Some(CatalogAction::Install)));
         assert!(!InstallMode::UpdateOnly.accepts(None));
         assert!(InstallMode::Direct.accepts(Some(CatalogAction::Install)));
+    }
+
+    #[test]
+    fn renamed_install_preserves_data_and_recovers_an_interrupted_swap() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            builtin_dir: dir.path().join("resources"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        fs::create_dir_all(&paths.user_dir).unwrap();
+        fs::create_dir_all(paths.data_dir.join("old")).unwrap();
+        let mut db = Database::open(Path::new(":memory:")).unwrap();
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        let staged = dir.path().join("staged");
+        let stage = |id: &str, version: &str| {
+            write_sample_plugin(&staged, id, "Fixture", "dist/index.js");
+            let path = staged.join("manifest.json");
+            let mut manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            manifest["version"] = serde_json::json!(version);
+            manifest["permissions"] =
+                serde_json::json!(["storage", "workspace:read", "workspace:write"]);
+            manifest["workspace"] = serde_json::json!({"extensions": ["md"]});
+            if id == "new" {
+                manifest["previousId"] = serde_json::json!("old");
+            }
+            fs::write(path, manifest.to_string()).unwrap();
+        };
+        stage("old", "1.0.0");
+        transition(
+            &registry,
+            &mut db,
+            "old",
+            Some((&staged, "file", "1.0.0")),
+            false,
+            None,
+        )
+        .unwrap();
+        let old_revision = registry
+            .config
+            .read()
+            .unwrap()
+            .plugin("old")
+            .unwrap()
+            .fingerprint;
+        db.0.execute(
+            "INSERT INTO workspace_grants VALUES('old', 'workspace', ?1)",
+            [old_revision],
+        )
+        .unwrap();
+        db.0.execute(
+            "INSERT INTO plugin_preferences VALUES('old','default_list','Custom')",
+            [],
+        )
+        .unwrap();
+        db.plugin_kv_set("old", "draft:a", "saved").unwrap();
+        db.0.execute_batch(
+            "INSERT INTO widget_placements(plugin,widget,small) VALUES('old','first',0);
+            INSERT INTO widget_selections VALUES('old','first','{}');",
+        )
+        .unwrap();
+        rename::prepare(&db, registry.paths(), "old", "new").unwrap();
+        recover_operations(&db, registry.paths()).unwrap();
+        assert!(registry.paths().user_dir.join("old").exists());
+        stage("new", "1.0.1");
+        transition_from(
+            &registry,
+            &mut db,
+            "new",
+            Some((&staged, "file", "1.0.1")),
+            false,
+            None,
+            Some("old"),
+        )
+        .unwrap();
+        assert_eq!(
+            db.plugin_kv_get("new", "draft:a").unwrap().as_deref(),
+            Some("saved")
+        );
+        let new_revision = registry
+            .config
+            .read()
+            .unwrap()
+            .plugin("new")
+            .unwrap()
+            .fingerprint;
+        assert_eq!(
+            db.0.query_row(
+                "SELECT root FROM workspace_grants WHERE plugin='new' AND fingerprint=?1",
+                [new_revision],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "workspace"
+        );
+        assert_eq!(
+            db.0.query_row(
+                "SELECT value FROM plugin_preferences WHERE module='new' AND key='default_list'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "Custom"
+        );
+        assert!(registry.paths().data_dir.join("new").exists());
+        assert!(!registry.paths().user_dir.join("old").exists());
+        assert_eq!(
+            db.0.query_row("SELECT plugin FROM widget_selections", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "new"
+        );
     }
 
     #[test]

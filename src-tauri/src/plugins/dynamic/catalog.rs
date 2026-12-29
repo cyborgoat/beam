@@ -17,8 +17,15 @@ fn version_action(local: Option<&str>, available: &str) -> Option<CatalogAction>
         .then_some(CatalogAction::Update)
 }
 
-pub(super) fn catalog_action(config: &Config, id: &str, available: &str) -> Option<CatalogAction> {
-    let local = config.plugin(id);
+pub(super) fn catalog_action(
+    config: &Config,
+    id: &str,
+    previous: Option<&str>,
+    available: &str,
+) -> Option<CatalogAction> {
+    let local = config
+        .plugin(id)
+        .or_else(|| previous.and_then(|old| config.plugin(old)));
     version_action(local.map(|p| p.manifest.version.as_str()), available)
 }
 
@@ -89,6 +96,8 @@ pub struct UsageExample {
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogPlugin {
+    #[serde(default)]
+    pub previous_id: Option<String>,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -299,7 +308,12 @@ pub async fn fetch_plugin_catalog(app: AppHandle) -> Result<PluginCatalog, Strin
         if !entry.icon_webp.is_empty() && !valid_catalog_icon(&entry.icon_webp) {
             entry.icon_webp.clear();
         }
-        entry.action = catalog_action(&config, &entry.id, &entry.version);
+        entry.action = catalog_action(
+            &config,
+            &entry.id,
+            entry.previous_id.as_deref(),
+            &entry.version,
+        );
     }
     Ok(catalog)
 }
@@ -375,6 +389,21 @@ pub(super) async fn load_catalog(registry: &tauri::Url) -> Result<PluginCatalog,
         entry.download_url = registry_asset(registry, &entry.download_url)?;
         for preview in &mut entry.previews {
             preview.url = registry_asset(registry, &preview.url)?;
+        }
+    }
+    let mut previous = HashSet::new();
+    for old in catalog
+        .plugins
+        .iter()
+        .filter_map(|p| p.previous_id.as_deref())
+    {
+        if !valid_slug(old)
+            || old == AI_ID
+            || RESERVED_IDS.contains(&old)
+            || ids.contains(old)
+            || !previous.insert(old)
+        {
+            return Err("Invalid or conflicting previous plugin ID.".into());
         }
     }
     Ok(catalog)

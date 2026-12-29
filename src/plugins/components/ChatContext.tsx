@@ -7,7 +7,7 @@ import type { ChatImage, ChatMention, ChatTextFile } from "@beam/plugin-sdk";
 import type { MentionOption } from "../../ai/broker";
 import type { PluginSession } from "../runtime";
 
-export type AiComposer = { session: RefObject<PluginSession | null>; excluded?: ReadonlySet<string>; pluginId?: string; placeholder?: string };
+export type AiComposer = { moveOnSend?: () => void; session: RefObject<PluginSession | null>; excluded?: ReadonlySet<string>; pluginId?: string; placeholder?: string };
 
 export function useMentionCatalog(ai: AiComposer | undefined, id: string, needed: boolean, query?: string) {
   const [options, setOptions] = useState<MentionOption[]>();
