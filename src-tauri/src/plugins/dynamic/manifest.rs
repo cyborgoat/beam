@@ -117,6 +117,17 @@ pub struct PluginManifest {
     pub commands: Vec<PluginCommandSpec>,
     #[serde(default)]
     pub tools: bool,
+    #[serde(default, deserialize_with = "optional_field")]
+    pub transfer: Option<Transfer>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Transfer {
+    pub format: String,
+    pub direction: String,
+    pub key: String,
+    pub description: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
@@ -812,6 +823,24 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
     validate_network(&manifest)?;
     workspace::validate(&manifest)?;
     widgets::validate(&manifest)?;
+    if let Some(x) = &manifest.transfer {
+        if !manifest.tools
+            || !manifest.permissions.contains(&PluginPermission::Storage)
+            || !valid_slug(&x.format)
+            || x.format.len() > 40
+            || !matches!(x.direction.as_str(), "source" | "destination")
+            || x.description.trim().is_empty()
+            || x.description.chars().count() > 240
+            || x.key.is_empty()
+            || x.key.len() > 128
+            || !x
+                .key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b":_-".contains(&b))
+        {
+            return Err("Invalid transfer capability.".into());
+        }
+    }
     manifest.id = manifest.id.trim().to_owned();
     manifest.name = manifest.name.trim().to_owned();
     manifest.version = manifest.version.trim().to_owned();

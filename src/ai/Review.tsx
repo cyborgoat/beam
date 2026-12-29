@@ -46,18 +46,22 @@ function Prompt({ review, done }: { review: Review; done: (choice: number[]) => 
 // One host-owned modal at a time, even when multiple chat tabs are active.
 let queue = Promise.resolve();
 export function ask(review: Review, signal: AbortSignal): Promise<number[]> {
+  return enqueue<number[]>(signal, [], done => <Prompt review={review} done={done} />);
+}
+
+export function enqueue<T>(signal: AbortSignal, cancelled: T, render: (done: (choice: T) => void) => React.ReactNode): Promise<T> {
   const next = queue.then(
     () =>
-      new Promise<number[]>((resolve) => {
-        if (signal.aborted) return resolve([]);
+      new Promise<T>((resolve) => {
+        if (signal.aborted) return resolve(cancelled);
         const container = document.createElement("div");
         document.body.appendChild(container);
         const root = createRoot(container);
         let closed = false;
         function cancel() {
-          done([]);
+          done(cancelled);
         }
-        function done(choice: number[]) {
+        function done(choice: T) {
           if (closed) return;
           closed = true;
           signal.removeEventListener("abort", cancel);
@@ -66,7 +70,7 @@ export function ask(review: Review, signal: AbortSignal): Promise<number[]> {
           resolve(choice);
         }
         signal.addEventListener("abort", cancel, { once: true });
-        root.render(<Prompt review={review} done={done} />);
+        root.render(render(done));
       }),
   );
   queue = next.then(

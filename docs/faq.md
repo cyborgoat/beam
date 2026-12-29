@@ -182,6 +182,10 @@ With the same Beam AI profile selected, open **Chat History → Archived** from 
 
 Yes. Focus the message field and press **⌘V** or **Ctrl+V**. Click the thumbnail to preview the image before sending. Choose a model that supports vision. A successful **Test Connection** verifies text replies only. [See supported formats and limits](ai-chat.md#attach-images-and-text-files).
 
+## Why can my model chat but fail to use plugins?
+
+Use **Settings → Beam AI → Test Tools** with your saved model profile. Check that both the global tool switch and the integrations you need are enabled. A successful text test only verifies a text reply. [Review interrupted tasks](ai-chat.md#edit-or-retry-a-prompt) before requesting more changes.
+
 ## What can an AI model see?
 
 Your provider receives conversation text, text file names and contents, and prepared images, including on follow-ups. Image names and thumbnails stay local. Installing a plugin tagged **Beam AI** enables tool calls for all selected integrations unless you turned them off. Enabled tools also share definitions, command names and potentially private results without another prompt. Edits still require review. [Check what your provider receives](ai-chat.md#what-your-provider-receives) before sharing sensitive data.

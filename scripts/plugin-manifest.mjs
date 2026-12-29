@@ -23,6 +23,12 @@ export function validateManifest(manifest, folder) {
   check(manifest.entry === "dist/index.js", "entry");
   const { commands, preferences = [], permissions: requested = [] } = manifest;
   check(Array.isArray(requested) && requested.every((p) => permissions.has(p)), "permissions");
+  if (manifest.transfer !== undefined) {
+    const x = manifest.transfer;
+    check(x && manifest.tools && requested.includes("storage") && slug(x.format) &&
+      ["source", "destination"].includes(x.direction) && label(x.description, 240) &&
+      typeof x.key === "string" && /^[a-zA-Z0-9:_-]{1,128}$/.test(x.key) && Object.keys(x).length === 4, "transfer");
+  }
   const scope = manifest.workspace;
   const extensions = scope?.extensions;
   const read = requested.includes("workspace:read");

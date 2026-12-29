@@ -155,24 +155,32 @@ fn replace(
 ) -> Result<(), String> {
     let today = Local::now().date_naive();
     let expanded = expand(schedule, today)?;
-    let tx = db.0.unchecked_transaction().map_err(error_message)?;
+    // A linked commit already owns a transaction covering both records.
+    let tx =
+        db.0.is_autocommit()
+            .then(|| db.0.unchecked_transaction())
+            .transpose()
+            .map_err(error_message)?;
     db.plugin_kv_set(plugin, key, value)
         .map_err(error_message)?;
     if schedule.iter().any(|r| r.repeat.is_some()) {
-        tx.execute(
+        db.0.execute(
             "INSERT OR REPLACE INTO plugin_repeat_schedules VALUES(?,?,?)",
             params![plugin, key, today.to_string()],
         )
         .map_err(error_message)?;
     } else {
-        tx.execute(
+        db.0.execute(
             "DELETE FROM plugin_repeat_schedules WHERE plugin_id=? AND key=?",
             params![plugin, key],
         )
         .map_err(error_message)?;
     }
     sync_rows(db, plugin, key, &expanded).map_err(error_message)?;
-    tx.commit().map_err(error_message)
+    tx.map(|tx| tx.commit())
+        .transpose()
+        .map_err(error_message)?;
+    Ok(())
 }
 
 fn sync_rows(
@@ -521,6 +529,25 @@ pub fn start(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn linked_storage_rolls_back_records_and_alarms_together() {
+        let db = Database::open(std::path::Path::new(":memory:")).unwrap();
+        let alarms = parse(r#"{"$beamReminders":[{"id":"r","title":"Check","commandId":"open","at":"2031-01-01T09:00"}]}"#).unwrap();
+        assert_eq!(alarms.len(), 1);
+        let tx = db.0.unchecked_transaction().unwrap();
+        replace(&db, "first", "items", "new", &alarms).unwrap();
+        replace(&db, "second", "items", "other", &[]).unwrap();
+        tx.rollback().unwrap();
+        assert_eq!(db.plugin_kv_get("first", "items").unwrap(), None);
+        assert_eq!(db.plugin_kv_get("second", "items").unwrap(), None);
+        assert_eq!(
+            db.0.query_row("SELECT count(*) FROM plugin_reminders", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
     use super::*;
     fn snapshot(db: &Database, now: chrono::DateTime<Local>) -> Vec<Alert> {
         due(db, now, |_, _| Some(("Sample".into(), "bell".into()))).unwrap()

@@ -27,6 +27,10 @@ The release job publishes after the required checks pass. It can resume a draft 
 
 macOS builds are signed ad hoc and are not notarized. Windows installers are unsigned. The operating system may warn about or block these installers depending on its security settings. If installer prompts change, update the steps in the [installation guide](https://beam.x21labs.com/docs/install). [macOS signing](https://v2.tauri.app/distribute/sign/macos/) · [Windows signing](https://v2.tauri.app/distribute/sign/windows/)
 
+## Agent smoke check
+
+Test a synthetic tool call from a saved profile. Use compatible fixture providers to check a multi-page transfer. Edit and deselect records, verify Copy preserves originals, then move a selection and undo it. Change one snapshot while review is open and verify neither side commits. Interrupt a lookup and confirm Retry rediscovers tools.
+
 ## Desktop widget smoke check
 
 Enable two different-sized cards from the switches in Actions. Verify automatic grouping, detach one and check that switching it off and back on reconnects it. Detach again and confirm that Hide All followed by Show All preserves the separation. Drag the cards together. Check the glow on both, pull away to clear it, then release on the preview. Drag either header and check that both move with an 8-point gap. Collapse a member and check that the bar keeps its width and shows the plugin icon, name and widget title. Drag the bar, then click it to expand. Check that the switch remains on and that the group closes and reopens the space. Join two stacks side by side, test both directional link commands, hide and restore a middle card, restart Beam to verify the arrangement, then test the chain button and Option/Alt-drag. Confirm that scrolling and pending confirmations survive movement. Right-click one card and change its size. Verify that its neighbor keeps its own size and checkmark. Hide the resized card and confirm the other stays visible. Restore the card and verify the group after relaunch and a display change.

@@ -1,3 +1,4 @@
+import { Run } from "./agent.ts";
 import { linkId, pageUrls, fitPages, type PageReader, type MessageContext } from "./pages.ts";
 import type { TurnHooks, ReplyInfo } from "./recovery.ts";
 import type { ChatImage, ChatTextFile, ChatProgressState } from "@x21labs/beam-plugin-sdk";
@@ -44,6 +45,10 @@ export class Conversation {
   branchDraft?: MessageContext & { text: string };
   branchPages?: MessageContext["pages"];
   retryId?: string;
+  private run = new Run();
+  get canResumeTask() {
+    return !!this.retryId && !this.run.uncertain && !!this.run.settled.size;
+  }
 
   constructor(transport: ChatTransport<UIMessage>, onChange: () => void, chatId = "chat") {
     this.chatId = chatId;
@@ -66,7 +71,7 @@ export class Conversation {
     if (this.operation) return ({
       pages: "Reading pages…", check: "Checking response completeness…", adjust: "Adjusting conversation context…",
       continue: "Continuing response…", history: "Summarizing earlier messages…", files: "Summarizing attachments…",
-      approval: "Waiting for your approval",
+      approval: "Waiting for your approval", step: "Reviewing results…", recover: "Retrying a smaller step…",
     })[this.operation.phase];
     const last = this.liveParts.at(-1);
     if (!last) return "Waiting for reply…";
@@ -87,10 +92,10 @@ export class Conversation {
     this.liveParts = [];
   }
 
-  retry(id: string) {
+  retry(id: string, task = false) {
     if (this.busy || !id || id !== this.retryId) return;
     const user = this.messages.slice().reverse().find(m => m.role === "user");
-    if (user?.id === id) return this.send(textOf(user), contextOf(user), true);
+    if (user?.id === id) return this.send(textOf(user), contextOf(user), true, undefined, false, task && this.canResumeTask);
   }
 
   get continuable() {
@@ -106,7 +111,7 @@ export class Conversation {
       return this.send(textOf(user), contextOf(user), true, undefined, true);
   }
 
-  async send(value: string, context?: MessageContext, retry = false, selectedLink?: string, resume = false) {
+  async send(value: string, context?: MessageContext, retry = false, selectedLink?: string, resume = false, task = false) {
     // Mention offsets refer to the untrimmed composer text.
     const text = context?.mentions?.length ? value : value.trim();
     if ((!text.trim() && !context?.images?.length) || this.busy) return;
@@ -117,6 +122,7 @@ export class Conversation {
     }
     this.error = undefined;
     const request = (this.request = new AbortController());
+    if (!retry) this.run = new Run();
     this.retryId = undefined;
     const previous = retry && this.messages.at(-1)?.role === "assistant" ? this.messages.pop() : undefined;
     const activity = previous?.parts.filter(p => p.type === "dynamic-tool") ?? [];
@@ -180,7 +186,8 @@ export class Conversation {
           ...(links.size && { follow }),
           ...(resume && previous && { resume: textOf(previous) }),
           // Never replay local change labels or error details to a provider.
-          ...(retry && { replyOnly: true, activity: activity.map(p => ({
+          run: this.run,
+          ...(retry && { replyOnly: resume || this.run.uncertain || (!task && !!this.run.settled.size), activity: activity.map(p => ({
             tool: p.toolName, state: p.state === "output-available" ? "finished" : "unconfirmed",
           })) }),
           stage: (phase, current, total) => {

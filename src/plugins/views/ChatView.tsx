@@ -42,7 +42,7 @@ function LiveProgress({ stage, operation }: { stage: ActiveStage; operation?: Ch
   const elapsed = run ? (run.pausedAt ?? performance.now()) - run.startedAt :
     Date.now() - (operation?.startedAt ?? mounted);
   const Icon = paused ? Clock3 : run ? (stage.label === t("Searching the web…") ? Search : Wrench)
-    : operation ? { history: FileText, files: Files, check: ScanText, adjust: RefreshCw,
+    : operation ? { history: FileText, files: Files, check: ScanText, adjust: RefreshCw, step: Wrench, recover: RefreshCw,
       continue: ArrowRight, pages: Globe, approval: Clock3 }[operation.phase]
     : stage.label === "Thinking…" ? Brain : stage.label === "Writing response…" ? PenLine : LoaderCircle;
   const label = uiLabel(stage.label);
@@ -198,7 +198,7 @@ type MessageProps = Pick<ChatProps, "run" | "openLink" | "dispatch" | "ai"> & {
   message: ChatMessage;
   anchor: boolean;
   editable: boolean;
-  retry: boolean;
+  retry: boolean | "task";
   progress?: ChatProgress;
 };
 
@@ -237,7 +237,9 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
         onClick={() => dispatch({ type: "action", actionId: "copy", itemId: message.id })}><Copy size={13}/></button>}
       <button className="icon-button" title={t("Edit in a new chat")} aria-label={t("Edit in a new chat")}
         onClick={() => dispatch({ type: "action", actionId: "chat.branch", itemId: message.id })}><Pencil size={13}/></button>
-      {retry && <button className="text-button" title={t("Retry response without running tools")}
+      {retry === "task" && <button className="text-button" onClick={() =>
+        dispatch({ type: "action", actionId: "chat.resumeTask", itemId: message.id })}>{t("Resume task")}</button>}
+      {retry && <button className="text-button" title={retry === "task" ? t("Retry response without running tools") : t("Retry")}
         onClick={() => dispatch({ type: "action", actionId: "chat.retry", itemId: message.id })}><RotateCcw size={12}/> {t("Retry")}</button>}
     </div>}
   </MessageScroller.Item>;
@@ -299,7 +301,7 @@ export default function ChatBody(props: ChatProps) {
             {view.messages.map((message, index) => <Message key={message.id} message={message} run={run}
               ai={props.ai} anchor={index === anchorIndex}
               progress={message === last && grouped ? progress : undefined}
-              editable={!!props.ai && !view.stopAction} retry={view.retryId === message.id} openLink={openLink} dispatch={props.dispatch} />)}
+              editable={!!props.ai && !view.stopAction} retry={view.retryId === message.id && (view.resumeTask ? "task" : true)} openLink={openLink} dispatch={props.dispatch} />)}
             {undo && <button type="button" className="text-button ext-undo" onClick={async () => {
               const text = await undo.run();
               if (text && activeId) setNotice({ id: activeId, text });

@@ -8,6 +8,8 @@ In **Settings → Beam AI**, save your profile and select it. Choose **Test Conn
 
 Beam checks for a nonempty text reply and shows the HTTP status and elapsed time. The test uses the profile’s timeout and proxy settings. It sends no chat history, attachments or tools and creates no conversation. Your provider may charge for the request.
 
+Choose **Test Tools** to ask the same model for one synthetic function call. Beam checks the returned name and arguments locally. It sends no real plugin definitions or saved records and runs no action. The provider may charge for this request.
+
 For both model and [Web Search](#search-the-web) tests, blue means the request is in progress. Choose **Cancel test** to stop waiting. A green check confirms success. A red alert explains what went wrong.
 
 For a redirect, enter the final Base URL. For 401 or 403, check your API key and access to the model. For 404, check the API path and model name. If HTTP 200 comes back without text, check that the endpoint supports non-streaming Chat Completions.
@@ -41,7 +43,7 @@ When Beam needs your approval, the animation and tool timer pause while you revi
 
 When the provider reports that a text reply reached its length limit, Beam requests up to two more segments and joins them into the same answer. If a reply appears to end unexpectedly, for example inside a code block, Beam can ask the same model to check the question and end of the reply. It continues automatically only if the model confirms the cutoff.
 
-Checks can miss an interruption or mistake a deliberate fragment for an unfinished answer. Choose **Continue** below the latest text answer to request one more segment. **Retry** replaces a failed reply. Neither action runs tools. Check the join when copying code. Beam cannot continue a filtered reply or complete a partial tool call.
+Checks can miss an interruption or mistake a deliberate fragment for an unfinished answer. Choose **Continue** below the latest text answer to request one more segment. **Continue** only extends text. Check the join when copying code. Beam stops on a filtered response. For incomplete tool calls it can request a smaller replacement step up to twice. It discards the incomplete batch before trying again.
 
 ### When a chat exceeds the model’s input limit
 
@@ -92,7 +94,13 @@ Type `@` at the start of a message or after a space. Search by plugin, action, o
 
 ### Edit or retry a prompt
 
-Hover over a prompt to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** requests a text response after a failed or stopped reply. It disables tools for that request so a previous edit cannot run twice.
+Hover over a prompt to copy it or edit it in a new conversation. The new draft keeps the earlier turns, mentions and file snapshots. The original chat stays intact. **Retry** reconnects to enabled tools after a failed lookup or interrupted plan. After an approved or declined change, Retry only replaces the explanation. Use **Resume task** in the same open chat to check saved records again and review unfinished changes. If the outcome of an action is unknown, inspect the saved data before starting a new request. After restart, ask for a fresh plan.
+
+### Move or copy records between plugins
+
+Enable both integrations under **Tools**. Compatible plugins can scan all pages locally and offer one review. Expand a row to edit it, uncheck anything to leave untouched and choose **Move** or **Copy**. Move removes selected originals when their replacements are saved. The two stores and their reminders update together. If either changed during review, ask for a fresh scan. **Undo** works on the latest reversible batch in the open chat while the saved values still match.
+
+Each attempt can make up to 32 model requests, including recovery and summary requests, and 128 tool calls in batches of up to eight. Beam stops after three tool steps without progress. Use **Stop** to interrupt the run. It leaves earlier approved changes in place.
 
 ## Search the web
 

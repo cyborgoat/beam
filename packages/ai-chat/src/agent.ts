@@ -16,6 +16,40 @@ export interface Call {
   name: string;
   args: string;
 }
+// Conversation-local only. Never serialize arguments or receipts to chat storage.
+export class Run {
+  settled = new Map<string, "applied" | "declined">();
+  uncertain = false;
+
+  key(call: Call) {
+    const args = JSON.parse(call.args || "{}");
+    // A transfer covers all selected records in one decision. Changing
+    // optional arguments cannot reopen a completed or declined review.
+    if (call.name === "transfer_records") return JSON.stringify([call.name, args.route]);
+    return JSON.stringify([call.name, Object.keys(args).sort().map(k => [k, args[k]])]);
+  }
+
+  async execute(agent: Agent, calls: Call[]) {
+    const keys = calls.map(c => this.key(c));
+    const fresh = calls.filter((_, i) => !this.settled.has(keys[i]));
+    this.uncertain = true;
+    const results = fresh.length ? await agent.execute(fresh) : [];
+    if (results.length !== fresh.length) throw Error("Incomplete tool receipts");
+    let index = 0;
+    const merged: Result[] = keys.map(key => {
+      const state = this.settled.get(key);
+      if (state) return { error: "Already " + state + ". Do not repeat.", summary: "Already " + state };
+      return results[index++];
+    });
+    merged.forEach((r, i) => {
+      if ((r.value as { applied?: boolean })?.applied) this.settled.set(keys[i], "applied");
+      if (r.error?.startsWith("Declined")) this.settled.set(keys[i], "declined");
+    });
+    this.uncertain = false;
+    return merged;
+  }
+}
+
 export interface Result {
   error?: string;
   summary: string;
@@ -34,7 +68,7 @@ export interface Result {
 export type Agent = {
   approveSummary(): Promise<boolean>;
   pages(urls: string[], scope: string, follow?: boolean): Promise<PageSnapshot[]>;
-  list(): Promise<unknown[] | {
+  list(reconcile?: boolean): Promise<unknown[] | {
     definitions: unknown[];
     activePlugin: { id: string; name: string; view: string };
   }>;
@@ -68,7 +102,7 @@ export function connect(chatId: string, signal?: AbortSignal): Agent {
   return {
     approveSummary: () => request({ type: "summary-approval" }),
     pages: (urls, scope, follow) => request({ type: "pages", urls, scope, follow }),
-    list: () => request({ type: "list" }),
+    list: (reconcile) => request({ type: "list", reconcile }),
     execute: (calls) => request({ type: "execute", calls }),
     close,
   };

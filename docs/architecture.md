@@ -140,7 +140,7 @@ On Send, the built-in worker extracts explicit links from the user's message and
 
 The [native reader](../src-tauri/src/ai/mod.rs) checks the model profile and [validates public HTTPS destinations](../src-tauri/src/ai/public.rs) on every request and redirect. It pins the resolved public addresses and sends no browser cookies or model credentials.
 
-Build `packages/ai-chat` into a reserved app resource. Only the built-in worker receives a turn-scoped channel to the [broker](../src/ai/broker.ts). Each turn allows eight steps and 24 calls. Every model request includes a fresh local clock reading. When agent tools are enabled, the broker exposes a read-only `get_current_time` function even without plugins.
+Build `packages/ai-chat` into a reserved app resource. Only the built-in worker receives a turn-scoped channel to the [broker](../src/ai/broker.ts). A send or explicit retry allows 32 model requests including auxiliary requests, 128 tool calls and eight calls per batch. Independent read-only providers can run concurrently. Each worker handles one RPC at a time. Three consecutive batches without new successful calls stop the loop. A live conversation retains a private decision log for safe retries. Resuming rediscovers permissions and requires fresh provider reads before new edits. Every model request includes a fresh local clock reading. When agent tools are enabled, the broker exposes a read-only `get_current_time` function even without plugins.
 
 ### From prompt to commit
 
@@ -151,6 +151,10 @@ Build `packages/ai-chat` into a reserved app resource. Only the built-in worker 
 5. **Authorize.** [Rust](../src-tauri/src/plugins/dynamic/agent.rs) checks plugin, source and model permissions when issuing and consuming single-use tickets. Verify affected folder paths independently. Before reusing approval for a dependent deletion rebuilt after a skip, compare storage version, target and visible preview.
 6. **Refresh.** Subscribe before the command worker mounts. Rust emits a scoped notification after each successful change and returns the same notification with the commit or undo result. Each live session deduplicates by change ID and checks the plugin revision. The worker receives only the affected item IDs, change type and document moves, with successive moves composed while refreshes are pending.
 7. **Undo.** After confirmation, undo the latest batch in the live conversation, starting with the last change. Keep bounded, single-use tickets in native memory. Compare expected storage values or resulting note revisions and reject occupied destinations. Keep tickets and snapshots private from workers and models.
+
+### Linked storage transfers
+
+The broker pairs selected, manifest-validated source and destination providers by format. It reads immutable scoped snapshots, follows bounded cursors and validates row identities and editable fields. Private fields stay in the reviewer until approval. The model receives the operation and counts. Native code consumes two scoped tickets, verifies access and both snapshots and commits writes and reminder rows in one SQLite transaction. Copy only checks the source. Move uses a single linked inverse. Notifications follow commit. No transfer state is persisted in chat history beyond ordinary activity summaries.
 
 ### Conversations and history
 

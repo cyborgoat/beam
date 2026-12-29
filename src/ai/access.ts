@@ -13,6 +13,7 @@ export type Provider = {
   revision: number;
   source: string;
   tools: boolean;
+  transfer?: { format: string; direction: "source" | "destination"; key: string; description: string } | null;
   commands: { id: string; title: string; argument: boolean }[];
 };
 export type SearchProvider = "brave" | "tavily" | "exa" | "custom";

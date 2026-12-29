@@ -99,7 +99,7 @@ test("image-only retries and the no-tools fallback never silently strip images",
   assert.equal(requests.length, 3);
   assert.equal(chat.messages.length, 2);
   for (const request of requests) assert.deepEqual(request.messages.at(-1).content, [imagePart(picture)]);
-  assert.deepEqual(requests.map(r => !!r.tools), [true, false, false]);
+  assert.deepEqual(requests.map(r => !!r.tools), [true, false, true]);
 });
 
 test("image history has a separate budget and remote URLs never become image parts", async () => {

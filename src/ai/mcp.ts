@@ -2,7 +2,7 @@ import { t } from "../i18n.ts";
 import { SandboxWorker } from "../plugins/sandbox";
 import { commands } from "../bindings";
 import { agentRequest, type Provider } from "./access";
-import { checkArguments, type MentionItem, type ToolDefinition, type ToolField, type ToolResult } from "@beam/plugin-sdk";
+import { checkArguments, type TransferRequest, type TransferResult, type MentionItem, type ToolDefinition, type ToolField, type ToolResult } from "@beam/plugin-sdk";
 
 export type Spec = {
   name: string;
@@ -13,7 +13,8 @@ export type Spec = {
 };
 type Reply = {
   supportedVersions?: string[];
-  capabilities?: { tools?: object; mentionItems?: boolean };
+  capabilities?: { tools?: object; mentionItems?: boolean; transfer?: boolean };
+  transfer?: TransferResult;
   items?: MentionItem[];
   tools: Spec[];
   isError?: boolean;
@@ -141,6 +142,12 @@ export async function connection(provider: Provider, scope: Scope) {
   }
   return {
     tools,
+    transfer: info.capabilities.transfer && provider.transfer ?
+      async (request: TransferRequest, before: string | null) => {
+        const result = await rpc("beam/transfer", { request, before });
+        if (!result.transfer || result.isError) throw Error("Invalid transfer");
+        return result.transfer;
+      } : undefined,
     async items(query: string, ids?: string[]) {
       if (info.capabilities?.mentionItems !== true) return [];
       const { items } = await rpc("beam/mentionItems", { query: query.slice(0, 512), ids });

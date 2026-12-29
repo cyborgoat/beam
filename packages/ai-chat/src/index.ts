@@ -92,6 +92,7 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
       canGoBack: false,
       branchDraft: sessions.current.branchDraft,
       retryId: sessions.current.retryId,
+      resumeTask: sessions.current.canResumeTask,
       operation: sessions.current.operation,
       remainingBytes: busy ? undefined : remainingBytes(messages),
       remainingImageBytes: busy ? undefined : remainingImageBytes(messages),

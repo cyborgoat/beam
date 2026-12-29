@@ -73,7 +73,31 @@ export type MentionItem = { id: string; title: string; detail?: string };
 export type MentionItems = (request: { query: string; ids?: string[] }, ctx: ToolContext) =>
   Promise<MentionItem[]> | MentionItem[];
 
-export function registerTools(tools: Record<string, ToolDefinition>, mentionItems?: MentionItems) {
+export type TransferRow = {
+  id: string;
+  values: Record<string, string>;
+  /** Held by the reviewer until selected. Never sent for destination preview. */
+  privateValues?: Record<string, string>;
+  warning?: string;
+  disabled?: boolean;
+  unchecked?: boolean;
+};
+export type TransferField = {
+  key: string;
+  label: string;
+  type: "text" | "textarea" | "datetime-local" | "select";
+  options?: { value: string; label: string }[];
+};
+export type TransferRequest =
+  | { phase: "scan"; cursor?: string }
+  | { phase: "preview" | "create" | "remove"; rows: TransferRow[] };
+export type TransferResult =
+  | { rows: TransferRow[]; nextCursor?: string; fields?: TransferField[]; skipped?: number }
+  | { after: string; affectedIds: string[] };
+/** Operates on the host's immutable snapshot. Only the host can commit an approved change. */
+export type TransferHandler = (request: TransferRequest, before: string | null) => TransferResult | Promise<TransferResult>;
+
+export function registerTools(tools: Record<string, ToolDefinition>, mentionItems?: MentionItems, transfer?: TransferHandler) {
   let active: MessagePort | undefined;
   if (typeof globalThis.addEventListener !== "function") return () => {};
   globalThis.addEventListener("message", (event: MessageEvent) => {
@@ -115,8 +139,15 @@ export function registerTools(tools: Record<string, ToolDefinition>, mentionItem
             "io.modelcontextprotocol/serverInfo": { name: event.data.name, version: event.data.version },
           },
           supportedVersions: [version],
-          capabilities: { tools: { listChanged: true }, ...(mentionItems && { mentionItems: true }) },
+          capabilities: { tools: { listChanged: true }, ...(transfer && { transfer: true }), ...(mentionItems && { mentionItems: true }) },
         });
+      if (method === "beam/transfer" && transfer) {
+        try {
+          return done({ transfer: await transfer(params.request, params.before) });
+        } catch {
+          return done({ isError: true });
+        }
+      }
       if (method === "beam/mentionItems" && mentionItems) {
         try {
           const items = await mentionItems({ query: params.query, ids: params.ids }, ctx);

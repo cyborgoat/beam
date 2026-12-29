@@ -24,6 +24,7 @@ struct Request {
 enum Change {
     Proposal(Value),
     StorageUndo(Value),
+    LinkedUndo(Value, Box<Request>),
     WorkspaceUndo(workspace::WorkspaceUndo),
 }
 struct Ticket {
@@ -121,6 +122,10 @@ fn permitted(db: &crate::db::Database, id: &str) -> Result<bool, String> {
 fn check_access(app: &AppHandle, req: &Request) -> Result<(), String> {
     let db = app.state::<Index>();
     let db = db.db.lock().unwrap();
+    check_locked(app, &db, req)
+}
+
+fn check_locked(app: &AppHandle, db: &crate::db::Database, req: &Request) -> Result<(), String> {
     let registry = app.state::<Registry>();
     let config = registry.config.read().unwrap();
     if !config
@@ -225,7 +230,7 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
         }
         providers.push(json!({
             "id":p.id(), "name":p.name(), "icon":p.manifest.icon, "description":p.manifest.description,
-            "tools":p.manifest.tools, "commands":commands, "selected":selected(&db,p.id())?,
+            "tools":p.manifest.tools, "transfer":p.manifest.transfer, "commands":commands, "selected":selected(&db,p.id())?,
             "revision":p.fingerprint, "source":source
         }));
     }
@@ -250,7 +255,7 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
                 PENDING
                     .lock()
                     .unwrap()
-                    .retain(|_, ticket| ticket.target.0 != req.id);
+                    .retain(|_, ticket| ticket.target.0 != req.id && !matches!(&ticket.change, Change::LinkedUndo(_, other) if other.id == req.id));
             }
         } else {
             PENDING.lock().unwrap().clear();
@@ -265,12 +270,24 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
 }
 
 fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Value, String> {
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    store(app, &db, req, effect)?;
+    drop(db);
+    widgets::changed(app, &req.id, effect["key"].as_str().ok_or(STALE)?);
+    Ok(Value::Null)
+}
+
+fn store(
+    app: &AppHandle,
+    db: &crate::db::Database,
+    req: &Request,
+    effect: &Value,
+) -> Result<(), String> {
     let key = effect["key"]
         .as_str()
         .filter(|k| !k.is_empty() && k.len() <= 128)
         .ok_or(STALE)?;
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
     require_plugin_permission(
         &app.state::<Registry>(),
         &req.id,
@@ -285,16 +302,89 @@ fn storage_change(app: &AppHandle, req: &Request, effect: &Value) -> Result<Valu
     }
     match &effect["after"] {
         Value::String(v) if v.len() <= MAX_KV_VALUE_BYTES => {
-            reminders::save(&db, &app.state::<Registry>(), &req.id, req.revision, key, v)?;
+            reminders::save(db, &app.state::<Registry>(), &req.id, req.revision, key, v)?;
         }
         Value::Null if effect.get("after").is_some() => db
             .plugin_kv_remove(&req.id, key)
             .map_err(crate::error_message)?,
         _ => return Err("Invalid data or storage limit exceeded.".into()),
     }
+    Ok(())
+}
+
+fn reverse(effect: &mut Value) {
+    let after = effect["after"].take();
+    effect["after"] = effect["before"].take();
+    effect["before"] = after;
+    effect["changeType"] = match effect["changeType"].as_str() {
+        Some("create") => json!("delete"),
+        Some("delete") => json!("create"),
+        _ => json!("update"),
+    };
+}
+
+// Both snapshots (including a read-only source for copy) must still match.
+// No notifications can escape if either write or reminder validation fails.
+fn linked(
+    app: &AppHandle,
+    dest: &Request,
+    effect: &Value,
+    source: &Request,
+) -> Result<Value, String> {
+    if source.id == dest.id || source.profile != dest.profile {
+        return Err(STALE.into());
+    }
+    let index = app.state::<Index>();
+    let db = index.db.lock().unwrap();
+    let tx = db.0.unchecked_transaction().map_err(crate::error_message)?;
+    let mut format = None;
+    let pair = [
+        (dest, effect, "destination"),
+        (source, &source.value, "source"),
+    ];
+    for (req, value, direction) in pair {
+        check_locked(app, &db, req)?;
+        {
+            let registry = app.state::<Registry>();
+            let config = registry.config.read().unwrap();
+            let capability = config
+                .session(&req.id, req.revision)
+                .and_then(|p| p.manifest.transfer.as_ref())
+                .ok_or(STALE)?;
+            if capability.direction != direction
+                || value["key"] != capability.key
+                || format
+                    .replace(capability.format.clone())
+                    .is_some_and(|f| f != capability.format)
+            {
+                return Err(STALE.into());
+            }
+        }
+        if direction == "source" && value["kind"] == "guard" {
+            if json!(db
+                .plugin_kv_get(&req.id, value["key"].as_str().ok_or(STALE)?)
+                .map_err(crate::error_message)?)
+                != value["before"]
+            {
+                return Err(STALE.into());
+            }
+        } else if value["kind"] == "storage" {
+            store(app, &db, req, value)?;
+        } else {
+            return Err(STALE.into());
+        }
+    }
+    tx.commit().map_err(crate::error_message)?;
     drop(db);
-    widgets::changed(app, &req.id, key);
-    Ok(Value::Null)
+    let mut changes = Vec::new();
+    for (req, value, _) in pair {
+        if value["kind"] == "guard" {
+            continue;
+        }
+        widgets::changed(app, &req.id, value["key"].as_str().ok_or(STALE)?);
+        changes.push(data_changed(app, &req.id, req.revision, json!({}), value));
+    }
+    Ok(Value::Array(changes))
 }
 
 // Notify open views at commit time, independently of the next model response.
@@ -445,17 +535,25 @@ pub async fn agent_request(
                         );
                         json!(ticket)
                     }
-                    "commit" | "cancel" | "undo" => {
+                    "commit" | "commitLinked" | "cancel" | "undo" => {
+                        let primary = if req.op == "commitLinked" {
+                            &req.value["destination"]
+                        } else {
+                            &req.value
+                        };
                         let ticket = PENDING
                             .lock()
                             .unwrap()
-                            .remove(req.value.as_str().ok_or(STALE)?)
+                            .remove(primary.as_str().ok_or(STALE)?)
                             .ok_or(STALE)?;
                         if ticket.window != label || ticket.target != target {
                             return Err(STALE.into());
                         }
                         match (req.op.as_str(), ticket.change) {
                             ("cancel", _) => Value::Null,
+                            ("undo", Change::LinkedUndo(effect, other)) => {
+                                linked(&app, &req, &effect, &other)?
+                            }
                             ("undo", Change::StorageUndo(effect)) => {
                                 storage_change(&app, &req, &effect)?;
                                 data_changed(&app, &req.id, req.revision, json!({}), &effect)
@@ -463,11 +561,43 @@ pub async fn agent_request(
                             ("undo", Change::WorkspaceUndo(undo)) => {
                                 undo.run(&app, &req.id, req.revision)?
                             }
-                            ("commit", Change::Proposal(mut effect))
+                            ("commit" | "commitLinked", Change::Proposal(mut effect))
                                 if ticket.created.elapsed() < Duration::from_secs(600) =>
                             {
                                 let reversible = effect["undoable"] == true;
-                                let (inverse, notification) = if effect["kind"] == "storage" {
+                                let (inverse, notification) = if req.op == "commitLinked" {
+                                    let other = PENDING
+                                        .lock()
+                                        .unwrap()
+                                        .remove(req.value["source"].as_str().ok_or(STALE)?)
+                                        .ok_or(STALE)?;
+                                    if other.window != label
+                                        || other.created.elapsed() >= Duration::from_secs(600)
+                                    {
+                                        return Err(STALE.into());
+                                    }
+                                    let Change::Proposal(value) = other.change else {
+                                        return Err(STALE.into());
+                                    };
+                                    let (id, revision, profile, source) = other.target;
+                                    let mut peer = Request {
+                                        id,
+                                        revision,
+                                        profile,
+                                        source,
+                                        op: "undo".into(),
+                                        value,
+                                    };
+                                    let changes = linked(&app, &req, &effect, &peer)?;
+                                    reverse(&mut effect);
+                                    let undo = if peer.value["kind"] == "guard" {
+                                        Change::StorageUndo(effect)
+                                    } else {
+                                        reverse(&mut peer.value);
+                                        Change::LinkedUndo(effect, Box::new(peer))
+                                    };
+                                    (Some(undo), changes)
+                                } else if effect["kind"] == "storage" {
                                     storage_change(&app, &req, &effect)?;
                                     let change = data_changed(
                                         &app,
@@ -476,14 +606,7 @@ pub async fn agent_request(
                                         json!({}),
                                         &effect,
                                     );
-                                    let after = effect["after"].take();
-                                    effect["after"] = effect["before"].take();
-                                    effect["before"] = after;
-                                    effect["changeType"] = if effect["changeType"] == "create" {
-                                        json!("delete")
-                                    } else {
-                                        json!("update")
-                                    };
+                                    reverse(&mut effect);
                                     (Some(Change::StorageUndo(effect)), change)
                                 } else if effect["kind"] == "folder" {
                                     let change = workspace::agent_folder(

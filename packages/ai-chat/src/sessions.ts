@@ -444,7 +444,7 @@ export class Sessions {
       void this.current.resume(id);
       return;
     }
-    if (action === "chat.retry" && id) { void this.current.retry(id); return; }
+    if ((action === "chat.retry" || action === "chat.resumeTask") && id) { void this.current.retry(id, action === "chat.resumeTask"); return; }
     if (action === "chat.branch" && !this.current.busy) {
       const messages = this.current.messages;
       const index = messages.findIndex(m => m.id === id && m.role === "user");

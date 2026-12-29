@@ -38,6 +38,7 @@ function exceedsContext(error: unknown) {
 }
 
 export function provider(http: CommandContext["http"], config: Connection, signal?: AbortSignal) {
+  let remaining = 32;
   async function request(messages: WireMessage[], tools: unknown[], append: (delta: Delta) => void) {
     signal?.throwIfAborted();
     const clock = "Local clock: " + JSON.stringify(localClock()) + ". ";
@@ -83,6 +84,7 @@ export function provider(http: CommandContext["http"], config: Connection, signa
       if (signal?.aborted || malformed || failure) return;
       try { parser.feed(chunk); } catch { malformed = true; }
     }
+    if (remaining-- <= 0) throw new ChatError("Model request limit reached. Resume to continue.");
     let response;
     try {
       response = await http(config.endpoint, { method: "POST", signal, body, onChunk: feed });

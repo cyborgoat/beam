@@ -660,3 +660,22 @@ For commands with a detachable presentation, check for the `privateSession` capa
 - Handle `session.resume` by checking stored data and returning a locked view on any mismatch or read failure. Omit the property on recovery and destructive prompts. Manual lock should discard unlocked state immediately.
 
 Use `{ kind: "text", masked: true, id: "secret", label: "Secret", value: "" }` without suggestions. The input keeps edits locally until submission or private draft suspension. Read `event.maskedValues?.secret` on `form_submit`. Change the navigation key to reset the input. Masking does not encrypt storage.
+
+### Reviewed transfers
+
+SDK v1 plugins with storage and tools can declare an optional transfer capability. Use the same versioned format slug on both ends. The key identifies one plugin-owned storage record.
+
+```json
+"transfer": {
+  "format": "example-record-v1",
+  "direction": "source",
+  "key": "records:v1",
+  "description": "Export open records."
+}
+```
+
+Register a `TransferHandler` as `transfer` alongside `tools` in `definePlugin`. It receives a request and an immutable serialized snapshot. See the [SDK contracts](../packages/plugin-sdk/src/tools.ts).
+
+- A source answers `scan` with unique IDs, string fields, optional warnings and a next cursor until complete. Mark ineligible rows disabled. Keep private content in `privateValues` so the reviewer can withhold it from destination previews. On `remove`, return a serialized replacement and exactly the selected IDs.
+- A destination declares `"direction": "destination"`. For `preview`, return the same IDs in order, proposed values, warnings and editable fields, with the display title first. Reject duplicates and invalid edits. For `create`, validate selected values and return one new ID per row and the serialized replacement, including reminders.
+- Keep all phases free of side effects. The host rechecks both snapshots and applies approved effects atomically. Ordinary search tools can expose a string `cursor` and return `nextCursor` for bounded pages.

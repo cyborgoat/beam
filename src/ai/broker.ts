@@ -1,3 +1,6 @@
+import { transferRoutes, transferDefinition, previewTransfer, transferEffects, type Route } from "./transfer";
+import { reviewTransfer } from "./TransferReview";
+import type { TransferHandler } from "@beam/plugin-sdk";
 import { t } from "../i18n.ts";
 import { clockTool, localClock } from "../../packages/ai-chat/src/clock";
 import { readPages } from "./pages";
@@ -64,12 +67,13 @@ function scopedProviders(providers: Provider[], side?: SideContext) {
 }
 
 async function discoverTools(
-  tools: Map<string, Tool>, providers: Provider[], signal: AbortSignal, profile: string,
+  tools: Map<string, Tool>, providers: Provider[], signal: AbortSignal, profile: string, endpoints?: Map<Provider, TransferHandler>,
 ) {
   for (const provider of providers.filter((p) => p.tools)) {
     signal.throwIfAborted();
     try {
       const server = await connection(provider, { signal, profile });
+      if (server.transfer) endpoints?.set(provider, server.transfer);
       for (const spec of server.tools) {
         const name = provider.id + "__" + spec.name;
         if (
@@ -155,7 +159,7 @@ export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
   }
 }
 
-type Inverse = { provider: Provider; token: string; profile: string; label: string };
+type Inverse = { provider: Provider; peer?: string; token: string; profile: string; label: string };
 export type ToolRun = { label?: string; count: number; startedAt: number; pausedAt?: number };
 
 export class Broker {
@@ -172,7 +176,7 @@ export class Broker {
 
   undoAction(chatId: string, excluded?: ReadonlySet<string>) {
     const batch = this.batches.get(chatId);
-    if (!batch?.length || batch.some(i => excluded?.has(i.provider.id))) return;
+    if (!batch?.length || batch.some(i => excluded?.has(i.provider.id) || (i.peer && excluded?.has(i.peer)))) return;
     const label = batch.length === 1 ? t("Undo change") : t("Undo {0} changes", batch.length);
     return { label, run: async () => {
       const signal = this.controller.signal;
@@ -187,7 +191,9 @@ export class Broker {
       for (const { token, provider, profile } of [...batch].reverse()) {
         if (signal.aborted) break;
         try {
-          publishChange(await agentRequest<DataChange>("undo", token, provider, profile));
+          const changes = await agentRequest<DataChange | DataChange[]>("undo", token, provider, profile);
+          if (Array.isArray(changes)) changes.forEach(publishChange);
+          else publishChange(changes);
           done++;
         } catch { /* Continue independent changes on conflict. */ }
       }
@@ -209,6 +215,7 @@ export class Broker {
     const controller = new AbortController();
     const signal = controller.signal;
     const tools = new Map<string, Tool>();
+    let routes = new Map<string, Route>();
     let status: Status;
     let search: SearchTurn | undefined;
     let searchUsed = false;
@@ -250,7 +257,10 @@ export class Broker {
     port.onmessageerror = close;
     if (this.controller.signal.aborted) return close();
     this.controller.signal.addEventListener("abort", close, { once: true });
-    const discover = async () => {
+    let reconciling = false;
+    const refreshed = new Set<Provider>();
+    const discover = async (resume: boolean) => {
+      reconciling = resume;
       status = await agentRequest("status");
       if (!status.enabled) return [];
       status.providers = scopedProviders(status.providers, side);
@@ -268,7 +278,10 @@ export class Broker {
         }, async url => (await readPages([url], "chats:" + status.profile, signal))[0]);
         definitions.push(...searchTools);
       }
-      await discoverTools(tools, status.providers, signal, status.profile);
+      const endpoints = new Map<Provider, TransferHandler>();
+      await discoverTools(tools, status.providers, signal, status.profile, endpoints);
+      routes = transferRoutes(endpoints);
+      if (routes.size) definitions.push(transferDefinition(routes));
       for (const [name, { spec }] of tools) {
         definitions.push({
           type: "function",
@@ -314,8 +327,63 @@ export class Broker {
         activePlugin: { id: current.id, name: current.name, view: side.view },
       } : catalog;
     };
+    const transfer = async (call: Call): Promise<Result> => {
+      const tickets = new Map<string, Provider>();
+      const profile = status.profile;
+      try {
+        const { route, mode = "move" } = JSON.parse(call.args);
+        const pair = routes.get(route);
+        if (!pair || !["copy", "move"].includes(mode)) return failed("Choose an available transfer route and mode.");
+        const source = pair.source.provider, destination = pair.destination.provider;
+        const check = (p: Provider) => agentRequest("check", null, p, profile);
+        const snapshot = async (p: Provider) => {
+          await check(p);
+          signal.throwIfAborted();
+          return commands.pluginStorageGet(p.id, p.revision, p.transfer!.key);
+        };
+        update({ count: 1, startedAt: performance.now(), label: t("Checking saved records…") });
+        const [from, to] = await Promise.all([snapshot(source), snapshot(destination)]);
+        const plan = await previewTransfer(pair, from, to, signal);
+        await Promise.all([check(source), check(destination)]);
+        const total = plan.skipped + plan.rows.length;
+        if (!plan.rows.length) return { summary: "No matching records", value: { matched: 0, skipped: total } };
+        update({ count: plan.rows.length, startedAt: performance.now(), pausedAt: performance.now(), label: t("Review transfer") });
+        const choice = await reviewTransfer({ ...plan, move: mode === "move", source: source.name, destination: destination.name }, signal);
+        if (!choice) return failed(deny);
+        const { rows, move } = choice;
+        update({ count: rows.length, startedAt: performance.now(), label: t("Applying selection…") });
+        await Promise.all([check(source), check(destination)]);
+        signal.throwIfAborted();
+        const effects = await transferEffects(pair, from, to, rows, move);
+        const stage = async (p: Provider, effect: object) => {
+          signal.throwIfAborted();
+          const token = await agentRequest<string>("stage", effect, p, profile);
+          tickets.set(token, p);
+          return token;
+        };
+        const tokens = { destination: await stage(destination, effects.create), source: await stage(source, effects.remove) };
+        signal.throwIfAborted();
+        const { token, change } = await agentRequest<{token: string; change: DataChange[]}>(
+          "commitLinked", tokens, destination, profile);
+        tickets.clear();
+        change.forEach(publishChange);
+        this.forget(chatId);
+        const label = (move ? t("Move") : t("Copy")) + " · " + rows.length + " · " + source.name + " → " + destination.name;
+        if (this.controller.signal.aborted) void agentRequest("cancel", token, destination, profile).catch(() => {});
+        else this.batches.set(chatId, [{ token, provider: destination, peer: move ? source.id : undefined, label, profile }]);
+        return { summary: label, value: { applied: true, operation: move ? "move" : "copy", count: rows.length, skipped: total - rows.length } };
+      } catch {
+        return failed("Transfer could not finish. Recheck saved records, permissions and edited fields before reviewing again.");
+      } finally {
+        await Promise.allSettled([...tickets].map(([ticket, p]) => agentRequest("cancel", ticket, p, profile)));
+      }
+    };
     const batch = async (calls: Call[]) => {
-      if (!status?.enabled || ++round > 8 || (count += calls.length) > 24) throw Error("Tool limit reached.");
+      if (!status?.enabled || ++round > 32 || calls.length > 8 || (count += calls.length) > 128) throw Error("Tool limit reached.");
+      if (calls.some(c => c.name === "transfer_records")) {
+        if (calls.length !== 1) return calls.map(() => failed("Request a transfer separately."));
+        return [await transfer(calls[0])];
+      }
       const specs = calls.map(c => tools.get(c.name)?.spec);
       const writes = specs.filter(s => s && ["write", "destructive"].includes(s._meta["beam.x21labs.com/access"])).length;
       const progress = (n: number) => {
@@ -334,6 +402,26 @@ export class Broker {
       const byKey: Overlay = new Map();
       const pending: Staged[] = [];
       const sharedSources = new Set<Provider>();
+      // Workers serialize their own RPCs. Independent read-only providers can
+      // run concurrently without touching any staged overlay.
+      const prefetch = new Map<number, Awaited<ReturnType<Server["call"]>> | null>();
+      if (!writes) {
+        const groups = new Map<Provider, number[]>();
+        calls.forEach((c, i) => {
+          const tool = tools.get(c.name);
+          if (tool) groups.set(tool.provider, [...groups.get(tool.provider) ?? [], i]);
+        });
+        await Promise.all([...groups].map(async ([p, indexes]) => {
+          for (const i of indexes) {
+            const { server, spec } = tools.get(calls[i].name)!;
+            try {
+              await agentRequest("check", null, p, status.profile);
+              signal.throwIfAborted();
+              prefetch.set(i, await server.call(spec, JSON.parse(calls[i].args || "{}"), new Map()));
+            } catch { prefetch.set(i, null); }
+          }
+        }));
+      }
       for (const [i, c] of calls.entries()) {
         signal.throwIfAborted();
         try {
@@ -378,6 +466,10 @@ export class Broker {
           }
           const { provider: p, spec, server } = tool;
           const access = spec._meta["beam.x21labs.com/access"];
+          if (reconciling && access !== "search" && access !== "private" && !refreshed.has(p)) {
+            results[i] = failed("Read this provider’s current saved records before proposing unfinished changes.");
+            continue;
+          }
           const key = toolCallKey(c.name, args);
           if (access !== "search" && duplicates.has(key)) {
             results[i] = failed("Already requested. Do not repeat.");
@@ -386,11 +478,12 @@ export class Broker {
           if (access !== "search" && access !== "private") duplicates.add(key);
           await agentRequest("check", null, p, status.profile);
           signal.throwIfAborted();
-          const reply = await server.call(
+          const reply = prefetch.has(i) ? prefetch.get(i) : await server.call(
             spec,
             args,
             access === "search" || access === "private" ? new Map() : byKey,
           );
+          if (!reply) throw Error();
           const change = reply._meta?.["beam.x21labs.com/change"];
           if (reply.isError) {
             // Never expose worker exceptions or local paths.
@@ -408,6 +501,7 @@ export class Broker {
               continue;
             }
             await agentRequest("check", null, p, status.profile);
+            refreshed.add(p);
             sharedSources.add(p);
             results[i] = { summary: "Read approved results from " + p.name, value };
             continue;
@@ -619,7 +713,7 @@ export class Broker {
           if (!signal.aborted) port.postMessage({ value: pages });
           return;
         }
-        const value = data.type === "list" ? await discover() : await batch(data.calls);
+        const value = data.type === "list" ? await discover(data.reconcile === true) : await batch(data.calls);
         if (status?.enabled) {
           const now = await agentRequest("status");
           if (

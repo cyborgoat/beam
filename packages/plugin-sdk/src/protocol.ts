@@ -356,8 +356,9 @@ function view(v: unknown): boolean {
   switch (v.kind) {
     case "chat":
       return text(v.title) && strings(v, "placeholder") && optional(v.setupRequired, flag => typeof flag === "boolean") &&
+        optional(v.resumeTask, flag => typeof flag === "boolean") &&
         optional(v.operation, op => object(op) && text(op.phase) &&
-          ["history","files","continue","adjust","check","approval","pages"].includes(op.phase) &&
+          ["history","files","continue","adjust","check","approval","pages","step","recover"].includes(op.phase) &&
           Number.isSafeInteger(op.startedAt) && optional(op.current, n => Number.isSafeInteger(n) && Number(n) > 0) &&
           optional(op.total, n => Number.isSafeInteger(n) && Number(n) > 0)) &&
         optional(v.remainingBytes, n => Number.isSafeInteger(n) && Number(n) >= 0) &&

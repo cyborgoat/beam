@@ -61,6 +61,8 @@
 .plugin-row.profile-editor, .plugin-row.profile-row { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; }
 .plugin-row.profile-row { gap: 6px; padding-block: 0; }
 .profile-row:has(> .connection-status) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.profile-row:has(> .connection-test + .connection-test) { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.profile-row > .connection-test + .connection-test { min-width: auto; }
 .profile-row > .connection-status:empty { display: none; }
 .profile-row > .connection-status {
   grid-row: 2;

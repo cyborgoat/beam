@@ -117,6 +117,8 @@ export interface PluginManifest {
   settingsAction?: { commandId: string; label: string; description: string };
   /** Expose the internal MCP tool listener in a separate worker. */
   tools?: boolean;
+  /** Opt in to a local, reviewed transfer between compatible storage providers. */
+  transfer?: { format: string; direction: "source" | "destination"; key: string; description: string };
   presentation?: PluginPresentation;
   /** Command ID opened by an exact plugin name. Defaults to the only command, if there is one. */
   primaryCommand?: string;
@@ -658,7 +660,7 @@ export interface ChatSessions {
 
 /** Optional live operation for a busy chat. Counts are one-based. */
 export type ChatProgressState = {
-  phase: "history" | "files" | "continue" | "adjust" | "check" | "approval" | "pages";
+  phase: "history" | "files" | "continue" | "adjust" | "check" | "approval" | "pages" | "step" | "recover";
   startedAt: number;
   current?: number;
   total?: number;
@@ -668,6 +670,7 @@ export interface ChatView extends Workspace {
   operation?: ChatProgressState;
   branchDraft?: ChatContext & { text: string };
   retryId?: string;
+  resumeTask?: boolean;
   /** Only the currently requested preview includes the file contents. */
   textPreview?: ChatTextFile;
   imagePreview?: ChatImage;

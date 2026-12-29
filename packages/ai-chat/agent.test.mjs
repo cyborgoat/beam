@@ -141,7 +141,7 @@ test("cut-off and filtered calls never reach the broker, even with complete argu
       })), () => {});
       await chat.send("Edit");
       assert.equal(runs, 0);
-      assert.match(chat.error, /cut off or filtered/);
+      assert.match(chat.error, finish_reason === "length" ? /cut off/ : /filtered/);
     }
   }
 });
@@ -273,4 +273,66 @@ test("search evidence goes to the current model turn and only source references 
   assert.equal(textOf(stored[1]), "Answer [1]");
   await chat.send("Continue");
   assert.doesNotMatch(JSON.stringify(requests[2]), /transient excerpt|private query/);
+});
+
+test("recover a truncated batch with one fresh call and never execute fragments", async () => {
+  const requests = [], ran = [];
+  const chat = new Conversation(liveTransport(async (_, { body }) => {
+    requests.push(JSON.parse(body));
+    if (requests.length === 1) return { status: 200, body: JSON.stringify({ choices: [{
+      finish_reason: "length", message: { tool_calls: [{ id: "bad", function: { name: "board__edit", arguments: "{}" } }] }
+    }] }) };
+    if (requests.length === 2) return reply({tool_calls:[{id:"ok",function:{name:"board__find",arguments:"{}"}}]});
+    return reply({content:"Found."});
+  }, cfg, () => ({
+    list: async () => ["board__edit","board__find"].map(name => ({function:{name}})),
+    execute: async calls => { ran.push(...calls); return [{summary:"read"}]; }, close() {},
+  })), () => {});
+  await chat.send("Find records");
+  assert.deepEqual(ran.map(c => c.id), ["ok"]);
+  assert.ok(requests[1].tools);
+  assert.doesNotMatch(JSON.stringify(requests[1].messages), /"bad"/);
+  assert.equal(chat.error, undefined);
+});
+
+test("retry reconnects after a failed read, follows ten pages and keeps results private", async () => {
+  let requests = 0, count = 0, workers = 0;
+  const chat = new Conversation(liveTransport(async (_, {body}) => {
+    assert.ok(JSON.parse(body).tools);
+    if (++requests === 2) return {status:503,body:""};
+    if (count === 11) return reply({content:"Complete."});
+    return reply({tool_calls:[{id:"page"+requests,function:{name:"board__search",arguments:JSON.stringify({cursor:String(count)})}}]});
+  }, cfg, () => ({
+    list: async () => { workers++; return [{function:{name:"board__search"}}]; },
+    execute: async () => [{summary:"read",value:{nextCursor:String(++count),text:"private fixture"}}], close() {},
+  })), () => {});
+  await chat.send("Read every page");
+  await chat.retry(chat.retryId);
+  assert.equal(workers,2);
+  assert.equal(count,11);
+  assert.equal(textOf(chat.messages.at(-1)),"Complete.");
+  assert.doesNotMatch(JSON.stringify(chat.messages),/private fixture/);
+});
+
+test("resume rechecks access and suppresses completed and declined edits", async () => {
+  const edits = [], discovery = [];
+  let step = 0;
+  const chat = new Conversation(liveTransport(async () => {
+    if (++step === 2) return {status:503,body:""};
+    if (step === 4) return reply({content:"Finished."});
+    return reply({tool_calls:(step === 1 ? ["a","b"] : ["a","b","c"]).map(title =>
+      ({id:title+step,function:{name:"board__create",arguments:JSON.stringify({title})}}))});
+  }, cfg, () => ({
+    list: async resume => { discovery.push(resume); return [{function:{name:"board__create"}}]; },
+    execute: async calls => calls.map(call => {
+      const {title} = JSON.parse(call.args);
+      edits.push(title);
+      return title === "b" ? {summary:"Declined",error:"Declined."} : {summary:"applied",value:{applied:true}};
+    }), close() {},
+  })), () => {});
+  await chat.send("Make changes");
+  assert.ok(chat.canResumeTask);
+  await chat.retry(chat.retryId,true);
+  assert.deepEqual(discovery,[false,true]);
+  assert.deepEqual(edits,["a","b","c"]);
 });
