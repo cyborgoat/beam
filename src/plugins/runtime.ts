@@ -96,12 +96,25 @@ export class PluginSession {
     public readonly pluginId: string,
     public readonly commandId: string,
     private readonly argument: LaunchArgument,
-    private readonly callbacks: PluginSessionCallbacks,
+    protected callbacks: PluginSessionCallbacks,
     private readonly tab?: TabMount,
     private readonly sideContext?: (chatId: string) => SideContext,
     private readonly settings = false,
     private readonly widgetSelections?: Record<string, string[]>,
   ) {}
+
+  get currentView() { return this.latest; }
+
+  bind(callbacks: PluginSessionCallbacks) {
+    const previous = this.callbacks;
+    this.callbacks = callbacks;
+    return previous;
+  }
+
+  restartPrivate() {
+    this.stopWorker();
+    void this.refresh(true);
+  }
 
   async refresh(force = false): Promise<void> {
     const request = ++this.request;
@@ -251,7 +264,7 @@ export class PluginSession {
   // The SDK processes this after preceding events, including async saves.
   async checkpoint(exportState = false) {
     const worker = this.worker;
-    if (!worker || !this.rendered) throw new Error(t("The editor is unavailable."));
+    if (!worker || !this.rendered || (exportState && this.latest?.sensitiveSession)) throw new Error(t("The editor is unavailable."));
     const id = ++this.checkpointId;
     const snapshot = await new Promise<string | undefined>((resolve, reject) => {
       const cancel = worker.timeout(() => this.checkpoints.get(id)?.(undefined, t("The editor is busy. Try again.")), 35000);
@@ -371,6 +384,7 @@ export class PluginSession {
           ...standardCapabilities,
           ...(this.permissions.has("workspace:read") ? ["workspace", "markdownImages"] : []),
           ...(this.broker ? ["agent"] : []),
+          ...(!this.tab && !this.settings && !this.sideContext && this.bundle?.presentation ? ["privateSession"] : []),
           ...(!this.tab && !this.settings ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
           ...(this.bundle?.presentation ? ["standaloneWindow", "chatPanel"] : []),
         ],
@@ -400,7 +414,8 @@ export class PluginSession {
       }
     }
     if (message.type === "render") {
-      if (!this.mounted) {
+      if (!this.mounted || (message.view.privateSession &&
+          (!this.bundle?.presentation || this.tab || this.settings || this.sideContext))) {
         this.fail(t("Plugin sent an unsupported view."));
         return;
       }

@@ -1,6 +1,7 @@
 import { t, label as uiLabel } from "./i18n.ts";
 import { Notice, PluginLoading, useToast } from "./ui/feedback";
 import { useWidgetActions } from "./widgets/useWidgetActions";
+import { forgetPrivateSession } from "./plugins/privateSessions";
 import { isLiveRow, useLiveSearch } from "./plugins/liveSearch";
 import { flushSync } from "react-dom";
 import { resultName, ResultTitle, ResultIcon } from "./Result";
@@ -208,8 +209,10 @@ export function App({
       if (!active) return;
       setRevision(value => value + 1);
       if (payload.kind === "removed" || payload.kind === "disabled") {
-        setViewStack(stack => stack.filter(target => target.pluginId !== payload.id));
+        // Run unmount cleanup before dropping any retained private worker.
+        flushSync(() => setViewStack(stack => stack.filter(target => target.pluginId !== payload.id)));
       }
+      forgetPrivateSession(payload.id);
       setPluginRevisions(current => ({ ...current, [payload.id]: payload.revision }));
     }).catch(reportError);
     const onIndex = listen("launcher://index-updated", update).then((stop) => {
@@ -222,6 +225,7 @@ export function App({
       // A rapid hide/summon pair must still unmount private inputs.
       flushSync(() => {
         clearSearch();
+        if (launcher.current?.querySelector("[data-private-session]")) setViewStack([]);
         setHidden(true);
       });
     }).catch(reportError);

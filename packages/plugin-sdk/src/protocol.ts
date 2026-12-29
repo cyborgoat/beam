@@ -208,7 +208,7 @@ function field(v: unknown): boolean {
       return text(v.value) && /^#[a-f0-9]{6}$/i.test(v.value);
     case "tags":
     case "text":
-      if (v.generator !== undefined && (v.masked !== true || !generator(v.generator))) return false;
+      if (v.generator !== undefined && (v.masked !== true || (typeof v.generator !== "boolean" && !generator(v.generator)))) return false;
       if (v.pickColor !== undefined && (v.kind !== "text" || v.masked || !object(v.pickColor) ||
           !validAction(v.pickColor) || !strings(v.pickColor, "launchCommand"))) return false;
       if (v.masked !== undefined && (v.kind !== "text" || typeof v.masked !== "boolean" ||
@@ -332,6 +332,8 @@ function view(v: unknown): boolean {
       (!Array.isArray(v.fields) || !v.fields.some(f => f?.masked))) ||
     !optional(v.canGoBack, flag => typeof flag === "boolean") ||
     !optional(v.sensitiveSession, s => typeof s === "boolean") ||
+    !optional(v.privateSession, mode => v.sensitiveSession === true && v.tab === undefined &&
+      (mode === "locked" || mode === "open" || (mode === "draft" && v.kind === "form" && object(v.composition) && v.composition.kind === "grouped"))) ||
     !optional(v.preferredHeight, validHeight) ||
     !optional(v.tab, t => object(t) && typeof t.title === "string" && typeof t.dirty === "boolean" &&
       optional(t.openInWindow, flag => typeof flag === "boolean" && (!flag || v.kind === "detail" ||
@@ -444,7 +446,7 @@ function view(v: unknown): boolean {
             Array.isArray(v.actions) && v.actions.filter(a => a.id === id).length === 1 &&
             (i === 0 || text(v.actions.find(a => a.id === id)?.icon)))) &&
         array(v.fields, field) &&
-        (!Array.isArray(v.fields) || v.fields.every(f => (!f.generator || v.sensitiveSession) && (!f.pickColor || !v.sensitiveSession))) &&
+        (!Array.isArray(v.fields) || v.fields.every(f => (f.generator === undefined || v.sensitiveSession) && (!f.pickColor || !v.sensitiveSession))) &&
         optional(v.composition, c => v.layout === undefined && formComposition(c, v.fields)) &&
         optional(v.errors, (e) => object(e) && Object.values(e).every(text))
       );

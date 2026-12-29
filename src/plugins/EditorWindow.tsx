@@ -16,6 +16,7 @@ import { errorMessage } from "../preferences-client";
 import { matchesShortcut, formatShortcut } from "../shortcuts";
 import { ignoreKey } from "../useLauncherFocus";
 import { Button, ConfirmDialog } from "../ui/controls";
+import { leavePrivateWindow } from "./privateWindow";
 import PluginView from "./PluginView";
 import { PluginRenderBoundary } from "./PluginRecovery";
 import type { EditorTab, TransferPayload } from "./editorTransfer";
@@ -40,6 +41,7 @@ interface Page {
 }
 
 interface State {
+  single?: ActivePluginTarget;
   tabs: Page[];
   active?: Page;
   opening?: Page;
@@ -111,7 +113,19 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     if (!request) return;
     try {
       if (this.closing) throw new Error(t("The window is closing."));
-      const payload: TransferPayload = JSON.parse(request.payload);
+      const payload: TransferPayload & { channel?: string } = JSON.parse(request.payload);
+      if (payload.channel || this.state.single) {
+        const { single, tabs, opening } = this.state;
+        if (!payload.channel || tabs.length || opening || (single && single.privateWindow?.channel !== payload.channel)) {
+          throw new Error(t("This editor has changed."));
+        }
+        if (single) await commands.finishPluginTab(request.token, null);
+        else this.setState({ single: {
+          pluginId: request.pluginId, commandId: request.commandId, argument: null,
+          title: document.title, icon: "", privateWindow: { channel: payload.channel, request },
+        } });
+        return;
+      }
       const existing = this.find(payload.tab.documentId);
       if (existing) {
         if (payload.tab.panel) {
@@ -365,6 +379,12 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
 
   private async close(only?: Page) {
     if (this.closing) return;
+    if (this.state.single?.privateWindow) {
+      this.closing = true;
+      try { await leavePrivateWindow(this.state.single.privateWindow); }
+      catch { await commands.closePluginWindow(false); }
+      return;
+    }
     if (only && this.state.picker === only) return this.remove(only);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.closing = true;
@@ -409,6 +429,11 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   private keyDown = (event: KeyboardEvent) => {
     if (ignoreKey(event) || this.closing) return;
     if (event.target instanceof Element && event.target.closest("[role=alertdialog]")) return;
+    if (this.state.single && matchesShortcut(event, "mod+KeyW")) {
+      event.preventDefault();
+      void this.close();
+      return;
+    }
     const { tabs, active, picker } = this.state;
     if (!active) return;
     const match = (keys: string) => matchesShortcut(event, keys);
@@ -448,6 +473,10 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   }
 
   render() {
+    if (this.state.single) return <main className="editor-window">
+      <PluginView target={this.state.single} revision={0} summonTick={0}
+        launcherShortcuts={this.props.launcherShortcuts} onPop={() => void this.close()} />
+    </main>;
     const { tabs, active, opening, picker, prompt, closing, error, side } = this.state;
     const sidebarId = this.sidebarKey;
     const sidebarVisible = !!sidebarId && (this.compact ? this.state.showSidebarOverlay : localStorage.getItem(sidebarId + ":collapsed") !== "true");

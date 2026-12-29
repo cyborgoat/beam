@@ -142,7 +142,7 @@ Escape and Back dismiss one layer per press. Close overlays, clear a multi-selec
 | Blur or open a link, file or Settings | Hide unless **Keep on screen** is locked. Reopening before 10 seconds restores an ordinary plugin or Beam AI. |
 | Hidden for 10 seconds | Close the entire launcher session, discard unsaved input and stop inline replies without prompting. Return to focused, empty search with Favorites. Leave separate windows alone. |
 | Summon a pinned view | Refocus if inactive, hide if focused. On macOS keep it in its Space until explicitly summoned elsewhere, including over full-screen apps. |
-| Hide a private command or idle five minutes | Discard inputs immediately. Reopening within 10 seconds of hiding restarts the command without arguments. Pinning allows app switching without extending the idle deadline. |
+| Hide a private command or idle five minutes | Lock after five idle minutes. On hide, discard inputs by default. Resumable private views return to main search and allow explicit reopening within 60 seconds with protected fields concealed. |
 | Esc in a form | Check dirty state even after focus leaves an input. Dim only the rounded launcher during confirmation. |
 | Crash, timeout or render failure | Offer Back to Search, Restart Plugin (original command) and Plugin Settings. Keep the view open for recoverable errors. |
 

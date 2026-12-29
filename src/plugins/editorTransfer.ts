@@ -5,6 +5,7 @@ import type { ImageFile } from "./editorTabs";
 import type { PluginView, TabMetadata, WorkspaceFolderChange } from "@beam/plugin-sdk";
 import { commands, type PluginBundle } from "../bindings";
 import { errorMessage } from "../preferences-client";
+import { detachPrivate } from "./privateWindow";
 import type { PluginSession, TabMount } from "./runtime";
 
 export interface EditorPosition {
@@ -96,6 +97,11 @@ export function useDetach(
     root.current.querySelector<HTMLElement>(":focus")?.blur();
     setMoving(true);
     try {
+      if (source.currentView?.privateSession) {
+        await detachPrivate(source, bundle, root.current);
+        if (source === session.current) onTransferred();
+        return;
+      }
       const { snapshot, tab } = await source.checkpoint(true);
       if (!tab || snapshot === undefined || source !== session.current) throw new Error(t("This editor has changed."));
       const moved = await commands.openPluginTab(source.pluginId, source.commandId, bundle.revision,
@@ -120,7 +126,7 @@ export function useDetach(
     if (!enabled) attempted.current = false;
     else if (!attempted.current) {
       attempted.current = true;
-      if (!panel && (openInWindow || bundle?.window_open)) void detach(true);
+      if (!panel && !session.current?.currentView?.privateSession && (openInWindow || bundle?.window_open)) void detach(true);
     }
   }, [enabled, panel, bundle, detach, openInWindow]);
   return { moving, detach, lastField };

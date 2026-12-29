@@ -393,10 +393,10 @@ export type FormField =
   | { kind: "color"; id: string; label: string; value: string }
   | {
       kind: "text";
-      /** Password input held locally until form_submit. Requires maskedFields. */
+      /** Password input held locally until form_submit or explicit private draft suspension. Requires maskedFields. */
       masked?: boolean;
       /** Host-local generator for masked values. Requires a sensitive session. */
-      generator?: GeneratorOptions;
+      generator?: GeneratorOptions | boolean;
       /** Opens an interactive screen sampler. Successful selection returns an action with a #RRGGBB payload. */
       pickColor?: ActionItem & { launchCommand?: string };
       id: string;
@@ -557,6 +557,8 @@ export interface ViewLayout<Control = ViewControl> {
   sidebar?: Sidebar;
   /** Inline only. End the session on hide or five minutes idle and expire clipboard copies. */
   sensitiveSession?: boolean;
+  /** Opt in to a single live private window. Only open and draft views may resume for 60s. */
+  privateSession?: "locked" | "open" | "draft";
   aiPlaceholder?: string;
   /** Supply on editors that support detaching, including their nested screens in a tab. */
   tab?: TabMetadata;

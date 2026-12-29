@@ -600,3 +600,42 @@ test("launcher shortcuts and Actions use the same result and respect pending sea
   menu[0].run();
   assert.deepEqual(calls.at(-1), [command.id, "run"]);
 });
+
+test("private workers expire after one minute and wait for a validated resume before rendering", async t => {
+  const { park, resume, forgetPrivateSession } = await import("../src/plugins/privateSessions.ts");
+  globalThis.window = globalThis;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  t.after(() => { forgetPrivateSession("fixture"); delete globalThis.window; });
+  const events = [];
+  const session = {
+    pluginId: "fixture", commandId: "open", currentView: { privateSession: "open" },
+    bind(callbacks) { this.callbacks = callbacks; },
+    dispatch(event) { return events.push(event.actionId); },
+    terminate() { this.stopped = true; },
+  };
+  const renders = [];
+  const callbacks = { onLoaded() {}, onRender(view) { renders.push(view); } };
+  park(session);
+  t.mock.timers.tick(59_999);
+  assert.equal(resume("fixture", "open", callbacks), session);
+  session.callbacks.onLoaded({});
+  assert.deepEqual(events, ["session.suspend", "session.resume"]);
+  session.callbacks.onRender("stale", 1);
+  session.callbacks.onRender("checked", 2);
+  assert.deepEqual(renders, ["checked"]);
+  park(session);
+  t.mock.timers.tick(60_000);
+  assert.ok(session.stopped);
+  assert.equal(resume("fixture", "open", callbacks), undefined);
+
+  // A sleeping webview may have missed its timer.
+  session.stopped = false;
+  park(session);
+  t.mock.timers.setTime(Date.now() + 60_000);
+  assert.equal(resume("fixture", "open", callbacks), undefined);
+  assert.ok(session.stopped);
+  session.stopped = false;
+  session.currentView.privateSession = "locked";
+  park(session);
+  assert.ok(session.stopped);
+});

@@ -6,9 +6,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LaunchArgument } from "../launcherActivation";
 import type { SideContext, ToolRun } from "../ai/broker";
 import type { PluginBundle } from "../bindings";
+import { park, draftInput, resume } from "./privateSessions";
+import { focusPrivateWindow, ownsWindow, WindowSession, type PrivateWindow } from "./privateWindow";
 import { PluginSession, type PluginSessionCallbacks, type TabMount } from "./runtime";
 
 export interface ActivePluginTarget {
+  privateWindow?: PrivateWindow;
   pluginId: string;
   commandId: string;
   title: string;
@@ -22,9 +25,9 @@ export interface ActivePluginTarget {
 
 export function usePluginSession(
   target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void,
-  tab?: TabMount, onLock?: () => void, hidden = false, onDataChange?: PluginSessionCallbacks["onDataChange"],
+  tab?: TabMount, onLock?: () => void, hidden = false, onDataChange?: PluginSessionCallbacks["onDataChange"], root?: React.RefObject<HTMLElement | null>,
 ) {
-  const { pluginId, commandId, argument, sideContext, widgetSelections } = target;
+  const { pluginId, commandId, argument, sideContext, widgetSelections, privateWindow } = target;
   const sessionRef = useRef<PluginSession | null>(null);
   const onPopRef = useRef(onPop);
   onPopRef.current = onPop;
@@ -38,14 +41,25 @@ export function usePluginSession(
   const [generation, setGeneration] = useState(0);
   const [acknowledgedEvent, setAcknowledgedEvent] = useState(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let canOpenWindow = false;
     setView(null);
     setWindowView(null);
     setError("");
     setBundle(null);
     setAcknowledgedEvent(0);
-    const session = new PluginSession(pluginId, commandId, argument, {
+    const inline = !tab && !sideContext && !privateWindow;
+    const focus = inline && focusPrivateWindow(pluginId);
+    if (focus) {
+      let active = true;
+      void focus.then(found => {
+        if (!active) return;
+        if (found) onPopRef.current();
+        else onLock?.();
+      }, () => { if (active) onPopRef.current(); });
+      return () => { active = false; };
+    }
+    const callbacks: PluginSessionCallbacks = {
       onLoading() {
         setStopped(false);
         setView(null);
@@ -55,7 +69,7 @@ export function usePluginSession(
         setGeneration((value) => value + 1);
       },
       onLoaded(bundle) {
-        canOpenWindow = !!bundle.presentation && !tab && !sideContext;
+        canOpenWindow = !!bundle.presentation && inline;
         setBundle(bundle);
       },
       onDataChange,
@@ -91,7 +105,10 @@ export function usePluginSession(
       },
       onToast,
       onPop: () => onPopRef.current(),
-    }, tab, sideContext, false, widgetSelections);
+    };
+    const session = privateWindow ? new WindowSession(privateWindow, callbacks)
+      : (inline && resume(pluginId, commandId, callbacks)) ||
+        new PluginSession(pluginId, commandId, argument, callbacks, tab, sideContext, false, widgetSelections);
     sessionRef.current = session;
     const listeners = pluginId === AI_CHAT_ID ? ["beam://agent-settings", "beam://plugins-changed"].map(event =>
       listen(event, () => {
@@ -109,14 +126,15 @@ export function usePluginSession(
     return () => {
       for (const stop of listeners) void stop.then(off => off(), () => {});
       if (sideContext || (pluginId === AI_CHAT_ID && !tab)) void session.finishChat();
-      else session.terminate();
+      else if (!inline) session.terminate();
+      else if (!ownsWindow(session)) park(session, draftInput(root?.current ?? null));
       sessionRef.current = null;
     };
-  }, [pluginId, commandId, argument, widgetSelections, onToast, tab, sideContext, onDataChange]);
+  }, [pluginId, commandId, argument, widgetSelections, onToast, tab, sideContext, onDataChange, privateWindow, root, onLock]);
 
   useEffect(() => {
     void sessionRef.current?.refresh();
-  }, [pluginId, commandId, argument, widgetSelections, revision, onToast, sideContext, tab, onDataChange]);
+  }, [pluginId, commandId, argument, widgetSelections, revision, onToast, sideContext, tab, onDataChange, privateWindow, root, onLock]);
 
   // A suspended WebView can miss notifications. Reconcile silently on resume
   // without treating an unchanged snapshot as an AI edit in the UI.
@@ -129,7 +147,8 @@ export function usePluginSession(
     return () => document.removeEventListener("visibilitychange", resume);
   }, [bundle?.tools, bundle?.has_widgets, tab]);
 
-  // Private views lock immediately on hide, before the launcher's session timeout.
+  // The launcher removes resumable views on hide. Other sensitive views
+  // continue to lock immediately, independent of the launcher timeout.
   useLayoutEffect(() => {
     const session = sessionRef.current;
     if (!session || tab || !(view?.sensitiveSession || windowView?.sensitiveSession)) return;
@@ -140,12 +159,15 @@ export function usePluginSession(
     function end() {
       if (ended || sessionRef.current !== session) return;
       ended = true;
-      session?.terminate();
+      if (session && ownsWindow(session)) return;
       setView(null);
       setWindowView(null);
+      if (session instanceof WindowSession) return session.lock();
+      session?.terminate();
       if (onLock) onLock();
       else onPopRef.current();
     }
+    if (hidden && view?.privateSession) return onPopRef.current();
     if (hidden) return end();
     function check() {
       if (Date.now() >= deadline) end();

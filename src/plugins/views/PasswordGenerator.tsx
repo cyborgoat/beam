@@ -9,7 +9,7 @@ import { generatePassword, groups } from "./password";
 type Group = keyof typeof groups;
 const all = Object.keys(groups) as Group[];
 
-export function PasswordGenerator({ apply, copy, options }: { options: GeneratorOptions;
+export function PasswordGenerator({ apply, copy, options }: { options: GeneratorOptions | true;
   apply: (value: string) => void; copy: (value: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -19,7 +19,7 @@ export function PasswordGenerator({ apply, copy, options }: { options: Generator
     <Popover.Portal>
       <Popover.Positioner align="end" sideOffset={6} className="ext-chat-position">
         <Popover.Popup className="ext-chat-popover ext-generator">
-          {open && <Options options={options} copy={copy} apply={value => { setOpen(false); apply(value); }} />}
+          {open && <Options options={options === true ? { length: 20, groups: all, excludeSimilar: false } : options} copy={copy} apply={value => { setOpen(false); apply(value); }} />}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

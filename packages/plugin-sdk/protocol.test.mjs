@@ -77,6 +77,14 @@ test("agenda, sampler, generator and recovery are opt-in and type checked", () =
   assert.ok(render({ ...form, recovery }));
   assert.ok(!render({ ...form, recovery: { key: "settings", value: "copy" } }));
   assert.ok(!render({ ...form, recovery, sensitiveSession: true }));
+  const legacy = { ...form, sensitiveSession: true, fields: [{ ...field, masked: true, generator: true }] };
+  assert.ok(render(legacy));
+  assert.ok(!render({ ...legacy, sensitiveSession: false }));
+  assert.ok(!render({ ...legacy, fields: [{ ...field, generator: true }] }));
+  assert.ok(render({ ...legacy, privateSession: "open" }));
+  assert.ok(!render({ ...legacy, privateSession: "draft" }));
+  assert.ok(!render({ ...form, privateSession: "open" }));
+  assert.ok(!render({ ...legacy, privateSession: "open", tab: { title: "", dirty: false } }));
   assert.ok(!render({ ...form, recovery, fields: [{ ...field, masked: true }] }));
   assert.ok(render({ ...form, fields: [{ ...field, pickColor: { id: "pick", label: "Pick" } }] }));
   assert.ok(!render({ ...form, fields: [{ ...field, pickColor: true }] }));
@@ -309,6 +317,7 @@ test("compact views validate controls, field coverage and preview actions", () =
       { kind: "textarea", id: "notes", label: "Notes", value: "", collapsed: true },
     ] };
   assert.ok(render(form));
+  assert.ok(render({ ...form, sensitiveSession: true, privateSession: "draft" }));
   assert.ok(render({ ...form, composition: { kind: "centered", icon: "lock" } }));
   for (const groups of [[[["host"]]], [[["port", "port"], ["notes"]]], [[["host", "port", "notes"]]]]) {
     assert.equal(render({ ...form, composition: { ...composition, groups } }), false);

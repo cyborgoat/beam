@@ -122,7 +122,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     };
   }, [tab]);
   const { sessionRef, view: currentView, windowView, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
-    usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden, onDataChange);
+    usePluginSession(target, revision, onPop, showToast, tab, onLock, hidden, onDataChange, contentRef);
   const [inlineFallback, setInlineFallback] = useState(false);
   const openInWindow = !!windowView;
   useLayoutEffect(() => {
@@ -145,8 +145,8 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const panel = view?.kind === "chat" && !!view.tab?.panel;
   const setupRequired = view?.kind === "chat" && view.setupRequired;
   const inlineChat = panel && !tab && !setupRequired;
-  const showPopOut = !!(!tab && bundle?.presentation && view?.tab && !setupRequired);
-  const popOutLabel = panel ? t("Open in Separate Window") : t("Pop Out");
+  const showPopOut = !!(!tab && !target.privateWindow && bundle?.presentation && (view?.privateSession || view?.tab) && !setupRequired);
+  const popOutLabel = panel || view?.privateSession ? t("Open in Separate Window") : t("Pop Out");
   const detachable = openInWindow || (showPopOut && !(panel && view.stopAction));
   function finishTransfer() {
     // Keep the launcher worker and its side conversation alive after the handoff.
@@ -192,9 +192,9 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const chat = view?.kind === "chat";
   const transform = view?.kind === "transform";
   const paired = transform ? splitControls(view) : undefined;
-  const canAsk = !!(view && bundle?.tools && target.pluginId !== AI_CHAT_ID && tab?.presentation !== "picker");
+  const canAsk = !!(view && !view.sensitiveSession && bundle?.tools && target.pluginId !== AI_CHAT_ID && tab?.presentation !== "picker");
   const sideOpen = canAsk && (editorChat?.open ?? side === "open");
-  const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, tab ? undefined : view?.preferredHeight, sideOpen && !tab);
+  const { height, grip, style } = usePluginHeight(contentRef, target.pluginId, tab || target.privateWindow ? undefined : view?.preferredHeight, sideOpen && !tab);
   useLayoutEffect(() => {
     if (!sideOpen || !onSideChat) return;
     onSideChat(true);
@@ -411,7 +411,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   }, [pendingOpen, closeActions]);
   const confirmAction = useCallback((entry: ViewAction) => setConfirmation({ ...entry, generation }), [generation]);
   const actions = usePluginActions({
-    view, target, detached: !!tab, sessionRef, contentRef, searchInputRef, batch, selectedItem, setError,
+    view, target, detached: !!tab || !!target.privateWindow, sessionRef, contentRef, searchInputRef, batch, selectedItem, setError,
     clearSelection, trackListChange, beforeAction, confirm: confirmAction,
   });
   const { activePrimaryAction, availableActions, footerAction, iconAction, dispatchAction, runAction } = actions;
@@ -604,16 +604,17 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       data-inline-chat={inlineChat || undefined}
       data-composition={composed ? composed.kind : undefined}
       data-compact-list={list?.headerActions ? true : undefined}
+      data-private-session={view?.privateSession ?? (view?.sensitiveSession && bundle?.presentation ? "transient" : undefined)}
       data-view={view?.kind} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
       onScrollCapture={event => {
         if (screen === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains("ext-scroll")) return;
         history.set(screen, { id: selectedItem?.id, scroll: event.target.scrollTop });
       }}
-      data-resizable={style || tab ? true : undefined} data-document={documentForm || undefined} style={style}>
+      data-resizable={style || tab || target.privateWindow ? true : undefined} data-document={documentForm || undefined} style={style}>
       {!tab && view?.sidebar && <InlineSidebar key={target.pluginId+":"+view.sidebar.id}
         model={view.sidebar} pluginId={target.pluginId} bundle={bundle ?? undefined} dispatch={(event, reply) => sessionRef.current?.dispatch(event, reply)} />}
       {!paired && <div className="ext-topbar" data-tauri-drag-region={dragRegion}>
-        {!(tab && (tab.image || panel || (view?.kind === "form" && view.editor))) && back}
+        {!(target.privateWindow && !view?.canGoBack) && !(tab && (tab.image || panel || (view?.kind === "form" && view.editor))) && back}
         {chat && <PluginIcon icon={badgeIcon} pluginId={target.pluginId} />}
 
         {view?.kind === "list" || view?.kind === "grid" ? (
@@ -881,7 +882,10 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             description={chat ? t("Opening this plugin stops active replies and discards unsent drafts.") : t("Opening this plugin discards your unsaved changes.")}
             confirmLabel={chat ? t("Leave and Open") : t("Discard and Open")} returnFocus={focusTarget}
             onCancel={() => setPendingHandoff(undefined)}
-            onConfirm={() => void sessionRef.current?.discardRecovery().then(pendingHandoff).catch(reason => setError(errorMessage(reason)))} />
+            onConfirm={() => {
+              if (view?.privateSession === "draft") sessionRef.current?.terminate();
+              void sessionRef.current?.discardRecovery().then(pendingHandoff).catch(reason => setError(errorMessage(reason)));
+            }} />
         )}
         {pendingConfirmation?.action.confirmation && (
           <ConfirmDialog {...pendingConfirmation.action.confirmation} returnFocus={focusTarget}

@@ -4,6 +4,7 @@ import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
 import { commands } from "../bindings";
 import { errorMessage } from "../preferences-client";
 import { resolveActions, type ViewAction } from "./actions";
+import { readMaskedValues } from "./privateSessions";
 import type { PluginSession } from "./runtime";
 import type { ActivePluginTarget } from "./usePluginSession";
 
@@ -65,10 +66,7 @@ export function usePluginActions({ view, target, detached, sessionRef, contentRe
       }
     }
     if (view?.kind === "form" && action.id === view.submitActionId) {
-      const inputs = contentRef.current?.querySelectorAll<HTMLInputElement>(".ext-form input[data-masked-field]");
-      const maskedValues = inputs?.length
-        ? Object.fromEntries(Array.from(inputs, input => [input.dataset.maskedField!, input.value]))
-        : undefined;
+      const maskedValues = readMaskedValues(contentRef.current);
       sessionRef.current?.dispatch({ type: "form_submit", actionId: action.id, confirmed, maskedValues });
       return;
     }
