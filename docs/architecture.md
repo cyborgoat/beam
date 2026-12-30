@@ -172,7 +172,7 @@ Serialize updates under the database lock. Confirmed batch deletion removes both
 
 The manifest declares an argument-free capture mode and the `screen:capture` permission. Optional `captureSettings` binds declared preference keys and select labels to native defaults. The host resolves these bindings and passes only normalized settings and the offered actions to the capture surface. The command registry returns a typed outcome to the visible launcher. The host rechecks the active plugin revision and permission before starting a capture. Workers have no capture RPC.
 
-One transient webview owns selection, recording controls and export. The host uses ScreenCaptureKit on macOS and DXGI desktop duplication on Windows. It validates the pixel rectangle before allocating an encoder buffer and excludes recording controls from frames. Only the capture webview can request the in-memory result over the no-store preview scheme. Clipboard changes and app exit release the temporary GIF attachment.
+One transient webview owns selection, recording controls and export. The host uses ScreenCaptureKit on macOS and DXGI desktop duplication on Windows. On Windows, capture waits for the first desktop image. Pointer-only updates reuse the last desktop pixels and draw the current cursor separately when enabled. The host validates the pixel rectangle before allocating an encoder buffer and excludes recording controls from frames. Only the capture webview can request the in-memory result over the no-store preview scheme. Clipboard changes and app exit release the temporary GIF attachment.
 
 ## Repeating alerts
 

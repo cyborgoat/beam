@@ -47,6 +47,8 @@ For changes to desktop widgets, check both macOS and Windows with a newly instal
 
 Use a non-sensitive test display on macOS and Windows. Check the compact toolbar, session overrides in Options, permission denial, mixed display scales, selection bounds and full-display capture. Confirm that the countdown is visible and the stop control stays out of the GIF. Check preview, save cancellation, animated clipboard paste and attachment cleanup on clipboard replacement and exit.
 
+On Windows, move the pointer across a static, colorful desktop during both screenshot and GIF capture. Check full-display and area captures with the cursor enabled and disabled. The background should remain visible from the first frame without black flashes or cursor trails.
+
 ## macOS DMG window
 
 The Finder window for the `.dmg` uses a custom light background and icon layout from [`src-tauri/dmg/`](../src-tauri/dmg/) via `bundle.macOS.dmg` in [tauri.conf.json](../src-tauri/tauri.conf.json). The committed asset is a Retina multi-resolution TIFF so labels stay sharp; the light canvas keeps Finder’s “Beam” / “Applications” names readable. The background includes a short Gatekeeper tip for macOS users. Release builds set `TAURI_BUNDLER_DMG_IGNORE_CI=true` on macOS so Tauri still applies that layout in GitHub Actions.
@@ -65,6 +67,7 @@ For a breaking SDK change, verify consumers against the built SDK before releasi
 
 ### Beam 0.2.11
 
+- **Windows installer updated.** Screen capture now waits for the first desktop image and keeps the background visible when only the pointer moves. If you installed the earlier Windows build of 0.2.11, download and run the installer again to get this fix.
 - Beam AI loads actions from relevant sources on demand. When an unclear request could lead to a broad search, you can choose sources, add details or select **Just answer**. Changes still require approval.
 - Expand **Thinking** to see stages before and after tool calls. Clearer activity highlights make it easier to follow work in progress.
 - Beam AI checks which edits were saved and offers a shortcut to the plugin’s main view after supported edits. Transfer reviews load editors as you need them.

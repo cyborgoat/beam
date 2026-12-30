@@ -459,6 +459,25 @@ fn record(d: Display, o: Options, exclude: u32, stop: &AtomicU8) -> Result<Outpu
     })
 }
 
+// DXGI can signal a pointer update without presenting any desktop pixels.
+// Keep a cursor-free BGRA image because the overlay and encoder both mutate dst.
+#[cfg(any(target_os = "windows", test))]
+fn desktop_frame(
+    last_present_time: i64,
+    cached: &mut Vec<u8>,
+    dst: &mut [u8],
+    read: impl FnOnce(&mut [u8]) -> Result<(), String>,
+) -> Result<bool, String> {
+    if last_present_time != 0 {
+        cached.resize(dst.len(), 0);
+        read(cached)?;
+    } else if cached.is_empty() {
+        return Ok(false);
+    }
+    dst.copy_from_slice(cached);
+    Ok(true)
+}
+
 fn encode(
     o: Options,
     edge: u32,
@@ -606,6 +625,31 @@ mod tests {
             quality: "small".into(),
         }
     }
+    #[test]
+    fn pointer_updates_wait_for_and_preserve_desktop_pixels() {
+        let mut cached = Vec::new();
+        let mut dst = [0; 4];
+        let no_texture = |_: &mut [u8]| panic!("pointer-only update read a texture");
+        assert!(!desktop_frame(0, &mut cached, &mut dst, no_texture).unwrap());
+        let pixel = [11, 23, 47, 0];
+        assert!(desktop_frame(1, &mut cached, &mut dst, |buf| {
+            buf.copy_from_slice(&pixel);
+            Ok(())
+        })
+        .unwrap());
+        assert_eq!(dst, pixel);
+        dst.fill(255); // Simulate a cursor drawn on the previous output.
+        assert!(desktop_frame(0, &mut cached, &mut dst, no_texture).unwrap());
+        assert_eq!(dst, pixel);
+        // A real presentation can legitimately be black.
+        assert!(desktop_frame(2, &mut cached, &mut dst, |buf| {
+            buf.fill(0);
+            Ok(())
+        })
+        .unwrap());
+        assert_eq!(dst, [0; 4]);
+    }
+
     #[test]
     fn area_is_bounded_and_png_preserves_pixel_colors() {
         let d = Display {

@@ -178,73 +178,90 @@ impl Source {
         unsafe {
             match self.dup.AcquireNextFrame(40, &mut info, &mut resource) {
                 Ok(()) => {
-                    let texture: ID3D11Texture2D =
-                        resource.unwrap().cast().map_err(error_message)?;
-                    self.ctx.CopyResource(&self.staging, &texture);
-                    if self.cursor && info.LastMouseUpdateTime != 0 {
-                        self.pointer = info.PointerPosition;
-                        if info.PointerShapeBufferSize > 0 {
-                            self.bytes.resize(info.PointerShapeBufferSize as usize, 0);
-                            self.dup
-                                .GetFramePointerShape(
-                                    info.PointerShapeBufferSize,
-                                    self.bytes.as_mut_ptr().cast(),
-                                    &mut 0,
-                                    &mut self.shape,
-                                )
-                                .map_err(error_message)?;
-                        }
-                    }
+                    // Even pointer-only frames and failed reads must be released.
+                    let result = self.read_frame(&info, resource, r, dst);
                     self.dup.ReleaseFrame().map_err(error_message)?;
-                    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-                    self.ctx
-                        .Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
-                        .map_err(error_message)?;
-                    self.last.resize(dst.len(), 0);
-                    let stride = mapped.RowPitch as usize;
-                    let raw = std::slice::from_raw_parts(
-                        mapped.pData.cast::<u8>(),
-                        stride * self.height as usize,
-                    );
-                    for row in 0..r.h {
-                        let y = r.y + row;
-                        let start = (row * r.w * 4) as usize;
-                        if self.rotation == DXGI_MODE_ROTATION_IDENTITY {
-                            let src = y as usize * stride + r.x as usize * 4;
-                            self.last[start..start + r.w as usize * 4]
-                                .copy_from_slice(&raw[src..src + r.w as usize * 4]);
-                        } else {
-                            for col in 0..r.w {
-                                let x = r.x + col;
-                                let (u, v) = match self.rotation {
-                                    DXGI_MODE_ROTATION_ROTATE90 => (y, self.height - 1 - x),
-                                    DXGI_MODE_ROTATION_ROTATE180 => {
-                                        (self.width - 1 - x, self.height - 1 - y)
-                                    }
-                                    DXGI_MODE_ROTATION_ROTATE270 => (self.width - 1 - y, x),
-                                    _ => (x, y),
-                                };
-                                let src = v as usize * stride + u as usize * 4;
-                                let index = start + col as usize * 4;
-                                self.last[index..index + 4].copy_from_slice(&raw[src..src + 4]);
-                            }
-                        }
+                    if !result? {
+                        return Ok(false);
                     }
-                    self.ctx.Unmap(&self.staging, 0);
                 }
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
                     if self.last.is_empty() {
                         return Ok(false);
                     }
+                    dst.copy_from_slice(&self.last);
                 }
                 Err(e) => return Err(error_message(e)),
             }
         }
-        dst.copy_from_slice(&self.last);
         if self.cursor && self.pointer.Visible.as_bool() {
             self.overlay(r, dst);
         }
         Ok(true)
+    }
+    unsafe fn read_frame(
+        &mut self,
+        info: &DXGI_OUTDUPL_FRAME_INFO,
+        resource: Option<IDXGIResource>,
+        r: &Region,
+        dst: &mut [u8],
+    ) -> Result<bool, String> {
+        if self.cursor && info.LastMouseUpdateTime != 0 {
+            self.pointer = info.PointerPosition;
+            if info.PointerShapeBufferSize > 0 {
+                self.bytes.resize(info.PointerShapeBufferSize as usize, 0);
+                self.dup
+                    .GetFramePointerShape(
+                        info.PointerShapeBufferSize,
+                        self.bytes.as_mut_ptr().cast(),
+                        &mut 0,
+                        &mut self.shape,
+                    )
+                    .map_err(error_message)?;
+            }
+        }
+        desktop_frame(info.LastPresentTime, &mut self.last, dst, |last| {
+            let texture: ID3D11Texture2D = resource
+                .ok_or("Missing desktop texture.")?
+                .cast()
+                .map_err(error_message)?;
+            self.ctx.CopyResource(&self.staging, &texture);
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            self.ctx
+                .Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+                .map_err(error_message)?;
+            let stride = mapped.RowPitch as usize;
+            let raw = std::slice::from_raw_parts(
+                mapped.pData.cast::<u8>(),
+                stride * self.height as usize,
+            );
+            for row in 0..r.h {
+                let y = r.y + row;
+                let start = (row * r.w * 4) as usize;
+                if self.rotation == DXGI_MODE_ROTATION_IDENTITY {
+                    let src = y as usize * stride + r.x as usize * 4;
+                    last[start..start + r.w as usize * 4]
+                        .copy_from_slice(&raw[src..src + r.w as usize * 4]);
+                } else {
+                    for col in 0..r.w {
+                        let x = r.x + col;
+                        let (u, v) = match self.rotation {
+                            DXGI_MODE_ROTATION_ROTATE90 => (y, self.height - 1 - x),
+                            DXGI_MODE_ROTATION_ROTATE180 => {
+                                (self.width - 1 - x, self.height - 1 - y)
+                            }
+                            DXGI_MODE_ROTATION_ROTATE270 => (self.width - 1 - y, x),
+                            _ => (x, y),
+                        };
+                        let src = v as usize * stride + u as usize * 4;
+                        let index = start + col as usize * 4;
+                        last[index..index + 4].copy_from_slice(&raw[src..src + 4]);
+                    }
+                }
+            }
+            self.ctx.Unmap(&self.staging, 0);
+            Ok(())
+        })
     }
     fn overlay(&self, r: &Region, dst: &mut [u8]) {
         let shape = self.shape;
