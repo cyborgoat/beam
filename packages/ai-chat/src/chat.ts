@@ -26,12 +26,14 @@ export function remainingImageBytes(messages: UIMessage[]) {
   return Math.max(0, messages.reduce((left, m) => left - imageBytes(contextOf(m)?.images), imageBudget));
 }
 
+export type ThinkingStage = { after: number; text: string };
+
 // The worker consumes the SDK stream directly. Never block Beam's event queue on a reply.
 export class Conversation {
   readonly messages: UIMessage[] = [];
   // Only this live conversation owns provider thinking. The message list is
   // also used for autosaves, branching, and follow-up requests.
-  readonly thinking = new Map<string, string>();
+  readonly thinking = new Map<string, ThinkingStage[]>();
   // A text-only retry carries old tool results alongside the new stream.
   // Only parts received in this request can be active.
   liveParts: UIMessage["parts"] = [];
@@ -73,7 +75,7 @@ export class Conversation {
       continue: "Continuing response…", history: "Summarizing earlier messages…", files: "Summarizing attachments…",
       approval: "Waiting for your approval", step: "Reviewing results…", recover: "Retrying a smaller step…",
     })[this.operation.phase];
-    const last = this.liveParts.at(-1);
+    const last = this.liveParts.filter(part => part.type !== "reasoning" || part.state === "streaming").at(-1);
     if (!last) return "Waiting for reply…";
     if (last.type === "reasoning" && last.state === "streaming") return "Thinking…";
     if (last.type === "text" && last.text) return "Writing response…";
@@ -217,19 +219,27 @@ export class Conversation {
           !(resume && message.metadata) && !message.parts.some(
             (part) =>
               part.type === "dynamic-tool" ||
-              (part.type === "text" && part.text) || (part.type === "reasoning" && part.state === "streaming"),
+              (part.type === "text" && part.text) || (part.type === "reasoning" && (part.state === "streaming" || part.text)),
           )
         )
           continue;
         if ((message.metadata as { retryable?: boolean } | undefined)?.retryable)
           this.retryId = history.at(-1)?.id;
         this.liveParts = message.parts;
-        const thoughts = message.parts.filter(part => part.type === "reasoning");
-        const text = thoughts.map(part => part.text).filter(Boolean).join("\n\n");
-        if (text) this.thinking.set(message.id, text);
-        else if (!resume) this.thinking.delete(message.id);
-        const parts = thoughts.length ? message.parts.map(part =>
-          part.type === "reasoning" ? { ...part, text: "" } : part) : message.parts;
+        // Anchor stages to tool counts. These survive live handoff even though
+        // restoring the transcript strips all reasoning parts.
+        const stages: ThinkingStage[] = [];
+        let after = activity.length;
+        const parts = message.parts.filter(part => {
+          if (part.type === "dynamic-tool") after++;
+          if (part.type !== "reasoning") return true;
+          if (part.text.trim()) stages.push({ after, text: part.text });
+          return false;
+        });
+        if (!resume) {
+          if (stages.length) this.thinking.set(message.id, stages);
+          else this.thinking.delete(message.id);
+        }
         if (resume && previous) {
           const original = previous.parts.at(-1)!;
           if (original.type !== "text") return;

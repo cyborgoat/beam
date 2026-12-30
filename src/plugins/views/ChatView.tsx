@@ -5,6 +5,7 @@ import { MessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
 import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, Clock3, ListTree, LoaderCircle, MessageSquareText, Globe, Files, FileText, ArrowRight, ScanText, RefreshCw, PenLine, Search, Wrench } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { ScopePrompt } from "../../ai/ScopePrompt";
 import type { ToolRun } from "../../ai/broker";
 import { activeStage, chatIndicators, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
 import type { ChatMessage, ChatView } from "@beam/plugin-sdk";
@@ -48,11 +49,11 @@ function LiveProgress({ stage, operation }: { stage: ActiveStage; operation?: Ch
     : stage.label === "Thinking…" ? Brain : stage.label === "Writing response…" ? PenLine : LoaderCircle;
   const label = uiLabel(stage.label);
   return <div className="ext-live-progress">
-    <Icon size={14} aria-hidden className={Icon === LoaderCircle ? "spin" : undefined}/>
+    <Icon size={14} aria-hidden className={paused ? undefined : Icon === LoaderCircle ? "spin" : "ext-working"}/>
     <span role="status" title={label} className={paused ? "ext-approval" : "ext-shimmer"}>{label}</span>
     {!!operation?.total && operation.total > 1 && <small>{operation.current
       ? t("{0} of {1}", operation.current, operation.total) : t("{0} pages", operation.total)}</small>}
-    {(!paused || run) && <span className="ext-tool-elapsed" role="timer" aria-label={t("Elapsed time")} aria-live="off">
+    {!run?.question && (!paused || run) && <span className="ext-tool-elapsed" role="timer" aria-label={t("Elapsed time")} aria-live="off">
       {formatElapsed(elapsed)}
     </span>}
   </div>;
@@ -60,13 +61,14 @@ function LiveProgress({ stage, operation }: { stage: ActiveStage; operation?: Ch
 
 function Activity({ group, stage }: { group: ActivityGroup; stage?: ActiveStage }) {
   const thinking = group.kind === "thinking";
-  const busy = !thinking && group.pending > 0 && !stage?.paused;
+  const busy = !stage?.paused && (thinking ? group.active : group.pending > 0);
   const issue = !thinking && group.failed > 0;
-  const Icon = busy ? LoaderCircle : thinking ? Brain : issue ? CircleAlert : Wrench;
+  const Icon = thinking ? Brain : busy ? LoaderCircle : issue ? CircleAlert : group.pending ? Wrench : Check;
   const label = thinking ? t("Thinking") : group.name;
   const heading = <>
-    <Icon size={13} className={busy ? "spin" : undefined} aria-hidden />
+    <Icon size={13} className={busy ? thinking ? "ext-working" : "spin" : undefined} aria-hidden />
     <span>{label}</span>
+    {thinking && group.stages.length > 1 && <small>{t("{0} stages", group.stages.length)}</small>}
     {!thinking && group.count > 1 && <small>×{group.count}</small>}
     {issue && <small className="ext-activity-issue">{group.failed} {t("skipped or failed")}</small>}
     {!thinking && busy && <span className="sr-only">{t("Working")}</span>}
@@ -77,7 +79,14 @@ function Activity({ group, stage }: { group: ActivityGroup; stage?: ActiveStage 
   return <details className="ext-activity">
     <summary>{heading}<ChevronRight size={13} aria-hidden /></summary>
     <div className="ext-activity-detail" dir="auto">
-      {thinking ? group.text : group.details.map((call, index) => (
+      {thinking ? group.stages.map(({ text, after }, index) => (
+        <div key={index} className="ext-thinking-stage">
+          {(after || group.stages.length > 1) && <strong data-active={busy && index === group.stages.length - 1 || undefined}>
+            {index + 1} · {after ? t("After {0}", uiLabel(after)) : index ? t("Planning the next step") : t("Initial analysis")}
+          </strong>}
+          {text}
+        </div>
+      )) : group.details.map((call, index) => (
         <div key={index}>
           {call.state !== "success" && <strong>
             {{ pending: stage?.paused ? t("Awaiting approval") : t("Working…"), unavailable: t("Not executed"), error: t("Failed") }[call.state]}
@@ -95,8 +104,9 @@ function ChatActivityGroup({ message, progress, ai }: { message: ChatMessage; pr
   if (ai) for (const group of all) {
     if (group.kind !== "tool") continue;
     const search = group.name === "Web Search";
-    if (search || group.name === "Read webpage") {
-      group.name = uiLabel(group.name);
+    const page = group.name === "Read webpage";
+    group.name = uiLabel(group.name);
+    if (search || page) {
       group.details = group.details.map(call => {
         if (!call.output) return call;
         if (call.state === "error" || search && call.output === "No results")
@@ -108,9 +118,9 @@ function ChatActivityGroup({ message, progress, ai }: { message: ChatMessage; pr
   }
   // A summary remains accessible in one click after the tool group closes.
   const thought = ai && all.find(item => item.kind === "thinking");
-  const thinking = thought && <Activity group={thought}/>;
+  const stage = progress && activeStage(all, progress);
+  const thinking = thought && <Activity group={thought} stage={stage} />;
   const groups = thought ? all.filter(item => item !== thought) : all;
-  const stage = progress && activeStage(groups, progress);
   const rows = groups.map(group => <Activity key={group.kind === "thinking" ? "thinking" : "tool:" + group.name} group={group} stage={stage} />);
   if (!message.activityLabel) return <>{thinking}{rows}</>;
   const pending = groups.some(group => group.kind === "tool" && group.pending);
@@ -280,7 +290,6 @@ export default function ChatBody(props: ChatProps) {
   let anchorIndex = view.messages.length - 1;
   while (anchorIndex >= 0 && view.messages[anchorIndex].role !== "user") anchorIndex--;
   const { status, progress } = chatIndicators(view, !!props.ai, props.toolRun);
-  const grouped = last?.role === "assistant" && !!last.activityLabel;
   const pinned = !props.ai && status?.kind === "loading" && view.stopAction && last?.activityLabel;
   const stage = progress && activeStage(groupActivity(last?.activity ?? []), progress);
   const welcome = empty && (!view.status || view.status.kind === "empty");
@@ -291,7 +300,12 @@ export default function ChatBody(props: ChatProps) {
     <History sidebar open sessions={view.sessions} dispatch={props.dispatch} anchor={sidebar.anchor}
       inlineDrafts={drafts} aiDrafts={drafts} onClose={sidebar.close} />
   </>}
-  <div className="ext-chat">
+  <div className="ext-chat" onKeyDown={event => {
+    if (!stage?.run?.question || event.key !== "Escape" || event.nativeEvent.isComposing || !view.stopAction) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) run(view.stopAction);
+  }}>
     {props.ai && view.imagePreview && <FilePreview file={view.imagePreview}
       close={() => props.dispatch({ type: "action", actionId: "chat.previewImage" })} />}
     {view.textPreview && <FilePreview file={view.textPreview}
@@ -308,7 +322,7 @@ export default function ChatBody(props: ChatProps) {
             </div>}
             {view.messages.map((message, index) => <Message key={message.id} message={message} run={run}
               ai={props.ai} anchor={index === anchorIndex}
-              progress={message === last && grouped ? progress : undefined}
+              progress={message === last && message.role === "assistant" ? progress : undefined}
               editable={!!props.ai && !view.stopAction} retry={view.retryId === message.id && (view.resumeTask ? "task" : true)} openLink={openLink} dispatch={props.dispatch} />)}
             {undo && <button type="button" className="text-button ext-undo" onClick={async () => {
               const text = await undo.run();
@@ -325,6 +339,7 @@ export default function ChatBody(props: ChatProps) {
     {pinned && status && <Status status={props.ai ? { ...status, message: uiLabel(status.message) } : status} />}
     {feedback}
     {stage && <LiveProgress key={JSON.stringify([activeId, stage.label])} stage={stage} operation={view.operation}/>}
+    {stage?.run?.question && <ScopePrompt key={activeId} question={stage.run.question} />}
     <ChatPrompt onDirty={setDirtyId} key={"prompt:" + activeId} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />

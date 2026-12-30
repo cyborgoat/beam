@@ -19,7 +19,8 @@ type ToolGroup = {
   details: Tool[];
 };
 
-export type ActivityGroup = Exclude<ChatActivity, Tool> | ToolGroup;
+type ThoughtGroup = { kind: "thinking"; stages: { text: string; after?: string }[]; active: boolean };
+export type ActivityGroup = ThoughtGroup | ToolGroup;
 
 export type ChatProgress = { label: string; run?: ToolRun };
 export type ActiveStage = ChatProgress & { target?: ActivityGroup; paused?: boolean };
@@ -37,6 +38,7 @@ export function chatIndicators({ status, stopAction }: ChatView, ai: boolean, ru
 // A batch can contain several pending tools. Highlight one stage, without
 // implying that every queued call is executing or awaiting its own approval.
 export function activeStage(groups: ActivityGroup[], { label, run }: ChatProgress): ActiveStage {
+  if (run?.question) return { label: t("Waiting for your input"), paused: true, run };
   if (run?.pausedAt !== undefined) return { label: t("Waiting for your approval"), paused: true, run };
   if (run?.label) return { label: run.label, run };
   const pending = groups.filter(group => group.kind === "tool" && group.pending);
@@ -49,15 +51,17 @@ export function activeStage(groups: ActivityGroup[], { label, run }: ChatProgres
 // Group display rows only. Calls with the same name may have used different
 // private inputs, even when their visible summaries are identical.
 export function groupActivity(parts: ChatActivity[]): ActivityGroup[] {
-  const thoughts = new Set<string>();
+  const stages: ThoughtGroup["stages"] = [];
+  let after: string | undefined;
   const tools = new Map<string, ToolGroup>();
   let active = false;
   for (const part of parts) {
     if (part.kind === "thinking") {
-      if (part.text.trim()) thoughts.add(part.text.trim());
+      if (part.text.trim()) stages.push({ text: part.text.trim(), after });
       active ||= part.active;
       continue;
     }
+    after = part.name;
     let group = tools.get(part.name);
     if (!group) {
       group = { kind: "tool", name: part.name, count: 0, pending: 0, failed: 0, details: [] };
@@ -71,8 +75,8 @@ export function groupActivity(parts: ChatActivity[]): ActivityGroup[] {
     }
   }
   const groups: ActivityGroup[] = [...tools.values()];
-  if (thoughts.size || active) {
-    groups.unshift({ kind: "thinking", text: [...thoughts].join("\n\n"), active });
+  if (stages.length || active) {
+    groups.unshift({ kind: "thinking", stages, active });
   }
   return groups;
 }

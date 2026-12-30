@@ -288,6 +288,16 @@ test("a detached worker restores the last queued edit and preserves independent 
   assert.equal(messages.at(-1).snapshot, transfer.snapshot);
 });
 
+function brokerClient(t, broker, side, report) {
+  const { port1, port2 } = new MessageChannel();
+  broker.attach(port1, side, report);
+  t.after(() => port2.close());
+  return payload => new Promise((resolve, reject) => {
+    port2.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data.value);
+    port2.postMessage(payload);
+  });
+}
+
 test("side chat discovers third-party tools and only narrows global access", async t => {
   const server = await fixture(t);
   const { Broker, mentionCatalog } = await server.ssrLoadModule("/src/ai/broker.ts");
@@ -319,35 +329,51 @@ test("side chat discovers third-party tools and only narrows global access", asy
   };
   const broker = new Broker();
   t.after(() => { broker.dispose(); delete globalThis.Worker; delete globalThis.window; });
+  const side = { pluginId: "board", view: "table", excluded: new Set(["muted"]) };
   async function list() {
-    const { port1, port2 } = new MessageChannel();
     const runs = [];
-    const side = { pluginId: "board", view: "table", excluded: new Set(["muted"]) };
-    broker.attach(port1, side, run => runs.push(run));
-    const request = payload => new Promise(resolve => {
-      port2.onmessage = ({ data }) => resolve(data.value);
-      port2.postMessage(payload);
-    });
-    try {
-      const result = await request({ type: "list" });
-      assert.deepEqual(runs, []);
-      if (enabled) {
-        const calls = ["board__find", "mail__find"].map(name => ({ id: name, name, args: "{}" }));
-        const replies = await request({ type: "execute", calls });
-        assert.deepEqual(replies.map(reply => reply.value), [{ matches: [] }, { matches: [] }]);
-        assert.equal(runs.length, 2);
-        assert.equal(runs[0].count, 2);
-        assert.ok(Number.isFinite(runs[0].startedAt));
-        assert.equal(runs[1], undefined);
-        const [clock] = await request({ type: "execute", calls: [{ id: "clock", name: "get_current_time", args: "{}" }] });
-        assert.match(clock.value.time, /^\d{2}:\d{2}:\d{2}$/);
-        assert.equal(clock.value.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
-      }
-      return result;
-    } finally {
-      port2.close();
+    const request = brokerClient(t, broker, side, run => runs.push(run));
+    const result = await request({ type: "list", mentions: ["board", "mail"] });
+    assert.deepEqual(runs, []);
+    if (enabled) {
+      const calls = ["board__find", "mail__find"].map(name => ({ id: name, name, args: "{}" }));
+      const replies = await request({ type: "execute", calls });
+      assert.deepEqual(replies.map(reply => reply.value), [{ matches: [] }, { matches: [] }]);
+      assert.equal(runs.length, 2);
+      assert.equal(runs[0].count, 2);
+      assert.ok(Number.isFinite(runs[0].startedAt));
+      assert.equal(runs[1], undefined);
+      const [clock] = await request({ type: "execute", calls: [{ id: "clock", name: "get_current_time", args: "{}" }] });
+      assert.match(clock.value.time, /^\d{2}:\d{2}:\d{2}$/);
+      assert.equal(clock.value.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
     }
+    return result;
   }
+  // Ordinary messages use directory metadata and start no plugin workers.
+  const questions = [];
+  const request = brokerClient(t, broker, side, run => {
+    if (!run?.question) return;
+    questions.push(run.question.text);
+    assert.ok(run.pausedAt !== undefined);
+    run.question.answer({ sources: ["mail"], detail: "This week" });
+  });
+  const directory = await request({ type: "list" });
+  assert.deepEqual(directory.sources.map(s => s.id), ["board", "mail"]);
+  assert.deepEqual(loaded, []);
+  const load = (sources, intent) => request({ type: "select", selection: { sources, intent } });
+  await load(["board"], "focused");
+  assert.deepEqual(loaded, ["board"]);
+  assert.deepEqual(questions, []);
+  const confirmed = await load(["mail"], "focused");
+  assert.deepEqual(questions, ["Which sources should I check?"]);
+  assert.equal(confirmed.detail, "This week");
+  assert.equal(confirmed.confirmed, true);
+  assert.deepEqual(confirmed.selected, ["mail"]);
+  const calls = ["board__find", "mail__find"].map(name => ({ name, args: "{}" }));
+  const denied = await request({ type: "execute", calls });
+  assert.ok(denied.every(r => r.error));
+  assert.deepEqual((await request({ type: "execute", calls: calls.slice(1) }))[0].value, { matches: [] });
+  loaded.length = 0;
   const catalog = await list();
   assert.deepEqual(loaded, ["board", "mail"]);
   assert.deepEqual(catalog.activePlugin, { id: "board", name: "BOARD", view: "table" });
@@ -465,20 +491,14 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
     return "null";
   };
   const broker = new Broker();
-  const { port1, port2 } = new MessageChannel();
+  const request = brokerClient(t, broker);
   t.after(async () => {
     subscription.stop();
     broker.dispose();
-    port2.close();
     await new Promise(resolve => setImmediate(resolve));
     delete globalThis.window;
   });
-  broker.attach(port1);
-  const request = message => new Promise(resolve => {
-    port2.onmessage = ({ data }) => resolve(data.value);
-    port2.postMessage(message);
-  });
-  await request({ type: "list" });
+  await request({ type: "list", mentions: ["board"] });
   const calls = [...saved].map(id => ({ name: "board__remove", args: JSON.stringify({ id }) }));
   const result = await request({ type: "execute", calls });
   assert.equal(reviews.length, 2);
@@ -494,6 +514,46 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
   assert.deepEqual(notifications, ["b", "d"]);
   assert.equal(saved, "ac");
   assert.equal(tickets.size, 0);
+});
+
+test("saved edits link to the enabled primary command, regardless of its ID or position", async t => {
+  const server = await fixture(t, [{
+    name: "fixture-primary-command",
+    load(id) {
+      if (id.endsWith("/src/ai/Review.tsx")) return "export const ask = async () => [0]";
+      if (id.endsWith("/src/ai/mcp.ts")) return `
+        export const toolCallKey = name => name;
+        export const connection = async () => ({
+          tools: [{ name: "add", description: "Add", inputSchema: { properties: {} },
+            _meta: { "beam.x21labs.com/access": "write" } }],
+          call: async () => ({ _meta: { "beam.x21labs.com/change": {
+            label: "Add", detail: "New record", effect: { kind: "storage", key: "items", title: "Record", after: "new" }
+          } } }),
+        });
+      `;
+    },
+  }]);
+  const { Broker } = await server.ssrLoadModule("/src/ai/broker.ts");
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const provider = { id: "board", revision: 1, selected: true, tools: true, name: "Board",
+    commands: [{ id: "list", title: "List", argument: true }, { id: "open", title: "Overview", argument: false }] };
+  const broker = new Broker();
+  t.after(() => broker.dispose());
+  for (const primaryCommand of ["open", "list", "disabled", null]) {
+    commands.agentRequest = async input => {
+      const { op } = JSON.parse(input);
+      if (op === "status") return JSON.stringify({ enabled: true, profile: "p", providers: [{ ...provider, primaryCommand }] });
+      if (op === "stage") return JSON.stringify("ticket");
+      if (op === "commit") return JSON.stringify({ token: null, change: {} });
+      return "null";
+    };
+    const request = brokerClient(t, broker);
+    await request({ type: "list", mentions: ["board"] });
+    const [result] = await request({ type: "execute", calls: [{ name: "board__add", args: "{}" }] });
+    assert.equal(result.changedData, true);
+    assert.equal(result.open?.command, provider.commands.find(c => c.id === primaryCommand)?.id);
+    assert.equal(result.open?.argument, primaryCommand === "list" ? "Record" : undefined);
+  }
 });
 
 test("widget cleanup handles cancellation, deadlines, unreadable replies and failed startup", async t => {

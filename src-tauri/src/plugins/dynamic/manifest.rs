@@ -94,7 +94,7 @@ pub struct PluginManifest {
     #[serde(default, deserialize_with = "optional_field")]
     pub alias_group: Option<AliasGroup>,
     #[serde(default, deserialize_with = "optional_field")]
-    primary_command: Option<String>,
+    pub(super) primary_command: Option<String>,
     #[serde(default)]
     alternate_names: Vec<String>,
     pub showcase: Option<String>,

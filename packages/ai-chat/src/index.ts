@@ -27,7 +27,7 @@ function activityOf(message: UIMessage, liveParts?: UIMessage["parts"]) {
         name: part.toolName === "suggest_open" ? "Plugin shortcut" :
           part.toolName === "get_current_time" ? "Local time" :
           part.toolName === "web_search" ? "Web Search" :
-          part.toolName === "follow_link" || part.toolName === "read_search_result" ? "Read webpage" : "Plugin action",
+          part.toolName === "follow_link" || part.toolName === "read_search_result" ? "Read webpage" : part.title || "Plugin action",
         input: "",
         output: part.state === "output-available" ? (part.output as Result)?.summary :
           part.state === "output-error" ? (part.toolName === "web_search" || part.toolName === "read_search_result"
@@ -122,10 +122,10 @@ const chat = defineCommand<Awaited<ReturnType<typeof newChat>>>({
         }[info.cutoff] : info?.summarized ? "Beam used a summary. The original messages are still here." : undefined;
         const context = contextOf(message);
         const activity = activityOf(message, generating ? sessions.current.liveParts : undefined);
-        const thinking = sessions.current.thinking.get(message.id);
-        if (thinking?.trim()) activity.unshift({
-          kind: "thinking", text: thinking, active: generating && progress === "Thinking…",
-        });
+        const stages = sessions.current.thinking.get(message.id) ?? [];
+        stages.forEach(({ after, text }, i) => activity.splice(after + i, 0, {
+          kind: "thinking", text, active: generating && progress === "Thinking…" && i === stages.length - 1,
+        }));
         return {
           id: message.id,
           role: message.role,

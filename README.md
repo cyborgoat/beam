@@ -70,7 +70,7 @@ Paste a public HTTPS link into a message to read the page and save its text with
 
 Track the current step above the composer. Beam can [continue interrupted replies](docs/ai-chat.md#continue-a-long-answer) and summarize long chats using your selected model. Extra requests may incur provider charges.
 
-[Read formatted replies](docs/ai-chat.md#read-formatted-answers) with Mermaid diagrams, LaTeX equations and highlighted code. Expand **Thinking** when your model supplies it. [Set up Web Search](docs/ai-chat.md#search-the-web) in **Settings → Beam AI → Tools** and enable it in a chat for answers with clickable sources.
+[Read formatted replies](docs/ai-chat.md#read-formatted-answers) with Mermaid diagrams, LaTeX equations and highlighted code. Expand **Thinking** to follow the stages your model shares. When a vague request could trigger a large search, Beam can [ask you to narrow it down](docs/ai-chat.md#narrow-a-search). [Set up Web Search](docs/ai-chat.md#search-the-web) in **Settings → Beam AI → Tools** and enable it in a chat for answers with clickable sources.
 
 Installing a plugin tagged **Beam AI** enables tool calls unless you turned them off. In chat, open **Tools** and switch **Allow agent tool calls** on or off for all chats and profiles. Manage individual plugins in **Settings → Beam AI → Tools**. Type `@` to mention an action or search saved items in a supported plugin’s Beam AI panel. For compatible plugins, Beam can scan saved records, show an editable Move or Copy review and undo the transfer. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
 

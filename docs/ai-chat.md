@@ -37,7 +37,7 @@ Use the profile selector to switch models. Each profile has its own connection s
 
 The status row above the composer stays visible while you scroll. It shows what Beam is doing, how long the current step has taken and counts for steps such as processing file sections. Choose **Stop** to interrupt a request, including a check or summary.
 
-If your model sends thinking text, click **Thinking** to read it during or after the reply. It starts collapsed. Beam keeps this text in memory while the conversation is open. Closing and reopening the chat clears it. **Copy Response** and follow-up requests omit it.
+If your model sends thinking text, click **Thinking** to read it during or after the reply. One collapsed section groups the initial analysis and later stages by the actions they follow. The active status shimmers while Beam works, unless you prefer reduced motion. Beam keeps this text in memory while the conversation is open. Closing and reopening the chat clears it. **Copy Response** and follow-up requests omit it.
 
 **Activity** opens for tool calls and shows action summaries and status. Raw arguments stay hidden. Collapse **Activity** to see just the current step.
 
@@ -78,6 +78,14 @@ If the chat toolbar says **Tools off**, open it and turn on **Allow agent tool c
 - **Integrations** can look up information and propose edits. Try asking what’s due tomorrow with a task plugin that supports AI tools.
 - **Open in Beam** offers a button to open a command, sometimes with fields filled in. You complete the action yourself.
 
+### Narrow a search
+
+Beam can answer simple questions directly and use a focused lookup to resolve small uncertainties. When the scope is unclear and the search could involve many records, documents or sources, Beam can ask one question above the composer. For example, “Summarize my recent work” might need a date range and a choice of sources. Name the sources and time period in your message to request a specific comparison directly.
+
+- Select the sources to use for the rest of this reply. Optionally add details such as “Only unfinished items from last week.” Press **Continue** or Enter in the details field.
+- Choose **Just answer** to use the information already available without further tool calls. **Stop** or Escape in the chat cancels the request.
+- The timer and animation pause while you decide. Your choice applies to this request only. Beam still asks separately before applying changes.
+
 ### Review changes
 
 | Proposal | What to do |
@@ -87,6 +95,8 @@ If the chat toolbar says **Tools off**, open it and turn on **Allow agent tool c
 | Deletions | Review separately. When one tool proposes several individual deletions, uncheck items to keep and confirm the remaining count. Other destructive actions require individual approval. |
 
 Cancel to leave the pending proposal unapplied. Once Beam applies a change, it is saved. Open plugin views receive the update immediately. If you also edited the same item, check for any unsaved changes or conflicts in the editor.
+
+After a successful edit, the **Open** card takes you to the plugin’s primary command when it’s enabled. Beam skips the card for destructive actions and for the plugin you’re already chatting inside.
 
 ## Mention an integration
 
@@ -173,7 +183,7 @@ When you send a message, your configured provider receives conversation text and
 
 Even with tools off, your model receives the names and contents of text attachments and the prepared image pixels. Image filenames, local paths and thumbnails stay on your device. Beam saves the attachments in this profile’s local history and can resend them on follow-ups, including after reopening a chat. [Summarized turns](#when-a-chat-exceeds-the-models-input-limit) use their saved summary instead. Changing or removing the original file leaves the saved copy intact. Check screenshots and files for secrets before sending.
 
-With tools on, it also receives the available tool definitions and command names. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
+With tools on, the model receives a directory of enabled sources, including their names and short descriptions. Beam loads tool definitions and command names for mentioned or selected sources as needed. Selecting sources can add a model request. Your scope choice and optional details go to the model for that reply. Enabled integrations can send results, including private text such as note bodies, to the active model without another prompt. These settings apply across conversations and model profiles. Newly installed plugins start selected.
 
 Your original message includes pasted URLs even if Beam cannot read them. Avoid URLs containing secrets. For readable pages, your provider receives extracted text, link labels, destination hostnames and source details. Follow-ups can use the saved snapshots or their summary.
 

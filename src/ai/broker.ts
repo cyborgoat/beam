@@ -12,9 +12,14 @@ import { publishChange, type DataChange } from "./dataChanges";
 import type { ReviewEntry } from "./ReviewCard";
 import { ask as review } from "./Review";
 import { connection, toolCallKey, type Overlay, type Spec } from "./mcp";
+import { validSelection, webSource, type Catalog, type Selection, type Source } from "../../packages/ai-chat/src/scope";
 import type { Call, Result } from "../../packages/ai-chat/src/agent";
 
 type Server = Awaited<ReturnType<typeof connection>>;
+function toolTitle(spec: Spec) {
+  return typeof spec.title === "string" ? spec.title.replace(/\s+/g, " ").trim().slice(0, 64) : "";
+}
+
 type Tool = { provider: Provider; server: Server; spec: Spec };
 type Staged = {
   i: number;
@@ -144,9 +149,8 @@ export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
       }];
       const fallback = spec.name.replace(/[_-]+/g, " ").replace(/^./, c => c.toUpperCase());
       const aliases = spec._meta["beam.x21labs.com/aliases"];
-      const title = typeof spec.title === "string" ? spec.title.replace(/\s+/g, " ").trim().slice(0, 64) : "";
       group.push({
-        pluginId, plugin, tool: spec.name, title: title || fallback, description: spec.description,
+        pluginId, plugin, tool: spec.name, title: toolTitle(spec) || fallback, description: spec.description,
         aliases: Array.isArray(aliases) ? aliases.filter(a => typeof a === "string") : [],
       });
       groups.set(pluginId, group);
@@ -160,7 +164,14 @@ export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
 }
 
 export type Inverse = { provider: Provider; peer?: string; token: string; profile: string; label: string };
-export type ToolRun = { label?: string; count: number; startedAt: number; pausedAt?: number };
+type ScopeChoice = { sources: string[]; detail: string };
+export type ScopeQuestion = {
+  text: string;
+  options: Source[];
+  draft: ScopeChoice;
+  answer(choice: ScopeChoice): void;
+};
+export type ToolRun = { label?: string; count: number; startedAt: number; pausedAt?: number; question?: ScopeQuestion };
 
 export class Broker {
   private readonly controller = new AbortController();
@@ -266,16 +277,78 @@ export class Broker {
     this.controller.signal.addEventListener("abort", close, { once: true });
     let reconciling = false;
     const refreshed = new Set<Provider>();
-    const discover = async (resume: boolean) => {
+    let sources: Source[] = [];
+    let selected = new Set<string>();
+    let confirmed = false;
+    const endpoints = new Map<Provider, TransferHandler>();
+    const loaded = new Set<Provider>();
+    let offered = new Set<string>();
+
+    async function checkAccess() {
+      const now = await agentRequest("status");
+      signal.throwIfAborted();
+      if (!now.enabled || now.profile !== status.profile ||
+          ((searchUsed || selected.has(webSource)) && (!searchAllowed() || now.search?.revision !== status.search?.revision)) ||
+          status.providers.some(p => !now.providers.some(current =>
+            current.id === p.id && current.revision === p.revision && current.source === p.source && current.selected)))
+        throw Error(inactive);
+    }
+
+    async function discover(resume: boolean, mentions: string[]) {
+      if (status) throw Error(inactive);
       reconciling = resume;
       status = await agentRequest("status");
       if (!status.enabled) return [];
       status.providers = scopedProviders(status.providers, side);
+      sources = status.providers.map(p => ({
+        id: p.id, name: p.name, description: p.description?.slice(0, 180) ?? "", ...(!p.tools && { manual: true }),
+      }));
+      if (searchAllowed() && status.search) sources.push({ id: webSource, name: t("Web Search"), description: "Search the public web" });
+      selected = new Set(status.providers.filter(p => mentions.includes(p.id)).map(p => p.id));
+      return catalog();
+    }
+
+    async function select(selection: Selection) {
+      if (!status?.enabled || confirmed || !validSelection(selection, sources)) throw Error(inactive);
+      const proposed = new Set([...selected, ...selection.sources]);
+      // A focused lookup can grow into an unplanned sweep, even across batches.
+      const askUser = selection.intent === "clarify" ||
+        (selection.intent !== "explicit" && proposed.size > 1 && proposed.size > selected.size);
+      let detail: string | undefined;
+      if (askUser) {
+        if (!report) throw Error(inactive);
+        confirmed = true;
+        const startedAt = performance.now();
+        const choice = await new Promise<ScopeChoice>((resolve, reject) => {
+          const abort = () => reject(Error(inactive));
+          signal.throwIfAborted();
+          signal.addEventListener("abort", abort, { once: true });
+          update({ count: 0, startedAt, pausedAt: startedAt, question: {
+            text: selection.question?.trim() || t("Which sources should I check?"),
+            options: [...sources].sort((a, b) => Number(proposed.has(b.id)) - Number(proposed.has(a.id))),
+            draft: { sources: [...proposed], detail: "" },
+            answer(choice) {
+              signal.removeEventListener("abort", abort);
+              resolve(choice);
+            },
+          } });
+        });
+        update();
+        selected = new Set(choice.sources.filter(id => sources.some(source => source.id === id)));
+        detail = choice.detail.trim().slice(0, 1000);
+      } else selected = proposed;
+      await checkAccess();
+      return catalog(detail);
+    }
+
+    async function catalog(detail?: string): Promise<Catalog> {
       const current = side && status.providers.find(p => p.id === side.pluginId);
-      const definitions: unknown[] = [clockTool];
-      if (searchAllowed() && status.search) {
+      const providers = status.providers.filter(p => selected.has(p.id));
+      const definitions: { type: string; function: { name: string; description: string; parameters: unknown } }[] = [clockTool];
+      const labels: Record<string, string> = {};
+      if (selected.has(webSource) && status.search) {
         const { revision } = status.search;
-        search = new SearchTurn(async query => {
+        search ??= new SearchTurn(async query => {
           const requestId = crypto.randomUUID();
           const stop = () => void commands.cancelPage(requestId).catch(() => {});
           signal.addEventListener("abort", stop, { once: true });
@@ -285,17 +358,21 @@ export class Broker {
         }, async url => (await readPages([url], "chats:" + status.profile, signal))[0]);
         definitions.push(...searchTools);
       }
-      const endpoints = new Map<Provider, TransferHandler>();
-      await discoverTools(tools, status.providers, signal, status.profile, endpoints);
-      routes = transferRoutes(endpoints);
+      const fresh = providers.filter(p => !loaded.has(p));
+      await discoverTools(tools, fresh, signal, status.profile, endpoints);
+      for (const p of fresh) loaded.add(p);
+      routes = transferRoutes(new Map([...endpoints].filter(([p]) => selected.has(p.id))));
       if (routes.size) definitions.push(transferDefinition(routes));
-      for (const [name, { spec }] of tools) {
+      for (const [name, { spec, provider }] of tools) {
+        if (!selected.has(provider.id)) continue;
+        const title = toolTitle(spec);
+        if (title) labels[name] = provider.name + " · " + title;
         definitions.push({
           type: "function",
           function: { name, description: spec.description, parameters: spec.inputSchema },
         });
       }
-      const fallback = status.providers.filter(p => p !== current).flatMap((p) =>
+      const fallback = providers.filter(p => p !== current).flatMap((p) =>
         p.commands.map(
           (c) =>
             p.id +
@@ -328,12 +405,13 @@ export class Broker {
             },
           },
         });
-      const catalog = definitions.slice(0, 100);
-      return current && side ? {
-        definitions: catalog,
-        activePlugin: { id: current.id, name: current.name, view: side.view },
-      } : catalog;
-    };
+      const available = confirmed && !selected.size ? [] : definitions.slice(0, 100);
+      offered = new Set(available.map(d => d.function.name));
+      return {
+        definitions: available, labels, sources, selected: [...selected], confirmed, detail,
+        ...(current && side && { activePlugin: { id: current.id, name: current.name, view: side.view } }),
+      };
+    }
     const transfer = async (call: Call): Promise<Result> => {
       const tickets = new Map<string, Provider>();
       const profile = status.profile;
@@ -387,6 +465,8 @@ export class Broker {
     };
     const batch = async (calls: Call[]) => {
       if (!status?.enabled || ++round > 32 || calls.length > 8 || (count += calls.length) > 128) throw Error("Tool limit reached.");
+      // Reject the entire batch before prefetch, including previously loaded sources.
+      if (calls.some(c => !offered.has(c.name))) return calls.map(() => failed("Action outside the current scope."));
       if (calls.some(c => c.name === "transfer_records")) {
         if (calls.length !== 1) return calls.map(() => failed("Request a transfer separately."));
         return [await transfer(calls[0])];
@@ -451,7 +531,7 @@ export class Broker {
           }
           if (c.name === "suggest_open") {
             const [id, cmd] = String(args.command).split("/");
-            const p = status.providers.find((p) => p.id === id && p.id !== side?.pluginId);
+            const p = status.providers.find((p) => p.id === id && selected.has(p.id) && p.id !== side?.pluginId);
             const open = p && command(p, cmd, typeof args.argument === "string" ? args.argument : undefined);
             if (
               p &&
@@ -679,11 +759,11 @@ export class Broker {
               }
             }
             outstanding.delete(ticket);
-            const suggestion = command(p, "list", item.argument);
             results[i] = {
               summary: item.label,
               changedData: true, value: { applied: true },
-              open: item.danger || p.id === side?.pluginId ? undefined : suggestion,
+              open: item.danger || p.id === side?.pluginId || !p.primaryCommand
+                ? undefined : command(p, p.primaryCommand, item.argument),
             };
           } catch {
             if (k) skipped.add(k);
@@ -720,22 +800,9 @@ export class Broker {
           if (!signal.aborted) port.postMessage({ value: pages });
           return;
         }
-        const value = data.type === "list" ? await discover(data.reconcile === true) : await batch(data.calls);
-        if (status?.enabled) {
-          const now = await agentRequest("status");
-          if (
-            !now.enabled ||
-            now.profile !== status.profile ||
-            (searchUsed && (!searchAllowed() || now.search?.revision !== status.search?.revision)) ||
-            status.providers.some(
-              (p) =>
-                !now.providers.some(
-                  (current) => current.id === p.id && current.revision === p.revision && current.selected,
-                ),
-            )
-          )
-            throw Error(inactive);
-        }
+        const value = data.type === "list" ? await discover(data.reconcile === true, data.mentions ?? [])
+          : data.type === "select" ? await select(data.selection) : await batch(data.calls);
+        if (status?.enabled) await checkAccess();
         port.postMessage({ value });
       } catch {
         port.postMessage({ error: inactive });

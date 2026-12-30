@@ -219,7 +219,7 @@ test("local clock and temporary references survive tool execution without leakin
   assert.match(requests[0].messages[0].content, /"time":"\d\d:\d\d:\d\d".*"timeZone":.*"utcOffset":/);
   assert.doesNotMatch(JSON.stringify(requests), /opaque-771/);
   assert.equal(textOf(chat.messages[1]), "See Report, the action, the action.");
-  assert.equal(chat.thinking.get(chat.messages[1].id), "private scratch");
+  assert.deepEqual(chat.thinking.get(chat.messages[1].id), [{ after: 1, text: "private scratch" }]);
   assert.doesNotMatch(JSON.stringify(chat.messages), /private scratch/);
 });
 
@@ -336,4 +336,80 @@ test("resume rechecks access and suppresses completed and declined edits", async
   await chat.retry(chat.retryId,true);
   assert.deepEqual(discovery,[false,true]);
   assert.deepEqual(edits,["a","b","c"]);
+});
+
+const directory = {
+  definitions: [], selected: [],
+  sources: [{ id: "board", name: "Board", description: "Project records" }],
+};
+const choose = { id: "selection", function: { name: "select_sources",
+  arguments: JSON.stringify({ sources: ["board"], intent: "clarify", question: "Which project?" }) } };
+const lookup = { id: "lookup", function: { name: "board__find", arguments: "{}" } };
+
+test("a direct answer needs one request and no source discovery", async () => {
+  let calls = 0;
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    calls++;
+    assert.deepEqual(JSON.parse(options.body).tools.map(t => t.function.name), ["select_sources"]);
+    return reply({ content: "36" });
+  }, cfg, () => ({ list: async () => directory, select: assert.fail, execute: assert.fail, close() {} })), () => {});
+  await chat.send("15% of 240?");
+  assert.equal(calls, 1);
+  assert.equal(textOf(chat.messages[1]), "36");
+});
+
+test("a scope question pauses before execution and keeps each thinking stage out of history", async () => {
+  const requests = [];
+  const question = Promise.withResolvers();
+  const answer = Promise.withResolvers();
+  let runs = 0;
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    if (requests.length === 1) return reply({ reasoning: "Initial.", tool_calls: [choose] });
+    if (requests.length === 2) return reply({ reasoning: "Focused.", tool_calls: [lookup] });
+    return reply({ reasoning_content: "Review.", content: "Done." });
+  }, cfg, () => ({
+    list: async () => directory,
+    select(selection) { question.resolve(selection); return answer.promise; },
+    async execute() { runs++; return [{ summary: "Searched", value: [] }]; }, close() {},
+  })), () => {});
+  const turn = chat.send("Analyze my projects");
+  assert.equal((await question.promise).question, "Which project?");
+  assert.equal(runs, 0);
+  assert.equal(requests.length, 1);
+  answer.resolve({ selected: ["board"], confirmed: true, detail: "Only this week",
+    labels: { board__find: "Board · Search" }, definitions: [{ function: { name: lookup.function.name } }] });
+  await turn;
+  assert.equal(chat.error, undefined);
+  assert.equal(runs, 1);
+  assert.equal(chat.messages[1].parts.find(p => p.type === "dynamic-tool").title, "Board · Search");
+  assert.deepEqual(requests[1].messages.at(-1), { role: "user", content: "Only this week" });
+  assert.deepEqual(requests[1].tools.map(t => t.function.name), ["board__find"]);
+  assert.deepEqual(chat.thinking.get(chat.messages[1].id), [
+    { after: 0, text: "Initial." }, { after: 0, text: "Focused." }, { after: 1, text: "Review." },
+  ]);
+  assert.doesNotMatch(JSON.stringify(chat.messages), /Initial\.|Focused\.|Review\.|Which project|Only this week/);
+  assert.doesNotMatch(JSON.stringify(requests), /Initial\.|Focused\.|Review\./);
+});
+
+test("mixed scope batches do nothing and Just answer removes every action", async () => {
+  const requests = [];
+  let choices = 0;
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    if (requests.length === 1) return reply({ tool_calls: [choose, lookup] });
+    if (requests.length === 2) return reply({ tool_calls: [choose] });
+    return reply({ content: "From this chat." });
+  }, cfg, () => ({
+    list: async () => directory,
+    async select() { choices++; return { selected: [], confirmed: true, definitions: [] }; },
+    execute: assert.fail, close() {},
+  })), () => {});
+  await chat.send("Review everything");
+  assert.equal(chat.error, undefined);
+  assert.equal(choices, 1);
+  assert.equal(requests.length, 3);
+  assert.equal(requests.at(-1).tools, undefined);
+  assert.equal(textOf(chat.messages[1]), "From this chat.");
 });

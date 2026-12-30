@@ -58,6 +58,9 @@ test("only the active step is highlighted, including repeated calls and approval
   assert.deepEqual(activeStage(groups, { ...progress, run: paused }),
     { label: "Waiting for your approval", paused: true, run: paused });
   assert.equal(activeStage(groups, { ...progress, run: applying }).label, applying.label);
+  const question = activeStage(groups, { ...progress, run: { ...paused, question: {} } });
+  assert.equal(question.label, "Waiting for your input");
+  assert.equal(question.paused, true);
   const writing = activeStage(groupActivity([thought, search]), { label: "Writing response…" });
   assert.equal(writing.target, undefined);
   assert.equal(writing.label, "Writing response…");
@@ -66,7 +69,9 @@ test("only the active step is highlighted, including repeated calls and approval
 test("repeated calls keep their count and share a single visible result and thinking row", () => {
   const parts = [thought, search, search, thought, { ...thought, text: "Checking lists", active: true }];
   const [thinking, tool, ...rest] = groupActivity(parts);
-  assert.deepEqual(thinking, { ...thought, text: "Checking dates\n\nChecking lists", active: true });
+  assert.deepEqual(thinking, { kind: "thinking", active: true, stages: [
+    { after: undefined, text: "Checking dates" }, { after: search.name, text: "Checking dates" }, { after: search.name, text: "Checking lists" },
+  ] });
   assert.equal(tool.count, 2);
   assert.deepEqual(tool.details, [search]);
   assert.equal(rest.length, 0);

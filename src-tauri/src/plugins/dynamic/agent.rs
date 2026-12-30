@@ -243,7 +243,8 @@ fn status(app: &AppHandle, req: &Request, label: &str) -> Result<Value, String> 
         }
         providers.push(json!({
             "id":p.id(), "name":p.name(), "icon":p.manifest.icon, "description":p.manifest.description,
-            "tools":p.manifest.tools, "transfer":p.manifest.transfer, "commands":commands, "selected":selected(&db,p.id())?,
+            "tools":p.manifest.tools, "transfer":p.manifest.transfer, "primaryCommand":p.manifest.primary_command,
+            "commands":commands, "selected":selected(&db,p.id())?,
             "revision":p.fingerprint, "source":source
         }));
     }

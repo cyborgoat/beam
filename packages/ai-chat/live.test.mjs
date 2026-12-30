@@ -15,6 +15,7 @@ test("streams split reasoning and tool deltas, sending only visible text on foll
     requests.push(JSON.parse(options.body));
     const body = event({ reasoning_content: "Checking." }) +
       event({ content: "Answer" }) +
+      event({ reasoning: "Next step." }) +
       event({ tool_calls: [{ index: 0, function: { name: "lookup", arguments: '{"item":' } }] }) +
       event({ tool_calls: [{ index: 0, function: { arguments: '"test"}' } }] }) + "data: [DONE]\n\n";
     for (let i = 0; i < body.length; i += 7) options.onChunk(body.slice(i, i + 7));
@@ -28,15 +29,15 @@ test("streams split reasoning and tool deltas, sending only visible text on foll
   assert.ok(stages.indexOf("Running tools…") > stages.indexOf("Writing response…"));
   assert.equal(stages.at(-1), undefined);
   assert.equal(conversation.error, undefined);
-  const [thinking, answer, tool] = conversation.messages[1].parts;
-  assert.equal(thinking.type, "reasoning");
-  assert.equal(thinking.state, "done");
-  assert.equal(conversation.thinking.get(conversation.messages[1].id), "Checking.");
+  const [answer, tool] = conversation.messages[1].parts;
+  assert.deepEqual(conversation.thinking.get(conversation.messages[1].id), [
+    { after: 0, text: "Checking." }, { after: 0, text: "Next step." },
+  ]);
   assert.equal(answer.text, "Answer");
   assert.equal(tool.type, "dynamic-tool");
   assert.equal(tool.state, "input-available");
   assert.deepEqual(tool.input, {});
-  assert.doesNotMatch(JSON.stringify(conversation.messages), /Checking/);
+  assert.doesNotMatch(JSON.stringify(conversation.messages), /Checking|Next step|reasoning/);
   await conversation.send("More");
   assert.deepEqual(requests[1], {
     model: config.model, stream: true,

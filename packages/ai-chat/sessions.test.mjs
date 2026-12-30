@@ -351,11 +351,12 @@ test("search belongs to a conversation across handoff and history, thinking only
   assert.equal(values.size, 0);
   await send(quick, "Look up a public source");
   const reply = quick.current.messages.at(-1).id;
-  quick.current.thinking.set(reply, "transient provider text");
+  const stages = [{ after: 0, text: "transient provider text" }, { after: 1, text: "next step" }];
+  quick.current.thinking.set(reply, stages);
   const panel = await load({}, "tab");
   await panel.openPanel(quick.transfer());
   assert.equal(active(panel).webSearch, true);
-  assert.equal(panel.current.thinking.get(reply), "transient provider text");
+  assert.deepEqual(panel.current.thinking.get(reply), stages);
   await panel.finish();
   assert.equal(panel.current.thinking.size, 0);
   assert.doesNotMatch(JSON.stringify([...values]), /transient provider text/);

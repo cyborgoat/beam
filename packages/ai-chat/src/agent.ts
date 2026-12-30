@@ -1,3 +1,4 @@
+import type { Catalog, Selection } from "./scope.ts";
 export type PageSnapshot = {
   url: string;
   title: string;
@@ -69,10 +70,8 @@ export interface Result {
 export type Agent = {
   approveSummary(): Promise<boolean>;
   pages(urls: string[], scope: string, follow?: boolean): Promise<PageSnapshot[]>;
-  list(reconcile?: boolean): Promise<unknown[] | {
-    definitions: unknown[];
-    activePlugin: { id: string; name: string; view: string };
-  }>;
+  list(reconcile: boolean, mentions: string[]): Promise<Catalog | unknown[]>;
+  select(selection: Selection): Promise<Catalog>;
   execute(calls: Call[]): Promise<Result[]>;
   close(): void;
 };
@@ -103,7 +102,8 @@ export function connect(chatId: string, signal?: AbortSignal): Agent {
   return {
     approveSummary: () => request({ type: "summary-approval" }),
     pages: (urls, scope, follow) => request({ type: "pages", urls, scope, follow }),
-    list: (reconcile) => request({ type: "list", reconcile }),
+    list: (reconcile, mentions) => request({ type: "list", reconcile, mentions }),
+    select: selection => request({ type: "select", selection }),
     execute: (calls) => request({ type: "execute", calls }),
     close,
   };

@@ -357,9 +357,47 @@
 }
 .ext-chat-notice { color: var(--muted); font-size: 12px; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) {
-  .ext-live-progress .spin { animation: none; }
+  .ext-live-progress .spin, .ext-activity .spin { animation: none; }
 }
-.ext-shimmer, .ext-approval { color: var(--text); font-weight: 500; }
+.ext-shimmer, .ext-approval { color: var(--text); font-weight: 550; }
+.ext-scope {
+  display: grid;
+  flex: none;
+  align-self: center;
+  width: min(calc(100% - 32px), 800px);
+  max-height: 55%;
+  overflow: auto;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--search-border);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ext-scope strong { font-weight: 550; }
+.ext-scope-options, .ext-scope-actions, .ext-scope-options label { display: flex; align-items: center; gap: 6px; }
+.ext-scope-options { flex-wrap: wrap; min-height: 26px; max-height: 88px; overflow: auto; }
+.ext-scope-options label { cursor: pointer; padding: 4px 7px; border-radius: 6px; font-size: 12px; color: var(--muted); }
+.ext-scope-options label:has(:checked) { background: var(--selected); color: var(--text); }
+.ext-scope-options input { margin: 0; cursor: pointer; }
+.ext-scope-actions { justify-content: space-between; }
+.ext-scope-actions button[type=submit] { background: var(--accent); color: var(--on-accent); }
+.ext-scope-actions button:disabled { opacity: .45; }
+.ext-thinking-stage strong { display: block; color: var(--text); font-size: 11px; margin-bottom: 2px; }
+.ext-thinking-stage [data-active]::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 5px 2px 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+@keyframes chat-working {
+  0%, 100% { opacity: .6; transform: scale(.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
 .ext-approval {
   background: var(--selected);
   padding: 2px 6px;
@@ -370,14 +408,17 @@
   to { background-position: 0 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .ext-working { animation: chat-working 1.4s ease-in-out infinite; }
   .ext-activity summary > svg:last-child { transition: transform 150ms ease; }
   @supports (background-clip: text) {
     .ext-shimmer {
-      background: linear-gradient(105deg, var(--muted) 35%, var(--text) 50%, var(--muted) 65%) 100% 0 / 300% 100%;
+      --highlight: #fff;
+      background: linear-gradient(105deg, var(--muted) 40%, var(--highlight) 49% 51%, var(--muted) 60%) 100% 0 / 240% 100%;
       background-clip: text;
       color: transparent;
-      animation: chat-shimmer 2s linear infinite;
+      animation: chat-shimmer 1.4s linear infinite;
     }
+    :root[data-theme="light"] .ext-shimmer { --highlight: #000; }
   }
   @supports (interpolate-size: allow-keywords) {
     .ext-activity-group::details-content {

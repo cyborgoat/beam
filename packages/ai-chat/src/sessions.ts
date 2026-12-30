@@ -2,7 +2,7 @@ import type { ChatContext, CommandContext } from "@x21labs/beam-plugin-sdk";
 import type { ChatTransport, UIMessage } from "ai";
 import { restoreMessages } from "./privacy.ts";
 import { connect } from "./agent.ts";
-import { Conversation, contextOf, textOf } from "./chat.ts";
+import { type ThinkingStage, Conversation, contextOf, textOf } from "./chat.ts";
 
 type Session = {
   id: string;
@@ -141,7 +141,7 @@ export class Sessions {
     if (!this.key || this.saveError) throw new Error(this.saveError ?? "Chat history is unavailable.");
     // The direct window handoff is transient. Keep it well below the host's
     // payload limit even for long chats with many provider summaries.
-    const thinking: [string, string][] = [];
+    const thinking: [string, ThinkingStage[]][] = [];
     let remaining = 512 * 1024;
     for (const entry of [...this.current.thinking].reverse()) {
       remaining -= new TextEncoder().encode(JSON.stringify(entry)).length;
@@ -176,7 +176,7 @@ export class Sessions {
   }
 
   async openPanel(snapshot?: unknown) {
-    const incoming = snapshot as { scope: string; id?: string; empty?: boolean; webSearch?: boolean; thinking?: [string, string][] } | undefined;
+    const incoming = snapshot as { scope: string; id?: string; empty?: boolean; webSearch?: boolean; thinking?: [string, ThinkingStage[] | string][] } | undefined;
     if (!incoming && !this.key) return;
     if (incoming && (!this.key || incoming.scope !== this.key)) throw new Error("The connection changed. Reopen Beam AI.");
     const prefix = this.key + ":quick:";
@@ -231,8 +231,10 @@ export class Sessions {
       if (!selected) throw new Error("Chat is still saving. Try again.");
       await this.activate(selected);
       for (const [id, text] of incoming.thinking ?? []) {
-        if (typeof text === "string" && this.current.messages.some(m => m.id === id && m.role === "assistant"))
-          this.current.thinking.set(id, text);
+        const stages = typeof text === "string" ? [{ after: 0, text }] : text;
+        if (Array.isArray(stages) && stages.every(s => typeof s?.text === "string" && Number.isSafeInteger(s.after) && s.after >= 0)
+            && this.current.messages.some(m => m.id === id && m.role === "assistant"))
+          this.current.thinking.set(id, stages);
       }
     }
     if (imported.length || incoming?.id) {
