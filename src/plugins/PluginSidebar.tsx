@@ -33,7 +33,7 @@ type MoveSource = Attachment | { path: string };
 const canMoveTo = (source: MoveSource, parent: string) =>
   "path" in source ? canMoveFolderTo(source.path, parent) : source.folder !== parent;
 
-type Prompt = { itemId?: string; action: SidebarAction; source?: RenameSource };
+type Prompt = { itemId?: string; action: SidebarAction; source?: RenameSource; childIcon?: string };
 type PendingAction = {
   confirmation: NonNullable<SidebarAction["confirmation"]>;
 } & ({ actionId: string; itemId?: string } | { attachment: Attachment });
@@ -73,7 +73,7 @@ function SidebarPrompt({ prompt, dispatch, rename, close }: {
         aria-invalid={!!error || undefined}
         readOnly={busy}
         onChange={() => setError(undefined)}
-        onBlur={() => { if (!busy && (!error || action.rename)) close(); }}
+        onBlur={() => { if (!busy && (!error || action.rename || prompt.childIcon)) close(); }}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (busy || e.nativeEvent.isComposing || e.repeat) return;
@@ -194,7 +194,9 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
         documentId, workspace, folder: folders.get(parents.get(itemId) ?? "") ?? "",
         file: { name: action.promptValue, revision: action.workspaceRevision },
       } : undefined;
-      setPrompt({ action, itemId, source });
+      const creating = !action.rename && model.workspaceFiles && (!itemId || folders.has(itemId));
+      if (creating && itemId) setExpanded(old => new Set(old).add(itemId));
+      setPrompt({ action, itemId, source, childIcon: creating ? action.icon ?? "file" : undefined });
       return;
     }
     dispatch({ type: "sidebar_action", actionId: action.id, itemId, value });
@@ -211,6 +213,11 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
       close={() => setPrompt(old => old === prompt ? undefined : old)} />;
   }
   const attachmentEditor = (file: Attachment) => naming(undefined, file);
+  function newRow(level: number, parentId?: string) {
+    if (!prompt?.childIcon || prompt.itemId !== parentId) return;
+    const Icon = resolveIconGlyph(prompt.childIcon);
+    return <SidebarRow level={level} icon={<Icon size={15} />} label={prompt.action.label} editor={naming(parentId)} />;
+  }
   function draftRows(level: number, parentId?: string, sectionId?: string) {
     const Icon = resolveIconGlyph("file");
     return drafts?.map(draft => draft.parentId === parentId && (!sectionId || sectionId === draft.sectionId) && (
@@ -277,8 +284,9 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
             {item.badge && <small>{item.badge}</small>}
             {item.documentId && dirty?.has(item.documentId) && <i role="img" aria-label={t("Unsaved changes")} />}
           </SidebarRow>
-          {!prompt?.action.rename && naming(item.id)}
+          {!prompt?.action.rename && !prompt?.childIcon && naming(item.id)}
           {shown && item.children && <>
+            {newRow(level + 1, item.id)}
             {rows(item.children, fileTree, level + 1)}
             {draftRows(level + 1, item.id)}
             {fileTree && item.workspaceFolder && files.rows(item.workspaceFolder, level + 1, attachmentEditor)}
@@ -467,10 +475,11 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
             )}
             {files.notice}
             <div ref={tree} className="plugin-sidebar-tree">
-              {naming()}
+              {!prompt?.childIcon && naming()}
               {model.sections.map((section) => (
                 <section key={section.id} data-file-tree={section.id === model.workspaceFiles?.sectionId}>
                   {section.title && <strong>{section.title}</strong>}
+                  {section.id === model.workspaceFiles?.sectionId && newRow(0)}
                   {rows(section.items, section.id === model.workspaceFiles?.sectionId)}
                   {draftRows(0, undefined, section.id)}
                   {section.id === model.workspaceFiles?.sectionId && files.rows("", 0, attachmentEditor)}

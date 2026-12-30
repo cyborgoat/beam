@@ -240,6 +240,8 @@ Confirm reset before enabling and restoring settings and aliases. Keep data and 
 
 Plugin sidebars appear on the left and dock when the center view has room. Otherwise the sidebar opens over the content. Keep the right-hand Beam AI panel independent. One editor window shares the same chat across all document tabs, including drafts and running replies. Preserve sidebar width, expansion and collapse state by plugin and sidebar.
 
+In workspace file trees, reserve space for the folder arrow on every row. Align sibling icons and labels, including drafts and attachments, and indent each child level by 14 px. Show new names in an inline row at the root or inside the chosen folder, expanding it if necessary. For creation and renaming, focus the name field with a thin blue outline and a text-colored caret.
+
 When a sidebar supports temporary tabs, a single click opens a file with an italic tab label. Switching to another file replaces the preview. Double-clicking the file or its tab keeps it open. Protect the first edit immediately, even before the worker confirms it.
 
 Keep sidebar context menus text-first. Align labels on the left and submenu arrows at the right edge. Group open and reveal actions together, followed by move and path actions, then rename and trash. Use the same row height throughout.

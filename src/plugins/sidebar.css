@@ -52,6 +52,11 @@
 .plugin-sidebar button:hover { background: var(--raised); }
 .plugin-sidebar .plugin-sidebar-row[aria-current=true], .editor-sidebar-toggle[aria-pressed=true] { background: var(--selected); }
 .plugin-sidebar-row svg { flex: none; color: var(--muted); }
+/* Reserve the folder chevron and its flex gap on file, draft and attachment rows. */
+[data-file-tree=true] .plugin-sidebar-row:not(:has(> svg[data-expanded]))::before {
+  content: "";
+  flex: 0 0 13px;
+}
 .plugin-sidebar-row svg[data-expanded=true] { transform: rotate(90deg); }
 .plugin-sidebar-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plugin-sidebar-row i { flex: none; margin-left: auto; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
@@ -60,17 +65,20 @@
 .sidebar-menu [role=menuitem] > svg { margin-inline-start: auto; }
 .sidebar-menu [role=menuitem].danger { font-weight: inherit; }
 .plugin-sidebar-prompt { margin: 3px 5px 6px; }
-.plugin-sidebar-row .plugin-sidebar-prompt { flex: 1; min-width: 0; margin: 0; }
+.plugin-sidebar-row .plugin-sidebar-prompt { flex: 1; min-width: 0; margin: 0 0 0 -3px; }
 .plugin-sidebar-row:has(input[aria-invalid]) { height: auto; padding-block: 5px; align-items: flex-start; }
 .plugin-sidebar-row .plugin-sidebar-prompt input {
   display: block;
-  padding: 0;
+  height: 20px;
+  padding: 0 3px;
   border: 0;
-  border-radius: 1px;
+  border-radius: 3px;
   background: transparent;
+  caret-color: var(--text);
   outline: 1px solid var(--line-strong);
-  outline-offset: 2px;
 }
+.plugin-sidebar-row .plugin-sidebar-prompt input:focus:not([aria-invalid]) { outline-color: #3982a3; }
+.plugin-sidebar-row .plugin-sidebar-prompt input:focus::placeholder { color: transparent; }
 .plugin-sidebar-prompt input {
   box-sizing: border-box;
   width: 100%;
@@ -82,7 +90,7 @@
   color: var(--text);
   outline: 1px solid var(--focus);
 }
-.plugin-sidebar-prompt input[aria-invalid] { outline-color: var(--error-text); }
+.plugin-sidebar-prompt input[aria-invalid] { outline: 1px solid var(--error-text); }
 .plugin-sidebar-prompt .ext-field-error { margin: 5px 1px 0; line-height: 1.35; overflow-wrap: anywhere; }
 .plugin-sidebar-draft span { font-style: italic; color: var(--muted); }
 .plugin-sidebar-draft small {
