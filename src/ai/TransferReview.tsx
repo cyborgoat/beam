@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import type { TransferField, TransferRow } from "@beam/plugin-sdk";
 import { t } from "../i18n.ts";
 import { ConfirmDialog } from "../ui/controls";
@@ -24,6 +24,10 @@ function TransferReview({ source, destination, move: initial, rows: items, field
   const [selected, select] = useState(() => items.map(r => !r.disabled && !r.unchecked));
   const [busy, setBusy] = useState(false);
   const [error, showError] = useState("");
+  const change = useCallback((index: number, key: string, value: string) => {
+    setRows(current => current.map((row, i) => i !== index ? row :
+      { ...row, values: { ...row.values, [key]: value } }));
+  }, []);
   const all = rows.every((r, i) => r.disabled || selected[i]);
   const chosen = rows.filter((r, i) => !r.disabled && selected[i]);
   const action = move ? t("Move") : t("Copy");
@@ -63,30 +67,49 @@ function TransferReview({ source, destination, move: initial, rows: items, field
         return <div className="agent-choice" key={row.id}>
           <input type="checkbox" aria-label={title} checked={selected[i]} disabled={row.disabled}
             onChange={() => select(selected.map((v, n) => i === n ? !v : v))}/>
-          <div className="review-body">
-            <details className="transfer-row" open={items.length === 1 || undefined}>
-              <summary>{title}
-                {items[i].values[fields[0].key] !== title && <span>{items[i].values[fields[0].key]}</span>}
-                <span>{fields.filter(f => f.type === "datetime-local").map(f =>
-                  row.values[f.key]?.replace("T", " ")).filter(Boolean).join(" → ")}</span>
-              </summary>
-              {!row.disabled && <div className="transfer-fields">{fields.map(f => {
-                const props = {
-                  value: row.values[f.key] ?? "",
-                  onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-                    setRows(rows.map((r, n) => i !== n ? r : { ...r, values: { ...r.values, [f.key]: e.target.value } })),
-                };
-                return <label key={f.key}>{f.label}
-                  {f.type === "select" ? <select {...props}>{f.options!.map(o =>
-                    <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-                    : f.type === "textarea" ? <textarea rows={4} {...props}/> : <input type={f.type} {...props}/>}
-                </label>;
-              })}</div>}
-            </details>
-            {row.warning && <div className="review-warning">{row.warning}</div>}
-          </div>
+          <ReviewRow row={row} original={items[i]} fields={fields} index={i} change={change}
+            initiallyOpen={items.length === 1} />
         </div>;
       })}
     </div>
   </ConfirmDialog>;
 }
+
+// A scan can return thousands of rows. Keep edits in the parent selection,
+// but only mount form controls while the corresponding row is expanded.
+const ReviewRow = memo(function ReviewRow({ row, original, fields, index, initiallyOpen, change }: {
+  row: TransferRow;
+  original: TransferRow;
+  fields: TransferField[];
+  index: number;
+  initiallyOpen: boolean;
+  change: (index: number, key: string, value: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const title = fields[0].key;
+  const summary = <>
+    {row.values[title]}
+    {original.values[title] !== row.values[title] && <span>{original.values[title]}</span>}
+    <span>{fields.filter(f => f.type === "datetime-local").map(f =>
+      row.values[f.key]?.replace("T", " ")).filter(Boolean).join(" → ")}</span>
+  </>;
+  return <div className="review-body">
+    {row.disabled ? <div className="transfer-summary">{summary}</div> :
+      <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
+        <summary className="transfer-summary">{summary}</summary>
+        {expanded && <div className="transfer-fields">{fields.map(f => {
+          const props = {
+            value: row.values[f.key] ?? "",
+            onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+              change(index, f.key, e.target.value),
+          };
+          return <label key={f.key}>{f.label}
+            {f.type === "select" ? <select {...props}>{f.options!.map(o =>
+              <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+              : f.type === "textarea" ? <textarea rows={4} {...props}/> : <input type={f.type} {...props}/>}
+          </label>;
+        })}</div>}
+      </details>}
+    {row.warning && <div className="review-warning">{row.warning}</div>}
+  </div>;
+});

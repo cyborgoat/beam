@@ -83,6 +83,27 @@ async function measure(name, pages) {
   return { workers, callbacks };
 }
 
+// Renderer task time is a local comparison, not process-wide CPU usage.
+async function measureIdle(pages) {
+  const sessions = await Promise.all(pages.map(page => page.context().newCDPSession(page)));
+  const sample = async () => Promise.all(sessions.map(async session => {
+    const { metrics } = await session.send("Performance.getMetrics");
+    const duration = metrics.find(m => m.name === "TaskDuration")?.value;
+    assert.ok(Number.isFinite(duration), "Chrome did not report task duration");
+    return duration;
+  }));
+  try {
+    await Promise.all(sessions.map(session => session.send("Performance.enable")));
+    const before = await sample();
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    const after = await sample();
+    const ms = after.reduce((sum, time, i) => sum + (time - before[i]) * 1000, 0);
+    console.log("Idle with", pages.length - 1, "cards:", ms.toFixed(2), "ms renderer task time over 2 s");
+  } finally {
+    await Promise.all(sessions.map(session => session.detach()));
+  }
+}
+
 try {
   const launcher = await open("main");
   const search = launcher.getByRole("combobox");
@@ -114,12 +135,14 @@ try {
   await launcher.evaluate(() => window.emitFixture("launcher://hidden"));
   const pages = [launcher];
   await measure("idle, no widgets", pages);
+  await measureIdle(pages);
   for (let i = 1; i <= 5; i++) {
     const card = await open("widget-fixture:card" + i);
     await card.getByText("Card ready").waitFor();
     pages.push(card);
     if (i === 1 || i === 5) assert.equal((await measure("idle with " + i + " cards", pages)).workers, 0);
   }
+  await measureIdle(pages);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

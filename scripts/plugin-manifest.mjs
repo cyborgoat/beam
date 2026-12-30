@@ -15,6 +15,11 @@ export function validateManifest(manifest, folder) {
   check(slug(manifest.id) && !["core"].includes(manifest.id), "id");
   if (manifest.previousId !== undefined) check(slug(manifest.previousId) &&
     !["core", "ai-chat", manifest.id].includes(manifest.previousId), "previousId");
+  if (manifest.legacyIds !== undefined) {
+    const ids = new Set(["core", "ai-chat", manifest.id, manifest.previousId]);
+    check(Array.isArray(manifest.legacyIds) && (!manifest.legacyIds.length || manifest.previousId) &&
+      manifest.legacyIds.every(id => slug(id) && !ids.has(id) && ids.add(id)), "legacyIds");
+  }
   check(label(manifest.name, 64), "name");
   for (const key of ["icon", "description"]) {
     check(manifest[key] === undefined || typeof manifest[key] === "string", key);

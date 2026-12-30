@@ -26,9 +26,9 @@ export const getExamples = (t: Translator) => [
   {
     id: "launch",
     icon: AppWindow,
-    title: t("Search inside a notebook"),
-    description: t("Type “note” to find apps, commands and files. Open the notes plugin and search for “print” to read the matching Markdown note."),
-    alt: t("A launcher search opens a notebook. Searching for “print” reveals the Thursday deadline in the note preview."),
+    title: t("Search your notes"),
+    description: t("Type “notes” in the launcher, open Notes and search for “print” to find the print schedule."),
+    alt: t("A launcher search opens Notes. Searching for “print” and opening the matching note reveals the Thursday deadline."),
   },
   {
     id: "actions",

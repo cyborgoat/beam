@@ -10,6 +10,7 @@ import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocu
 import { ownsEscape } from "./plugins/navigation";
 import { SettingsView } from "./plugins/SettingsView";
 import { DownloadStatus } from "./plugins/Downloads";
+import { catalogIds, installedFor } from "./plugins/updates";
 import { matchesPlugin } from "./plugins/discovery";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewProfile } from "./plugins/NewProfile";
@@ -198,8 +199,8 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
   const installedPlugins = modules.filter(item => item.id !== AI_CHAT_ID);
   const byId = new Map(installedPlugins.map(item => [item.id, item]));
   for (const entry of catalog ?? []) {
-    const previous = entry.previousId && byId.get(entry.previousId);
-    if (previous && !byId.has(entry.id)) byId.set(entry.id, previous);
+    const local = installedFor(entry, byId);
+    if (local) byId.set(entry.id, local);
   }
   const matches = (item: ModuleInfo | Entry) => matchesPlugin(item, byId.get(item.id), query);
   const localItems = installedPlugins.filter(matches).sort((a, b) =>
@@ -261,7 +262,7 @@ export function PluginBrowser({ state, module, browse, focusId, onBrowse, showTo
 
   const detail = module ?? selected;
   if (detail) {
-    const entry = catalog?.find(item => item.id === detail.id || item.previousId === detail.id);
+    const entry = catalog?.find(item => catalogIds(item).includes(detail.id));
     const local = byId.get(entry?.id ?? detail.id) ?? modules.find(item => item.id === detail.id);
     return <PluginDetails showToast={showToast} key={detail.id} state={state} fallback={detail} module={local}
       entry={local?.source === "builtin" ? undefined : entry}

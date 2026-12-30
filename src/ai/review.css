@@ -118,8 +118,9 @@
 
 .transfer-options { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); }
 .transfer-options button { margin-inline-start: auto; }
-.transfer-row summary { cursor: pointer; font-weight: 550; overflow-wrap: anywhere; }
-.transfer-row summary span { display: block; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+summary.transfer-summary { cursor: pointer; }
+.transfer-summary { font-weight: 550; overflow-wrap: anywhere; }
+.transfer-summary span { display: block; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .transfer-fields { display: grid; gap: 7px; margin-top: 10px; }
 .transfer-fields label { display: grid; align-items: center; grid-template-columns: 24% 1fr; font-size: 12px; }
 .transfer-options select, .transfer-fields :is(input, select, textarea) {

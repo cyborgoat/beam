@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 export interface SitePlugin {
   previousId?: string;
+  legacyIds?: string[];
   id: string;
   name: string;
   description: string;
@@ -28,6 +29,15 @@ export function listSitePlugins(): SitePlugin[] {
     iconSrc: iconWebp ? entry.detailPath + "/icon.webp" : undefined,
     installUrl: "beam://plugin/install?id=" + entry.id,
   }));
+}
+
+export function sitePluginParams() {
+  return listSitePlugins().flatMap(({ id, previousId, legacyIds = [] }) =>
+    [id, previousId, ...legacyIds].flatMap(value => value ? [{ id: value }] : []));
+}
+
+export function renamedPlugin(id: string) {
+  return listSitePlugins().find(p => p.previousId === id || p.legacyIds?.includes(id));
 }
 
 export function getSitePlugin(id: string) {

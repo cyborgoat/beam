@@ -78,7 +78,7 @@ npm install --prefix "$bench_dir" --no-save playwright-core@1.66.1
 NODE_PATH="$bench_dir/node_modules" node scripts/benchmark-ui.mjs
 ```
 
-The [UI benchmark](../scripts/benchmark-ui.mjs) uses disposable browser contexts, synthetic native responses and real workers. It measures navigation to the first synthetic result, JavaScript heap after garbage collection, active workers and registered callbacks. Set `BEAM_BENCH_CYCLES=100` for a longer session. It checks that closing a plugin returns workers and callbacks to baseline and that idle widgets release their workers. Compare runs on the same machine. These measurements exclude native process memory and OS launch time. Neither benchmark runs in GitHub Actions.
+The [UI benchmark](../scripts/benchmark-ui.mjs) uses disposable browser contexts, synthetic native responses and real workers. It measures navigation to the first synthetic result, JavaScript heap after garbage collection, active workers and registered callbacks. Set `BEAM_BENCH_CYCLES=100` for a longer session. It checks that closing a plugin returns workers and callbacks to baseline and that idle widgets release their workers. Two idle samples report the combined time Chrome spends running renderer tasks over two seconds, first with just the launcher and then with five widgets. This measures main-thread work within the sampled pages. It excludes background processes and the native host. Compare runs on the same machine. These measurements exclude native process memory and OS launch time. Neither benchmark runs in GitHub Actions.
 
 ## Work on the website
 

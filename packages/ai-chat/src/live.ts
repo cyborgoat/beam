@@ -432,8 +432,8 @@ export function liveTransport(
             if (abortSignal?.aborted) return;
             if (partial || !outcomes.length) throw reason;
             // This text may be replayed on a follow-up. Keep local labels and private details out.
-            const applied = outcomes.filter((r) => (r.value as { applied?: boolean })?.applied).length;
-            const manual = outcomes.some((r) => (r.value as { status?: string })?.status === "manual");
+            const applied = outcomes.filter((r) => r.changedData === true).length;
+            const manual = outcomes.some((r) => r.open && !r.changedData);
             const skipped = outcomes.filter((r) => r.error).length;
             const lines = [
               reason instanceof ChatError ? reason.message : "The model couldn't finish its reply.",

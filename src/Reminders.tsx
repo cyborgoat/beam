@@ -57,7 +57,7 @@ export default function Reminders() {
         <strong title={alert.title}>{alert.title}</strong>
         <span>{error === alert.id ? t("Couldn’t update reminder. Try again.") : alert.subtitle}</span>
         <footer>
-          <button onClick={() => act(alert.id, "open")}>{t("Open task")}</button>
+          <button onClick={() => act(alert.id, "open")}>{t("Open")}</button>
           <button onClick={() => act(alert.id, "snooze")}><Clock3 size={13} /> {t("Snooze 10 min")}</button>
           <button onClick={dismiss}>{t("Dismiss")}</button>
         </footer>

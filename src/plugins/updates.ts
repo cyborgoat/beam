@@ -11,9 +11,12 @@ export function reserveDownloads(active: Set<string>, requested: Entry[]) {
   });
 }
 
-function isPluginUpdate(item: ModuleInfo, entry: Entry) {
-  return item.source !== "builtin" && (item.id === entry.id || item.id === entry.previousId) &&
-    entry.action === "Update" && item.version !== entry.version;
+export function catalogIds(entry: Entry) {
+  return entry.previousId ? [entry.id, entry.previousId, ...(entry.legacyIds ?? [])] : [entry.id];
+}
+
+export function installedFor(entry: Entry, installed: Map<string, ModuleInfo>) {
+  return catalogIds(entry).map(id => installed.get(id)).find(item => item !== undefined);
 }
 
 // Always derive the batch from the full installed list, independent of the active tab and search.
@@ -21,8 +24,9 @@ export function availableUpdates(modules: ModuleInfo[], catalog: Entry[]) {
   const installed = new Map(modules.map(item => [item.id, item]));
   const updates = new Map<string, Entry>();
   for (const entry of catalog) {
-    const local = installed.get(entry.id) ?? (entry.previousId && installed.get(entry.previousId));
-    if (local && isPluginUpdate(local, entry)) updates.set(local.id, entry);
+    const local = installedFor(entry, installed);
+    if (local && local.source !== "builtin" && entry.action === "Update" && local.version !== entry.version)
+      updates.set(local.id, entry);
   }
   return updates;
 }

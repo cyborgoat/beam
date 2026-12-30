@@ -155,7 +155,7 @@ With `storage` and `workspace:read`, a widget may declare `"source": {"kind":"wo
 
 For a plugin-owned storage record, set a row’s `complete` to `{ label: "Complete" }` with optional `confirm` text. Implement `complete(context, rowId)` to return a replacement string for the same key. Revalidate the row and preserve other data. Beam rejects stale writes. Handle `agent_data_change` in open commands to reload saved data while preserving unsaved edits.
 
-Workers receive no command RPC and exit after each response. Storage changes trigger a render. For calendar boundaries set `refreshAt` to a Unix timestamp in milliseconds. Beam bounds the delay to one minute through one day.
+Workers receive no command RPC and exit after each response. Storage changes trigger a render. Set `refreshAt` to the next time the displayed content will change, such as an event boundary or local midnight. Use a Unix timestamp in milliseconds. Omit it when only saved data affects the view. Beam bounds the delay to one minute through one day.
 
 ### Choose the main command
 

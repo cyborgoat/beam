@@ -178,7 +178,7 @@ test("retry after a write only retries the answer, without forwarding local summ
     return reply({ content: "Finished." });
   }, cfg, () => ({
     list: async () => [{ function: {name: "board__edit"} }],
-    execute: async () => { calls++; return [{ summary: "Local title", value: { applied: true } }]; },
+    execute: async () => { calls++; return [{ summary: "Local title", changedData: true, value: { applied: true } }]; },
     close() {},
   })), () => {});
   await chat.send("@Item edit", { mentions: [{start:0, end:5, pluginId:"board", item:{id:"42",title:"Item"}}] });
@@ -304,9 +304,10 @@ test("retry reconnects after a failed read, follows ten pages and keeps results 
     return reply({tool_calls:[{id:"page"+requests,function:{name:"board__search",arguments:JSON.stringify({cursor:String(count)})}}]});
   }, cfg, () => ({
     list: async () => { workers++; return [{function:{name:"board__search"}}]; },
-    execute: async () => [{summary:"read",value:{nextCursor:String(++count),text:"private fixture"}}], close() {},
+    execute: async () => [{summary:"read",value:{nextCursor:String(++count),text:"private fixture",applied:true}}], close() {},
   })), () => {});
   await chat.send("Read every page");
+  assert.equal(chat.canResumeTask, false, "a lookup result cannot mark a write as committed");
   await chat.retry(chat.retryId);
   assert.equal(workers,2);
   assert.equal(count,11);
@@ -327,7 +328,7 @@ test("resume rechecks access and suppresses completed and declined edits", async
     execute: async calls => calls.map(call => {
       const {title} = JSON.parse(call.args);
       edits.push(title);
-      return title === "b" ? {summary:"Declined",error:"Declined."} : {summary:"applied",value:{applied:true}};
+      return title === "b" ? {summary:"Declined",error:"Declined."} : {summary:"applied",changedData:true,value:{applied:true}};
     }), close() {},
   })), () => {});
   await chat.send("Make changes");

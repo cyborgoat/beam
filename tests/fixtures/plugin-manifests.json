@@ -8,6 +8,12 @@
     "commands": [{ "id": "demo", "name": "Open" }]
   },
   "cases": [
+    { "valid": true, "patch": { "previousId": "old", "legacyIds": ["first", "second"] } },
+    { "valid": false, "patch": { "legacyIds": ["first"] } },
+    { "valid": false, "patch": { "previousId": "old", "legacyIds": ["old"] } },
+    { "valid": false, "patch": { "previousId": "old", "legacyIds": ["first", "first"] } },
+    { "valid": false, "patch": { "previousId": "old", "legacyIds": ["fixture"] } },
+    { "valid": false, "patch": { "previousId": "old", "legacyIds": ["core"] } },
     { "valid": true, "patch": { "permissions": ["workspace:read","workspace:write"], "workspace":{"extensions":["*"]} } },
     { "valid": false, "patch": { "permissions": ["workspace:write"], "workspace":{"extensions":["md"]} } },
     { "valid": false, "patch": { "permissions": ["workspace:read"], "workspace":{"extensions":["*","md"]} } },

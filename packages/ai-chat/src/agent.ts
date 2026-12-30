@@ -42,7 +42,7 @@ export class Run {
       return results[index++];
     });
     merged.forEach((r, i) => {
-      if ((r.value as { applied?: boolean })?.applied) this.settled.set(keys[i], "applied");
+      if (r.changedData === true) this.settled.set(keys[i], "applied");
       if (r.error?.startsWith("Declined")) this.settled.set(keys[i], "declined");
     });
     this.uncertain = false;

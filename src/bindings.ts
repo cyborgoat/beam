@@ -178,6 +178,7 @@ export type CatalogPlugin = CatalogPlugin_Serialize | CatalogPlugin_Deserialize;
 
 export type CatalogPlugin_Deserialize = {
 	previousId?: string | null,
+	legacyIds?: string[],
 	id: string,
 	name: string,
 	version: string,
@@ -197,6 +198,7 @@ export type CatalogPlugin_Deserialize = {
 
 export type CatalogPlugin_Serialize = {
 	previousId: string | null,
+	legacyIds: string[],
 	id: string,
 	name: string,
 	version: string,

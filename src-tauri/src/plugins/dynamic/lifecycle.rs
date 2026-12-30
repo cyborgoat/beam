@@ -338,6 +338,26 @@ impl InstallMode {
     }
 }
 
+// A user may skip several releases. Never guess which installation owns the data.
+fn rename_source<'a>(
+    config: &'a Config,
+    manifest: &PluginManifest,
+) -> Result<Option<&'a DynamicPlugin>, String> {
+    if config
+        .plugins
+        .iter()
+        .any(|p| p.manifest.previous_ids().any(|old| old == manifest.id))
+    {
+        return Err("This plugin was renamed. Install the current package instead.".into());
+    }
+    let mut matches = manifest.previous_ids().filter_map(|id| config.plugin(id));
+    let prior = matches.next();
+    if prior.is_some() && (matches.next().is_some() || config.plugin(&manifest.id).is_some()) {
+        return Err("Conflicting or incompatible plugin rename.".into());
+    }
+    Ok(prior)
+}
+
 // None means a queued update is no longer eligible or the user cancelled.
 fn activate(
     app: &AppHandle,
@@ -349,19 +369,10 @@ fn activate(
     let registry = app.state::<Registry>();
     let index = app.state::<Index>();
     let id = &plugin.manifest.id;
-    let old = plugin.manifest.previous_id.as_deref();
     let previous = {
         let config = registry.config.read().unwrap();
-        if config
-            .plugins
-            .iter()
-            .any(|p| p.manifest.previous_id.as_ref() == Some(id))
-        {
-            return Err("This plugin was renamed. Install the current package instead.".into());
-        }
-        if let Some(prior) = old.and_then(|old| config.plugin(old)) {
+        if let Some(prior) = rename_source(&config, &plugin.manifest)? {
             if prior.source != PluginSource::User
-                || config.plugin(id).is_some()
                 || prior.manifest.network_profiles.is_some()
                 || plugin.manifest.network_profiles.is_some()
                 || !plugin
@@ -370,8 +381,12 @@ fn activate(
                     .iter()
                     .all(|p| prior.has_permission(*p))
                 || prior.manifest.tools != plugin.manifest.tools
-                || catalog_action(&config, id, old, &plugin.manifest.version)
-                    != Some(CatalogAction::Update)
+                || catalog_action(
+                    &config,
+                    id,
+                    plugin.manifest.previous_ids(),
+                    &plugin.manifest.version,
+                ) != Some(CatalogAction::Update)
             {
                 return Err("Conflicting or incompatible plugin rename.".into());
             }
@@ -410,17 +425,22 @@ fn activate(
     let mut db = index.db.lock().unwrap();
     {
         let config = registry.config.read().unwrap();
-        if previous.as_ref().map(|p| p.1)
-            != old
-                .and_then(|old| config.plugin(old))
-                .map(|p| p.fingerprint)
+        if previous
+            .as_ref()
+            .map(|(id, fingerprint)| (id.as_str(), *fingerprint))
+            != rename_source(&config, &plugin.manifest)?.map(|p| (p.id(), p.fingerprint))
         {
             return Err("Plugin changed while updating.".into());
         }
     }
     if source != "file" {
         let config = registry.config.read().unwrap();
-        if !mode.accepts(catalog_action(&config, id, old, &plugin.manifest.version)) {
+        if !mode.accepts(catalog_action(
+            &config,
+            id,
+            plugin.manifest.previous_ids(),
+            &plugin.manifest.version,
+        )) {
             return Ok((mode != InstallMode::UpdateOnly).then(|| registry.settings(&config)));
         }
     }
@@ -456,7 +476,7 @@ async fn install_package(
         if !mode.accepts(catalog_action(
             &config,
             &entry.id,
-            entry.previous_id.as_deref(),
+            entry.previous_ids(),
             &entry.version,
         )) {
             return Ok((mode != InstallMode::UpdateOnly).then(|| host.settings(&config)));
@@ -473,6 +493,7 @@ async fn install_package(
     let (package, plugin) = prepare_package(&app, bytes).await?;
     let manifest = &plugin.manifest;
     if entry.previous_id != manifest.previous_id
+        || entry.legacy_ids != manifest.legacy_ids
         || entry.id != manifest.id
         || entry.version != manifest.version
         || entry
@@ -523,7 +544,7 @@ async fn install_requested(
         .await?
         .plugins
         .into_iter()
-        .find(|plugin| plugin.id == plugin_id || plugin.previous_id.as_deref() == Some(plugin_id))
+        .find(|plugin| plugin.id == plugin_id || plugin.previous_ids().any(|id| id == plugin_id))
         .ok_or_else(|| format!("Plugin “{plugin_id}” was not found in the catalog."))?;
     if version.is_some_and(|v| v != entry.version) {
         return Err("The catalog version changed. Check for updates and try again.".into());
@@ -756,7 +777,8 @@ mod tests {
                 serde_json::json!(["storage", "workspace:read", "workspace:write"]);
             manifest["workspace"] = serde_json::json!({"extensions": ["md"]});
             if id == "new" {
-                manifest["previousId"] = serde_json::json!("old");
+                manifest["previousId"] = serde_json::json!("intermediate");
+                manifest["legacyIds"] = serde_json::json!(["old"]);
             }
             fs::write(path, manifest.to_string()).unwrap();
         };
@@ -797,6 +819,16 @@ mod tests {
         recover_operations(&db, registry.paths()).unwrap();
         assert!(registry.paths().user_dir.join("old").exists());
         stage("new", "1.0.1");
+        let package = load_plugin_dir(&staged, PluginSource::User).unwrap();
+        {
+            let config = registry.config.read().unwrap();
+            let prior = rename_source(&config, &package.manifest).unwrap().unwrap();
+            assert_eq!(prior.id(), "old");
+            assert_eq!(
+                catalog_action(&config, "new", package.manifest.previous_ids(), "1.0.1"),
+                Some(CatalogAction::Update)
+            );
+        }
         transition_from(
             &registry,
             &mut db,

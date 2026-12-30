@@ -101,7 +101,7 @@ test("streamed overflow after a write never replays it, even when the answer is 
     json("", "tool_calls", [{ id: "edit", function: { name: "fixture__edit", arguments: "{}" } }]),
     { status: 200, body: 'data: {"error":{"message":"maximum context length exceeded"}}\n\n' },
     json("A compact file"), json("The change", "length"), json(" was applied."),
-  ], { list: async () => [{}], execute: async () => { runs++; return [{ value: { applied: true }, summary: "Local label" }]; }, close() {} });
+  ], { list: async () => [{}], execute: async () => { runs++; return [{ changedData: true, value: { applied: true }, summary: "Local label" }]; }, close() {} });
   const text = "File body ".repeat(500);
   await chat.send("Do it", { textFiles: [{ name: "test.txt", sizeBytes: text.length, text }] });
   assert.equal(chat.error, undefined);

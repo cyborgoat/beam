@@ -247,7 +247,6 @@ export const messages = {
   "No settings match “{0}”.": "没有与“{0}”匹配的设置。",
   "Loading widgets…": "正在加载 widget…",
   "Couldn’t update reminder. Try again.": "无法更新提醒，请重试。",
-  "Open task": "打开任务",
   "Snooze 10 min": "10 分钟后提醒",
   "Search Folders": "搜索文件夹",
   "Add Folder": "添加文件夹",
