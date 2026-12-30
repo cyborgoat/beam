@@ -109,6 +109,8 @@ export interface TabMetadata {
 export interface PluginManifest {
   /** Former package identity for a verified catalog upgrade. */
   previousId?: string;
+  /** Additional former IDs for installations that skipped an intermediate rename. */
+  legacyIds?: string[];
   captureSettings?: CaptureSettings;
   workspace?: {extensions: string[]};
   widgets?: import("./widgets.js").WidgetSpec[];

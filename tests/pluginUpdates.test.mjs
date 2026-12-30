@@ -40,7 +40,8 @@ test("the summary keeps failed IDs for retry and separates declined or stale upd
 });
 
 test("a rename offers one update on the old installation and downloads the new ID", () => {
-  const next = { ...update("new"), previousId: "old" };
+  const next = { ...update("new"), previousId: "old", legacyIds: ["original"] };
+  assert.equal(availableUpdates([installed("original")], [next]).get("original"), next);
   const updates = availableUpdates([installed("old")], [next]);
   assert.deepEqual([...updates.keys()], ["old"]);
   assert.equal(updates.get("old").id, "new");

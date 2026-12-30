@@ -17,6 +17,14 @@ function archive(patch = {}, extra = {}) {
   });
 }
 
+test("catalog preserves earlier identities across multiple renames", async () => {
+  const ids = { previousId: "middle", legacyIds: ["original"] };
+  const { entry } = await inspectArchive(archive(ids), fixture.base.id);
+  assert.equal(entry.previousId, ids.previousId);
+  assert.deepEqual(entry.legacyIds, ids.legacyIds);
+  await assert.rejects(inspectArchive(archive({ ...ids, legacyIds: ["middle"] }), fixture.base.id));
+});
+
 test("catalog groups shortcuts by their destination command", async () => {
   const { entry } = await inspectArchive(archive({
     commands: [{ id: "add", name: "Add", keywords: ["create"] }, { id: "view", name: "Records" }],

@@ -17,15 +17,15 @@ fn version_action(local: Option<&str>, available: &str) -> Option<CatalogAction>
         .then_some(CatalogAction::Update)
 }
 
-pub(super) fn catalog_action(
+pub(super) fn catalog_action<'a>(
     config: &Config,
     id: &str,
-    previous: Option<&str>,
+    mut previous: impl Iterator<Item = &'a str>,
     available: &str,
 ) -> Option<CatalogAction> {
     let local = config
         .plugin(id)
-        .or_else(|| previous.and_then(|old| config.plugin(old)));
+        .or_else(|| previous.find_map(|old| config.plugin(old)));
     version_action(local.map(|p| p.manifest.version.as_str()), available)
 }
 
@@ -98,6 +98,8 @@ pub struct UsageExample {
 pub struct CatalogPlugin {
     #[serde(default)]
     pub previous_id: Option<String>,
+    #[serde(default)]
+    pub legacy_ids: Vec<String>,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -123,6 +125,15 @@ pub struct CatalogPlugin {
     pub previews: Vec<PluginPreview>,
     #[serde(default)]
     pub examples: Vec<UsageExample>,
+}
+
+impl CatalogPlugin {
+    pub(super) fn previous_ids(&self) -> impl Iterator<Item = &str> {
+        self.previous_id
+            .iter()
+            .chain(&self.legacy_ids)
+            .map(String::as_str)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
@@ -308,12 +319,7 @@ pub async fn fetch_plugin_catalog(app: AppHandle) -> Result<PluginCatalog, Strin
         if !entry.icon_webp.is_empty() && !valid_catalog_icon(&entry.icon_webp) {
             entry.icon_webp.clear();
         }
-        entry.action = catalog_action(
-            &config,
-            &entry.id,
-            entry.previous_id.as_deref(),
-            &entry.version,
-        );
+        entry.action = catalog_action(&config, &entry.id, entry.previous_ids(), &entry.version);
     }
     Ok(catalog)
 }
@@ -382,6 +388,7 @@ pub(super) async fn load_catalog(registry: &tauri::Url) -> Result<PluginCatalog,
     for entry in &mut catalog.plugins {
         if !valid_slug(&entry.id)
             || RESERVED_IDS.contains(&entry.id.as_str())
+            || (!entry.legacy_ids.is_empty() && entry.previous_id.is_none())
             || !ids.insert(entry.id.clone())
         {
             return Err("Invalid or duplicate catalog plugin ID.".into());
@@ -392,11 +399,7 @@ pub(super) async fn load_catalog(registry: &tauri::Url) -> Result<PluginCatalog,
         }
     }
     let mut previous = HashSet::new();
-    for old in catalog
-        .plugins
-        .iter()
-        .filter_map(|p| p.previous_id.as_deref())
-    {
+    for old in catalog.plugins.iter().flat_map(CatalogPlugin::previous_ids) {
         if !valid_slug(old)
             || old == AI_ID
             || RESERVED_IDS.contains(&old)
