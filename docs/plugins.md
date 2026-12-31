@@ -31,7 +31,7 @@ Right-click an item in a list, calendar, grid or table to see its actions. In a 
 
 ## Customize command aliases
 
-Open the installed plugin’s **Commands** tab and give a command an alias. A plugin with grouped commands has one main alias. Type it in Beam to see the available subcommands.
+Open the installed plugin’s **Commands** tab and give a command an alias. A plugin with grouped commands has one main alias. Type it in Beam to see the available subcommands. Some have several words. If several commands match, press ↓ for the first or ↑ for the last, or click a command. Press Enter to open your selection. You can also keep typing until only one command matches and press Enter. When customizing a shortcut, use spaces between words and commas between alternatives.
 
 Plugins can register saved items as commands. You can find them by name, assign aliases or pin them to Favorites without granting live search access. Each enabled alias belongs to one command or group. If Beam reports a conflict, choose **Fix alias** in Installed or rename the existing alias. Disabling a plugin frees its alias while keeping the saved value.
 

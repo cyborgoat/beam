@@ -167,7 +167,7 @@ Use `alternateNames` for complete, case-insensitive names (1–64 characters eac
 
 ### Open without launcher text
 
-Set `"acceptsArgument": false` on a command to open it in its own initial state. Beam still finds it by name, alias or grouped shortcut. When it opens, `ctx.argument` is empty even if the query contains more words. Omit `searchExample.argument` for that command.
+Set `"acceptsArgument": false` on a command to open it in its own initial state. Beam still finds it by name, alias or grouped shortcut. Its `ctx.argument` is empty. A grouped shortcut stops matching if the user adds extra words after it. Omit `searchExample.argument` for that command.
 
 Omitting the flag keeps the default behavior. Commands that accept arguments receive the text after their shortcut.
 
@@ -187,17 +187,23 @@ Declare `aliasGroup` alongside `commands` to give the plugin a search prefix. Us
       "list": ["list", "show"],
       "add": ["new"]
     }
+  },
+  "subcommandPaths": {
+    "list": ["items browse"],
+    "add": ["items create"]
   }
 }
 ```
 
-Typing `rec` lists the available commands. Typing `rec l` narrows the list. The prefix has no default action. A user can select a suggestion or type a full subcommand.
+Typing `rec` or `rec items` lists both commands. Each command appears once with a matching shortcut. When several commands match, users must select one with an arrow key or click before pressing Enter. Typing `rec items b` narrows the list to one command, which Enter can open immediately.
 
 - `rec show Open Items` and `rec list Open Items` open `list` with the argument `Open Items`.
-- `rec new list items` opens `add` with the title `list items`. Beam consumes only one subcommand.
+- `rec items create Open Items` and `rec new Open Items` open `add` with the title `Open Items`. Beam preserves the case and internal spacing of the argument.
 - `rec Buy milk` has no matching subcommand and never sends `Buy milk` to a handler.
 
-Declare at least one subcommand and a nonempty array of synonyms for each participating command. Each token must match `^[A-Za-z][A-Za-z0-9_-]{0,31}$`. Matching ignores case. The prefix must be unique among active aliases. Synonyms must be unique within the group. Users can edit both on the plugin’s **Commands** tab.
+Declare at least one single-word shortcut in `aliasGroup.subcommands`. The optional top-level `subcommandPaths` maps command IDs to multiword shortcuts relative to the prefix. Older versions of Beam ignore that field, so keep a useful single-word shortcut available. Each declared array must contain at least one shortcut. Put the preferred wording first.
+
+Each word must match `^[A-Za-z][A-Za-z0-9_-]{0,31}$`. Separate words with a single space and keep each path within 223 characters excluding the group prefix. Matching ignores case. The prefix must be unique among active aliases. Each shortcut must be unique within the group. A path cannot also be a parent of another path, so declaring `items` alongside `items browse` is invalid. Users can edit the prefix and shortcuts on the plugin’s **Commands** tab.
 
 Beam routes the command before starting the worker. Keep handling ordinary command launches with no argument so users can open commands by name. The worker API stays at v1.
 

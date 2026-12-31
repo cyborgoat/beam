@@ -94,6 +94,8 @@ pub struct PluginManifest {
     #[serde(default, deserialize_with = "optional_field")]
     pub alias_group: Option<AliasGroup>,
     #[serde(default, deserialize_with = "optional_field")]
+    pub subcommand_paths: Option<HashMap<String, Vec<String>>>,
+    #[serde(default, deserialize_with = "optional_field")]
     pub(super) primary_command: Option<String>,
     #[serde(default)]
     alternate_names: Vec<String>,
@@ -281,6 +283,9 @@ impl<'a> CommandQuery<'a> {
         }
         let (exact, argument) = if let Some(group) = &self.group {
             let exact = group.target == id;
+            if exact && !cmd.accepts_argument && !group.argument.is_empty() {
+                return None;
+            }
             (exact, exact.then_some(group.argument))
         } else {
             let arg = options.and_then(|opt| opt.named_argument(self.text, &cmd.name));
@@ -592,7 +597,9 @@ impl Plugin for DynamicPlugin {
             if hit.argument.is_none() && saved.is_some_and(|s| s.item.argument_prompt.is_some()) {
                 row.actions[0].label = "Enter Argument".into();
             }
-            if hit.entry {
+            if query.group.is_some() && hit.hint.is_some() {
+                row.plugin_match = Some(PluginMatch::Grouped);
+            } else if hit.entry {
                 row.plugin_match = Some(PluginMatch::Entry);
             }
             row.exact = hit.exact;
@@ -988,8 +995,18 @@ pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<DynamicPlugin
             return Err("Invalid tabbed window presentation.".into());
         }
     }
-    if let Some(group) = &manifest.alias_group {
-        group.validate_manifest(&manifest.commands)?;
+    if manifest
+        .subcommand_paths
+        .as_ref()
+        .is_some_and(|paths| paths.is_empty() || manifest.alias_group.is_none())
+    {
+        return Err("subcommandPaths requires an aliasGroup and at least one path.".into());
+    }
+    if let Some(group) = &mut manifest.alias_group {
+        group.validate_manifest(
+            &manifest.commands,
+            manifest.subcommand_paths.take().unwrap_or_default(),
+        )?;
     }
     if let Some(example) = &manifest.search_example {
         if example.preview.as_ref().is_some_and(|p| !p.valid()) {

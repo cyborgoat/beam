@@ -118,6 +118,13 @@
       "commands": [{ "id": "add", "name": "Create" }, { "id": "find", "name": "Find" }],
       "aliasGroup": { "alias": "rec", "subcommands": { "add": ["new"], "find": ["find", "ls"] } }
     } },
+    { "valid": true, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["open"] } }, "subcommandPaths": { "demo": ["items list", "items show"] } } },
+    { "valid": false, "patch": { "subcommandPaths": { "demo": ["items list"] } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["open"] } }, "subcommandPaths": { "demo": ["OPEN items"] } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["open"] } }, "subcommandPaths": { "demo": ["items list", "ITEMS LIST"] } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["open"] } }, "subcommandPaths": { "demo": ["items list", "items list all"] } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["open"] } }, "subcommandPaths": { "missing": ["items list"] } } },
+    { "valid": false, "patch": { "aliasGroup": { "alias": "rec", "subcommands": { "demo": ["open"] } }, "subcommandPaths": { "demo": ["items"] } } },
     { "valid": false, "patch": { "aliasGroup": null } },
     { "valid": false, "patch": { "aliasGroup": { "subcommands": { "demo": ["open"] } } } },
     { "valid": false, "patch": { "aliasGroup": { "alias": "", "subcommands": { "demo": ["open"] } } } },

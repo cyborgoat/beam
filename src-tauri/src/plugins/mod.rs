@@ -57,6 +57,7 @@ enum RowKind {
 enum PluginMatch {
     Entry,
     Command,
+    Grouped,
 }
 
 #[derive(Serialize, Type)]
@@ -642,11 +643,26 @@ fn apply_change(
                 .subcommands
                 .get_mut(&command)
                 .ok_or("Unknown grouped command.")?;
-            *tokens = aliases;
+            *tokens = aliases
+                .into_iter()
+                .map(|alias| {
+                    alias
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .to_ascii_lowercase()
+                })
+                .collect();
             group.validate_tokens()?;
+            let paths = &group.subcommands[&command];
+            let saved = if paths.iter().any(|s| s.contains(' ')) {
+                serde_json::to_string(paths).map_err(crate::error_message)?
+            } else {
+                paths.join(" ")
+            };
             transaction.execute(
                 "INSERT OR REPLACE INTO command_subaliases(plugin, command, aliases) VALUES(?1,?2,?3)",
-                rusqlite::params![id, command, group.subcommands[&command].join(" ").to_ascii_lowercase()],
+                rusqlite::params![id, command, saved],
             ).map_err(crate::error_message)?;
         }
         PluginChange::Reset { id } => {

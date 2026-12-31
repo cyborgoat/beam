@@ -706,7 +706,7 @@ export type PluginLoadError = {
 	message: string,
 };
 
-export type PluginMatch = "entry" | "command";
+export type PluginMatch = "entry" | "command" | "grouped";
 
 export type PluginNotification = {
 	id: string,

@@ -1,4 +1,4 @@
-import { aliasToken } from "./alias-token.mjs";
+import { aliasToken, hasParentCommand, subcommandPath } from "./alias-token.mjs";
 
 const captureActions = ["display", "area", "gif-display", "gif-area"];
 const slug = (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
@@ -153,6 +153,11 @@ export function validateManifest(manifest, folder) {
       320 <= w.minWidth && w.minWidth <= w.width && w.width <= 4096 &&
       240 <= w.minHeight && w.minHeight <= w.height && w.height <= 4096, "presentation");
   }
+  const paths = manifest.subcommandPaths;
+  if (paths !== undefined) {
+    check(manifest.aliasGroup && paths && typeof paths === "object" && !Array.isArray(paths) &&
+      Object.keys(paths).length, "subcommandPaths");
+  }
   if (manifest.aliasGroup !== undefined) {
     const group = manifest.aliasGroup;
     check(group && Object.keys(group).every(key => ["alias", "subcommands"].includes(key)), "aliasGroup");
@@ -168,6 +173,14 @@ export function validateManifest(manifest, folder) {
         used.add(token.toLowerCase());
       }
     }
+    for (const [id, names] of Object.entries(paths ?? {})) {
+      check(ids.has(id) && Array.isArray(names) && names.length, "subcommandPaths." + id);
+      for (const path of names) {
+        check(subcommandPath(path) && path.includes(" ") && !used.has(path.toLowerCase()), "subcommandPaths." + id);
+        used.add(path.toLowerCase());
+      }
+    }
+    check(!hasParentCommand(used), "subcommandPaths parent conflict");
   }
   if (manifest.searchExample !== undefined) {
     const example = manifest.searchExample;

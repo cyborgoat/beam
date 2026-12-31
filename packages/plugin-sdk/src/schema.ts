@@ -68,7 +68,7 @@ export interface SearchExampleSpec {
   description: string;
 }
 
-/** A plugin search prefix followed by one subcommand. Omit command aliases when using a group. */
+/** A plugin search prefix. Omit command aliases when using a group. */
 export interface AliasGroup {
   alias: string;
   /** Command IDs mapped to single-token synonyms, unique within the group. */
@@ -129,6 +129,8 @@ export interface PluginManifest {
   /** Other complete names for the plugin. These do not reserve shortcuts or take arguments. */
   alternateNames?: string[];
   aliasGroup?: AliasGroup;
+  /** Additional multiword shortcuts by command ID, relative to aliasGroup.alias. */
+  subcommandPaths?: Record<string, string[]>;
   showcase?: "showcase.json";
   searchExample?: SearchExampleSpec;
   apiVersion: 1;

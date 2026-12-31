@@ -57,10 +57,11 @@ test("alias editing checks format and global collisions, excluding the current s
   assert.equal(aliasIssue(settings, "docs", docs.id), "");
 });
 
-test("synonyms are single tokens scoped to the group and can be cleared", () => {
+test("subcommand paths are scoped to the group and can be cleared", () => {
   assert.deepEqual(parseSubcommands("all, docs", group, "find"), { aliases: ["all", "docs"], issue: "" });
   assert.deepEqual(parseSubcommands("", group, "find").aliases, []);
-  for (const value of ["all,", "one two", "all,ALL", "NEW", "!"]) {
+  assert.deepEqual(parseSubcommands("one  two, one three", group, "find"), { aliases: ["one two", "one three"], issue: "" });
+  for (const value of ["all,", "one, one two", "one two, ONE TWO", "new entry", "all,ALL", "NEW", "!"]) {
     assert.ok(parseSubcommands(value, group, "find").issue);
   }
 });

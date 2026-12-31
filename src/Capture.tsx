@@ -253,7 +253,7 @@ export default function Capture() {
           </div>
         )}
         <div className="cap-tools">
-          {box ? box.w + " × " + box.h : t("Drag to select an area")}
+          {box ? box.w + " × " + box.h : t("Drag to select a region")}
           <small>{t("Press Enter to confirm or Esc to cancel")}</small>
           {cancel}
           <button className="cap-main" disabled={!box?.w || !box.h} onClick={confirm}>
@@ -349,10 +349,10 @@ export default function Capture() {
                       const area = action.endsWith("area");
                       const title = gif
                         ? area
-                          ? t("Record area as GIF")
+                          ? t("Record region as GIF")
                           : t("Record display as GIF")
                         : area
-                          ? t("Capture area")
+                          ? t("Capture region")
                           : t("Capture display");
                       const Target = area ? Crop : Monitor;
                       return (
@@ -374,7 +374,7 @@ export default function Capture() {
                           }
                         >
                           <Target size={16} />
-                          {area ? t("Area") : t("Full")}
+                          {area ? t("Region") : t("Display")}
                         </button>
                       );
                     })}

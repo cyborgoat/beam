@@ -1,3 +1,19 @@
+import type { LauncherItem } from "./bindings";
+
+// An ambiguous shortcut has no implicit selection. The first arrow chooses
+// within the group, even when other results precede it or follow it.
+export function launcherSelection(items: LauncherItem[], explicit: number) {
+  if (explicit >= 0) return { position: explicit };
+  let first = -1, last = -1;
+  for (const [index, item] of items.entries()) {
+    if (!("plugin_match" in item) || item.plugin_match !== "grouped") continue;
+    if (first < 0) first = index;
+    last = index;
+  }
+  if (first !== last) return { position: -1, choices: { first, last } };
+  return { position: Math.max(first, 0) };
+}
+
 // Beam AI sends its argument on mount. Consume it at worker readiness, so
 // an interrupted load can retry but a remount cannot repeat a model request.
 export function oneShotArgument(value: string | null) {

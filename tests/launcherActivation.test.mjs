@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLauncherReset, PendingOpen } from "../src/launcherActivation.ts";
+import { createLauncherReset, launcherSelection, PendingOpen } from "../src/launcherActivation.ts";
 import { initialIndexStatus, searchFeedback } from "../src/search-client.ts";
 
 test("failed searches suppress folder setup and retries ignore the previous error", () => {
@@ -153,4 +153,21 @@ test("late command responses cannot reopen cancelled or superseded searches", ()
   const current = pending.beginCommand();
   assert.equal(second(), false);
   assert.equal(current(), true);
+});
+
+test("grouped commands require a choice even when Enter precedes the results", () => {
+  const group = { id: "reports/list", plugin_match: "grouped" };
+  const other = { id: "other/show", plugin_match: "command" };
+  const items = [other, group, { ...group, id: "reports/add" }, { path: "/tmp" }];
+  const pending = new PendingOpen();
+  const query = {};
+  pending.queue(query, null);
+  const { position, choices } = launcherSelection(items, -1);
+  assert.equal(position, -1);
+  assert.deepEqual(choices, { first: 1, last: 2 });
+  assert.equal(pending.take(query, items[position]?.id), false);
+  assert.equal(pending.take(query, "later"), false);
+  assert.equal(launcherSelection(items, 2).position, 2);
+  assert.equal(launcherSelection([other, group], -1).position, 1);
+  assert.equal(launcherSelection([other, other], -1).position, 0);
 });

@@ -1,5 +1,5 @@
 import { t } from "../i18n.ts";
-import { aliasToken } from "../../scripts/alias-token.mjs";
+import { aliasToken, hasParentCommand, subcommandPath } from "../../scripts/alias-token.mjs";
 import type { AliasGroup, CatalogCommand_Serialize, ModuleInfo, PluginSettings, UsageExample_Serialize } from "../bindings";
 
 const formatIssue = () => t("Start with a letter. Use up to 32 letters (A–Z), digits, _ or -.");
@@ -34,16 +34,17 @@ export function activationConflict(settings: PluginSettings | undefined, module:
 }
 
 export function parseSubcommands(value: string, group: AliasGroup, id: string) {
-  const aliases = value.trim() ? value.split(",").map(part => part.trim()) : [];
+  const aliases = value.trim() ? value.split(",").map(part => part.trim().replace(/\s+/g, " ")) : [];
   const used = new Set(Object.entries(group.subcommands)
     .flatMap(([key, tokens]) => key === id ? [] : tokens.map(token => token.toLowerCase())));
   for (const token of aliases) {
     if (!token) return { aliases, issue: t("Enter a subcommand after each comma.") };
-    if (!aliasToken(token)) return { aliases, issue: formatIssue() };
+    if (!subcommandPath(token)) return { aliases, issue: t("Use up to 223 characters. Each word must start with a letter and follow the alias rules.") };
     const key = token.toLowerCase();
     if (used.has(key)) return { aliases, issue: t("“{0}” is already used in this group.", token) };
     used.add(key);
   }
+  if (hasParentCommand(used)) return { aliases, issue: t("A command cannot also be a group. Choose a different subcommand.") };
   return { aliases, issue: "" };
 }
 

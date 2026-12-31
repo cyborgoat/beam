@@ -217,7 +217,7 @@ Use a floating pill for the Beam AI composer in the launcher, separate window an
 | Commands | Between Overview and Settings when available. Clearing an alias preserves search by name. Disabled items release aliases but keep values. Identify conflicts by owner. **Fix alias** lets users replace or clear before enabling. |
 | Settings | Put preferences above Management. Mirror settings, reset, eligible restore and uninstall options in **⋯**. Custom actions above Management and in **⋯** open launcher views. |
 
-Separate **Main alias** from **Subcommands** with live previews and comma-separated synonyms. Reject duplicates and invalid tokens inline without changing saved values. List in manifest order, filter partial input and group synonyms per command. Selecting a suggestion opens its command. Only complete subcommands take arguments.
+Separate **Main alias** from **Subcommands** with live previews and comma-separated synonyms. Reject duplicates, invalid words and shortcuts that double as parent groups inline without changing saved values. List commands in manifest order and show one matching shortcut per command. When multiple grouped commands match, clear the selection and show **Select a command**. Down selects the first and Up the last. A click selects a row. Enter opens the selection or a sole match. Editing the query clears the previous choice. Only complete shortcuts take arguments.
 
 **Try it in Beam** pairs selectable commands with short instructions. Use **After installation** until installed. Prefer `searchExample`, then catalog examples, then the first command.
 

@@ -130,13 +130,22 @@ export function useLiveSearch(active: boolean, revision: object, search: Search,
 
   const rows = useMemo(() => {
     if (!active || reply?.search !== search || reply.providers !== providers || !reply.rows.length) return base;
-    const live = reply.rows;
+    // An explicit group stays ahead of live completions, including from its own plugin.
+    const grouped = new Set(base.flatMap(({ item }) =>
+      "plugin_match" in item && item.plugin_match === "grouped" ? [item.id] : []));
+    const live = reply.rows.filter(item => !grouped.has(item.id));
     const ids = new Set(live.map(item => item.id));
     const native = base.filter(({ item }) => !("id" in item && ids.has(item.id)));
     const group = (priority: boolean, title: string) => live.filter(row => row.priority === priority)
       .map((item, index) => ({ item, heading: index ? null : title }));
     const top = group(true, "Top Results");
     const other = group(false, "Commands");
+    if (grouped.size && top.length) {
+      const nextSection = native.findIndex((row, index) => index > 0 && row.heading != null);
+      top[0].heading = null;
+      native.splice(nextSection < 0 ? native.length : nextSection, 0, ...top);
+      return [...native, ...other];
+    }
     if (top.length && native[0]?.heading === "Top Results") native[0] = { ...native[0], heading: null };
     return [...top, ...native, ...other];
   }, [active, reply, search, providers, base]);

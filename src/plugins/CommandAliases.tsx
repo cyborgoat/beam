@@ -94,7 +94,7 @@ export function CommandAliases({ module, state }: { module: ModuleInfo; state: S
             save={value => state.update({ kind: "subcommands", id: module.id, command: id, aliases: parse(value).aliases })} />;
         })}
       </div>
-      <p className="plugin-section-hint">{t("Separate multiple names for the same command with commas.")}</p>
+      <p className="plugin-section-hint">{t("Use spaces for nested commands and commas for alternative names.")}</p>
     </section>
     {aliases}
   </>;

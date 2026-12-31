@@ -8,7 +8,11 @@ pub struct AliasGroup {
 }
 
 impl AliasGroup {
-    pub(super) fn validate_manifest(&self, commands: &[PluginCommandSpec]) -> Result<(), String> {
+    pub(super) fn validate_manifest(
+        &mut self,
+        commands: &[PluginCommandSpec],
+        paths: HashMap<String, Vec<String>>,
+    ) -> Result<(), String> {
         if self.alias.is_empty() {
             return Err("The alias group needs a search prefix.".into());
         }
@@ -24,20 +28,43 @@ impl AliasGroup {
         {
             return Err("Provide subcommands for declared command IDs.".into());
         }
+        // Keep the original single-word manifest format valid on older hosts.
+        if self.subcommands.values().flatten().any(|s| s.contains(' ')) {
+            return Err("Use subcommandPaths for multiword shortcuts.".into());
+        }
+        for (id, names) in paths {
+            if !commands.iter().any(|cmd| cmd.id == id)
+                || names.is_empty()
+                || names.iter().any(|s| !s.contains(' '))
+            {
+                return Err("Provide multiword paths for declared command IDs.".into());
+            }
+            self.subcommands.entry(id).or_default().extend(names);
+        }
         self.validate_tokens()
     }
 
     pub(crate) fn validate_tokens(&self) -> Result<(), String> {
         let mut used = HashSet::new();
         for token in self.subcommands.values().flatten() {
-            if token.is_empty() {
-                return Err("Enter a subcommand after each comma.".into());
+            if token.len() > 223 || token.split(' ').any(str::is_empty) {
+                return Err("Provide a subcommand of up to 223 characters with single spaces between words.".into());
             }
-            CommandOptions::validate_alias(token)?;
+            for word in token.split(' ') {
+                CommandOptions::validate_alias(word)?;
+            }
             if !used.insert(token.to_ascii_lowercase()) {
                 return Err(format!(
                     "Subcommand “{token}” is already assigned in this group."
                 ));
+            }
+        }
+        for path in &used {
+            if path
+                .match_indices(' ')
+                .any(|(i, _)| used.contains(&path[..i]))
+            {
+                return Err(format!("A parent of “{path}” is already a command."));
             }
         }
         Ok(())
@@ -53,6 +80,7 @@ impl AliasGroup {
                 Some((plugin.id().to_owned(), plugin.manifest.alias_group.clone()?))
             })
             .collect();
+        let mut overrides = HashMap::<String, HashSet<String>>::new();
         let mut stmt = db.prepare("SELECT plugin, command, aliases FROM command_subaliases")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
@@ -66,7 +94,44 @@ impl AliasGroup {
                 group.alias = row.get(2)?;
             } else if let Some(tokens) = group.subcommands.get_mut(&command) {
                 let saved: String = row.get(2)?;
-                *tokens = saved.split_whitespace().map(String::from).collect();
+                // Older rows stored single-word synonyms separated by spaces.
+                *tokens = if saved.starts_with('[') {
+                    serde_json::from_str(&saved).map_err(|e| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            2,
+                            rusqlite::types::Type::Text,
+                            Box::new(e),
+                        )
+                    })?
+                } else {
+                    saved.split_whitespace().map(String::from).collect()
+                };
+                overrides.entry(plugin).or_default().insert(command);
+            }
+        }
+        // A package update can add a synonym already claimed by a user shortcut.
+        for (plugin, ids) in overrides {
+            let group = groups.get_mut(&plugin).unwrap();
+            let saved: Vec<_> = ids
+                .iter()
+                .flat_map(|id| &group.subcommands[id])
+                .map(|s| s.to_ascii_lowercase())
+                .collect();
+            for (id, paths) in &mut group.subcommands {
+                if ids.contains(id) {
+                    continue;
+                }
+                paths.retain(|path| {
+                    let path = path.to_ascii_lowercase();
+                    !saved.iter().any(|s| {
+                        s == &path
+                            || s.strip_prefix(&path)
+                                .is_some_and(|rest| rest.starts_with(' '))
+                            || path
+                                .strip_prefix(s)
+                                .is_some_and(|rest| rest.starts_with(' '))
+                    })
+                });
             }
         }
         Ok(groups)
@@ -91,18 +156,39 @@ impl AliasGroup {
             return None;
         }
         let input = query[prefix.len()..].trim_start();
-        let token = input.split_whitespace().next().unwrap_or("");
-        let target = self
-            .subcommands
-            .iter()
-            .find(|(_, tokens)| tokens.iter().any(|alias| alias.eq_ignore_ascii_case(token)))
-            .map(|(id, _)| id.as_str());
-        Some(GroupMatch {
+        let mut result = GroupMatch {
             group: self,
-            target,
-            input,
-            argument: input[token.len()..].trim_start(),
-        })
+            target: None,
+            argument: "",
+            suggestions: HashMap::new(),
+        };
+        // Only the last word may be incomplete. Slice the original input so
+        // spaces and case inside a command argument survive unchanged.
+        for (id, paths) in &self.subcommands {
+            'path: for path in paths {
+                let mut rest = input;
+                for word in path.split(' ') {
+                    let typed = rest.split_whitespace().next().unwrap_or("");
+                    if !word.eq_ignore_ascii_case(typed) {
+                        if typed == rest
+                            && word
+                                .get(..typed.len())
+                                .is_some_and(|s| s.eq_ignore_ascii_case(typed))
+                        {
+                            result.suggestions.entry(id).or_insert(path);
+                        }
+                        continue 'path;
+                    }
+                    rest = rest[typed.len()..].trim_start();
+                }
+                result.target = Some(id);
+                result.argument = rest;
+                result.suggestions.clear();
+                result.suggestions.insert(id, path);
+                return Some(result);
+            }
+        }
+        Some(result)
     }
 }
 
@@ -110,20 +196,13 @@ pub(super) struct GroupMatch<'a> {
     group: &'a AliasGroup,
     pub target: Option<&'a str>,
     pub argument: &'a str,
-    input: &'a str,
+    suggestions: HashMap<&'a str, &'a str>,
 }
 
 impl GroupMatch<'_> {
     pub fn hint(&self, command: &str) -> Option<String> {
-        let matches = match self.target {
-            Some(id) => id == command,
-            None => self.group.subcommands.get(command)?.iter().any(|token| {
-                token
-                    .get(..self.input.len())
-                    .is_some_and(|start| start.eq_ignore_ascii_case(self.input))
-            }),
-        };
-        matches.then(|| self.group.shortcuts(command).join(" · "))
+        let path = self.suggestions.get(command)?;
+        Some(format!("{} {path}", self.group.alias))
     }
 }
 
@@ -164,6 +243,72 @@ mod tests {
     };
 
     #[test]
+    fn grouped_modes_do_not_consume_unknown_targets_or_trailing_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = PluginPaths {
+            builtin_dir: dir.path().join("resources"),
+            user_dir: dir.path().join("user"),
+            data_dir: dir.path().join("data"),
+        };
+        let path = paths.user_dir.join("fixture");
+        fs::create_dir_all(path.join("dist")).unwrap();
+        fs::write(path.join("dist/index.js"), "// fixture").unwrap();
+        fs::write(
+            path.join("manifest.json"),
+            r#"{
+          "apiVersion":1,"id":"fixture","name":"Reports","version":"1","entry":"dist/index.js",
+          "commands":[{"id":"open","name":"Reports","acceptsArgument":false},
+            {"id":"one","name":"Export page","acceptsArgument":false},
+            {"id":"all","name":"Export document","acceptsArgument":false}],
+          "aliasGroup":{"alias":"rep","subcommands":{"open":["show"]}},
+          "subcommandPaths":{"one":["export page","export single"],"all":["export document"]}
+        }"#,
+        )
+        .unwrap();
+        let db = Database::open(&dir.path().join("test.sqlite")).unwrap();
+        let registry = Registry::with_paths(&db, paths).unwrap();
+        let matches = |query| {
+            registry
+                .search(
+                    query,
+                    SearchScope::All,
+                    SearchResponse {
+                        query_id: 1,
+                        items: vec![],
+                    },
+                )
+                .commands
+                .into_iter()
+                .filter(|r| r.plugin == "fixture")
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(matches("rep").len(), 3);
+        assert_eq!(matches("rep export").len(), 2);
+        assert_eq!(matches("rep export p").len(), 1);
+        let row = matches("rep export page").pop().unwrap();
+        assert!(row.exact);
+        for query in [
+            "rep export unknown",
+            "rep page",
+            "rep export page extra",
+            "rep show extra",
+        ] {
+            assert!(matches(query).is_empty());
+            assert!(registry
+                .resolve(&Invocation {
+                    id: row.id.clone(),
+                    query: query.into(),
+                    version: row.version,
+                    scope: SearchScope::All,
+                    action: "run".into(),
+                    registration: None,
+                    argument: None,
+                })
+                .is_err());
+        }
+    }
+
+    #[test]
     fn grouped_shortcuts_route_once_and_keep_user_overrides() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PluginPaths {
@@ -181,7 +326,8 @@ mod tests {
           "primaryCommand":"list","alternateNames":["Record","Ledger"],
           "commands":[{"id":"list","name":"Browse records"},{"id":"add","name":"Rec Entry"}],
           "searchExample":{"commandId":"add","argument":"Sample","description":"Example"},
-          "aliasGroup":{"alias":"rec","subcommands":{"add":["new"],"list":["list","show"]}}
+          "aliasGroup":{"alias":"rec","subcommands":{"add":["new"],"list":["list","show"]}},
+          "subcommandPaths":{"add":["items create"],"list":["items browse","items view"]}
         }"#,
         )
         .unwrap();
@@ -237,7 +383,7 @@ mod tests {
             open(&registry, query, 0, "list", None);
             open(&registry, query, 1, "add", None);
         }
-        for query in ["reco", "Browse records", "rec", "rec list"] {
+        for query in ["reco", "Browse records"] {
             let rows = matches(&registry, query);
             assert!(!rows.is_empty());
             assert!(rows
@@ -249,10 +395,35 @@ mod tests {
         assert_eq!(pins.commands[0].name, "Browse records");
         let rows = matches(&registry, "rec");
         assert_eq!(rows.len(), 2);
-        assert!(rows.iter().all(|row| !row.exact));
-        assert_eq!(rows[0].alias_hint.as_deref(), Some("rec list · rec show"));
+        assert!(rows
+            .iter()
+            .all(|row| !row.exact && row.plugin_match == Some(PluginMatch::Grouped)));
+        assert_eq!(rows[0].alias_hint.as_deref(), Some("rec list"));
         assert_eq!(rows[1].alias_hint.as_deref(), Some("rec new"));
         assert_eq!(matches(&registry, "rec l").len(), 1);
+        for query in ["rec i", "rec items", "REC   ITEMS  "] {
+            let rows = matches(&registry, query);
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].alias_hint.as_deref(), Some("rec items browse"));
+            assert_eq!(rows[1].alias_hint.as_deref(), Some("rec items create"));
+            assert!(rows
+                .iter()
+                .all(|row| !row.exact && row.plugin_match == Some(PluginMatch::Grouped)));
+        }
+        assert_eq!(
+            matches(&registry, "rec items v")[0].alias_hint.as_deref(),
+            Some("rec items view")
+        );
+        assert!(matches(&registry, "rec items unknown").is_empty());
+        open(&registry, "rec items c", 0, "add", None);
+        open(
+            &registry,
+            "REC  items   CREATE  New  Item",
+            0,
+            "add",
+            Some("New  Item"),
+        );
+        open(&registry, "rec items", 0, "list", None);
         assert!(matches(&registry, "rec buy milk").is_empty());
         assert!(!matches(&registry, "browse Test")
             .iter()
@@ -299,8 +470,17 @@ mod tests {
         for bad in ["9bad", "two words", "a!"] {
             assert!(apply_change(&registry, &mut db, prefix(bad)).is_err());
         }
+        apply_change(&registry, &mut db, change("find saved")).unwrap();
+        let reloaded = Registry::with_paths(&db, paths.clone()).unwrap();
+        open(
+            &reloaded,
+            "rec find saved My Notes",
+            0,
+            "list",
+            Some("My Notes"),
+        );
         apply_change(&registry, &mut db, change("find")).unwrap();
-        for bad in ["NEW", "find!", "two words", ""] {
+        for bad in ["NEW", "find!", "new item", "items", "items create", ""] {
             assert!(apply_change(&registry, &mut db, change(bad)).is_err());
         }
         let updated = apply_change(&registry, &mut db, prefix("log")).unwrap();

@@ -9,7 +9,7 @@ import { useLauncherLock } from "./useLauncherLock";
 import { useLauncherSize } from "./useLauncherSize";
 import { previewShortcut, runBoundAction } from "./shortcuts";
 import { canPreview, launcherActions, previewHint, rowId } from "./launcherActions";
-import { createLauncherReset, oneShotArgument, PendingOpen } from "./launcherActivation";
+import { createLauncherReset, launcherSelection, oneShotArgument, PendingOpen } from "./launcherActivation";
 import { AskAIButton, askShortcut } from "./ai/AskAIButton";
 import { AI_CHAT_ID } from "./ai/access";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "./useLauncherFocus";
@@ -140,7 +140,8 @@ export function App({
   const orderedItems = rows.map(row => row.item);
   if (webItem) orderedItems.push(webItem);
 
-  const selectedPosition = Math.max(0, orderedItems.findIndex((item) => rowId(item) === selection));
+  const { position: selectedPosition, choices } = launcherSelection(orderedItems,
+    orderedItems.findIndex((item) => rowId(item) === selection));
   const selected = orderedItems[selectedPosition];
   const actionItem = actionRowId === null ? undefined : orderedItems.find((item) => rowId(item) === actionRowId);
   const { awaiting, error: searchError, offerFolder } = searchFeedback(search, response, index);
@@ -314,9 +315,13 @@ export function App({
   }, [preferencesReady]);
 
   useEffect(() => {
+    if (choices) {
+      document.getElementById("beam-option-" + choices.first)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     if (!selected || isWebSearchItem(selected)) return;
     document.getElementById("beam-option-" + selectedPosition)?.scrollIntoView({ block: "nearest" });
-  }, [selectedId, selectedPosition, surface]);
+  }, [selectedId, selectedPosition, choices?.first, surface]);
 
   function syncWebSticky() {
     const list = resultsListRef.current;
@@ -340,7 +345,10 @@ export function App({
     pendingOpen.cancel();
     setQuery(value);
     const trimmed = value.trim();
-    if (trimmed === searchTerm) return;
+    if (trimmed === searchTerm) {
+      if (selected && "plugin_match" in selected && selected.plugin_match === "grouped") setSelection(null);
+      return;
+    }
     if (showTutorial && tutorialStep === 1 && !searchTerm && trimmed) setTutorialStep(2);
     setSelection(null);
     if (!trimmed) setResponse(undefined);
@@ -607,8 +615,10 @@ export function App({
       : 0;
     if (nav && orderedItems.length) {
       event.preventDefault();
-      const next = (selectedPosition + nav + orderedItems.length) % orderedItems.length;
       pendingOpen.cancel();
+      if (awaitingResults) return;
+      const next = choices ? (nav > 0 ? choices.first : choices.last)
+        : (selectedPosition + nav + orderedItems.length) % orderedItems.length;
       setSelection(rowId(orderedItems[next]));
     } else if (matchesShortcut(event, "Enter")) {
       event.preventDefault();
@@ -817,10 +827,10 @@ export function App({
                   <div className="navigation-hint">
                     <kbd><ArrowUp size={11} /></kbd>
                     <kbd><ArrowDown size={11} /></kbd>
-                    <span>{t("Navigate")}</span>
+                    <span role={choices ? "status" : undefined}>{choices ? t("Select a command") : t("Navigate")}</span>
                     {canPreview(selected) && <button onClick={() => previewItem(selected)} disabled={awaitingResults}><kbd>{selection ? "Space" : "⇧ Space"}</kbd> {t("Preview")}</button>}
                   </div>
-                  <div className="footer-actions">
+                  {!choices && <div className="footer-actions">
                     <button className="open-button" disabled={!selected || awaitingResults || !openLabel} onClick={openSelection}>
                       {openLabel ?? t("Unavailable")} <kbd><CornerDownLeft size={12} /></kbd>
                     </button>
@@ -837,7 +847,7 @@ export function App({
                     >
                       {t("Actions")} <kbd>{formatShortcut(launcherShortcuts.actions)}</kbd>
                     </button>
-                  </div>
+                  </div>}
                 </footer>}
 
                 {actionItem && (

@@ -79,8 +79,9 @@ export async function inspectArchive(bytes, folder) {
       previews,
       commands: commands.map(({ id, name, subtitle = "", alias = "", keywords = [] }) => ({
         id, name, subtitle, alias, keywords,
-        shortcuts: group && Object.hasOwn(group.subcommands, id)
-          ? group.subcommands[id].map(token => group.alias + " " + token) : [],
+        shortcuts: group ? [group.subcommands, spec.subcommandPaths]
+          .flatMap(map => map && Object.hasOwn(map, id) ? map[id] : [])
+          .map(path => group.alias + " " + path) : [],
       })),
     },
   };

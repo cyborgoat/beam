@@ -37,7 +37,7 @@ Try the [three-view walkthrough](https://github.com/x21labs/beam-plugins/tree/ma
 
 Set [`primaryCommand`](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#choose-the-main-command) to the command ID that opens on an exact plugin name. Single-command plugins get this behavior automatically. Add optional `alternateNames` for other exact names. All commands remain searchable by title.
 
-Use [grouped aliases](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#grouped-aliases) to give a plugin a search prefix. Set `aliasGroup.alias`, map each command ID to an array of names in `aliasGroup.subcommands` and omit individual command aliases. The prefix lists commands. A complete subcommand passes the remaining text to its handler as `ctx.argument`.
+Use [grouped aliases](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#grouped-aliases) to give a plugin a search prefix. Set `aliasGroup.alias`, declare single-word shortcuts in `aliasGroup.subcommands` and omit individual command aliases. Map command IDs to multiword shortcuts in the optional top-level `subcommandPaths`. Leave shared parent paths unassigned. When multiple commands match, Beam waits for a selection or more typing. A complete shortcut passes the remaining text to its handler as `ctx.argument` if the command accepts arguments.
 
 Command aliases, group prefixes and search item aliases share one case-insensitive namespace. A disabled plugin keeps its saved alias and releases the name for reuse. If the name is taken, edit either alias before enabling it again.
 
