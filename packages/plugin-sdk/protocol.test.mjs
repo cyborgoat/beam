@@ -387,6 +387,18 @@ test("form status badges require a label and use semantic colors", () => {
   }
 });
 
+test("title checkboxes require a boolean state and a unique composer action", () => {
+  const form = { kind: "form", layout: "composer", title: "Edit", submitLabel: "Save", submitActionId: "save",
+    fields: [{ kind: "text", id: "name", label: "Name", value: "" }],
+    actions: [{ id: "activate", label: "Activate" }], statusBadge: { label: "Inactive", checkbox: { actionId: "activate", checked: false } } };
+  assert.ok(render(form));
+  assert.ok(!render({ ...form, statusBadge: { label: "Inactive", checkbox: { actionId: "activate", checked: "false" } } }));
+  assert.ok(!render({ ...form, fields: [] }));
+  assert.ok(!render({ ...form, layout: undefined }));
+  assert.ok(!render({ ...form, actions: [] }));
+  assert.ok(!render({ ...form, actions: [...form.actions, ...form.actions] }));
+});
+
 test("form footer references a labeled action and an optional distinct icon action", () => {
   const form = { kind: "form", title: "Edit", fields: [], submitLabel: "Save", submitActionId: "save",
     footerActionIds: ["apply", "clear"],

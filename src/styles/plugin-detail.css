@@ -53,6 +53,19 @@
   box-shadow: none;
   caret-color: var(--accent);
 }
+.ext-field[data-title]:has(> .ext-leading) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+.ext-field[data-title] .ext-leading { margin-left: -4px; border-radius: 50%; }
+.ext-field[data-title] .ext-leading-mark { width: 20px; height: 20px; border-width: 2px; }
+.ext-field[data-title] .ext-leading ~ .ext-field-error { grid-column: 2; }
+.ext-field[data-title] [aria-checked="true"] ~ .ext-input {
+  color: var(--muted);
+  text-decoration: line-through;
+}
 .ext-field[data-title] .ext-input {
   font-size: 18px;
   font-weight: 610;

@@ -5,7 +5,7 @@ import { Checklist } from "./Checklist";
 import { parseTags } from "@beam/plugin-sdk";
 import { formatBytes } from "../../formatBytes";
 import type { ActionItem, FormField, FormView } from "@beam/plugin-sdk";
-import { CalendarDays, Pipette, Eye, EyeOff, ChevronRight, Link2, Paperclip, Plus, X } from "lucide-react";
+import { CalendarDays, Check, Pipette, Eye, EyeOff, ChevronRight, Link2, Paperclip, Plus, X } from "lucide-react";
 import { IconPicker } from "../../IconPicker";
 import { Choices } from "../../ui/choices";
 import { Select } from "../../ui/controls";
@@ -46,6 +46,7 @@ function ColorField({ label, value, onChange }: {
 
 export function FormBody({
   view,
+  enterSubmits,
   markdownHost,
   acknowledgedEvent,
   firstInputRef,
@@ -58,6 +59,7 @@ export function FormBody({
 }: {
   copyTemporary: (value: string) => Promise<void>;
   view: FormView;
+  enterSubmits?: boolean;
   markdownHost?: MarkdownHost;
   acknowledgedEvent: number;
   firstInputRef: RefObject<HTMLInputElement | null>;
@@ -106,6 +108,8 @@ export function FormBody({
   const checked = toggleField && fieldValue(toggleField) === "true";
   const documentForm = view.layout === "document";
   const title = grouped ? byId.get(layout.titleField) : view.layout && view.fields.find(field => field.kind === "text");
+  const checkbox = view.statusBadge?.checkbox;
+  const checkAction = checkbox && view.actions?.find(action => action.id === checkbox.actionId);
   const body = view.layout && view.fields.find(field => field.kind === "textarea");
   const checklistComposer = view.layout === "composer" && !!title && !!body &&
     view.fields.some(field => field.kind === "checklist");
@@ -157,6 +161,17 @@ export function FormBody({
         if (useRefForFocus) boundAutoFocus = true;
         return (
           <div key={field.id} className="ext-field" data-title={field === title || undefined}>
+            {field === title && checkbox && checkAction && (
+              <button type="button" role="checkbox" className="ext-leading" aria-checked={checkbox.checked}
+                aria-label={checkAction.label} title={checkAction.label}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => onAction(checkAction)}>
+                <span aria-hidden="true" data-checked={checkbox.checked || undefined}
+                  className={`ext-leading-mark ext-color-${checkbox.checked ? view.statusBadge?.color ?? "green" : "muted"}`}>
+                  {checkbox.checked && <Check size={14} strokeWidth={3} />}
+                </span>
+              </button>
+            )}
             <label className={field === title || centered ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
             <input
               ref={useRefForFocus ? firstInputRef : undefined}
@@ -178,7 +193,7 @@ export function FormBody({
                   if (!event.repeat) onSubmit();
                   return;
                 }
-                if (field !== title || !body || event.key !== "Enter" || event.nativeEvent.isComposing ||
+                if (enterSubmits || field !== title || !body || event.key !== "Enter" || event.nativeEvent.isComposing ||
                     event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault();
                 event.currentTarget.form?.querySelector<HTMLElement>(".markdown-rich:not([hidden]), textarea:not([inert])")?.focus();

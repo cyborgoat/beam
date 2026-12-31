@@ -46,7 +46,7 @@ const standardCapabilities = [
   "trackSelection", "chat", "transform", "grid", "calendar", "table", "viewControls", "viewStatus",
   "timeFields", "choiceFields", "compactViews", "reminders", "checklist", "calendarAgenda", "draftRecovery",
   "batchActions", "navigation", "canGoBack", "http", "networkEndpoint", "chatActivity", "chatSessions",
-  "calendarRead", "managedImages", "sortControl", "sectionDisclosure",
+  "calendarRead", "managedImages", "sortControl", "sectionDisclosure", "enterSubmit",
 ];
 
 const pendingWrites = new Map<string, Set<Promise<unknown>>>();

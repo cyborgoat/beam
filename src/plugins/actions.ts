@@ -44,7 +44,8 @@ export function resolveActions(view: PluginView | null, item?: ListItem, batch?:
 export function primaryAction(view: PluginView, item?: ListItem): ViewAction | undefined {
   if (view.kind === "form") {
     const submit = view.actions?.find((action) => action.id === view.submitActionId);
-    const keybinding = view.editor || submit?.keybinding === shortcuts.save ? shortcuts.save : shortcuts.submit;
+    const keybinding = view.editor || submit?.keybinding === shortcuts.save ? shortcuts.save
+      : view.layout === "composer" && submit?.keybinding === "Enter" ? "Enter" : shortcuts.submit;
     return { action: { ...submit, id: view.submitActionId, label: view.submitLabel, keybinding } };
   }
   const row = hasSelectableRows(view) ? item : undefined;

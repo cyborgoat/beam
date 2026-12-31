@@ -517,8 +517,13 @@ export interface FormView extends ViewLayout {
   kind: "form";
   title: string;
   badge?: { icon?: string; label: string };
-  /** Persistent state shown beside the launcher form title. */
-  statusBadge?: { label: string; icon?: string; color?: SemanticColor };
+  /** State beside the launcher form title, or a completion checkbox before a composer's text title. */
+  statusBadge?: {
+    label: string;
+    icon?: string;
+    color?: SemanticColor;
+    checkbox?: { actionId: string; checked: boolean };
+  };
   submitLabel: string;
   submitActionId: string;
   /** A labeled action and an optional icon action from actions, in the launcher footer. */

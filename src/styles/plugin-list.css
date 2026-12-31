@@ -115,7 +115,6 @@ button.ext-leading:hover { background: var(--raised); }
 
 .ext-leading-mark[data-checked] { background: currentColor; }
 .ext-leading-mark[data-checked] svg { display: block; color: var(--on-accent); }
-.ext-leading-check { border-radius: 5px; }
 .ext-leading-icon { border: 0; }
 
 .ext-render-error {

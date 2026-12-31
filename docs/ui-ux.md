@@ -156,7 +156,7 @@ Lists and agendas support ⌘/Ctrl-click to toggle, Shift-click or Shift+↑/↓
 
 ### Form actions
 
-Show a form’s optional status badge beside the title. Pair a short label with a distinct icon and color so the state remains visible while scrolling.
+Show a static form status beside the header title. Use round completion controls for list rows and composer titles. Place the composer checkbox immediately before the editable title. When checked, show a filled circle with a check and strike through the title while keeping it editable.
 
 Keep primary submission on the right. A form can replace the command badge with a labeled secondary action on the left. Keep its shortcut visible when space permits. A divider separates the labeled action from an optional icon button with an accessible name and hover label. Destructive actions use a red hover state and should ask for confirmation.
 
@@ -188,6 +188,8 @@ List widgets show the plugin icon beside the title. Rows can put a short label a
 Stack up to three 340 px alerts at top right in the work area. Windows uses the foreground app’s monitor at arrival. The footer’s **Dismiss** button and the header’s **×** both clear only that alert. Remove dismissed and snoozed alerts immediately, wake the scheduler and restore the alert if the change fails. Give footer buttons a visible outline and all controls distinct hover and pressed states. Preserve keyboard focus through display, updates, snooze and dismissal. Only **Open** brings Beam forward.
 
 Keep the native picker visible. Clicking or editing an empty reminder starts one hour ahead in local time. Tabbing through leaves it empty. Clearing the picker unsets the value and allows saving by button or keyboard. In forms, order tags under the title, compact options, counted inline checklist and notes. Enter adds a step, Backspace removes an empty one and Alt+↑/↓ reorders.
+
+When a composer opts into Enter to submit, show ↵ beside its primary action. Enter in the title or body finishes the edit. Shift+Enter inserts a newline in the body. Keep Enter available to the focused control in tags, checklists and pickers.
 
 ### Chat
 

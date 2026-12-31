@@ -450,7 +450,11 @@ function view(v: unknown): boolean {
         optional(v.outputs, rows => array(rows, r => object(r) && option(r) &&
           optional(r.action, validAction) && optional(r.highlighted, h => typeof h === "boolean"))) &&
         optional(v.statusBadge, b => object(b) && typeof b.label === "string" && !!b.label.trim() &&
-          strings(b, "icon") && optional(b.color, semanticColor)) &&
+          strings(b, "icon") && optional(b.color, semanticColor) &&
+          optional(b.checkbox, c => object(c) && typeof c.checked === "boolean" && v.layout === "composer" &&
+            text(c.actionId) && c.actionId !== v.submitActionId &&
+            Array.isArray(v.fields) && v.fields.some(f => f?.kind === "text") &&
+            Array.isArray(v.actions) && v.actions.filter(a => a.id === c.actionId).length === 1)) &&
         text(v.submitLabel) &&
         text(v.submitActionId) &&
         optional(v.footerActionIds, ids => Array.isArray(ids) && ids.length >= 1 && ids.length <= 2 &&

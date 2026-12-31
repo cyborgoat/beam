@@ -560,7 +560,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const documentToolbar = documentForm || view?.kind === "detail" ? view.toolbar : undefined;
   // Keep the primary shortcut active without repeating a toolbar button in the footer.
   const footerPrimary = activePrimaryAction && !documentToolbar?.some(action => action.id === activePrimaryAction.action.id);
-  const statusBadge = view?.kind === "form" ? view.statusBadge : undefined;
+  const statusBadge = view?.kind === "form" && !view.statusBadge?.checkbox ? view.statusBadge : undefined;
   const StatusIcon = statusBadge?.icon && resolveIconGlyph(statusBadge.icon);
   const badgeIcon = view?.badge?.icon ?? bundle?.icon ?? target.icon;
   const badgeLabel = view?.badge?.label ?? target.title;
@@ -786,6 +786,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         {view?.kind === "form" && (
           <FormBody key={screen}
             view={view}
+            enterSubmits={activePrimaryAction?.action.keybinding === "Enter"}
             markdownHost={bundle ? { bundle, tools: markdownTools, notify: showToast, source: tab?.position?.source } : undefined}
             acknowledgedEvent={acknowledgedEvent}
             copyTemporary={async value => { await commands.pluginCopy(target.pluginId, bundle!.revision, value, true); }}

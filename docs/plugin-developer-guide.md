@@ -281,6 +281,8 @@ A tap on a list row selects it. Double-click runs its optional `openAction` and 
 
 Use `FormView.statusBadge` for a short, persistent state beside the form title. Supply a `label` and optional `icon` and semantic `color`, for example `{ label: "Ready", icon: "circle-check", color: "green" }`. Keep the label meaningful without color.
 
+In a composer with a text title field, supply `statusBadge.checkbox` with a boolean `checked` and an `actionId` referencing a unique non-submit action in `actions`. Beam shows a round checkbox before the editable title and strikes through the title when checked. The action label names the control. Return the updated composer with the same navigation key to keep editing in place.
+
 Set `confirmLeave: {}` and a boolean `dirty` on a launcher form to offer Save, Discard and Cancel when leaving or hiding. Give each screen a distinct `navigationKey`. Save sends the normal `form_submit` event. Stay on the same screen with errors on failure and navigate away only after a successful save. Set `confirmLeave.cancelActionId` to route an explicit cancel action through this prompt. Handle `pop` to discard. Set `confirmLeave.parentDirty` on a nested form that covers an edited parent. Sensitive forms, tabs and forms with recovery use their own flows.
 
 A launcher `FormView` can promote up to two entries from `actions` using `footerActionIds`. The first button shows its label and shortcut. The second requires an icon and shows its label on hover. Each ID must reference one distinct action other than `submitActionId`. Both dispatch an `action` event and honor confirmation. Masked fields are sent on submission and, for opted-in private drafts, on suspension.
@@ -313,6 +315,8 @@ Import `shortcuts` from `@x21labs/beam-plugin-sdk` and set the action's `keybind
 | `shortcuts.rename` | Use Actions. Return runs the primary action. | F2 |
 
 Give delete actions a confirmation naming the item and check `event.confirmed` before removing it. Only offer a delete shortcut when the target is clear. For forms that save an item, set `keybinding: shortcuts.save` on the action matching `submitActionId`. Editor forms already use Save. Both accept `shortcuts.submit` as well.
+
+With the `enterSubmit` capability, a non-editor form using `layout: "composer"` can set `keybinding: "Enter"` on its submit action. Enter submits from the title or body and Shift+Enter adds a line in the body. Tags, checklist rows and pickers keep their own Enter behavior. The standard Save shortcut still works. Use `confirmLeave` to protect unsaved edits.
 
 Keep bindings distinct within a view. For a custom action use a modified key code such as `mod+shift+KeyI`. Beam maps `mod` to Command on macOS and Ctrl on Windows. Only Windows Delete and F2 can run as unmodified plugin shortcuts. Leave ordinary typing, selected text and nonempty filters to native editing. Beam's Actions shortcut, overlay navigation and form submission take precedence. The `shortcut` array displays hints such as Enter and Escape. Only `keybinding` registers an action shortcut. Beam never infers a binding from the action ID.
 

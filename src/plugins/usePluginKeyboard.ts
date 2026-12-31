@@ -75,7 +75,13 @@ export function usePluginKeyboard({ enabled, view, overlay, hasEditor, filter, a
 
     if (view.kind === "form") {
       const submit = matchesShortcut(event, shortcuts.submit);
-      if (submit || matchesShortcut(event, activePrimaryAction?.action.keybinding)) {
+      const primary = activePrimaryAction?.action.keybinding;
+      // Keep Enter local to pickers, tags, checklist rows and focused buttons.
+      if (primary === "Enter" && matchesShortcut(event, primary) &&
+          !(event.target instanceof Element && event.target.matches(
+            ".ext-view, .ext-form, .ext-form [data-title] input, .ext-form [data-body] textarea",
+          ))) return;
+      if (submit || matchesShortcut(event, primary) || (primary === "Enter" && matchesShortcut(event, shortcuts.save))) {
         event.preventDefault();
         const action = submit && footerAction?.keybinding === shortcuts.submit
           ? footerAction : activePrimaryAction?.action;
