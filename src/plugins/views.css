@@ -3,7 +3,27 @@
 .ext-checklist legend span { margin-left: 6px; font-variant-numeric: tabular-nums; }
 .ext-checklist div, .ext-checklist button { display: flex; align-items: center; gap: 6px; }
 .ext-checklist div { min-height: 30px; border-bottom: 1px solid var(--divider); }
-.ext-checklist input[type=checkbox] { margin: 0 2px; accent-color: var(--accent); cursor: pointer; }
+.ext-checklist input[type=checkbox] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 2px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.ext-checklist input[type=checkbox]:checked { border-color: currentColor; background: currentColor; }
+.ext-checklist input[type=checkbox]:checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border: solid var(--on-accent);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
 .ext-checklist input[type=text] { flex: 1; min-width: 0; color: var(--text); background: transparent; border: none; padding: 4px 0; font-size: 13px; outline: none; }
 .ext-checklist div:focus-within { border-color: var(--focus); }
 .ext-checklist input:checked + input { text-decoration: line-through; color: var(--muted); }
@@ -116,6 +136,7 @@
 }
 .ext-tools > * { flex-shrink: 0; }
 .ext-sort { margin-inline-start: auto; }
+.ext-sort .ui-select-trigger span { max-width: 25vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ext-sort .ui-select-trigger { background: transparent; border-color: transparent; color: var(--muted); }
 .ext-sort .ui-select-trigger:is(:hover, [aria-expanded=true]) { color: var(--text); background: var(--raised); }
 @media (max-width: 450px) { .ext-sort .ui-select-trigger span { display: none; } }

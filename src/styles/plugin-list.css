@@ -73,6 +73,9 @@
 }
 
 .ext-row[aria-current="true"] { background: var(--selected); }
+@media (hover: hover) {
+  .ext-row:not(:hover, :focus-within, [aria-current]) [data-hover-action] { opacity: 0; }
+}
 .ext-row[aria-selected="true"] {
   background: color-mix(in srgb, var(--accent) 13%, var(--search-bg));
   box-shadow: inset 2px 0 var(--accent);

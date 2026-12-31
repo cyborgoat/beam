@@ -1,4 +1,5 @@
 import { t } from "../../i18n.ts";
+import { actionTitle, formatShortcut } from "../../shortcuts";
 import { PasswordGenerator } from "./PasswordGenerator";
 import { DateTimeInput } from "./DateTimeInput";
 import { Checklist } from "./Checklist";
@@ -163,7 +164,7 @@ export function FormBody({
           <div key={field.id} className="ext-field" data-title={field === title || undefined}>
             {field === title && checkbox && checkAction && (
               <button type="button" role="checkbox" className="ext-leading" aria-checked={checkbox.checked}
-                aria-label={checkAction.label} title={checkAction.label}
+                aria-label={checkAction.label} title={actionTitle(checkAction)}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => onAction(checkAction)}>
                 <span aria-hidden="true" data-checked={checkbox.checked || undefined}
@@ -205,7 +206,7 @@ export function FormBody({
               })}
             />
             {field.pickColor && <button type="button" className="icon-button ext-pipette"
-              title={field.pickColor.label} aria-label={field.pickColor.label}
+              title={actionTitle(field.pickColor)} aria-label={field.pickColor.label}
               onMouseDown={event => event.preventDefault()}
               onClick={() => onAction(field.pickColor!)}><Pipette size={16} /></button>}
             {field.generator && field.masked && view.sensitiveSession && <PasswordGenerator options={field.generator} copy={copyTemporary}
@@ -564,6 +565,7 @@ export function FormBody({
         {view.outputs.map(({label, value, action, highlighted}) =>
           <div key={label} data-highlighted={highlighted || undefined}>
             <span>{label}</span><code>{value}</code>
+            {highlighted && action?.keybinding && <kbd>{formatShortcut(action.keybinding)}</kbd>}
             {action && <InlineAction action={action} run={onAction} />}
           </div>
         )}

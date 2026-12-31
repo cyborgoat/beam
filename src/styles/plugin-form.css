@@ -427,6 +427,7 @@
 .ext-outputs > div + div { border-top: 1px solid var(--divider); }
 .ext-outputs span { width: 42px; color: var(--muted); font-size: 12px; font-weight: 550; }
 .ext-outputs [data-highlighted] { background: var(--selected); }
+.ext-outputs kbd { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .ext-outputs [data-highlighted] :is(span, button) { color: var(--accent); }
 .ext-outputs code {
   font: 12.5px ui-monospace, monospace; flex: 1; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere;

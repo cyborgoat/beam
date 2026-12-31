@@ -309,6 +309,7 @@ Import `shortcuts` from `@x21labs/beam-plugin-sdk` and set the action's `keybind
 | SDK default | macOS | Windows |
 | --- | --- | --- |
 | `shortcuts.delete` | ⌘⌫ | Delete |
+| `shortcuts.search`, `filter` | ⌘F, ⌘⇧F | Ctrl+F, Ctrl+Shift+F |
 | `shortcuts.new`, `edit`, `open` | ⌘N, ⌘E, ⌘O | Ctrl+N, Ctrl+E, Ctrl+O |
 | `shortcuts.save`, `submit` | ⌘S, ⌘Enter | Ctrl+S, Ctrl+Enter |
 | `shortcuts.copy`, `duplicate`, `refresh` | ⌘C, ⌘D, ⌘R | Ctrl+C, Ctrl+D, Ctrl+R |
@@ -317,6 +318,8 @@ Import `shortcuts` from `@x21labs/beam-plugin-sdk` and set the action's `keybind
 Give delete actions a confirmation naming the item and check `event.confirmed` before removing it. Only offer a delete shortcut when the target is clear. For forms that save an item, set `keybinding: shortcuts.save` on the action matching `submitActionId`. Editor forms already use Save. Both accept `shortcuts.submit` as well.
 
 With the `enterSubmit` capability, a non-editor form using `layout: "composer"` can set `keybinding: "Enter"` on its submit action. Enter submits from the title or body and Shift+Enter adds a line in the body. Tags, checklist rows and pickers keep their own Enter behavior. The standard Save shortcut still works. Use `confirmLeave` to protect unsaved edits.
+
+In list and grid views, Search focuses the search field and selects its text. Filter opens the main list or calendar filter, falling back to the first filter control in a list. Views without a search field can bind Search to their own action. Embedded Settings lists support Search and declared action shortcuts while focused. Use the same action ID for an inline button and its menu entry. The row takes precedence over view actions, and only the first action claiming a shortcut gets the binding. Row actions wait for current search results. Only the primary Enter gesture is queued.
 
 Keep bindings distinct within a view. For a custom action use a modified key code such as `mod+shift+KeyI`. Beam maps `mod` to Command on macOS and Ctrl on Windows. Only Windows Delete and F2 can run as unmodified plugin shortcuts. Leave ordinary typing, selected text and nonempty filters to native editing. Beam's Actions shortcut, overlay navigation and form submission take precedence. The `shortcut` array displays hints such as Enter and Escape. Only `keybinding` registers an action shortcut. Beam never infers a binding from the action ID.
 
@@ -581,7 +584,7 @@ For static domains, users can save a bearer token in Settings. Set `authenticate
 
 ### List controls and form outputs
 
-- With `listControls`, supply `ListView.controls` in display order. Use `{ kind: "filter", filter }` for a searchable `ListFilter` or `{ kind: "action", action, disabled? }` for a button. Give filters unique IDs and set their values to the selected option. Selections dispatch `filter_change` and buttons dispatch `action`. A list item can expose a `trailingAction` next to its text.
+- With `listControls`, supply `ListView.controls` in display order. Use `{ kind: "filter", filter }` for a searchable `ListFilter` or `{ kind: "action", action, disabled? }` for a button. Give filters unique IDs and set their values to the selected option. Selections dispatch `filter_change` and buttons dispatch `action`. A list item can expose a `trailingAction` next to its text. Set `trailingAction.showOnHover` to reveal that button on hover, selection or focus. It remains visible on devices without hover.
 - With `trackSelection`, set `trackSelection: true` on a list to receive `selection_change` without displaying a split preview.
 - With `formOutputs`, supply `FormView.outputs` as rows with `label`, `value`, optional `highlighted` and optional `action`. Each action renders its icon or label and dispatches the usual action event.
 

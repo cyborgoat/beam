@@ -13,6 +13,7 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
   const [filterQuery, setFilterQuery] = useState("");
   const [filterActiveIndex, setFilterActiveIndex] = useState(0);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
+  const shortcutTrigger = useRef<HTMLButtonElement>(null);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const list = view?.kind === "list" ? view : undefined;
@@ -83,7 +84,7 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
       filterId: activeFilter.id,
       value: option.value,
     });
-    if (activeFilter !== mainFilter) trackListChange(eventId);
+    if (list) trackListChange(eventId);
     if (!option.value.startsWith("toggle:")) {
       setFilterId(undefined);
       setFilterQuery("");
@@ -201,5 +202,6 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
     </div>
   );
   return { mainFilter, activeFilter, filterOpen, filterId, filterQuery, filterInputRef,
+    shortcutTrigger, shortcutFilter: mainFilter ?? filters?.[0],
     setFilterId, toggleFilter, handleFilterKeyDown, popover };
 }

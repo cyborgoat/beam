@@ -591,6 +591,23 @@ test("widget cleanup handles cancellation, deadlines, unreadable replies and fai
   assert.equal(revoke.mock.callCount(), 5);
 });
 
+test("plugin menus share row actions and only advertise the winning shortcuts", async t => {
+  const server = await fixture(t);
+  const { resolveActions, rowActions } = await server.ssrLoadModule("/src/plugins/actions.ts");
+  const edit = { id: "edit", label: "Edit", keybinding: "mod+KeyE" };
+  const row = { id: "a", primaryAction: edit, openAction: edit, actions: [edit],
+    trailingAction: { id: "star", label: "Star", keybinding: "shift+mod+KeyF" } };
+  const view = { kind: "list", actions: [{ ...edit, id: "other" }, { ...edit, label: "View edit" }] };
+  const reserved = ["mod+shift+KeyF"];
+  const { availableActions } = resolveActions(view, row, undefined, reserved);
+  assert.deepEqual(availableActions.map(a => a.action), [
+    edit, { ...row.trailingAction, keybinding: undefined, shortcut: undefined },
+    { ...edit, id: "other", keybinding: undefined, shortcut: undefined },
+  ]);
+  assert.deepEqual(rowActions(row, reserved), availableActions.slice(0, 2).map(a => a.action));
+  assert.equal(row.trailingAction.keybinding, "shift+mod+KeyF");
+});
+
 test("widget actions share a row and remain individually searchable", async t => {
   const server = await fixture(t);
   const { panelRows } = await server.ssrLoadModule("/src/ActionPanel.tsx");

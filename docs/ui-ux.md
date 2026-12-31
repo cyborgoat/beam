@@ -117,7 +117,7 @@ Expandable section headings show a chevron and row count. Show the optional inli
 
 Keep the calendar month at the top of the left column, with **Today** beside the month arrows. The agenda scrolls independently on the right. Allow the calendar itself to scroll when the panel is too short to show six weeks.
 
-Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Enter confirms the selected action and Esc cancels.
+Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. Windows also accepts keypad Del with Num Lock off. A nonempty search field keeps its editing keys. Ignore deletion requests while plugin search results are updating. Selected text takes priority over copying the item. Enter confirms the selected action and Esc cancels.
 
 Launcher rows emphasize matching title characters while preserving the original ranking. Only the selected row displays shortcut hints. Updated items in plugin lists receive a brief highlight while the list keeps its scroll position.
 
@@ -147,6 +147,8 @@ Escape and Back dismiss one layer per press. Close overlays, clear a multi-selec
 | Hide a private command or idle five minutes | Lock after five idle minutes. On hide, discard inputs by default. Resumable private views return to main search and allow explicit reopening within 60 seconds with protected fields concealed. |
 | Esc in a form | Check dirty state even after focus leaves an input. Dim only the rounded launcher during confirmation. |
 | Crash, timeout or render failure | Offer Back to Search, Restart Plugin (original command) and Plugin Settings. Keep the view open for recoverable errors. |
+
+In plugin lists and grids, ⌘F / Ctrl+F selects the search text. ⌘⇧F / Ctrl+Shift+F opens the main filter or the first available list filter. Show the active sort order when space permits. Include platform shortcuts in action tooltips. Row buttons that appear on hover also appear on selection or focus.
 
 The host handles Back, Actions, confirmations and focus restoration. Use themed Base UI controls. Keep Back and search in the header, with filters anchored inside the right edge. Show the command name at bottom left and primary action plus Actions at right. Keep a primary creation shortcut visible alongside the selected row’s Enter action.
 

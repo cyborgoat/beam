@@ -36,7 +36,7 @@ export function Checklist({ value, label, placeholder, onChange }: {
   return <fieldset className="ext-checklist" ref={root}>
     <legend>{label} {rows.length > 0 && <span>{rows.filter(r => r.completed).length}/{rows.length}</span>}</legend>
     {rows.map((row, index) => <div key={row.id}>
-      <input type="checkbox" checked={row.completed} aria-label={t("Complete ") + (row.title || index + 1)}
+      <input type="checkbox" className="ext-color-green" checked={row.completed} aria-label={t("Complete ") + (row.title || index + 1)}
         onChange={e => { row.completed = e.target.checked; commit(rows); }} />
       <input type="text" value={row.title} maxLength={200} placeholder={placeholder}
         aria-label={label + " " + (index + 1)}

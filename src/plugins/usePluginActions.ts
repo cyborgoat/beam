@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
-import type { ActionItem, ListItem, PluginView } from "@beam/plugin-sdk";
+import { shortcuts, type ActionItem, type ListItem, type PluginView } from "@beam/plugin-sdk";
 import { AI_CHAT_ID, openAgentDestination } from "../ai/access";
 import { commands } from "../bindings";
 import { errorMessage } from "../preferences-client";
@@ -17,6 +17,8 @@ type Options = {
   searchInputRef: RefObject<HTMLInputElement | null>;
   batch?: ViewAction[];
   selectedItem?: ListItem;
+  resultsPending: boolean;
+  reserved: readonly string[];
   setError: (message: string) => void;
   clearSelection: () => void;
   trackListChange: (id?: number) => void;
@@ -25,7 +27,7 @@ type Options = {
 };
 
 export function usePluginActions({ view, target, detached, sessionRef, contentRef, searchInputRef,
-  batch, selectedItem, setError, clearSelection, trackListChange, beforeAction, confirm }: Options) {
+  batch, selectedItem, resultsPending, reserved, setError, clearSelection, trackListChange, beforeAction, confirm }: Options) {
   const searchable = view?.kind === "list" || view?.kind === "grid" ? view : undefined;
   const sampler = view?.kind === "form" && !detached
     ? view.fields.flatMap(field => field.kind === "text" && field.pickColor ? [field.pickColor] : [])[0] : undefined;
@@ -79,6 +81,8 @@ export function usePluginActions({ view, target, detached, sessionRef, contentRe
 
   const dispatchAction = useCallback((action: ActionItem, itemId?: string) => {
     if (!view) return;
+    // The visible row still belongs to the old query, even when the input was just cleared.
+    if (resultsPending && (itemId !== undefined || action.style === "destructive" || action.keybinding === shortcuts.delete)) return;
     beforeAction();
     const entry = batch?.find(candidate => candidate.action === action) ?? { action, itemId };
     if (action.confirmation || (view.kind === "form" && view.dirty && view.confirmLeave?.cancelActionId === action.id)) {
@@ -87,8 +91,8 @@ export function usePluginActions({ view, target, detached, sessionRef, contentRe
     }
     runAction(entry);
     searchInputRef.current?.focus({ preventScroll: true });
-  }, [batch, beforeAction, confirm, runAction, view, searchInputRef]);
+  }, [batch, beforeAction, confirm, runAction, view, searchInputRef, resultsPending]);
 
-  const resolved = useMemo(() => resolveActions(view, selectedItem, batch), [view, selectedItem, batch]);
+  const resolved = useMemo(() => resolveActions(view, selectedItem, batch, reserved), [view, selectedItem, batch, reserved]);
   return { sampler, runAction, dispatchAction, ...resolved };
 }

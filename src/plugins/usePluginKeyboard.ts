@@ -3,7 +3,7 @@ import { shortcuts, type ListItem, type PluginView } from "@beam/plugin-sdk";
 import { askShortcut } from "../ai/AskAIButton";
 import { canRunActionShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
-import { boundAction } from "./actions";
+import { boundAction, formShortcut } from "./actions";
 import { moveSelection, ownsEscape } from "./navigation";
 import type { RowModifiers, RowSelection } from "./batchSelection";
 import type { usePluginActions } from "./usePluginActions";
@@ -73,25 +73,26 @@ export function usePluginKeyboard({ enabled, view, overlay, hasEditor, filter, a
 
     if (!view || overlay) return;
 
-    if (view.kind === "form") {
-      const submit = matchesShortcut(event, shortcuts.submit);
-      const primary = activePrimaryAction?.action.keybinding;
-      // Keep Enter local to pickers, tags, checklist rows and focused buttons.
-      if (primary === "Enter" && matchesShortcut(event, primary) &&
-          !(event.target instanceof Element && event.target.matches(
-            ".ext-view, .ext-form, .ext-form [data-title] input, .ext-form [data-body] textarea",
-          ))) return;
-      if (submit || matchesShortcut(event, primary) || (primary === "Enter" && matchesShortcut(event, shortcuts.save))) {
-        event.preventDefault();
-        const action = submit && footerAction?.keybinding === shortcuts.submit
-          ? footerAction : activePrimaryAction?.action;
-        if (!event.repeat && action) dispatchAction(action);
-        return;
-      }
+    const formAction = view.kind === "form" && formShortcut(event, activePrimaryAction?.action, footerAction);
+    if (formAction) {
+      event.preventDefault();
+      if (!event.repeat) dispatchAction(formAction);
+      return;
     }
 
     const element = event.target instanceof HTMLElement ? event.target : null;
     const editing = element !== searchInputRef.current && element?.closest("input, textarea, select, [contenteditable]");
+    const search = searchInputRef.current;
+    if (!editing && search && matchesShortcut(event, shortcuts.search)) {
+      event.preventDefault();
+      if (!event.repeat) { search.focus(); search.select(); }
+      return;
+    }
+    if (!editing && filter.shortcutTrigger.current && matchesShortcut(event, shortcuts.filter)) {
+      event.preventDefault();
+      if (!event.repeat) filter.shortcutTrigger.current.click();
+      return;
+    }
     if (canBatch && flatListItems.length > 1 && !editing && pendingSearch === undefined &&
         !(element === searchInputRef.current && searchValue) && matchesShortcut(event, "mod+KeyA")) {
       event.preventDefault();

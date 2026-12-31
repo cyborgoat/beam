@@ -10,6 +10,8 @@ export const shortcuts = {
   copy: "mod+KeyC",
   duplicate: "mod+KeyD",
   refresh: "mod+KeyR",
+  search: "mod+KeyF",
+  filter: "mod+shift+KeyF",
   delete: mac ? "mod+Backspace" : "Delete",
   // Return is already the primary action in Beam lists.
   rename: mac ? undefined : "F2",

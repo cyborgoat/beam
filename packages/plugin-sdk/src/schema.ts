@@ -244,7 +244,8 @@ export interface ListItem {
   leading?: ListLeading;
   accessories?: ListAccessory[];
   openAction?: ActionItem;
-  trailingAction?: ActionItem;
+  /** Optionally reveal the trailing button on hover, selection or focus. */
+  trailingAction?: ActionItem & { showOnHover?: boolean };
   primaryAction?: ActionItem;
   actions?: ActionItem[];
 }

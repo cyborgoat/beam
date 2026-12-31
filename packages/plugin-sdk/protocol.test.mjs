@@ -54,6 +54,15 @@ test("review metadata and its plain-text fallback show only changed fields", () 
 
 const render = view => validMessage({ type: "render", view });
 
+test("trailing buttons can opt into hover visibility", () => {
+  const list = showOnHover => ({ kind: "list", title: "Items", sections: [{ id: "items", title: "Group", items: [
+    { id: "a", title: "A", trailingAction: { id: "star", label: "Star", showOnHover } },
+  ] }] });
+  assert.ok(render(list(true)));
+  assert.ok(render(list(false)));
+  assert.ok(!render(list("true")));
+});
+
 test("leave confirmation requires an ordinary editable form and a distinct cancel action", () => {
   const form = { kind: "form", title: "Edit", fields: [], dirty: true, submitLabel: "Save",
     submitActionId: "save", actions: [{ id: "back", label: "Cancel" }], confirmLeave: {} };

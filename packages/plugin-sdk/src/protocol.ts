@@ -136,7 +136,7 @@ function validItem(v: unknown): boolean {
     text(v.title) &&
     strings(v, "subtitle", "meta", "batchNote") &&
     actions(v) &&
-    optional(v.trailingAction, validAction) &&
+    optional(v.trailingAction, a => object(a) && validAction(a) && optional(a.showOnHover, b => typeof b === "boolean")) &&
     optional(v.leading, (l) => object(l) && strings(l, "actionId", "icon", "label")) &&
     optional(v.accessories, (items) =>
       array(items, (a) => object(a) && strings(a, "text", "icon", "tooltip")),

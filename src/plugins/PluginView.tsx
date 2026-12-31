@@ -25,9 +25,9 @@ import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
 import { errorMessage } from "../preferences-client";
-import { actionKeys, formatShortcut } from "../shortcuts";
+import { actionKeys, actionTitle, formatShortcut } from "../shortcuts";
 import { Button, ConfirmDialog, Select } from "../ui/controls";
-import { hasSelectableRows, primaryAction, toPanelEntry, type ViewAction } from "./actions";
+import { hasSelectableRows, primaryAction, rowActions, toPanelEntry, type ViewAction } from "./actions";
 import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
 import { beamChatActions, BeamChatButtons, History, useHistorySidebar, type ChatMenu } from "./views/ChatSessions";
@@ -328,8 +328,15 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     ? view.batchActions : undefined;
   const selectedIds = batchActions?.length && pendingSearch === undefined ? multi?.ids : undefined;
   const reviewIds = useMemo(() => pendingConfirmation?.itemIds && new Set(pendingConfirmation.itemIds), [pendingConfirmation]);
+  const reserved = useMemo(() => [
+    launcherShortcuts.actions,
+    ...(searchable ? [shortcuts.search] : []),
+    ...(filter.shortcutFilter ? [shortcuts.filter] : []),
+    ...(canAsk ? [askShortcut] : []),
+    ...(detachable ? ["mod+shift+Enter"] : []),
+  ], [launcherShortcuts.actions, searchable, filter.shortcutFilter, canAsk, detachable]);
   const batch = useMemo(() => selectedIds && batchActions
-    ? resolveBatchActions(batchActions, flatListItems, selectedIds) : undefined, [batchActions, flatListItems, selectedIds]);
+    ? resolveBatchActions(batchActions, flatListItems, selectedIds, reserved) : undefined, [batchActions, flatListItems, selectedIds, reserved]);
   const previewId = view?.kind === "list" && view.split ? selectedItem?.id : undefined;
   const trackSelection = list ? list.trackSelection : view && hasSelectableRows(view);
   const trackedId = trackSelection ? selectedItem?.id : previewId;
@@ -433,7 +440,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   }, [generation, editor, leave.dirty, leave.setPending, sessionRef]);
   const actions = usePluginActions({
     view, target, detached: !!tab || !!target.privateWindow, sessionRef, contentRef, searchInputRef, batch, selectedItem, setError,
-    clearSelection, trackListChange, beforeAction, confirm: confirmAction,
+    reserved, resultsPending: pendingSearch !== undefined, clearSelection, trackListChange, beforeAction, confirm: confirmAction,
   });
   const { activePrimaryAction, availableActions, footerAction, iconAction, dispatchAction, runAction } = actions;
   const runListAction: Run = (action, itemId) => {
@@ -581,6 +588,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     if (searchable) trackListChange(id);
   }
   const tools = controls.length > 0 && <ViewTools controls={controls} run={dispatchAction}
+    shortcutFilter={filter.shortcutFilter} shortcutTrigger={filter.shortcutTrigger}
     activeFilter={activeFilter} toggleFilter={toggleFilter} onChange={changeControl} />;
   const back = (
     <button
@@ -655,6 +663,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
               autoComplete="off"
               spellCheck={false}
               placeholder={view.searchPlaceholder ?? t("Filter…")}
+              title={actionTitle({ label: view.searchPlaceholder ?? t("Filter items"), keybinding: shortcuts.search })}
               aria-label={view.searchPlaceholder ?? t("Filter items")}
               value={searchValue}
               onBlur={() => pendingOpen.cancel()}
@@ -691,7 +700,8 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             type="button"
             className={"ext-filter-trigger" + (activeFilter === mainFilter ? " is-open" : "")}
             aria-haspopup="menu"
-            title={mainFilter.label}
+            ref={filter.shortcutTrigger}
+            title={actionTitle({ label: mainFilter.label, keybinding: shortcuts.filter })}
             aria-expanded={activeFilter === mainFilter}
             onClick={event => toggleFilter(mainFilter.id, event.currentTarget)}
           >
@@ -728,7 +738,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
           <div className="markdown-tools" ref={setMarkdownTools} />}
         {documentToolbar?.map(action => {
           const Icon = action.icon && resolveIconGlyph(action.icon);
-          return <button key={action.id} type="button" className="toolbar-button ext-document-action"
+          return <button key={action.id} type="button" className="toolbar-button ext-document-action" title={actionTitle(action)}
             onClick={() => dispatchAction(action)}>
             {Icon && <Icon size={15} aria-hidden="true" />}
             {action.label}
@@ -745,11 +755,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
           if (!row) return [];
           if (selectedIds?.has(id) && batch) return batch.map(({ action }) =>
             toPanelEntry(action, () => dispatchAction(action)));
-          const unique = new Map<string, NonNullable<ListItem["primaryAction"]>>();
-          for (const action of [row.primaryAction, ...(row.actions ?? []), row.openAction, row.trailingAction]) {
-            if (action && !unique.has(action.id)) unique.set(action.id, action);
-          }
-          return [...unique.values()].sort((a, b) => (a.group ?? 0) - (b.group ?? 0))
+          return rowActions(row, reserved).sort((a, b) => (a.group ?? 0) - (b.group ?? 0))
             .map(action => toPanelEntry(action, () => dispatchAction(action, id)));
         }}>
       <section className={"launcher-body ext-body" + (actionsOpen ? " has-actions" : "")}>

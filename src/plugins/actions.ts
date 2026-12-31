@@ -1,8 +1,9 @@
 import { shortcuts, type ActionItem, type ListItem, type PluginView } from "@beam/plugin-sdk";
 import { ArrowUpRight } from "lucide-react";
 import type { ActionPanelEntry } from "../ActionPanel";
-import { resolveIconGlyph } from "../PluginIcon";
-import { matchesShortcut } from "../shortcuts";
+import { resolveIconGlyph } from "../pluginGlyphs";
+import type { LauncherKey } from "../useLauncherFocus";
+import { matchesShortcut, shortcutId } from "../shortcuts";
 
 export interface ViewAction {
   action: ActionItem;
@@ -14,7 +15,30 @@ export function hasSelectableRows(view: PluginView) {
   return view.kind === "list" || view.kind === "grid" || view.kind === "table" || view.kind === "calendar";
 }
 
-export function resolveActions(view: PluginView | null, item?: ListItem, batch?: ViewAction[]): {
+// Preserve menu access to colliding actions, but show and dispatch a shortcut only once.
+function uniqueActions(actions: (ActionItem | undefined)[], reserved: readonly string[]) {
+  const ids = new Set<string>();
+  const keys = new Set(reserved.map(shortcutId));
+  const result: ActionItem[] = [];
+  for (const action of actions) {
+    if (!action || ids.has(action.id)) continue;
+    ids.add(action.id);
+    const key = action.keybinding && shortcutId(action.keybinding);
+    result.push(key && keys.has(key) ? { ...action, keybinding: undefined, shortcut: undefined } : action);
+    if (key) keys.add(key);
+  }
+  return result;
+}
+
+function rowCandidates(item: ListItem) {
+  return [item.primaryAction, ...(item.actions ?? []), item.openAction, item.trailingAction];
+}
+
+export function rowActions(item: ListItem, reserved: readonly string[] = []) {
+  return uniqueActions(rowCandidates(item), reserved);
+}
+
+export function resolveActions(view: PluginView | null, item?: ListItem, batch?: ViewAction[], reserved: readonly string[] = []): {
   activePrimaryAction?: ViewAction;
   availableActions: ViewAction[];
   footerAction?: ActionItem;
@@ -24,20 +48,15 @@ export function resolveActions(view: PluginView | null, item?: ListItem, batch?:
   if (!view) return { availableActions: [] };
   const row = hasSelectableRows(view) ? item : undefined;
   const activePrimaryAction = primaryAction(view, row);
-  const byId = new Map<string, ViewAction>();
-  // Local actions take precedence when a view and a row declare the same ID.
-  for (const action of [...(row?.actions ?? []), ...(view.actions ?? [])]) {
-    if (view.kind === "form" && action.id === view.submitActionId) continue;
-    if (!byId.has(action.id)) byId.set(action.id, { action, itemId: row?.id });
+  // Row actions win over view actions. The resolved form submit owns its label and binding.
+  const candidates = [...(row ? rowCandidates(row) : []), ...(view.actions ?? [])];
+  if (activePrimaryAction && (view.kind === "form" || !candidates.some(a => a?.id === activePrimaryAction.action.id))) {
+    candidates.unshift(activePrimaryAction.action);
   }
-  const availableActions = [...byId.values()];
-  if (activePrimaryAction && !byId.has(activePrimaryAction.action.id)) {
-    availableActions.unshift(activePrimaryAction);
-    byId.set(activePrimaryAction.action.id, activePrimaryAction);
-  }
+  const availableActions = uniqueActions(candidates, reserved).map(action => ({ action, itemId: row?.id }));
   availableActions.sort((left, right) => (left.action.group ?? 0) - (right.action.group ?? 0));
   const [footerAction, iconAction] = view.kind === "form"
-    ? view.footerActionIds?.map(id => id ? byId.get(id)?.action : undefined) ?? [] : [];
+    ? view.footerActionIds?.map(id => availableActions.find(entry => entry.action.id === id)?.action) ?? [] : [];
   return { activePrimaryAction, availableActions, footerAction, iconAction };
 }
 
@@ -53,6 +72,18 @@ export function primaryAction(view: PluginView, item?: ListItem): ViewAction | u
     (view.kind === "detail" ? view.actions?.[0] : undefined);
   if (action) return { action, itemId: row?.id };
   return undefined;
+}
+
+export function formShortcut(event: LauncherKey, primary?: ActionItem, footer?: ActionItem) {
+  if (matchesShortcut(event, shortcuts.submit)) return footer?.keybinding === shortcuts.submit ? footer : primary;
+  if (primary?.keybinding === "Enter") {
+    if (matchesShortcut(event, shortcuts.save)) return primary;
+    // Pickers, tags, checklist rows and focused buttons own Enter.
+    if (!(event.target instanceof Element && event.target.matches(
+      ".ext-view, .ext-form, .ext-form [data-title] input, .ext-form [data-body] textarea",
+    ))) return;
+  }
+  if (matchesShortcut(event, primary?.keybinding)) return primary;
 }
 
 export function boundAction(event: Parameters<typeof matchesShortcut>[0], actions: ViewAction[]) {
