@@ -12,6 +12,7 @@ import type { PluginSession, TabMount } from "./runtime";
 export interface EditorPosition {
   field: number;
   source?: boolean;
+  richOffset?: number;
   start: number | null;
   end: number | null;
   scroll: number;
@@ -53,15 +54,34 @@ const fields = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(".ext-form input, .ext-form textarea"));
 
 export function capturePosition(root: HTMLElement, field: Element | null): EditorPosition | undefined {
+  if (field?.matches(".markdown-editable[contenteditable=true]")) {
+    const selection = document.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(field);
+    if (selection?.anchorNode && field.contains(selection.anchorNode))
+      range.setEnd(selection.anchorNode, selection.anchorOffset);
+    return { field: -1, richOffset: range.toString().length, start: null, end: null,
+      scroll: field.closest(".markdown-rich")?.scrollTop ?? 0, panel: root.querySelector(".ext-scroll")?.scrollTop ?? 0 };
+  }
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
   const index = fields(root).indexOf(field);
   if (index < 0) return;
-  return { field: index, source: field.matches("[data-markdown][data-source] > .ext-textarea") || undefined,
+  return { field: index, source: !!root.querySelector("[data-markdown][data-source]") || undefined,
     start: field.selectionStart, end: field.selectionEnd, scroll: field.scrollTop,
     panel: root.querySelector(".ext-scroll")?.scrollTop ?? 0 };
 }
 
 export function restorePosition(root: HTMLElement, position: EditorPosition) {
+  if (position.richOffset !== undefined) {
+    const rich = root.querySelector<HTMLElement>(".markdown-rich:not([hidden])");
+    if (!rich) return;
+    rich.dataset.restoreOffset = String(position.richOffset);
+    rich.focus({ preventScroll: true });
+    rich.scrollTop = position.scroll;
+    const panel = root.querySelector(".ext-scroll");
+    if (panel) panel.scrollTop = position.panel;
+    return;
+  }
   const field = fields(root)[position.field];
   if (!field || field.closest("[hidden],[inert]")) {
     root.querySelector<HTMLElement>(".markdown-rich:not([hidden])")?.focus({ preventScroll: true });

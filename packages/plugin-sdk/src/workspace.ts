@@ -1,5 +1,12 @@
 import type { StorageApi } from "./runtime.js";
 
+export interface WorkspaceChoice {
+  id: string;
+  name: string;
+  active: boolean;
+  available: boolean;
+}
+
 export interface WorkspaceItem {
   id: string;
   path: string;
@@ -75,6 +82,7 @@ export function workspaceApi(
   choose: () => Promise<boolean>,
   send: (request: string, dialog?: boolean) => Promise<string>,
   storage: StorageApi,
+  manage: (action: string) => Promise<string | null> = async () => { throw Error("Workspace switching unavailable."); },
 ) {
   async function request<T>(data: { kind: string; [key: string]: unknown }): Promise<T> {
     return JSON.parse(await send(JSON.stringify(data), data.kind === "rename_folder" || data.kind === "trash_folder"));
@@ -93,6 +101,13 @@ export function workspaceApi(
     request<string>({ kind: "write_bytes", id, revision, content: encode(data) });
   return {
     choose,
+    async choices(): Promise<WorkspaceChoice[]> {
+      return JSON.parse(await manage("choices") ?? "[]");
+    },
+    async activate(id: string) { await manage("activate:" + id); },
+    async hasLocation() { return (await manage("configured")) === "true"; },
+    async create(name: string) { await manage("create:" + name); },
+    async revealRoot(id: string) { await manage("reveal:" + id); },
     search,
     list: () => search(),
     async status() {

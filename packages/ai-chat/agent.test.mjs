@@ -413,3 +413,22 @@ test("mixed scope batches do nothing and Just answer removes every action", asyn
   assert.equal(requests.at(-1).tools, undefined);
   assert.equal(textOf(chat.messages[1]), "From this chat.");
 });
+
+test("folder references carry recursive scope and a turn-local ID", async () => {
+  const requests = [];
+  const chat = new Conversation(liveTransport(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    return reply({ content: "OK" });
+  }, cfg, () => ({
+    list: async () => [{ function: { name: "board__search" } }],
+    close() {},
+  })), () => {});
+  const text = "@📁 Team/Ideas";
+  const item = { id: "private-key", title: "Team/Ideas", kind: "folder" };
+  await chat.send(text, { mentions: [{ start: 0, end: text.length, pluginId: "board", item }] });
+  assert.equal(chat.error, undefined);
+  const hint = requests[0].messages.at(-1).content;
+  assert.match(hint, /folder and descendants/);
+  assert.match(hint, /"kind":"folder","id":"beam_ref_1"/);
+  assert.doesNotMatch(JSON.stringify(requests), /private-key/);
+});

@@ -1,5 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { ChevronRight, PanelLeft } from "lucide-react";
+import { ChevronDown, ChevronRight, PanelLeft } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState, useMemo, type ReactNode } from "react";
 import type { Sidebar, SidebarAction, SidebarItem, SidebarEvent } from "@beam/plugin-sdk";
 import type { DraftRow } from "./editorTabs";
@@ -354,6 +354,7 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
     <ContextMenu.Item onClick={() => void files.copyPath(relativePath.replaceAll("\\", "/"))}>
       {t("Copy Relative Path")}
     </ContextMenu.Item>;
+  const titleAction = model.actions?.find(a => a.id === model.titleActionId);
   const actions = attachment ? [] : menu?.actions ?? model.actions ?? [];
   const mutations = actions.some(a => a.rename) ? actions.filter(a => a.rename || a.style === "destructive") : [];
   const moves = model.workspaceFiles ? actions.filter(a => a.chooseTarget) : [];
@@ -445,8 +446,10 @@ function SidebarView({ storageKey: key, model, bundle, visible, disabled, dirty,
             }}
           >
             <header>
-              <strong>{model.title}</strong>
-              {model.actions?.map((action) => {
+              {titleAction ? <button className="sidebar-title" onClick={() => run(titleAction)} title={titleAction.label}>
+                <strong>{model.title}</strong><ChevronDown size={14}/>
+              </button> : <strong>{model.title}</strong>}
+              {model.actions?.filter(a => a !== titleAction).map((action) => {
                 const Icon = resolveIconGlyph(action.icon ?? "plus");
                 return (
                   <button

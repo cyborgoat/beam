@@ -12,6 +12,8 @@ pub struct WorkspaceLocation {
 pub struct WorkspaceAttachment {
     pub(super) name: String,
     pub(super) revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) modified: Option<u32>,
 }
 
 pub(super) fn host_workspace<T>(
@@ -165,6 +167,7 @@ pub async fn reveal_workspace_attachment(
     session: u32,
     location: WorkspaceLocation,
     name: String,
+    open: bool,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (root, dir) = directory(&window, &plugin_id, session, &location, Access::Read)?;
@@ -175,6 +178,33 @@ pub async fn reveal_workspace_attachment(
         check(&root, &path)?;
         if !path.is_file() {
             return Err("Not a file.".to_owned());
+        }
+        if open
+            && path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                matches!(
+                    e.to_ascii_lowercase().as_str(),
+                    "mp3"
+                        | "wav"
+                        | "m4a"
+                        | "flac"
+                        | "ogg"
+                        | "aac"
+                        | "opus"
+                        | "mp4"
+                        | "mov"
+                        | "webm"
+                        | "mkv"
+                        | "avi"
+                        | "m4v"
+                        | "pdf"
+                )
+            })
+        {
+            return window
+                .app_handle()
+                .opener()
+                .open_path(path.to_str().ok_or("Invalid path")?, None::<&str>)
+                .map_err(err);
         }
         window
             .app_handle()
@@ -351,6 +381,8 @@ mod tests {
         let mut files = Workspace::new(
             root.clone(),
             WorkspaceSpec {
+                multiple: false,
+                location_label: None,
                 extensions: vec!["md".into()],
             },
         );
@@ -394,6 +426,8 @@ mod tests {
         let mut files = Workspace::new(
             root.clone(),
             WorkspaceSpec {
+                multiple: false,
+                location_label: None,
                 extensions: vec!["md".into()],
             },
         );
@@ -423,6 +457,7 @@ mod tests {
         let doc = WorkspaceAttachment {
             name: "NOTICE.md".into(),
             revision: entry.revision.clone(),
+            modified: None,
         };
         assert!(files
             .rename_tree_file(&location, &doc, Some(id), "used.PNG")
@@ -454,6 +489,8 @@ mod tests {
         let mut files = Workspace::new(
             root.clone(),
             WorkspaceSpec {
+                multiple: false,
+                location_label: None,
                 extensions: vec!["md".into()],
             },
         );
@@ -483,6 +520,7 @@ mod tests {
             let forged = WorkspaceAttachment {
                 name: name.into(),
                 revision: file.revision.clone(),
+                modified: file.modified,
             };
             assert!(files.move_attachment(&location, &forged, "Team").is_err());
             assert!(files.trash_attachment(&location, &forged).is_err());
@@ -523,6 +561,8 @@ mod tests {
         let mut files = Workspace::new(
             root.clone(),
             WorkspaceSpec {
+                multiple: false,
+                location_label: None,
                 extensions: vec!["md".into()],
             },
         );

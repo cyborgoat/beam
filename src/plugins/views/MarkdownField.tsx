@@ -7,8 +7,9 @@ import { label, t } from "../../i18n";
 import { imageBase64, pastedImages } from "../../imageFiles";
 import { errorMessage } from "../../preferences-client";
 import { ignoreKey } from "../../useLauncherFocus";
-import { editBody, indentBody } from "../markdownIndent";
+import { editBody, indentBody, listEdit } from "../markdownIndent";
 import { DocumentImages } from "../components/MarkdownImage";
+import { useMarkdownMenu } from "./MarkdownMenu";
 import type { RichEditorHandle } from "./RichMarkdown";
 
 const RichMarkdown = lazy(() => import("./RichMarkdown"));
@@ -115,6 +116,7 @@ export function MarkdownField({ field, view, value, error, host, onChange }: {
     else editBody(area, { from, to, text, start: from + text.length, end: from + text.length });
   }
 
+  const menu = useMarkdownMenu(input, rich, source, scope, () => void insert(), !!insertable, host?.notify);
   const sourceLabel = source ? t("Rich text") : t("Source");
   const tools = host?.tools;
   return <DocumentImages.Provider value={scope}>
@@ -136,7 +138,8 @@ export function MarkdownField({ field, view, value, error, host, onChange }: {
         {source ? <TextCursorInput size={15}/> : <FileCode2 size={15}/>}<span>{sourceLabel}</span>
       </button>
     </>, tools)}
-    <div className="ext-field" data-body data-markdown data-source={source || undefined}
+    {menu.popup}
+    <div {...menu.handlers} className="ext-field" data-body data-markdown data-source={source || undefined}
       onPasteCapture={event => {
         if (!insertable || (event.target instanceof HTMLTextAreaElement && event.target !== input.current)) return;
         const files = pastedImages(event.clipboardData);
@@ -149,10 +152,15 @@ export function MarkdownField({ field, view, value, error, host, onChange }: {
         autoComplete={view.sensitiveSession ? "off" : undefined} spellCheck={view.sensitiveSession ? false : undefined}
         maxLength={field.maxLength} placeholder={field.placeholder} value={value} inert={!source}
         onKeyDown={event => {
-          if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || ignoreKey(event)) return;
+          if (!["Enter", "Tab"].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || ignoreKey(event)) return;
+          const area = event.currentTarget;
+          const edit = area.selectionStart === area.selectionEnd &&
+            listEdit(area.value, area.selectionStart, event.key, event.shiftKey);
+          if (!edit && event.key !== "Tab") return;
           event.preventDefault();
           event.stopPropagation();
-          indentBody(event.currentTarget, event.shiftKey);
+          if (edit) editBody(area, edit);
+          else indentBody(area, event.shiftKey);
         }}
         onChange={event => { setKeepEditor(false); onChange(event.target.value); }} />
       {(!source || keepEditor) && <div className="markdown-rich" hidden={source}

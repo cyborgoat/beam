@@ -16,7 +16,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewProfile } from "./plugins/NewProfile";
 import { ConnectionProfiles } from "./plugins/ConnectionProfiles";
 import { BaseUrl, Setting } from "./plugins/PreferenceFields";
-import { permissionName, PluginAccess, Permissions } from "./plugins/PluginAccess";
+import { permissionName, NetworkAccess, Permissions, WorkspaceAccess } from "./plugins/PluginAccess";
 import { ArrowUpRight, ChevronLeft, Search, Settings2, CloudDownload, PackagePlus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import {
   commands,
@@ -553,6 +553,8 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
         </div></div>
         <p className="plugin-section-hint">{t("Allow")} {name} {t("to read everything you type in the launcher’s main search box, including private text. You can turn this off at any time.")}</p>
       </section>}
+      {module.permissions.includes("workspace:read") &&
+        <WorkspaceAccess key={id + ":" + module.plugin_revision} module={module}/>}
       {module.enabled && module.settings_view && <SettingsView exit={back} backRef={embeddedBack} key={resetVersion} module={module} notify={notify}/>}
       {profileField && profile && !firstProfile && <ConnectionProfiles id={id} state={state} label={profileField.group} profile={profile} notify={notify}
         activeAction={id === AI_CHAT_ID && module.enabled && profileId &&
@@ -577,10 +579,10 @@ function PluginDetails({ state, fallback, module, entry, configure, back, retain
               })}
             </div>
           </section>
-          {group === keyGroup && <PluginAccess module={module} notify={notify} onKeyChange={() => setKeyRevision(value => value + 1)}/>}
+          {group === keyGroup && <NetworkAccess module={module} notify={notify} onKeyChange={() => setKeyRevision(value => value + 1)}/>}
         </Fragment>
       ))}
-      {keyGroup === undefined && <PluginAccess module={module} notify={notify}/>}
+      {keyGroup === undefined && <NetworkAccess module={module} notify={notify}/>}
       </>}
       {id === AI_CHAT_ID && <AgentSettings />}
       {module.settings_action && <section className="plugin-section">

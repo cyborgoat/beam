@@ -35,6 +35,7 @@ fn markdown(path: &Path) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case("md") || s.eq_ignore_ascii_case("markdown"))
 }
 pub fn refresh_grants(app: &AppHandle, plugin_id: &str) {
+    app.state::<Workspaces>().1.lock().unwrap().remove(plugin_id);
     app.state::<Workspaces>()
         .0
         .lock()
@@ -48,7 +49,10 @@ fn notify_views(app: &AppHandle, plugin_id: &str) {
     widgets::changed(app, plugin_id, WIDGET_INDEX);
 }
 #[derive(Default)]
-pub struct Workspaces(Mutex<HashMap<String, Workspace>>);
+pub struct Workspaces(
+    Mutex<HashMap<String, Workspace>>,
+    Mutex<HashMap<String, notify::RecommendedWatcher>>,
+);
 struct Workspace {
     scope: WorkspaceSpec,
     root: PathBuf,

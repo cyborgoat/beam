@@ -16,6 +16,7 @@ export const rpcContract = {
   "calendar.read": method<string>()({ fileId: "string" }, "calendar:read"),
   "workspace.request": method<string>()({ request: "string" }, "workspace:read"),
   "workspace.folder": method<string>()({ request: "string" }, "workspace:write"),
+  "workspace.manage": method<string | null>()({ action: "string" }, "workspace:read"),
   "workspace.choose": method<boolean>()({}, "workspace:read"),
   "search.items": method<import("./search.js").SearchItem[]>()({ change: "string" }, "storage"),
   "storage.get": method<string | null>()({ key: "string" }, "storage"),
@@ -39,7 +40,7 @@ export const rpcContract = {
 export type RpcMethod = keyof typeof rpcContract;
 export function rpcTimeoutMs(method?: RpcMethod): number {
   if (method === "http.request") return 100_000;
-  return method === "files.pick" || method === "workspace.choose" || method === "workspace.folder" ? 300_000 : 30_000;
+  return method === "files.pick" || method === "workspace.choose" || method === "workspace.manage" || method === "workspace.folder" ? 300_000 : 30_000;
 }
 
 type Contract = typeof rpcContract;
@@ -126,7 +127,7 @@ function validFilter(f: unknown): boolean {
 }
 
 function savedItem(v: unknown) {
-  return object(v) && text(v.id) && text(v.title);
+  return object(v) && text(v.id) && text(v.title) && optional(v.kind, kind => kind === "folder");
 }
 
 function validItem(v: unknown): boolean {
@@ -182,7 +183,8 @@ function sidebar(v: unknown): boolean {
   return object(v) && label(v.id) && label(v.title) && optional(v.selected,label) && optional(v.rootLabel,label) && optional(v.search,text) &&
     optional(v.remappedIds, r => object(r) && !Array.isArray(r) && Object.keys(r).length <= 20000 &&
       Object.entries(r).every(([key,value]) => label(key) && (value === null || label(value)))) &&
-    optional(v.actions,actions) && Array.isArray(v.sections) && v.sections.length<=128 && new Set(v.sections.map(s=>s?.id)).size===v.sections.length && v.sections.every(s =>
+    optional(v.actions,actions) && optional(v.titleActionId, id => label(id) && Array.isArray(v.actions) && v.actions.some(a => a.id === id)) &&
+    Array.isArray(v.sections) && v.sections.length<=128 && new Set(v.sections.map(s=>s?.id)).size===v.sections.length && v.sections.every(s =>
       object(s) && label(s.id) && optional(s.title,label) && (s.kind==="tree" || s.kind==="list") &&
       array(s.items,i=>item(i,s.kind==="tree"?1:0))) &&
     optional(v.workspaceFiles, f => object(f) && label(f.workspace) && label(f.sectionId) &&
@@ -215,6 +217,9 @@ function field(v: unknown): boolean {
       if (v.generator !== undefined && (v.masked !== true || (typeof v.generator !== "boolean" && !generator(v.generator)))) return false;
       if (v.pickColor !== undefined && (v.kind !== "text" || v.masked || !object(v.pickColor) ||
           !validAction(v.pickColor) || !strings(v.pickColor, "launchCommand"))) return false;
+      if (v.insertText !== undefined && (v.kind !== "text" || v.masked || !object(v.insertText) ||
+          !text(v.insertText.label) || !text(v.insertText.value) || !v.insertText.label || !v.insertText.value ||
+          /[\r\n]/.test(String(v.insertText.value)))) return false;
       if (v.masked !== undefined && (v.kind !== "text" || typeof v.masked !== "boolean" ||
           (v.masked && v.suggestions !== undefined))) return false;
       return text(v.value) && strings(v, "placeholder") &&
@@ -344,6 +349,7 @@ function view(v: unknown): boolean {
         (v.kind === "form" && v.editor === true))) &&
       optional(t.panel, flag => typeof flag === "boolean" && (!flag || (v.kind === "chat" && !!t.documentId))) &&
       optional(t.workspace, key => !t.panel && typeof key === "string" && !!key && key.length <= 256) &&
+      optional(t.resumeArgument, arg => !!t.workspace && !t.panel && text(arg) && arg.length <= 512) &&
       optional(t.newTabArgument, arg => !t.panel && text(arg)) &&
       optional(t.sidebarDraft, d => !t.panel && !t.documentId && !!t.workspace && object(d) &&
         text(d.sectionId) && !!d.sectionId && text(d.folder) && strings(d, "parentId", "filename", "untitledSuffix")) &&
@@ -411,6 +417,7 @@ function view(v: unknown): boolean {
           optional(r.trend, t => Array.isArray(t) && t.length <= 256 && t.every(Number.isFinite)));
     case "list":
       return (
+        optional(v.settingsRowMenu, b => typeof b === "boolean") &&
         optional(v.batchActions, batchActions) &&
         optional(v.headerActions, a => array(a, validAction)) &&
         optional(v.trackSelection, b => typeof b === "boolean") &&

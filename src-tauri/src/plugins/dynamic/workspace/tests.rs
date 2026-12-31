@@ -4,6 +4,8 @@ fn markdown_workspace(root: PathBuf) -> Workspace {
     Workspace::new(
         root,
         WorkspaceSpec {
+            multiple: false,
+            location_label: None,
             extensions: vec!["md".into(), "markdown".into()],
         },
     )
@@ -16,6 +18,8 @@ fn scoped_binary_io_and_collision_protection() {
     let mut files = Workspace::new(
         root.clone(),
         WorkspaceSpec {
+            multiple: false,
+            location_label: None,
             extensions: vec!["bin".into()],
         },
     );
@@ -87,6 +91,8 @@ fn reviewed_folders_cover_the_entire_subtree() {
     let files = Workspace::new(
         root,
         WorkspaceSpec {
+            multiple: false,
+            location_label: None,
             extensions: vec!["md".into()],
         },
     );
@@ -275,6 +281,8 @@ fn organization_does_not_require_decoding_the_file() {
     let mut files = Workspace::new(
         root.clone(),
         WorkspaceSpec {
+            multiple: false,
+            location_label: None,
             extensions: vec!["*".into()],
         },
     );
@@ -537,4 +545,66 @@ fn file_flags_follow_moves_and_trash_within_one_plugin() {
         ]
     );
     assert_eq!(db.plugin_kv_list("other").unwrap().len(), 5);
+}
+
+#[test]
+fn locations_discover_only_real_direct_children_and_keep_the_active_child() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::write(root.join("loose.md"), "outside").unwrap();
+    fs::create_dir(root.join(".private")).unwrap();
+    assert!(grants::children(&root).unwrap().is_empty());
+    let first = root.join("A");
+    fs::create_dir_all(first.join("Group")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&first, root.join("Alias")).unwrap();
+    let paths = grants::children(&root).unwrap();
+    assert_eq!(paths, [first.to_str().unwrap()]);
+    assert_eq!(
+        grants::initial_child(&paths, None).as_deref(),
+        first.to_str()
+    );
+    fs::create_dir(root.join("B")).unwrap();
+    let paths = grants::children(&root).unwrap();
+    assert_eq!(paths.len(), 2);
+    assert_eq!(grants::initial_child(&paths, None), None);
+    assert_eq!(
+        grants::initial_child(&paths, first.to_str()).as_deref(),
+        first.to_str()
+    );
+    assert_eq!(grants::initial_child(&paths, root.to_str()), None);
+}
+
+#[test]
+fn empty_location_does_not_grant_access_to_the_parent_and_can_be_revoked() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut db = crate::db::Database::open(&temp.path().join("state.db")).unwrap();
+    let tx = db.0.transaction().unwrap();
+    retention::save(&tx, "fixture", 1, Some("parent"), None).unwrap();
+    let count = |table: &str| {
+        tx.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
+            r.get::<_, u32>(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(count("workspace_locations"), 1);
+    assert_eq!(count("workspace_grants"), 0);
+    retention::forget(&tx, "fixture").unwrap();
+    assert_eq!(count("workspace_locations"), 0);
+    retention::save(&tx, "fixture", 1, Some("parent"), Some("parent/A")).unwrap();
+    assert_eq!(count("workspace_grants"), 1);
+    retention::forget(&tx, "fixture").unwrap();
+    assert_eq!(count("workspace_grants"), 0);
+}
+
+#[test]
+fn standalone_bookmarks_do_not_grant_parent_access() {
+    let old = json!({
+        "root": "/example/child", "source": "file", "extensions": ["md"],
+        "write": true, "worker": vec![0;32]
+    });
+    let bookmark: retention::Folder = serde_json::from_value(old).unwrap();
+    let saved = serde_json::to_value(bookmark).unwrap();
+    assert_eq!(saved["root"], "/example/child");
+    assert!(saved["location"].is_null());
 }

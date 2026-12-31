@@ -1,3 +1,4 @@
+import { guardWorkspace } from "../plugins/workspace";
 import { t } from "../i18n.ts";
 import { clampWidth, defaultSideWidth, setSideWidth, sideWidth, widthEvent } from "./sideWidth";
 import { listen } from "@tauri-apps/api/event";
@@ -111,6 +112,17 @@ export const SideChat = memo(function SideChat({
     dispatch({ type: "action", actionId: "transferred" });
     onTransferred(drafts.size > 0);
   }, setError, drafts);
+  useEffect(() => guardWorkspace(pluginId, {
+    async prepare() {
+      if (working || moving || drafts.size || panel.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]"))
+        throw Error(t("Finish or clear your Beam AI message before switching folders."));
+      const session = sessionRef.current;
+      if (session?.currentView) {
+        session.dispatch({ type: "panel_close" });
+        await session.checkpoint();
+      }
+    },
+  }), [pluginId, working, moving, drafts, panel, sessionRef]);
   useEffect(() => { onBusy(working); }, [onBusy, working]);
   useImperativeHandle(finishRef, () => () => sessionRef.current?.finishChat(), [sessionRef]);
   useEffect(() => {

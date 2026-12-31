@@ -40,7 +40,8 @@ export function validateManifest(manifest, folder) {
   const extensions = scope?.extensions;
   const read = requested.includes("workspace:read");
   check(!requested.includes("workspace:write") || read, "workspace:write");
-  check(read ? scope && Object.keys(scope).length === 1 && Array.isArray(extensions) &&
+  check(read ? scope && Object.keys(scope).every(k => k === "extensions" || (k === "multiple" && typeof scope.multiple === "boolean") ||
+    (k === "locationLabel" && scope.multiple === true && label(scope.locationLabel, 64))) && Array.isArray(extensions) &&
     extensions.length > 0 && extensions.length <= 64 && new Set(extensions).size === extensions.length &&
     extensions.every(e => typeof e === "string" && (/^[a-z0-9]{1,20}$/.test(e) || (e === "*" && extensions.length === 1)))
     : scope === undefined, "workspace.extensions");

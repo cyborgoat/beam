@@ -54,46 +54,13 @@ fn has_reply(bytes: &[u8]) -> bool {
             .is_some_and(|text| !text.trim().is_empty())
 }
 
-fn has_tool_call(bytes: &[u8]) -> bool {
-    use serde_json::{json, Value};
-    let Ok(data) = serde_json::from_slice::<Value>(bytes) else {
-        return false;
-    };
-    let choice = &data["choices"][0];
-    let calls = &choice["message"]["tool_calls"];
-    let function = &calls[0]["function"];
-    data["error"].is_null()
-        && matches!(
-            choice["finish_reason"].as_str(),
-            Some("tool_calls") | Some("stop") | None
-        )
-        && calls.as_array().is_some_and(|calls| calls.len() == 1)
-        && function["name"] == "check_connection"
-        && function["arguments"]
-            .as_str()
-            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-            == Some(json!({"answer":"OK"}))
-}
-
-async fn probe(
-    builder: reqwest::RequestBuilder,
-    model: &str,
-    tools: bool,
-) -> Result<ConnectionCheck, String> {
+async fn probe(builder: reqwest::RequestBuilder, model: &str) -> Result<ConnectionCheck, String> {
     use serde_json::json;
     let start = Instant::now();
-    let mut payload = json!({
+    let payload = json!({
         "model": model, "stream": false,
         "messages": [{"role": "user", "content": "Reply with OK."}]
     });
-    if tools {
-        payload["messages"][0]["content"] = json!("Call check_connection once with answer OK.");
-        payload["tools"] = json!([{"type":"function","function":{
-            "name":"check_connection","description":"Check tool calling.",
-            "parameters":{"type":"object","properties":{"answer":{"type":"string"}},
-              "additionalProperties":false,"required":["answer"]}
-        }}]);
-    }
     let mut response = builder
         .header("Content-Type", "application/json")
         .body(payload.to_string())
@@ -104,11 +71,7 @@ async fn probe(
     // Do not forward a provider's response, error details or reasoning to Settings.
     let replied = if status.is_success() {
         let bytes = read_response(&mut response, None, 256 * 1024).await?;
-        if tools {
-            has_tool_call(&bytes)
-        } else {
-            has_reply(&bytes)
-        }
+        has_reply(&bytes)
     } else {
         false
     };
@@ -128,7 +91,6 @@ pub async fn test_ai_connection(
     endpoint: String,
     model: String,
     profile_id: String,
-    tools: bool,
 ) -> Result<ConnectionCheck, String> {
     if window.label() != "preferences" || request_id.len() > 64 {
         return Err("Only Beam Settings can test a connection.".into());
@@ -169,7 +131,7 @@ pub async fn test_ai_connection(
         let (plugin, _, key_saved) = check()?;
         let builder = with_credentials(builder, &plugin, &slot, &endpoint, key_saved, false)?;
         check()?;
-        probe(builder, model, tools).await
+        probe(builder, model).await
     };
     let result = tokio::select! {
         biased;
@@ -192,6 +154,7 @@ mod tests {
             "<html>Sign in</html>",
             "{}",
             r#"{"choices":[]}"#,
+            r#"{"choices":[{"message":{"tool_calls":[{"type":"function"}]}}]}"#,
             r#"{"choices":[{"message":{"content":"   "}}]}"#,
             r#"{"choices":[{"message":{"reasoning":"thinking"}}]}"#,
             r#"{"error":{"message":"denied"},"choices":[{"message":{"content":"oops"}}]}"#,
@@ -201,16 +164,6 @@ mod tests {
         assert!(has_reply(
             br#"{"choices":[{"message":{"content":"Okay!"}}]}"#
         ));
-    }
-
-    #[test]
-    fn tool_probe_requires_one_complete_synthetic_call() {
-        let mut data = serde_json::json!({"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[
-            {"function":{"name":"check_connection","arguments":r#"{"answer":"OK"}"#}}
-        ]}}]});
-        assert!(has_tool_call(data.to_string().as_bytes()));
-        data["choices"][0]["finish_reason"] = serde_json::json!("length");
-        assert!(!has_tool_call(data.to_string().as_bytes()));
     }
 
     #[tokio::test]
@@ -256,7 +209,7 @@ mod tests {
                 let response = r#"{"choices":[{"message":{"content":"OK"}}]}"#;
                 stream.write_all(format!("HTTP/1.1 {status} Test\r\nLocation: /other\r\nContent-Length: {}\r\n\r\n{response}", response.len()).as_bytes()).await.unwrap();
             };
-            let (_, result) = tokio::join!(serve, probe(builder, "fixture-model", false));
+            let (_, result) = tokio::join!(serve, probe(builder, "fixture-model"));
             let check = result.unwrap();
             assert_eq!(check.status, status);
             assert_eq!(check.replied, status == 200);

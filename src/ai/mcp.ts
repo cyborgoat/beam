@@ -2,7 +2,7 @@ import { t } from "../i18n.ts";
 import { SandboxWorker } from "../plugins/sandbox";
 import { commands } from "../bindings";
 import { agentRequest, type Provider } from "./access";
-import { checkArguments, type TransferRequest, type TransferResult, type MentionItem, type ToolDefinition, type ToolField, type ToolResult } from "@beam/plugin-sdk";
+import { checkArguments, type TransferRequest, type TransferResult, type MentionItem, type MentionPageRequest, type ToolDefinition, type ToolField, type ToolResult } from "@beam/plugin-sdk";
 
 export type Spec = {
   name: string;
@@ -13,9 +13,10 @@ export type Spec = {
 };
 type Reply = {
   supportedVersions?: string[];
-  capabilities?: { tools?: object; mentionItems?: boolean; transfer?: boolean };
+  capabilities?: { tools?: object; mentionItems?: boolean; mentionBrowser?: { folders?: boolean }; transfer?: boolean };
   transfer?: TransferResult;
   items?: MentionItem[];
+  nextCursor?: string;
   tools: Spec[];
   isError?: boolean;
   content?: { text: string }[];
@@ -148,18 +149,33 @@ export async function connection(provider: Provider, scope: Scope) {
         if (!result.transfer || result.isError) throw Error("Invalid transfer");
         return result.transfer;
       } : undefined,
-    async items(query: string, ids?: string[]) {
-      if (info.capabilities?.mentionItems !== true) return [];
-      const { items } = await rpc("beam/mentionItems", { query: query.slice(0, 512), ids });
-      if (!Array.isArray(items) || items.length > (ids?.length ?? 40)) throw Error(t("Invalid matches"));
+    hasItems: info.capabilities.mentionItems === true,
+    folders: info.capabilities.mentionBrowser?.folders === true,
+    async items(request: MentionPageRequest | { ids: string[] }) {
+      if (!info.capabilities?.mentionItems) return { items: [] };
+      const ids = "ids" in request ? request.ids : undefined;
+      const query = "query" in request ? request.query.slice(0, 512) : "";
+      const page = info.capabilities.mentionBrowser && "limit" in request ? { ...request, query } : undefined;
+      const { items, nextCursor } = await rpc("beam/mentionItems", { query, ids, page });
+      if (!Array.isArray(items) || items.length > (ids?.length ?? page?.limit ?? 40)) throw Error(t("Invalid matches"));
       const seen = new Set<string>();
       const valid = (s: unknown, max: number) => typeof s === "string" && s.trim() && s.length <= max && !/[\r\n\0]/.test(s);
-      return items.filter(item => {
-        if (!item || !valid(item.id, 256) || !valid(item.title, 512) || seen.has(item.id) ||
+      const rows = items.filter(item => {
+        if (!item || !valid(item.id, item.kind === "folder" ? 640 : 256) || !valid(item.title, 512) || seen.has(item.id) ||
+            (item.kind !== undefined && (item.kind !== "folder" || !info.capabilities?.mentionBrowser?.folders)) ||
             (item.detail !== undefined && !valid(item.detail, 256))) return false;
         seen.add(item.id);
         return true;
       });
+      if ("ids" in request) return { items: rows };
+      if (page) {
+        if (nextCursor !== undefined && (!valid(nextCursor, 256) || nextCursor === request.cursor)) throw Error(t("Invalid matches"));
+        return { items: rows, nextCursor };
+      }
+      // Older providers return a single bounded array.
+      const start = Number(request.cursor ?? 0);
+      const end = start + request.limit;
+      return { items: rows.slice(start, end), nextCursor: end < rows.length ? String(end) : undefined };
     },
     async call(tool: Spec, args: unknown, overlay: Overlay) {
       checkArguments(tool.inputSchema, args);

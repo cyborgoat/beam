@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markdownIndent } from "../src/plugins/markdownIndent.ts";
+import { markdownIndent, listEdit } from "../src/plugins/markdownIndent.ts";
 
 function edit(value, start, end, outdent = false) {
   const next = markdownIndent(value, start, end, outdent);
@@ -24,4 +24,25 @@ test("Indent only touched lines and keep the selection anchored to text", () => 
   assert.deepEqual(edit("\nabc", 0, 1), ["\t\nabc", 1, 2]);
   assert.deepEqual(edit("abc", 0, 2), ["\tabc", 1, 3]);
   assert.deepEqual(edit("  a\n\tb\nc", 0, 8, true), ["a\nb\nc", 0, 5]);
+});
+
+function key(value, key, shift = false) {
+  const edit = listEdit(value, value.length, key, shift);
+  return edit ? value.slice(0, edit.from) + edit.text + value.slice(edit.to) : value;
+}
+
+test("list continuation and repeated indentation remain structural", () => {
+  const sibling = key("- Parent", "Enter");
+  assert.equal(sibling, "- Parent\n- ");
+  const child = key(sibling, "Tab");
+  assert.equal(child, "- Parent\n  - ");
+  const nested = key(child, "Tab");
+  assert.equal(nested, "- Parent\n  - - ");
+  assert.equal(key(nested, "Tab", true), child);
+  assert.equal(key(child, "Tab", true), sibling);
+  assert.equal(key(nested + "Child", "Enter"), nested + "Child\n    - ");
+  assert.equal(key("9. [x] Task", "Enter"), "9. [x] Task\n10. [ ] ");
+  assert.equal(key("- [ ] ", "Enter"), "");
+  assert.equal(key("- A", "Enter", true), "- A  \n  ");
+  assert.equal(key("```md\n- A", "Enter"), "```md\n- A");
 });

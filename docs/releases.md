@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.12` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.13` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.12` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.12`, the tag is `v0.2.12`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.13`, the tag is `v0.2.13`.
 
 ```sh
-git tag -a v0.2.12 -m "Beam v0.2.12"
-git push upstream v0.2.12
+git tag -a v0.2.13 -m "Beam v0.2.13"
+git push upstream v0.2.13
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -29,7 +29,7 @@ macOS builds are signed ad hoc and are not notarized. Windows installers are uns
 
 ## Agent smoke check
 
-Test a synthetic tool call from a saved profile. Use compatible fixture providers to check a multi-page transfer. Edit and deselect records, verify Copy preserves originals, then move a selection and undo it. Change one snapshot while review is open and verify neither side commits. Interrupt a lookup and confirm Retry rediscovers tools.
+Check that Test Connection sends only the text prompt. Verify that a rejected plugin request shows an error in the conversation. Use compatible fixture providers to check a multi-page transfer. Edit and deselect records, verify Copy preserves originals, then move a selection and undo it. Change one snapshot while review is open and verify neither side commits. Interrupt a lookup and confirm Retry rediscovers tools.
 
 Verify that the launcher starts fresh and a new conversation appears in the open window’s sidebar. Send two prompts, then check that the third streams once in the window. Repeat with a successful edit followed by another prompt. Verify that Undo follows the conversation. Check that read-only requests and plugin side chats stay inline.
 
@@ -64,6 +64,17 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 For a breaking SDK change, verify consumers against the built SDK before releasing. In a separate plugin checkout run `pnpm verify:candidate <path-to-sdk-dist>`. After npm publication, sync the plugin pins and lockfiles, compare archives with the last compatible plugin commit and verify the published SDK. The website waits for a catalog build with the workspace API before deploying the new manifest format.
 
 ## Release notes
+
+### Beam 0.2.13
+
+- Type `@` in Beam AI to browse enabled sources, choose a folder or search a plugin directly. In side chat, the current plugin appears first.
+- Choose one parent location for plugins that support multiple workspaces. Switch between subfolders with independent tabs and draft recovery. Existing folder access stays limited to the folder you approved.
+- In supported Markdown editors, press Enter to continue a list, Tab to nest it or Shift+Tab to move back. Type `/` for block commands or `[[` to find local files.
+- Grouped commands show their choices before running. Select a result or type a more specific command.
+- Beam AI chats have larger text and a font size preference. Test Connection checks a model reply. Tool errors appear in chat.
+- Plugin settings support row menus and live updates. Plugins can make ordinary text selectable while keeping sensitive values masked.
+
+Update Beam before installing the latest workspace plugins.
 
 ### Beam 0.2.12
 

@@ -84,6 +84,10 @@ You can give a plugin its own [workspace folder](plugins.md#workspace-folders). 
 
 In supported editors, the **Draft** badge shows where the new file will go. Hover over the row to check the path. The file appears on disk when you save. Pasted images can already be on disk because the editor saves them separately.
 
+## Can a plugin work with several folders?
+
+Choose one parent location. Each immediate, visible subfolder can be a workspace, with one active at a time across Beam. Switching keeps local drafts and starts a fresh side chat. **Revoke access** disconnects the location and leaves files intact.
+
 ## Do I need to choose my workspace folder again after updating?
 
 Beam keeps your [folder choice](plugins.md#workspace-folders) for compatible updates and reinstalls. Rebuilt local packages and switches between local packages and the official registry inherit it silently. Beam asks before transferring access to or from a different custom registry. If you disconnected it, deleted saved data, or an earlier version already cleared the folder, choose it once in Settings. A change to file types or write permission also requires a new choice.
@@ -184,7 +188,7 @@ Yes. Focus the message field and press **⌘V** or **Ctrl+V**. Click the thumbna
 
 ## Why can my model chat but fail to use plugins?
 
-Use **Settings → Beam AI → Test Tools** with your saved model profile. Check that both the global tool switch and the integrations you need are enabled. A successful text test only verifies a text reply. [Review interrupted tasks](ai-chat.md#edit-or-retry-a-prompt) before requesting more changes.
+Read the error in the conversation and verify that your model supports tool calls. Check that both the global tool switch and the integrations you need are enabled. A successful text test only verifies a text reply. [Review interrupted tasks](ai-chat.md#edit-or-retry-a-prompt) before requesting more changes.
 
 ## What can an AI model see?
 

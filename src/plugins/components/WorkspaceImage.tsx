@@ -7,6 +7,7 @@ import { ImageViewport } from "./FilePreview";
 
 export const ImageTabs = createContext<{
   active?: ImageFile;
+  document(id: string, preview: boolean): void;
   open(image: ImageFile, preview: boolean): void;
   changed(image: ImageFile, next?: ImageFile): void;
 } | undefined>(undefined);

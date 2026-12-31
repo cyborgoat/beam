@@ -1,5 +1,5 @@
 import { registerSearch, type SearchHandler, type SearchItem } from "./search.js";
-import { registerTools, type ToolDefinition, type TransferHandler, type MentionItems } from "./tools.js";
+import { registerTools, type ToolDefinition, type TransferHandler, type MentionItems, type MentionBrowser } from "./tools.js";
 import { workspaceApi } from "./workspace.js";
 import { rpcTimeoutMs, type RpcParams, type RpcResult } from "./protocol.js";
 import type {
@@ -54,6 +54,7 @@ export function createNavigation<T>(root: T) {
 }
 
 interface PresentationContext {
+  locale?: string;
   presentation: "inline" | "tab" | "picker" | "settings";
   documentId?: string;
   openDocuments: readonly string[];
@@ -107,6 +108,7 @@ export interface PluginDefinition extends Pick<ViewLayout, "preferredHeight"> {
   onSearch?: SearchHandler;
   tools?: Record<string, ToolDefinition>;
   mentionItems?: MentionItems;
+  mentionBrowser?: MentionBrowser;
   transfer?: TransferHandler;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   commands: Record<string, CommandHandler<any>>;
@@ -123,7 +125,7 @@ interface WorkerScope {
 
 export function definePlugin(definition: PluginDefinition): void {
   if (definition.onSearch) registerSearch(definition.onSearch);
-  if (definition.tools) registerTools(definition.tools, definition.mentionItems, definition.transfer);
+  if (definition.tools) registerTools(definition.tools, definition.mentionItems, definition.transfer, definition.mentionBrowser);
   const scope = globalThis as unknown as WorkerScope;
   let nextRpcId = 1;
   let nextRequest = 0;
@@ -218,7 +220,7 @@ export function definePlugin(definition: PluginDefinition): void {
       },
       get workspace() {
         return workspaceApi(() => rpc("workspace.choose"), (request, dialog) =>
-          rpc(dialog ? "workspace.folder" : "workspace.request", { request }), this.storage);
+          rpc(dialog ? "workspace.folder" : "workspace.request", { request }), this.storage, action => rpc("workspace.manage", { action }));
       },
       searchItems: {
         list: () => rpc("search.items", { change: "" }),
@@ -291,7 +293,7 @@ export function definePlugin(definition: PluginDefinition): void {
           activeArgument = message.argument ?? null;
           capabilities = message.capabilities ?? [];
           activePreferences = message.preferences ?? {};
-          surface = { presentation: message.presentation ?? "inline", documentId: message.documentId,
+          surface = { locale: message.locale, presentation: message.presentation ?? "inline", documentId: message.documentId,
             openDocuments: message.openDocuments ?? [] };
           if (message.snapshot !== undefined) {
             if (!handler.restoreState) throw new Error("This editor cannot restore drafts.");

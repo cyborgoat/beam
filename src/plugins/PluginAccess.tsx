@@ -5,7 +5,7 @@ import { Eye, EyeOff, FolderOpen, FolderInput, Unplug } from "lucide-react";
 import { commands, type ModuleInfo } from "../bindings";
 import { displayPath } from "../displayPath";
 import { errorMessage } from "../preferences-client";
-import { Alert, Button, Input } from "../ui/controls";
+import { Alert, Button, ConfirmDialog, Input } from "../ui/controls";
 
 const permissionsInfo: Record<string, string[]> = {
   get network() { return [t("Network"), t("Connect to the configured endpoint or approved domains")]; },
@@ -42,25 +42,22 @@ export function Permissions({ permissions, update }: { permissions: string[]; up
   </section>;
 }
 
-export function PluginAccess({ module, notify, onKeyChange }: { module: ModuleInfo; notify: (message: string) => void; onKeyChange?: () => void }) {
+export function NetworkAccess({ module, notify, onKeyChange }: { module: ModuleInfo; notify: (message: string) => void; onKeyChange?: () => void }) {
   const profile = module.fields.find(field => field.control.kind === "profiles")?.control;
   const profileId = profile?.kind === "profiles" ? profile.id : "";
   const keyLabel = profile?.kind === "profiles" ? profile.api_key_label : "";
-  return <>
-    {!!module.network_domains.length && <section className="plugin-section">
-      <h2 className="preferences-section-label">{profileId ? <>{keyLabel} <span className="key-optional">{t("Optional")}</span></> : t("Network access")}</h2>
-      {(!module.enabled || !profileId) && <p className="plugin-section-hint">{module.enabled
-        ? t("Allow each domain separately. Updating the plugin requires a new approval.")
-        : t("Enable the plugin to manage connections.")}</p>}
-      {module.enabled && <div className="preference-card">
-        {module.network_domains.map(domain =>
-          <NetworkGrant key={module.id + ":" + module.plugin_revision + ":" + profileId + ":" + domain} module={module} domain={domain}
-            profileId={profileId} keyLabel={keyLabel} notify={notify} onKeyChange={onKeyChange}/>)}
-      </div>}
-    </section>}
-    {module.permissions.includes("workspace:read") && <WorkspaceAccess
-      key={module.id + ":" + module.plugin_revision} id={module.id} writable={module.permissions.includes("workspace:write")} />}
-  </>;
+  if (!module.network_domains.length) return null;
+  return <section className="plugin-section">
+    <h2 className="preferences-section-label">{profileId ? <>{keyLabel} <span className="key-optional">{t("Optional")}</span></> : t("Network access")}</h2>
+    {(!module.enabled || !profileId) && <p className="plugin-section-hint">{module.enabled
+      ? t("Allow each domain separately. Updating the plugin requires a new approval.")
+      : t("Enable the plugin to manage connections.")}</p>}
+    {module.enabled && <div className="preference-card">
+      {module.network_domains.map(domain =>
+        <NetworkGrant key={module.id + ":" + module.plugin_revision + ":" + profileId + ":" + domain} module={module} domain={domain}
+          profileId={profileId} keyLabel={keyLabel} notify={notify} onKeyChange={onKeyChange}/>)}
+    </div>}
+  </section>;
 }
 
 export function ApiKeyInput({ label, value, onChange, disabled, connected }: {
@@ -171,53 +168,76 @@ function NetworkGrant({ module, domain, profileId, keyLabel, notify, onKeyChange
   </div>;
 }
 
-function WorkspaceAccess({ id, writable }: { id: string; writable: boolean }) {
-  const [scope, setScope] = useState<string | null>(null);
-  useEffect(() => {
-    void commands.workspaceFolder(id, "scope").then(setScope, () => setScope(null));
-  }, [id]);
-  const [path, setPath] = useState<string | null>(null);
+type FolderSettings = { multiple: boolean; scope: string; label?: string; location: string | null; active: string | null };
+
+export function WorkspaceAccess({ module }: { module: ModuleInfo }) {
+  const { id } = module;
+  const [settings, setSettings] = useState<FolderSettings>();
   const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    const refresh = () => void commands.workspaceFolder(id, "status").then(setPath, reason => setError(errorMessage(reason)));
-    refresh();
+    let sequence = 0;
+    async function refresh() {
+      const request = ++sequence;
+      try {
+        const result = await commands.workspaceFolder(id, "settings");
+        if (request === sequence && result) setSettings(JSON.parse(result));
+      } catch (reason) {
+        if (request === sequence) setError(errorMessage(reason));
+      }
+    }
+    void refresh();
     const stop = listen<string>("beam://workspace-changed", ({ payload }) => {
-      if (payload === id) refresh();
+      if (payload === id) void refresh();
     });
-    return () => { void stop.then(remove => remove()); };
+    return () => { ++sequence; void stop.then(remove => remove()); };
   }, [id]);
+
   async function change(action: "disconnect" | "choose") {
     setBusy(true);
     setError("");
     try {
-      const next = await commands.workspaceFolder(id, action);
-      if (next || action === "disconnect") setPath(next);
+      await commands.workspaceFolder(id, action);
+      setConfirm(false);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
   }
+
+  if (!settings) return error ? <Alert>{error}</Alert> : null;
+  const { multiple, scope, location, active } = settings;
+  const path = multiple ? location : active;
+  const disconnect = multiple ? t("Revoke access") : t("Disconnect");
+  const choose = multiple ? (location ? t("Change…") : t("Choose location…"))
+    : active ? t("Change folder") : t("Choose folder");
   return <section className="plugin-section">
-    <h2 className="preferences-section-label">{t("Workspace folder")}</h2>
-    {scope && <p className="plugin-section-hint">
-      {writable ? t("Read, write, move and trash") : t("Read only")} · {scope === "*" ? <strong>{t("All file types (*)")}</strong> : scope}
-    </p>}
+    <h2 className="preferences-section-label">{settings.label || (multiple ? t("Storage location") : t("Workspace folder"))}</h2>
     <div className="preference-card workspace-folder">
-      <div className="workspace-folder-path">
-        <FolderOpen size={17} aria-hidden="true" />
-        <span>{path ? displayPath(path) : t("No folder connected")}</span>
-      </div>
-      <div className="workspace-folder-actions">
-        <Button disabled={busy} onClick={() => void change("choose")}>
-          <FolderInput size={14} /> {path ? t("Change folder") : t("Choose folder")}
-        </Button>
-        {path && <Button variant="ghost" disabled={busy} onClick={() => void change("disconnect")}>
-          <Unplug size={14} /> {t("Disconnect")} </Button>}
-      </div>
+      <FolderOpen size={17} aria-hidden="true" />
+      <span title={path ? displayPath(path) : undefined}>{path ? displayPath(path) :
+        multiple ? t("Choose a parent folder") : t("No folder connected")}</span>
+      {module.enabled && <Button disabled={busy} onClick={() => void change("choose")}>
+        {!path && <FolderInput size={14} />}{choose}
+      </Button>}
     </div>
-    <p className="plugin-section-hint">{t("Access includes subfolders and is limited to the approved file types.")} {path && t("Disconnecting leaves your files in place.")}</p>
-    {error && <p role="alert">{error}</p>}
+    {multiple && active && !location && <p className="plugin-section-hint">
+      {t("Your current folder is still available. Choose its parent to include sibling folders.")} {displayPath(active)}
+    </p>}
+    <div className="plugin-section-hint workspace-access">
+      <span title={t("Access includes subfolders and is limited to the approved file types.")}>
+        {module.permissions.includes("workspace:write") ? t("Read, write, move and trash") : t("Read only")}
+        {" · "}{scope === "*" ? <strong>{t("All file types (*)")}</strong> : scope}
+      </span>
+      {(path || active) && <Button variant="ghost" disabled={busy} onClick={() => { setError(""); setConfirm(true); }}>
+        <Unplug size={13} />{disconnect}
+      </Button>}
+    </div>
+    {confirm && <ConfirmDialog title={multiple ? t("Revoke access to all folders?") : t("Disconnect?")} confirmLabel={disconnect} busy={busy}
+      description={t("Disconnecting leaves your files in place.")} initialFocus="cancel" error={error}
+      onCancel={() => { setConfirm(false); setError(""); }} onConfirm={() => void change("disconnect")}/>}
+    {error && !confirm && <Alert>{error}</Alert>}
   </section>;
 }

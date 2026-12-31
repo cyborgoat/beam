@@ -20,10 +20,10 @@ import { Button, ConfirmDialog } from "../ui/controls";
 import { leavePrivateWindow } from "./privateWindow";
 import PluginView from "./PluginView";
 import { PluginRenderBoundary } from "./PluginRecovery";
-import type { EditorTab, TransferPayload } from "./editorTransfer";
+import type { EditorPosition, EditorTab, TransferPayload } from "./editorTransfer";
 import type { PluginSession } from "./runtime";
 import type { ActivePluginTarget } from "./usePluginSession";
-import { WorkspaceIndex } from "./workspace";
+import { guardWorkspace, WorkspaceIndex } from "./workspace";
 import { PluginSidebar, sidebarKey } from "./PluginSidebar";
 import "./editorWindow.css";
 
@@ -39,6 +39,14 @@ interface Page {
   placeholder?: string;
   stopped?: boolean;
   pending?: number;
+}
+
+interface SavedTab {
+  documentId?: string;
+  argument?: string;
+  position?: EditorPosition;
+  image?: ImageFile;
+  active: boolean;
 }
 
 interface State {
@@ -72,6 +80,62 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   private bundle?: PluginBundle;
   private listeners: Promise<() => void>[] = [];
   private closing = false;
+  private switching = false;
+  private unguard?: () => void;
+
+  private layoutKey(workspace: string) {
+    return "editor:" + JSON.stringify([this.bundle!.plugin_id, workspace]);
+  }
+
+  private prepareWorkspace = async () => {
+    if (this.closing || this.state.opening || this.state.tabs.some(p => !p.session || p.stopped || p.pending !== undefined))
+      throw Error(t("Wait for this document to finish opening."));
+    this.switching = this.closing = true;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.setState({ closing: true });
+    const { tabs, active } = this.state;
+    const workspace = active?.meta?.workspace;
+    if (!workspace) return;
+    const saved = await Promise.all(tabs.map(async page => {
+      const tab = await page.session!.prepareWorkspaceSwitch();
+      if (!tab || tab.workspace !== workspace) throw Error(t("The editor is unavailable."));
+      return {
+        documentId: tab.resumeArgument ? undefined : tab.documentId,
+        argument: tab.resumeArgument ?? (page.mount.image ? page.target.argument as string : undefined),
+        position: page.mount.position, image: page.mount.image, active: page === active,
+      } satisfies SavedTab;
+    }));
+    localStorage.setItem(this.layoutKey(workspace), JSON.stringify(saved));
+  };
+
+  private takeLayout(workspace: string): SavedTab[] {
+    try {
+      const key = this.layoutKey(workspace);
+      const saved = JSON.parse(localStorage.getItem(key) ?? "[]");
+      localStorage.removeItem(key);
+      if (Array.isArray(saved)) return saved;
+    } catch { this.report(t("Could not restore the previous layout.")); }
+    return [];
+  }
+
+  private finishWorkspace = (workspace: string) => {
+    if (!this.switching) return;
+    this.switching = this.closing = false;
+    if (!workspace) {
+      const previous = this.state.active?.meta?.workspace;
+      this.setState({ closing: false });
+      if (previous) localStorage.removeItem(this.layoutKey(previous));
+      return;
+    }
+    if (workspace === "disconnect") { void commands.closePluginWindow(false); return; }
+    const side = this.state.side;
+    this.setState({ closing: false, tabs: [], active: undefined, picker: undefined, side: "new", sideBusy: false }, () => {
+      const saved = this.takeLayout(workspace);
+      const first = this.next + 1;
+      for (const tab of saved.length ? saved : [{}]) this.add("tab", { ...tab, workspace });
+      this.setState(state => ({ active: state.tabs.find(p => p.key === first + saved.findIndex(t => t.active)) ?? state.active, side }));
+    });
+  };
 
   componentDidMount() {
     window.addEventListener("keydown", this.keyDown, true);
@@ -89,6 +153,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   }
 
   componentWillUnmount() {
+    this.unguard?.();
     window.clearTimeout(this.overlayTimer);
     window.removeEventListener("keydown", this.keyDown, true);
     for (const query of [compactEditor, compactChat]) query.removeEventListener("change", this.closeSidebarOverlay);
@@ -282,7 +347,8 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     this.forceUpdate();
   };
 
-  private add(kind: "tab" | "picker", { documentId, request, payload, argument, image, preview = false }: {
+  private add(kind: "tab" | "picker", { documentId, request, payload, argument, image, preview = false, workspace: restored, position }: {
+    workspace?: string; position?: EditorPosition;
     documentId?: string; image?: ImageFile; request?: TabTransfer; payload?: TransferPayload; argument?: string; preview?: boolean;
   } = {}) {
     const bundle = this.bundle;
@@ -301,7 +367,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const key = ++this.next;
     const pluginId = request?.pluginId ?? bundle!.plugin_id;
     const revision = request?.revision ?? bundle!.revision;
-    const workspace = request ? payload?.tab.workspace : this.state.active?.mount.index?.workspace;
+    const workspace = request ? payload?.tab.workspace : restored ?? this.state.active?.mount.index?.workspace;
     const index = workspace && !picker ? this.state.tabs.find(t => t.target.pluginId === pluginId &&
       t.mount.revision === revision && t.mount.index?.workspace === workspace)?.mount.index
       ?? new WorkspaceIndex(pluginId, revision, workspace) : undefined;
@@ -319,7 +385,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       documentId: documentId ?? payload?.tab.documentId,
       openDocuments: picker ? this.state.tabs.flatMap(t => t.meta?.documentId ? [t.meta.documentId] : []) : undefined,
       snapshot: payload?.snapshot,
-      position: payload?.position,
+      position: position ?? payload?.position,
       draft: payload?.submit ? undefined : payload?.draft,
       chatDrafts: payload?.tab.panel ? new Map() : undefined,
       keep: () => this.keep(page),
@@ -342,6 +408,19 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           return this.fail(page, t("Reconnect your workspace folder."));
         }
         this.bundle = loaded;
+        if (!this.unguard && loaded.multiple_workspaces && meta?.workspace) {
+          this.unguard = guardWorkspace(pluginId, {
+            prepare: this.prepareWorkspace, finish: this.finishWorkspace,
+          });
+          // A folder may have been activated while its editor was closed.
+          const saved = this.takeLayout(meta.workspace);
+          for (const tab of saved) {
+            if (tab.documentId && tab.documentId === meta.documentId) continue;
+            if (tab.argument && tab.argument === meta.resumeArgument) continue;
+            this.add("tab", { ...tab, workspace: meta.workspace });
+          }
+          if (saved.length) this.activate(page);
+        }
         page.target.title = loaded.name;
         page.target.icon = loaded.icon;
         page.session = session;
@@ -386,6 +465,8 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
       this.remove(page);
     } else if (!page.session) {
       this.remove(page);
+      if (this.state.tabs.length === 1 && page.mount.index && !page.pending && (page.mount.documentId || page.target.argument))
+        this.add("tab", { workspace: page.mount.index.workspace, argument: "" });
       this.report(message);
     } else {
       // Retain the rendered document for manual copy after a worker or grant change.
@@ -508,7 +589,7 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     const sidebarId = this.sidebarKey;
     const sidebarVisible = !!sidebarId && (this.compact ? this.state.showSidebarOverlay : localStorage.getItem(sidebarId + ":collapsed") !== "true");
     const imageTabs = active?.session?.sidebar?.workspaceFiles?.imageTabArgument
-      ? { active: active.mount.image, open: this.openImage, changed: this.imageChanged } : undefined;
+      ? { active: active.mount.image, document: this.openSidebarDocument, open: this.openImage, changed: this.imageChanged } : undefined;
     return <ImageTabs.Provider value={imageTabs}><main className="editor-window">
       {!active?.meta?.panel && <div className="editor-strip" inert={closing || !!picker}>
         {sidebarId && <button className="icon-button editor-sidebar-toggle" aria-label={t("Toggle sidebar")}

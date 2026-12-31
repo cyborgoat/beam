@@ -1,3 +1,6 @@
+import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { errorMessage } from "../preferences-client";
 import { watchChanges, type DataChange } from "../ai/dataChanges";
 import { commands } from "../bindings";
 
@@ -53,4 +56,35 @@ export class WorkspaceIndex {
   invalidate() {
     this.pending = undefined;
   }
+}
+
+// Only the launcher and the owning editor participate in a folder change.
+type SwitchGuard = { prepare(): Promise<void>; finish?(workspace: string): void };
+const guards = new Map<string, Set<SwitchGuard>>();
+
+export function guardWorkspace(plugin: string, guard: SwitchGuard) {
+  const group = guards.get(plugin) ?? new Set<SwitchGuard>();
+  guards.set(plugin, group);
+  group.add(guard);
+  return () => {
+    group.delete(guard);
+    if (!group.size) guards.delete(plugin);
+  };
+}
+
+export function listenForWorkspaceSwitches() {
+  const native = getCurrentWebviewWindow();
+  let pending: string | undefined;
+  void native.listen<[string, string]>("beam://workspace-prepare", async ({ payload: [plugin, reply] }) => {
+    try {
+      pending = plugin;
+      for (const guard of [...guards.get(plugin) ?? []]) await guard.prepare();
+      await emit(reply, "");
+    } catch (error) { await emit(reply, errorMessage(error)); }
+  });
+  void listen<[string, string]>("beam://workspace-finished", ({payload: [plugin, workspace]}) => {
+    if (pending !== plugin) return;
+    pending = undefined;
+    for (const guard of [...guards.get(plugin) ?? []]) guard.finish?.(workspace);
+  });
 }

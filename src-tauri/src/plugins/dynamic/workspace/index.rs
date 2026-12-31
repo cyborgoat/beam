@@ -69,6 +69,11 @@ impl Workspace {
                         attachments.entry(parent.into_owned()).or_default().push(
                             WorkspaceAttachment {
                                 name: name.into_owned(),
+                                modified: meta
+                                    .modified()
+                                    .ok()
+                                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                                    .map(|age| age.as_secs() as u32),
                                 revision: metadata_revision(&meta),
                             },
                         );

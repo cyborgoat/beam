@@ -30,7 +30,7 @@ export function changeText(draft: ChatDraft, text: string): ChatDraft {
 
 export function insertMention(draft: ChatDraft, range: { start: number; end: number }, option: MentionOption) {
   const { pluginId, tool, title } = option;
-  const token = "@" + (option.item?.title ?? title);
+  const token = (option.item?.kind === "folder" ? "@📁 " : "@") + (option.item?.title ?? title);
   const start = range.start;
   const end = start + token.length;
   const tail = draft.text.slice(range.end);
@@ -40,12 +40,13 @@ export function insertMention(draft: ChatDraft, range: { start: number; end: num
 }
 
 export function unavailable(mentions: ChatMention[] | undefined, options: MentionOption[]) {
-  return mentions?.find(m => !options.some(o => o.pluginId === m.pluginId && o.tool === m.tool && o.item?.id === m.item?.id && o.item?.title === m.item?.title));
+  return mentions?.find(m => !options.some(o => o.pluginId === m.pluginId && o.tool === m.tool && o.item?.id === m.item?.id && o.item?.title === m.item?.title && o.item?.kind === m.item?.kind));
 }
 
 const usageKey = (o: Pick<ChatMention, "pluginId" | "tool">) => "mention:" + o.pluginId + ":" + (o.tool ?? "");
 export function recordUsage(mentions: ChatMention[]) {
   for (const m of mentions) {
+    try { localStorage.setItem("mention:recent-use:" + m.pluginId, String(Date.now())); } catch { /* Optional */ }
     if (m.item) continue;
     const key = usageKey(m);
     try { localStorage.setItem(key, String(Math.min(999, Number(localStorage.getItem(key)) + 1))); }
@@ -61,6 +62,9 @@ export function searchOptions(options: MentionOption[], query: string, activePlu
       labels.some(s => s.startsWith(needle)) ? 2 : labels.some(s => s.includes(needle)) ? 1 : 0;
     let usage = 0;
     try { usage = Number(globalThis.localStorage?.getItem(usageKey(o))) || 0; } catch { /* Optional */ }
+    if (!needle && !o.tool && !o.item) {
+      try { return Number(globalThis.localStorage?.getItem("mention:recent-use:" + o.pluginId)) || usage; } catch { return usage; }
+    }
     return relevance * 10000 + Number(o.pluginId === activePlugin) * 1000 + usage;
   };
   const terms = query.trim().toLowerCase().split(/\s+/);

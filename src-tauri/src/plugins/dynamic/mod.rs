@@ -78,6 +78,7 @@ use package::*;
 #[derive(Serialize, Type)]
 pub struct PluginBundle {
     pub has_widgets: bool,
+    pub multiple_workspaces: bool,
     pub tools: bool,
     pub window_open: bool,
     pub presentation: Option<PluginPresentation>,
@@ -178,6 +179,7 @@ pub fn plugin_load_bundle(
     let profiles = config.options.profiles.get(&plugin_id);
     Ok(PluginBundle {
         has_widgets: !plugin.manifest.widgets.is_empty(),
+        multiple_workspaces: plugin.manifest.workspace.as_ref().is_some_and(|spec| spec.multiple),
         tools: plugin.manifest.tools,
         connection_profiles: profiles
             .into_iter()

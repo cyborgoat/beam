@@ -26,6 +26,18 @@
   flex: none;
   color: var(--muted);
 }
+.plugin-sidebar .sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  min-width: 0;
+  padding: 5px;
+  border-radius: 6px;
+  color: var(--text);
+}
+.plugin-sidebar .sidebar-title:hover { background: var(--selected); }
+.plugin-sidebar .sidebar-title svg { flex: none; }
 .plugin-sidebar strong {
   flex: 1;
   font-size: 12px;

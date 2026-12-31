@@ -149,7 +149,7 @@ export function useWorkspaceFiles(files: Sidebar["workspaceFiles"], bundle: Plug
   async function reveal({ folder, file, workspace: origin }: Attachment) {
     if (!workspace || origin !== workspace || !plugin || session === undefined) return;
     try {
-      await commands.revealWorkspaceAttachment(plugin, session, { workspace, folder }, file.name);
+      await commands.revealWorkspaceAttachment(plugin, session, { workspace, folder }, file.name, false);
     } catch (e) { setError(failure(e)); }
   }
 

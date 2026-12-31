@@ -65,7 +65,7 @@ export const commands = {
 	widgetOpen: (revision: number, commandId: string, argument: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("widget_open", { revision, commandId, argument }, options),
 	pluginLoadBundle: (pluginId: string, commandId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginBundle_Serialize>("plugin_load_bundle", { pluginId, commandId }, options),
 	openPluginSettingsAction: (pluginId: string, revision: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plugin_settings_action", { pluginId, revision }, options),
-	testAiConnection: (requestId: string, revision: number, endpoint: string, model: string, profileId: string, tools: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionCheck>("test_ai_connection", { requestId, revision, endpoint, model, profileId, tools }, options),
+	testAiConnection: (requestId: string, revision: number, endpoint: string, model: string, profileId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionCheck>("test_ai_connection", { requestId, revision, endpoint, model, profileId }, options),
 	prepareChatImage: (data: string, options?: InvokeOptions) => __TAURI_INVOKE<PreparedChatImage>("prepare_chat_image", { data }, options),
 	readPage: (requestId: string, scope: string, url: string, previewLink: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Page_Serialize>("read_page", { requestId, scope, url, previewLink }, options),
 	cancelPage: (requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_page", { requestId }, options),
@@ -83,12 +83,12 @@ export const commands = {
 	pluginStorageRemove: (pluginId: string, session: number, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("plugin_storage_remove", { pluginId, session, key }, options),
 	pluginWorkspace: (pluginId: string, session: number, request: WorkspaceRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("plugin_workspace", { pluginId, session, request }, options),
 	insertMarkdownImage: (pluginId: string, session: number, location: WorkspaceLocation, assetFolder: string | null, data: string | null, options?: InvokeOptions) => __TAURI_INVOKE<InsertedMarkdownImage_Serialize | null>("insert_markdown_image", { pluginId, session, location, assetFolder, data }, options),
-	listWorkspaceAttachments: (pluginId: string, session: number, workspace: string, options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: WorkspaceAttachment[] }>("list_workspace_attachments", { pluginId, session, workspace }, options),
-	revealWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_workspace_attachment", { pluginId, session, location, name }, options),
-	moveWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, file: WorkspaceAttachment, folder: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_workspace_attachment", { pluginId, session, location, file, folder }, options),
+	listWorkspaceAttachments: (pluginId: string, session: number, workspace: string, options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: WorkspaceAttachment_Serialize[] }>("list_workspace_attachments", { pluginId, session, workspace }, options),
+	revealWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, name: string, open: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_workspace_attachment", { pluginId, session, location, name, open }, options),
+	moveWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, file: WorkspaceAttachment_Deserialize, folder: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_workspace_attachment", { pluginId, session, location, file, folder }, options),
 	moveWorkspaceFolder: (pluginId: string, session: number, location: WorkspaceLocation, parent: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("move_workspace_folder", { pluginId, session, location, parent }, options),
-	renameWorkspaceFile: (pluginId: string, session: number, location: WorkspaceLocation, file: WorkspaceAttachment, documentId: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_workspace_file", { pluginId, session, location, file, documentId, name }, options),
-	trashWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, file: WorkspaceAttachment, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_workspace_attachment", { pluginId, session, location, file }, options),
+	renameWorkspaceFile: (pluginId: string, session: number, location: WorkspaceLocation, file: WorkspaceAttachment_Deserialize, documentId: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_workspace_file", { pluginId, session, location, file, documentId, name }, options),
+	trashWorkspaceAttachment: (pluginId: string, session: number, location: WorkspaceLocation, file: WorkspaceAttachment_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_workspace_attachment", { pluginId, session, location, file }, options),
 	importWorkspaceFile: (pluginId: string, session: number, location: WorkspaceLocation, name: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("import_workspace_file", { pluginId, session, location, name, data }, options),
 	previewMarkdownImage: (pluginId: string, session: number, location: WorkspaceLocation, source: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("preview_markdown_image", { pluginId, session, location, source }, options),
 	workspaceFolder: (pluginId: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("workspace_folder", { pluginId, action }, options),
@@ -651,6 +651,7 @@ export type PluginBundle = PluginBundle_Serialize | PluginBundle_Deserialize;
 
 export type PluginBundle_Deserialize = {
 	has_widgets: boolean,
+	multiple_workspaces: boolean,
 	tools: boolean,
 	window_open: boolean,
 	presentation?: PluginPresentation | null,
@@ -668,6 +669,7 @@ export type PluginBundle_Deserialize = {
 
 export type PluginBundle_Serialize = {
 	has_widgets: boolean,
+	multiple_workspaces: boolean,
 	tools: boolean,
 	window_open: boolean,
 	presentation: PluginPresentation | null,
@@ -992,9 +994,18 @@ export type WidgetSpec_Serialize = {
 	source: WorkspaceSource | null,
 };
 
-export type WorkspaceAttachment = {
+export type WorkspaceAttachment = WorkspaceAttachment_Serialize | WorkspaceAttachment_Deserialize;
+
+export type WorkspaceAttachment_Deserialize = {
 	name: string,
 	revision: string,
+	modified?: number | null,
+};
+
+export type WorkspaceAttachment_Serialize = {
+	name: string,
+	revision: string,
+	modified?: number,
 };
 
 export type WorkspaceLocation = {

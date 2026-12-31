@@ -4,6 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createRoot } from "react-dom/client";
 import "geist/css/sans.css";
+import { listenForWorkspaceSwitches } from "./plugins/workspace";
 import { App } from "./App";
 import { lazy, Suspense } from "react";
 import { defaultLauncherShortcuts, usePreferences } from "./preferences-client";
@@ -15,6 +16,7 @@ const Reminders = lazy(() => import("./Reminders"));
 const PreferencesPanel = lazy(() => import("./Preferences").then(module => ({ default: module.PreferencesPanel })));
 const EditorWindow = lazy(() => import("./plugins/EditorWindow"));
 const label = isTauri() ? getCurrentWebviewWindow().label : "main";
+if (isTauri() && (label === "main" || label.startsWith("editor-"))) listenForWorkspaceSwitches();
 const preferencesWindow = label === "preferences";
 
 // Let the launcher search shortcut and Markdown editor handle Tab first.

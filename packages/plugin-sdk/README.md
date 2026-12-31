@@ -41,9 +41,17 @@ Use [grouped aliases](https://github.com/x21labs/beam/blob/main/docs/plugin-deve
 
 Command aliases, group prefixes and search item aliases share one case-insensitive namespace. A disabled plugin keeps its saved alias and releases the name for reuse. If the name is taken, edit either alias before enabling it again.
 
+For [Beam AI references](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#declaring-agent-tools), pair `mentionItems` with the optional `mentionBrowser` for paged results and folder navigation. Keep the ID lookup available so the composer can verify saved references before sending.
+
 Use `keybinding` with the SDK’s `shortcuts` constants for keyboard actions. The `shortcut` array displays hints only. Enter runs the primary action.
 
+An unmasked text field can set `insertText: { label, value }` to offer a button that inserts a literal string at the caret or replaces selected text. The worker receives the usual `form_change` event.
+
+Use `settingsRowMenu: true` on a list for per-row ellipsis menus in embedded Settings. Workers that read registered commands with `ctx.searchItems.list()` should refresh their saved records on `preferences_change`, even when preference values match. Preserve any unsaved edits.
+
 The package version identifies the Beam release that shipped the SDK. The plugin manifest's `apiVersion` identifies the worker protocol. See the [plugin developer guide](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md) for permissions, views and packaging.
+
+Set `workspace.multiple` to opt into [workspace switching](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#searchable-libraries-and-workspace-files). Beam manages one approved parent location. Check `ctx.workspace.hasLocation()`, use `choices()` to discover its direct subfolders and call `activate(id)` or `create(name)` to switch. Keep labels and commands in the plugin. Store recovery keys in `tab.resumeArgument`.
 
 Workspace-backed Markdown document forms can use [local images](https://github.com/x21labs/beam/blob/main/docs/plugin-developer-guide.md#local-markdown-images). Opt in with `markdownImages: { workspace, folder }`. Beam provides Rich text and Source, renders Mermaid diagrams inline and saves pasted images beside the document by default. Set `assetFolder` to opt into a shared image directory. Use `rebaseMarkdownImages(body, fromFolder, toFolder)` when moving a document.
 

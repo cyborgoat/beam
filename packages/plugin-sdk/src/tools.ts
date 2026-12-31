@@ -69,7 +69,29 @@ export function checkArguments(
   }
 }
 
-export type MentionItem = { id: string; title: string; detail?: string };
+export type MentionItem = { id: string; title: string; detail?: string; kind?: "folder" };
+export type MentionPageRequest = {
+  view: "recent" | "items" | "folders" | "children" | "search";
+  query: string;
+  parentId?: string;
+  cursor?: string;
+  limit: number;
+};
+export type MentionPage = { items: MentionItem[]; nextCursor?: string };
+/** Optional read-only navigation. Also provide mentionItems to verify selected IDs. */
+export interface MentionBrowser {
+  folders?: boolean;
+  page(request: MentionPageRequest, ctx: ToolContext): Promise<MentionPage> | MentionPage;
+}
+
+/** Slice an already filtered and consistently ordered collection. */
+export function mentionPage(items: MentionItem[], { cursor, limit }: MentionPageRequest): MentionPage {
+  const start = Number(cursor ?? 0);
+  if (!Number.isSafeInteger(start) || start < 0 || !Number.isInteger(limit) || limit < 1 || limit > 7)
+    throw Error("Invalid reference page");
+  return { items: items.slice(start, start + limit), nextCursor: start + limit < items.length ? String(start + limit) : undefined };
+}
+
 export type MentionItems = (request: { query: string; ids?: string[] }, ctx: ToolContext) =>
   Promise<MentionItem[]> | MentionItem[];
 
@@ -97,7 +119,7 @@ export type TransferResult =
 /** Operates on the host's immutable snapshot. Only the host can commit an approved change. */
 export type TransferHandler = (request: TransferRequest, before: string | null) => TransferResult | Promise<TransferResult>;
 
-export function registerTools(tools: Record<string, ToolDefinition>, mentionItems?: MentionItems, transfer?: TransferHandler) {
+export function registerTools(tools: Record<string, ToolDefinition>, mentionItems?: MentionItems, transfer?: TransferHandler, browser?: MentionBrowser) {
   let active: MessagePort | undefined;
   if (typeof globalThis.addEventListener !== "function") return () => {};
   globalThis.addEventListener("message", (event: MessageEvent) => {
@@ -139,7 +161,8 @@ export function registerTools(tools: Record<string, ToolDefinition>, mentionItem
             "io.modelcontextprotocol/serverInfo": { name: event.data.name, version: event.data.version },
           },
           supportedVersions: [version],
-          capabilities: { tools: { listChanged: true }, ...(transfer && { transfer: true }), ...(mentionItems && { mentionItems: true }) },
+          capabilities: { tools: { listChanged: true }, ...(transfer && { transfer: true }), ...(mentionItems && { mentionItems: true }),
+            ...(mentionItems && browser && { mentionBrowser: { folders: !!browser.folders } }) },
         });
       if (method === "beam/transfer" && transfer) {
         try {
@@ -150,6 +173,7 @@ export function registerTools(tools: Record<string, ToolDefinition>, mentionItem
       }
       if (method === "beam/mentionItems" && mentionItems) {
         try {
+          if (browser && params.page) return done(await browser.page(params.page, ctx));
           const items = await mentionItems({ query: params.query, ids: params.ids }, ctx);
           return done({ items });
         } catch {

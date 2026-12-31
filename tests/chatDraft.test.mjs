@@ -1,4 +1,5 @@
 import test from "node:test";
+import { pickerPage } from "../src/ai/mentionPicker.ts";
 import assert from "node:assert/strict";
 import { changeText, insertMention, mentionQuery, readAttachments, readTextFiles, searchOptions, unavailable } from "../src/ai/chatDraft.ts";
 
@@ -56,4 +57,36 @@ test("a title mention is bound to a saved identity and exact matches outrank act
   assert.equal(unavailable(draft.mentions, [row]), undefined);
   const other = { ...add, title: "Add", pluginId: "second" };
   assert.deepEqual(searchOptions([add, other], "add", "board"), [other, add]);
+});
+
+test("reference picker pages the directory and resolves only a selected source", async () => {
+  const sources = Array.from({length: 12}, (_, i) => ({ ...plugin, pluginId: "board" + i, title: "Board " + i }));
+  const calls = [];
+  const folder = { ...sources[3], title: "Work", item: { id: "group", kind: "folder", title: "Work" } };
+  const session = {
+    mentionCatalog: async () => [add],
+    mentionPage: async (_, signal, source, request) => {
+      calls.push([source, request.view, request.query, request.parentId]);
+      return { hasItems: true, folders: true, rows: request.view === "folders" ? [folder] : [], actions: [add] };
+    },
+  };
+  const browse = (input, level = {}, position = {}) => pickerPage(session, "", new AbortController().signal, sources, level, input, position);
+  const first = await browse("");
+  assert.equal(first.entries.length, 7);
+  assert.equal((await browse("", {}, first.next)).entries.length, 5);
+  assert.equal((await browse("Board 3")).entries[0].open.source, "board3");
+  assert.equal((await browse("new ticket")).entries[0].option.tool, add.tool);
+  assert.deepEqual(calls, []);
+  const home = await browse("", { source: "board3" });
+  assert.deepEqual(home.entries.map(row => row.open?.section), ["folders", "items", "actions", undefined]);
+  const group = (await browse("", home.entries[0].open)).entries[0];
+  assert.equal(group.open.folder.id, "group");
+  const draft = insertMention({ text: "@W" }, {start: 0, end: 2}, group.option).draft;
+  assert.equal(draft.text, "@📁 Work ");
+  assert.ok(unavailable(draft.mentions, [{ ...folder, item: { id: "group", title: "Work" } }]));
+  await browse("Board 3 Work/", {source: "board2"});
+  await browse("board3 sprint");
+  assert.deepEqual(calls.slice(-3), [
+    ["board3", "folders", "Work", undefined], ["board3", "children", "", "group"], ["board3", "search", "sprint", undefined],
+  ]);
 });

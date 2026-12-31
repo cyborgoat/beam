@@ -41,3 +41,48 @@ export function editBody(field: HTMLTextAreaElement, edit: NonNullable<ReturnTyp
   }
   field.setSelectionRange(edit.start, edit.end, direction);
 }
+
+export function inFence(prefix: string) {
+  let fence = "";
+  for (const match of prefix.matchAll(/^ {0,3}(`{3,}|~{3,})(.*)$/gm)) {
+    if (!fence) fence = match[1];
+    else if (match[1].startsWith(fence) && !match[2].trim()) fence = "";
+  }
+  return !!fence;
+}
+
+// A marker chain such as "- - child" represents an empty parent and its
+// child. Plain extra spaces alone would collapse on a Markdown round trip.
+const marker = /^([ \t]*)((?:(?:[-+*]|\d+[.)]) )+)(?:\[([xX ])\] )?/;
+export function listEdit(value: string, caret: number, key: string, shift: boolean) {
+  const prefix = value.slice(0, caret);
+  const from = prefix.lastIndexOf("\n") + 1;
+  const line = value.slice(from).split("\n", 1)[0];
+  const match = marker.exec(line);
+  if (!match || caret < from + match[0].length || inFence(prefix)) return;
+  const [, indent, chain, check] = match;
+  const bullet = chain.trimEnd().split(" ").at(-1)!;
+  const parents = chain.slice(0, -bullet.length - 1);
+  const item = (n: number) => (/^\d/.test(bullet) ? n + bullet.slice(-1) : bullet) + " ";
+  const replace = (from: number, to: number, text: string, start = from + text.length) =>
+    ({from, to, text, start, end: start});
+  const before = prefix.slice(0, Math.max(0, from - 1));
+  const previous = marker.exec(before.slice(before.lastIndexOf("\n") + 1));
+  const sibling = previous && previous[1] === indent && !parents;
+  if (key === "Enter" && (shift || line.slice(match[0].length).trim())) {
+    const continuation = shift ? " ".repeat(bullet.length + 1) : item(parseInt(bullet) + 1) + (check ? "[ ] " : "");
+    return replace(caret, caret, (shift ? "  " : "") + "\n" + indent + " ".repeat(parents.length) + continuation);
+  }
+  const to = from + indent.length + chain.length;
+  if (key === "Tab" && !shift) {
+    const lead = sibling ? " ".repeat(previous[2].length) : chain;
+    const next = indent + lead + item(1);
+    return replace(from, to, next, caret + next.length - indent.length - chain.length);
+  }
+  if (key !== "Enter" && !(key === "Tab" && shift)) return;
+  if (parents) return replace(from + indent.length, to, parents, caret - bullet.length - 1);
+  if (!indent) return key === "Enter" ? replace(from, from + match[0].length, "") : undefined;
+  const remove = previous && previous[1].length < indent.length ? indent.length - previous[1].length :
+    indent.endsWith("\t") ? 1 : Math.min(bullet.length + 1, indent.length);
+  return replace(from, from + remove, "", caret - remove);
+}

@@ -89,25 +89,19 @@ export function TestConnection({ module, profileId, disabled }: {
 
   useEffect(test.reset, [test.reset, revision, endpoint, modelName, seconds, mode, address, profileId]);
 
-  function start(tools = false) {
+  function start() {
     if (!valid) return;
     void test.start({
       waiting: t("Waiting for a model reply…"),
       cancel: id => commands.pluginCancelHttp(AI_CHAT_ID, revision, id),
       describeError: reason => label(connectionMessage(reason)),
       async check(id) {
-        const { status, elapsed_ms, replied } = await commands.testAiConnection(id, revision, endpoint, modelName, profileId, tools);
-        const message = tools && status >= 200 && status < 300
-          ? replied ? t("Model returned a valid tool call.") : t("The model did not return a valid tool call.")
-          : replied ? t("Model replied successfully.") : label(statusMessage(status));
+        const { status, elapsed_ms, replied } = await commands.testAiConnection(id, revision, endpoint, modelName, profileId);
+        const message = replied ? t("Model replied successfully.") : label(statusMessage(status));
         return { ok: replied, message: "HTTP " + status + " · " + elapsed_ms + " ms — " + message };
       },
     });
   }
 
-  return <>
-    {!test.running && <Button type="button" className="connection-test" disabled={!valid || disabled}
-      onClick={() => start(true)}>{t("Test Tools")}</Button>}
-    <ConnectionControls test={test} onTest={() => start()} disabled={!valid || disabled}/>
-  </>;
+  return <ConnectionControls test={test} onTest={start} disabled={!valid || disabled}/>;
 }

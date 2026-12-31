@@ -93,6 +93,10 @@ Save before quitting. Editors that support [draft recovery](faq.md#can-plugins-r
 
 Documents open in **Rich text**. Select text to format it or use **Source** to edit the Markdown directly. Switching modes alone leaves your text unchanged. A rich-text edit can normalize whitespace, list markers, code fences and reference-style links. Use Source when exact formatting matters. If the editor cannot import a document, Beam opens it in Source.
 
+Type `/` at the start of an empty paragraph for formatting commands. Enter continues a list, Tab nests the item, Shift+Tab moves it out and Shift+Enter starts another line in the same item. Press Enter on a blank item to exit a level.
+
+In workspace-backed editors, type `[[` or `[label](` to find documents and attachments. Type `![[` or `![alt](` for media. Use arrows and Enter or Tab to insert a relative Markdown link, or Escape to keep your text. In rich text, click a link to open the document, play supported media, open a PDF or reveal other files.
+
 For syntax highlighting in **Rich text**, add a supported language such as `js` or `python` after the opening code fence. Colors update as you type. Choose **Copy** in the upper right of a code block to copy its current contents, including indentation and line breaks, without the Markdown fences.
 
 Hover over a table or focus a cell to reveal its controls. Use the handles above columns and beside rows to insert or remove them. The column menu also controls text alignment. The **+** buttons add a row at the bottom or a column on the right. To remove the whole table, open **Table actions** (**…**) at the upper left and choose **Delete table**. Use **Tab** and **Shift+Tab** to move between cells.
@@ -109,7 +113,11 @@ Click an image to enlarge it, click again to switch between fit and actual size,
 
 When upgrading from Beam 0.2.2 or earlier, save your drafts first. After upgrading Beam, install the latest versions of your folder-based plugins from **Settings → Plugins → Registry**. Reconnect their folders to grant access under the new permission model. Your files stay in place.
 
-A plugin can request one folder. Check the allowed file types and whether the plugin can edit, move or trash files. An asterisk (`*`) means all file types. Access includes subfolders. Choose a dedicated folder if you want to share only a few files.
+Plugins with multiple workspaces use one parent location. Each visible, direct subfolder becomes a workspace. Files directly in the parent stay outside the index. Beam keeps the active folder if it belongs to that location. Otherwise, it opens a sole subfolder or lets you choose among several. A previous standalone folder stays available until you choose a parent. Choose its parent to keep using it alongside its siblings. Changing the location leaves all files in place.
+
+Switching changes the active folder for search, widgets and Beam AI. Finish pending side chats before switching. The new folder starts a fresh side chat and keeps earlier conversations in Chat History. Confirm **Revoke access** to disconnect the location and its subfolders.
+
+Check the allowed file types and whether the plugin can edit, move or trash files. An asterisk (`*`) means all file types. Access includes subfolders. Choose a dedicated folder if you want to share only a few files.
 
 When a plugin offers folder actions, moving a folder to Trash affects everything inside it. Beam asks first. It also asks before renaming folders containing files outside the plugin’s permission. Confirming moves those files with their folder without expanding the plugin’s access.
 

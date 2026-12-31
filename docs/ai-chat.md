@@ -10,7 +10,7 @@ In **Settings → Beam AI**, save your profile and select it. Choose **Test Conn
 
 Beam checks for a nonempty text reply and shows the HTTP status and elapsed time. The test uses the profile’s timeout and proxy settings. It sends no chat history, attachments or tools and creates no conversation. Your provider may charge for the request.
 
-Choose **Test Tools** to ask the same model for one synthetic function call. Beam checks the returned name and arguments locally. It sends no real plugin definitions or saved records and runs no action. The provider may charge for this request.
+Tool support is checked during chat. If a model rejects a plugin request, Beam shows the error in the conversation.
 
 For both model and [Web Search](#search-the-web) tests, blue means the request is in progress. Choose **Cancel test** to stop waiting. A green check confirms success. A red alert explains what went wrong.
 
@@ -104,7 +104,12 @@ After a successful edit, the **Open** card takes you to the plugin’s primary c
 
 ## Mention an integration
 
-Type `@` at the start of a message or after a space. Search by plugin, action, or alias. Inside a supported plugin, you can also search saved items. Suggestions stay local. Moving the selection leaves your reference intact. If the item changes or disappears, choose it again or remove the mention. Use the arrow keys and Enter to select a suggestion. Esc closes the suggestions. You can put several mentions next to different instructions in a single message.
+Type `@` at the start of a message or after a space. A plugin side chat starts in that plugin when enabled. The launcher and separate chat window start in **All plugins**. Choose a source or type its name followed by a space and your search. Inside a plugin you can search directly by title. **Actions** lists available tools. **Mention** lets the model choose the action.
+
+- Browse up to seven suggestions at a time. Use ↑ and ↓ to navigate, Enter to choose and Page Up or Page Down to switch pages. Esc goes back one level and closes the picker at the top. If you have typed a search, Esc dismisses it and keeps your text. With an empty search, ← or Backspace also goes back.
+- In supporting plugins, choose **All items** or **Folders**. Click a folder or press Enter to reference it. Use its chevron or → to browse inside. You can also type the relative folder path followed by `/` after the plugin name.
+- Folder references cover descendants. Beam looks up matching saved records as needed. Selecting a folder saves a reference, without attaching copies of its contents. The provider receives the relative folder title and a temporary reference on send. Enabled tools may return private contents during the reply.
+- Suggestions stay local. Multiple references can appear in one message. If a saved reference becomes unavailable, select it again or remove the mention.
 
 - **Plugin mention** lets the model choose an action. **Action mention** suggests a specific step. The model can still look up a record or use other enabled tools. Mentions never grant access or approve changes.
 - Edit a mention to turn it into text. Immediately after it, press Backspace once to select and again to remove.

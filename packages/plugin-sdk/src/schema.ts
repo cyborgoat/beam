@@ -93,6 +93,8 @@ export interface TabMetadata {
   workspace?: string;
   /** Default command argument for the tab bar's New Tab action. */
   newTabArgument?: string;
+  /** Opaque argument for reopening a suspended tab through newTabCommand. Do not include document content. */
+  resumeArgument?: string;
   /** A virtual leaf owned by this unsaved tab. Never used as a document ID. */
   sidebarDraft?: {
     sectionId: string;
@@ -112,7 +114,7 @@ export interface PluginManifest {
   /** Additional former IDs for installations that skipped an intermediate rename. */
   legacyIds?: string[];
   captureSettings?: CaptureSettings;
-  workspace?: {extensions: string[]};
+  workspace?: {extensions: string[]; multiple?: boolean; locationLabel?: string};
   widgets?: import("./widgets.js").WidgetSpec[];
   /** A command rendered inside the Settings tab, separate from launcher commands. */
   settingsView?: string;
@@ -233,7 +235,7 @@ export interface ListAccessory {
 }
 
 /** Saved, tool-addressable identity only. Never supply draft values here. */
-export type AiItem = { id: string; title: string };
+export type AiItem = { id: string; title: string; kind?: "folder" };
 export interface ListItem {
   /** Extra context shown beside this row in batch confirmations. */
   batchNote?: string;
@@ -275,6 +277,8 @@ export interface BatchAction extends ActionItem {
 }
 
 export interface ListView extends ViewLayout<ListControl> {
+  /** Present row actions in an ellipsis menu in embedded Settings lists. */
+  settingsRowMenu?: boolean;
   batchActions?: BatchAction[];
   headerActions?: ActionItem[];
   /** Receive selection_change even without a side preview. */
@@ -401,6 +405,8 @@ export interface Sidebar {
   /** Carry expansion state across changed row IDs. Null removes the old ID. */
   remappedIds?: Record<string, string | null>;
   search?: string;
+  /** Show this header action as a clickable title with a chevron. */
+  titleActionId?: string;
   actions?: SidebarAction[];
   sections: {id:string;kind:"tree"|"list"; title?:string; items:SidebarItem[]}[];
 }
@@ -434,6 +440,8 @@ export type FormField =
       generator?: GeneratorOptions | boolean;
       /** Opens an interactive screen sampler. Successful selection returns an action with a #RRGGBB payload. */
       pickColor?: ActionItem & { launchCommand?: string };
+      /** Insert literal text at the caret or replace the selection in an unmasked input. */
+      insertText?: { label: string; value: string };
       id: string;
       label: string;
       value: string;
@@ -790,6 +798,7 @@ export type PluginEvent =
 export type HostToWorkerMessage =
   | {
       type: "mount";
+      locale?: string;
       presentation?: "inline" | "tab" | "picker" | "settings";
       documentId?: string;
       openDocuments?: string[];

@@ -5,13 +5,13 @@ import { ArrowUp, LoaderCircle, Paperclip, Square } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatImage, ChatMention, ChatView, ChatTextFile } from "@beam/plugin-sdk";
 import { commands } from "../../bindings";
-import type { MentionOption } from "../../ai/broker";
-import { changeText, fileAccept, insertMention, mentionQuery, readAttachments, recordUsage, searchOptions, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
+import type { Entry, Level } from "../../ai/mentionPicker";
+import { changeText, fileAccept, insertMention, mentionQuery, readAttachments, recordUsage, unavailable, type ChatDraft, type Drafts } from "../../ai/chatDraft";
 import { imageBudget, imageBytes, textBytes } from "../../../packages/ai-chat/src/images";
 import { ignoreKey } from "../../useLauncherFocus";
 import { Button } from "../../ui/controls";
 import { InlineAction } from "./InlineAction";
-import { FileChips, ImageChips, MentionMenu, MentionText, useMentionCatalog, type AiComposer } from "./ChatContext";
+import { FileChips, ImageChips, MentionMenu, MentionText, useMentionCatalog, useMentionPicker, type AiComposer } from "./ChatContext";
 import type { Dispatch, Run } from "./ViewTools";
 
 async function prepareImage(file: File) {
@@ -28,7 +28,6 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
   const id = view.sessions?.activeId ?? view.navigationKey ?? "";
   const [draft, setDraft] = useState<ChatDraft>(() => initialDraft ?? drafts.get(id) ?? { text: "" });
   const [range, setRange] = useState<ReturnType<typeof mentionQuery>>();
-  const [active, setActive] = useState(0);
   const [preview, setPreview] = useState<ChatTextFile | ChatImage>();
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
@@ -39,15 +38,15 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
   const listId = useId();
   const { stopAction } = view;
   const { text, textFiles = [], images = [], mentions = [] } = draft;
-  const catalog = useMentionCatalog(ai, id, !!range || !!mentions.length, range?.query);
-  const options = range && catalog.options ? searchOptions([...catalog.rows, ...catalog.options], range.query, ai?.pluginId) : [];
-  const index = Math.min(active, Math.max(0, options.length - 1));
+  const catalog = useMentionCatalog(ai, id, !!range || !!mentions.length);
+  const pickerState = useMentionPicker(ai, id, catalog.options, range?.query);
+  const { entries: options, index } = pickerState;
   const [stale, setStale] = useState<ChatMention>();
   const [checking, setChecking] = useState(false);
   const validation = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => validation.current?.abort(), [id, ai?.excluded]);
   const missing = (stale && mentions.includes(stale) ? stale : undefined) ??
-    (catalog.options && unavailable(mentions.filter(m => !m.item), catalog.options));
+    (catalog.options && mentions.find(m => !catalog.options?.some(o => o.pluginId === m.pluginId)));
   const overLimit = imageBytes(images) > (view.remainingImageBytes ?? imageBudget);
   const canSend = !!(text.trim() || (ai && images.length));
   const blocked = checking || !!missing || (!!mentions.length && !catalog.options) || reading || overLimit;
@@ -125,7 +124,27 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
     };
   }, [canAttach]);
 
-  function choose(option: MentionOption) {
+  function clearQuery() {
+    if (!range) return;
+    const end = range.start + 1;
+    edit(changeText(draft, text.slice(0, end) + text.slice(range.end)));
+    setRange({ start: range.start, end, query: "" });
+    requestAnimationFrame(() => input.current?.setSelectionRange(end, end));
+  }
+
+  function go(level: Level) {
+    pickerState.go(level);
+    clearQuery();
+  }
+
+  function back() {
+    if (!pickerState.canBack) return setRange(undefined);
+    pickerState.back();
+    clearQuery();
+  }
+
+  function choose({ open, option }: Entry) {
+    if (!option) return open && go(open);
     if (!range) return;
     const result = insertMention(draft, range, option);
     edit(result.draft);
@@ -136,8 +155,9 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
     });
   }
 
-  const status = catalog.searching ? t("Finding items…") : catalog.itemError ? t("Couldn’t load items.") : catalog.error ? t("Couldn’t load tools.") : !catalog.options ? t("Finding tools…")
-    : !catalog.options.length ? t("No enabled integrations. Check Tools.") : t("No matching items or tools");
+  const status = catalog.error ? t("Couldn’t load tools.") : !catalog.options ? t("Finding tools…")
+    : !catalog.options.length ? t("No enabled integrations. Check Tools.") : pickerState.error ? t("Couldn’t load items.")
+    : pickerState.loading ? t("Finding items…") : t("No matching items or tools");
   return <>
     {dragging && <div className="ext-file-drop">{t("Drop images or text files here")}</div>}
     {preview && <FilePreview file={preview} close={() => setPreview(undefined)} />}
@@ -160,7 +180,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
         : overLimit ? t("Image limit reached. Remove images or start a new chat.") : error}
     </div>}
     <div className="ext-compose-row" data-ai={!!ai || undefined}>
-      {range && <MentionMenu id={listId} rows={options} active={index} choose={choose} status={status} />}
+      {range && <MentionMenu id={listId} picker={pickerState} choose={choose} back={back} go={go} status={status} />}
       {view.attachAction && <InlineAction action={{ ...view.attachAction, icon: view.attachAction.icon ?? "paperclip" }} run={run} />}
       <form className="ext-prompt" data-dirty={dirty || undefined}
         data-reading={reading || undefined} onSubmit={async event => {
@@ -173,19 +193,26 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
             return;
           }
           const saved = mentions.filter(m => m.item);
-          if (saved.length) {
+          const actions = mentions.filter(m => m.tool);
+          if (saved.length || actions.length) {
             const controller = validation.current = new AbortController();
             setChecking(true);
             setError("");
             try {
+              if (actions.length) {
+                const tools = await ai?.session.current?.mentionCatalog(id, controller.signal, actions.map(m => m.pluginId));
+                if (controller.signal.aborted) return;
+                const invalid = unavailable(actions, tools ?? []);
+                if (invalid) { setStale(invalid); return; }
+              }
               const groups = [...new Set(saved.map(m => m.pluginId))];
               for (const pluginId of groups) {
                 const refs = saved.filter(m => m.pluginId === pluginId);
-                const rows = await ai?.session.current?.savedItems(id, controller.signal, "", {
-                  pluginId, ids: refs.map(m => m.item!.id),
+                const page = await ai?.session.current?.mentionPage(id, controller.signal, pluginId, {
+                  ids: [...new Set(refs.map(m => m.item!.id))],
                 });
                 if (controller.signal.aborted) return;
-                const invalid = unavailable(refs, rows ?? []);
+                const invalid = unavailable(refs, page?.rows ?? []);
                 if (invalid) { setStale(invalid); return; }
               }
             } catch {
@@ -239,7 +266,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
               edit(next);
               const query = ai && !(e.nativeEvent as InputEvent).isComposing ? mentionQuery(field.value, field.selectionStart) : undefined;
               setRange(query && !next.mentions?.some(m => m.start === query.start) ? query : undefined);
-              setActive(0);
+              pickerState.first();
             }}
             onKeyDown={e => {
               if (ignoreKey(e) || checking) return;
@@ -252,18 +279,28 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
                   return;
                 }
               }
-              if (catalog.searching && e.key === "Enter") { e.preventDefault(); return; }
-              if (range && (e.key === "Escape" || (options.length && ["ArrowUp", "ArrowDown", "Enter"].includes(e.key) && !e.shiftKey))) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.key === "Escape") setRange(undefined);
-                else if (e.key === "ArrowUp" || e.key === "ArrowDown") setActive((index + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
-                else if (!e.repeat) choose(options[index]);
-                return;
+              if (range && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+                const current = options[index];
+                const backKey = !range.query && pickerState.canBack && (e.key === "ArrowLeft" || e.key === "Backspace");
+                const browse = e.key === "ArrowRight" && current?.open;
+                if (backKey || browse || ["Escape", "Enter", "ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.key)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.key === "ArrowUp" || e.key === "ArrowDown") pickerState.move(e.key === "ArrowDown" ? 1 : -1);
+                  else if (e.repeat) return;
+                  // A typed @phrase can be literal text. Dismissing it must preserve the draft.
+                  else if (e.key === "Escape" && range.query) setRange(undefined);
+                  else if (e.key === "Escape" || backKey) back();
+                  else if (browse) go(browse);
+                  else if (e.key === "PageUp") pickerState.previous?.();
+                  else if (e.key === "PageDown") pickerState.next?.();
+                  else if (current) choose(current);
+                  return;
+                }
               }
               if (e.key !== "Enter" || e.shiftKey) return;
               e.preventDefault();
-              if (!e.repeat && !(range && !catalog.options)) e.currentTarget.form?.requestSubmit();
+              if (!e.repeat && !range) e.currentTarget.form?.requestSubmit();
             }} />
         </div>
         {stopAction ? <Button type="button" aria-label={stopAction.label} title={stopAction.label}

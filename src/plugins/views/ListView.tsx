@@ -1,6 +1,6 @@
 import { t } from "../../i18n.ts";
 import type { RowModifiers } from "../batchSelection";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { ActionItem, ListItem, ListSection, ListView } from "@beam/plugin-sdk";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { sectionItems } from "./calendarRows";
@@ -75,6 +75,7 @@ export function ListBody({
   selectedIndex,
   onSelect,
   onAction,
+  settings,
 }: {
   view: ListView;
   changedIds?: ReadonlySet<string>;
@@ -82,6 +83,9 @@ export function ListBody({
   selectedIndex: number;
   onSelect: (id: string, keys?: RowModifiers) => void;
   onAction: (action: ActionItem, itemId?: string) => void;
+  settings?: {
+    renderRowMenu?: (item: ListItem) => ReactNode;
+  };
 }) {
   const EmptyIcon = view.emptyState?.icon && resolveIconGlyph(view.emptyState.icon);
   const EmptyAction = view.emptyState?.action?.icon ? resolveIconGlyph(view.emptyState.action.icon) : Plus;
@@ -108,7 +112,8 @@ export function ListBody({
           role={selectedIds ? "listbox" : undefined} aria-multiselectable={selectedIds ? true : undefined}>
           {view.sections.map((section) => (
             <Fragment key={section.id}>
-              <SectionHeading section={section} run={onAction} />
+              {(!settings || view.sections.length > 1 || section.title !== view.title || section.subtitle || section.disclosure) &&
+                <SectionHeading section={section} run={onAction} />}
               {sectionItems(section).map((item) => {
                 const pos = cursor++;
                 const isSelected = pos === selectedIndex;
@@ -175,7 +180,7 @@ export function ListBody({
                         })}
                       </span>
                     )}
-                    {item.trailingAction && <InlineAction action={item.trailingAction}
+                    {settings?.renderRowMenu ? settings.renderRowMenu(item) : item.trailingAction && <InlineAction action={item.trailingAction}
                       run={action => onAction(action, item.id)} />}
                   </li>
                 );
@@ -190,7 +195,7 @@ export function ListBody({
           {view.emptyState?.description && (
             <span className="ext-empty-desc">{view.emptyState.description}</span>
           )}
-          {view.emptyState?.action && (
+          {view.emptyState?.action && !(settings && view.headerActions?.some(a => a.id === view.emptyState?.action?.id)) && (
             <button type="button" className="text-button" onClick={() => onAction(view.emptyState!.action!)}>
               <EmptyAction size={14} /> {view.emptyState.action.label}
             </button>

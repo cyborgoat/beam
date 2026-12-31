@@ -158,6 +158,9 @@ export function FormBody({
         const reveal = field.masked && layout && visible === field.id;
         const Visibility = reveal ? EyeOff : Eye;
         const toggleLabel = (reveal ? t("Hide ") : t("Show ")) + field.label;
+        const insert = field.insertText;
+        const fieldId = `${prefix}-ext-field-${field.id}`;
+        const label = <label className={field === title || centered ? "sr-only" : undefined} htmlFor={fieldId}>{field.label}</label>;
         const useRefForFocus = !boundAutoFocus && (field.autoFocus ?? (!title || field === title));
         if (useRefForFocus) boundAutoFocus = true;
         return (
@@ -173,10 +176,24 @@ export function FormBody({
                 </span>
               </button>
             )}
-            <label className={field === title || centered ? "sr-only" : undefined} htmlFor={`${prefix}-ext-field-${field.id}`}>{field.label}</label>
+            {insert ? <div className="ext-field-header">
+              {label}
+              <button type="button" className="text-button" title={insert.value}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => {
+                  const input = document.getElementById(fieldId) as HTMLInputElement | null;
+                  if (!input) return;
+                  const start = input.selectionStart ?? input.value.length;
+                  const end = input.selectionEnd ?? start;
+                  input.focus();
+                  if (input.maxLength >= 0 && input.value.length - (end - start) + insert.value.length > input.maxLength) return;
+                  input.setRangeText(insert.value, start, end, "end");
+                  onFieldChange(field.id, input.value);
+                }}>{insert.label}</button>
+            </div> : label}
             <input
               ref={useRefForFocus ? firstInputRef : undefined}
-              id={`${prefix}-ext-field-${field.id}`}
+              id={fieldId}
               type={field.masked && !reveal ? "password" : "text"}
               aria-invalid={!!fieldError || undefined}
               aria-describedby={fieldError ? `${prefix}-error-${field.id}` : undefined}

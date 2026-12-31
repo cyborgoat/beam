@@ -36,7 +36,7 @@ test("recovery follows checkpoints and explicit discard without restaging", asyn
   commands.pluginDraft = async (id, revision, key, value, release) => calls.push([key, value, release]);
   commands.pluginStorageRemove = async (id, revision, key) => calls.push(key);
   const session = new PluginSession("fixture", "edit", null, {
-    onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail, onToast: assert.fail,
+    onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail, onToast: message => assert.match(message, /recovery copy/),
   });
   t.after(() => { session.terminate(); delete globalThis.Worker; delete globalThis.window; });
   await session.refresh();
@@ -58,6 +58,16 @@ test("recovery follows checkpoints and explicit discard without restaging", asyn
   worker.send(render);
   assert.deepEqual(calls, ["sidebar_action", "sidebar_action", ["draft:example", "draft text", false],
     ["draft:example", null, false], "draft:example", "draft_discard"]);
+
+  const tab = {title: "Example", workspace: "one", dirty: true, resumeArgument: recovery.key};
+  worker.send({type: "render", view: {...render.view, tab, recovery: {...recovery, value: "new text"}}});
+  await session.checkpoint();
+  const save = commands.pluginDraft;
+  commands.pluginDraft = async () => { throw Error("disk full"); };
+  await assert.rejects(session.prepareWorkspaceSwitch(), /disk full/);
+  assert.equal(session.currentView.tab, tab);
+  commands.pluginDraft = save;
+  assert.equal(await session.prepareWorkspaceSwitch(), tab);
 });
 
 test("worker startup, dialog deadlines and session isolation", async t => {
@@ -300,7 +310,7 @@ function brokerClient(t, broker, side, report) {
 
 test("side chat discovers third-party tools and only narrows global access", async t => {
   const server = await fixture(t);
-  const { Broker, mentionCatalog } = await server.ssrLoadModule("/src/ai/broker.ts");
+  const { Broker, mentionCatalog, mentionPage } = await server.ssrLoadModule("/src/ai/broker.ts");
   const { commands } = await server.ssrLoadModule("/src/bindings.ts");
   const providers = ["board", "mail", "muted", "disabled", "manual"].map(id => ({
     id, name: id.toUpperCase(), revision: 1, tools: id !== "manual", selected: id !== "disabled",
@@ -318,7 +328,8 @@ test("side chat discovers third-party tools and only narrows global access", asy
     postMessage(_, [port]) {
       this.port = port;
       port.onmessage = ({ data: { id, params } }) => port.postMessage({ jsonrpc: "2.0", id, result: {
-        resultType: "complete", capabilities: { tools: {} },
+        resultType: "complete", capabilities: { tools: {}, mentionItems: true },
+        items: Array.from({ length: 11 }, (_, i) => ({ id: String(i), title: "Card " + i })),
         supportedVersions: [params._meta["io.modelcontextprotocol/protocolVersion"]],
         structuredContent: { data: { matches: [] } },
         tools: [{ name: "find", description: "Search", inputSchema: { type: "object", properties: {}, required: [] },
@@ -379,10 +390,19 @@ test("side chat discovers third-party tools and only narrows global access", asy
   assert.deepEqual(catalog.activePlugin, { id: "board", name: "BOARD", view: "table" });
   assert.deepEqual(catalog.definitions.map(d => d.function.name), ["get_current_time", "board__find", "mail__find", "suggest_open"]);
   assert.doesNotMatch(JSON.stringify(catalog.definitions), /(board|manual|muted|disabled)\/show/);
-  const suggestions = () => mentionCatalog(new AbortController().signal,
-    { pluginId: "mail", view: "list", excluded: new Set(["muted"]) });
+  loaded.length = 0;
+  const signal = new AbortController().signal;
+  const suggestions = () => mentionCatalog(signal, { ...side, pluginId: "mail" });
   assert.deepEqual((await suggestions()).map(o => [o.pluginId, o.title]),
-    [["mail", "MAIL"], ["mail", "Find"], ["board", "BOARD"], ["board", "Find"]]);
+    [["mail", "MAIL"], ["board", "BOARD"]]);
+  assert.deepEqual(loaded, []);
+  assert.deepEqual((await mentionCatalog(signal, side, ["mail"])).map(o => o.title), ["Find"]);
+  const browse = (pluginId, context, cursor) => mentionPage(signal, context, pluginId, { view: "items", query: "", limit: 7, cursor });
+  const first = await browse("mail", side);
+  assert.equal(first.rows.length, 7);
+  assert.equal((await browse("mail", undefined, first.nextCursor)).rows.length, 4);
+  for (const blocked of ["muted", "disabled", "manual"]) assert.equal((await browse(blocked, side)).rows.length, 0);
+  assert.deepEqual(loaded, ["mail", "mail", "mail"]);
   enabled = false;
   assert.deepEqual(await suggestions(), []);
   assert.deepEqual(await list(), []);
@@ -591,6 +611,45 @@ test("widget cleanup handles cancellation, deadlines, unreadable replies and fai
   assert.equal(revoke.mock.callCount(), 5);
 });
 
+test("registry refresh reaches open search item readers even with unchanged preferences", async t => {
+  const server = await fixture(t);
+  const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  let worker;
+  globalThis.window = globalThis;
+  globalThis.Worker = class {
+    events = [];
+    constructor() { worker = this; }
+    postMessage(message) { if (message.type === "event") this.events.push(message.event); }
+    send(data) { this.onmessage({ data }); }
+    terminate() {}
+  };
+  const sessions = [];
+  t.after(() => {
+    for (const session of sessions) session.terminate();
+    delete globalThis.Worker;
+    delete globalThis.window;
+  });
+  commands.pluginLoadBundle = async () => ({ permissions: ["storage"], code: "", revision: 1, preferences: {} });
+  commands.pluginSearchItems = async () => [];
+  for (const settings of [false, true]) {
+    const session = new PluginSession("fixture", "editor", null, {
+      onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail,
+    }, undefined, undefined, settings);
+    sessions.push(session);
+    await session.refresh();
+    const initial = worker;
+    worker.send({ type: "ready", protocolVersion: 1, acknowledgesEvents: true });
+    worker.send({ type: "render", view: { kind: "list", sections: [] } });
+    await session.refresh();
+    assert.deepEqual(worker.events, []);
+    worker.send({ type: "rpc", id: 1, method: "search.items", params: { change: "" } });
+    await session.refresh();
+    assert.equal(worker, initial);
+    assert.deepEqual(worker.events, [{ type: "preferences_change", preferences: {} }]);
+  }
+});
+
 test("plugin menus share row actions and only advertise the winning shortcuts", async t => {
   const server = await fixture(t);
   const { resolveActions, rowActions } = await server.ssrLoadModule("/src/plugins/actions.ts");
@@ -715,4 +774,42 @@ test("private workers expire after one minute and wait for a validated resume be
   session.currentView.privateSession = "locked";
   park(session);
   assert.ok(session.stopped);
+});
+
+test("paged provider discovery, folder navigation and ID checks use the read-only channel", async t => {
+  const server = await fixture(t);
+  const { mentionPage } = await server.ssrLoadModule("/src/ai/broker.ts");
+  const { registerTools } = await server.ssrLoadModule("/packages/plugin-sdk/src/tools.ts");
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const source = { id: "board", name: "Board", revision: 1, tools: true, selected: true, commands: [{id:"show"}] };
+  commands.agentRequest = async () => JSON.stringify({ enabled: true, profile: "fixture", providers: [source] });
+  commands.pluginLoadBundle = async () => ({ code: "", revision: 1 });
+  const original = globalThis.addEventListener;
+  let connect;
+  globalThis.addEventListener = (_, handler) => { connect = handler; };
+  const folder = {id: "folder1", kind: "folder", title: "North"};
+  registerTools({}, ({ids}) => ids.includes(folder.id) ? [folder] : [], undefined, {
+    folders: true,
+    page: ({parentId}) => parentId === folder.id
+      ? { items: [{id:"child",title:"Card"}] } : { items:[folder], nextCursor:"more" },
+  });
+  globalThis.window = globalThis;
+  globalThis.Worker = class {
+    postMessage(data, ports) { this.port = ports[0]; connect({data, ports}); }
+    terminate() { this.port.close(); }
+  };
+  t.after(() => {
+    if (original) globalThis.addEventListener = original;
+    else delete globalThis.addEventListener;
+    delete globalThis.Worker;
+    delete globalThis.window;
+  });
+  const page = request => mentionPage(new AbortController().signal, undefined, "board", request);
+  const top = await page({ view: "folders", limit: 7, query: "" });
+  assert.equal(top.folders, true);
+  assert.equal(top.nextCursor, "more");
+  assert.deepEqual(top.rows[0].item, folder);
+  const below = await page({ view: "children", parentId: folder.id, limit: 7, query: "" });
+  assert.equal(below.rows[0].item.id, "child");
+  assert.deepEqual((await page({ids:[folder.id]})).rows[0].item, folder);
 });

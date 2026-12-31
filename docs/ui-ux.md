@@ -113,6 +113,8 @@ Tab moves between controls during the tour. Keep ⌘J or Ctrl+J available for Be
 
 Right-click a list, calendar, grid or table item for its actions. Keep a multi-selection when clicking within it and show batch actions. Put view-wide commands in Actions.
 
+Embedded Settings lists can show an ellipsis on each actionable row. The menu targets that row and includes its keyboard shortcuts and inline actions. Keep list-wide actions separate.
+
 Expandable section headings show a chevron and row count. Show the optional inline action at the right only while expanded. Collapsed rows stay out of keyboard navigation and multi-selection.
 
 Keep the calendar month at the top of the left column, with **Today** beside the month arrows. The agenda scrolls independently on the right. Allow the calendar itself to scroll when the panel is too short to show six weeks.
@@ -223,6 +225,8 @@ Separate **Main alias** from **Subcommands** with live previews and comma-separa
 
 List registered and manifest commands together in **Commands**. Resolve pinned commands locally and collect required input before launching the handler. Show **Allow live search** for plugins declaring query access. Start new installs with access off. Explain that private text may be included. Mount declarative plugin lists and forms inside the Settings tab. Keep the user on that tab while editing and show destructive confirmations before dispatch.
 
+Show list actions with icons beside the Settings section heading. Keep per-row actions in the row menu when requested. For plugins with several workspaces, show the parent path and access controls once above the child list. Confirm revocation for the whole location.
+
 ### Installs and updates
 
 Show one red dot beside **Plugins** in the Settings sidebar when any installed plugin has an update. Include a localized tooltip and accessible label. Keep the dot until no updates remain, regardless of the search query.
@@ -262,6 +266,10 @@ Open Markdown documents in Rich text. Keep the title, metadata, status and foote
 
 Highlight supported fenced code as the user types. Fit Mermaid diagrams to the available width. Only **Edit diagram** opens the code above the drawing. Clicking, dragging, zooming and moving focus leave the editing state unchanged. Update the drawing while the user types and close the code field on **Done** or Escape.
 
+Workspace sidebars can turn their title into a switch button. Preserve each folder’s sidebar, open documents and active tab. Block a switch when recovery fails or a side chat is busy or has an unsent draft.
+
+Markdown completion opens above the caret when space permits and below it otherwise. Arrow keys navigate, Enter or Tab accepts and Escape keeps the typed text. List indentation changes structure in both editing modes.
+
 Use the same compact Markdown tables in readers and editors. Set 14 px text, 6 px vertical and 12 px horizontal padding, subtle dividers and a lightly tinted header. Let columns fit their content and scroll wide tables horizontally. In Rich text, show the handles and add buttons on hover or focus without moving the cells. Keep controls visible on devices without hover. Outline the focused cell and put **Delete table** in **Table actions**.
 
 Let the plugin define section order, labels, search results, context actions and drop behavior. Keep the sidebar toggle visible when Beam AI needs the space. Keep Beam AI at the right edge of the toolbar and the window lock at the right edge of the footer.
@@ -287,7 +295,7 @@ Show one **Beam AI** launcher command with the default alias `ai`. Keep “Quick
 ### Composer and history
 
 - When history exceeds half the visible conversation height, reserve the lower half as the user starts a follow-up. Keep the space through submission so the prompt starts at the midpoint. Follow the growing reply unless the user scrolls away. Leave short conversations at the top.
-- Keep mentions inline. Show saved item titles and distinguishing details alongside plugin and action suggestions. **All actions** selects the whole plugin. Navigate with arrows, choose with Enter, dismiss suggestions first with Esc.
+- Keep references inline. Start with the active source in side chat and **All plugins** elsewhere. Show a breadcrumb and up to seven rows per page. Enter or click selects a folder, while → or its chevron browses the contents. Esc steps back through the picker before leaving the composer.
 - Support the paperclip, file drops and pasting screenshots. Show removable thumbnails alongside text files in the draft. Preview the prepared image at fit or actual size from the draft or sent message. Allow sending an image without text. Preserve text, mentions and attachments when switching chats or transferring a draft.
 - List pins first. Select reveals checkboxes and a count. Select All skips pins, drafts and running replies. Esc exits selection. Switching Recent and Archived clears it. Confirm deletion once and warn for selected pins.
 

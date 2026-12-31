@@ -72,7 +72,9 @@ Track the current step above the composer. Beam can [continue interrupted replie
 
 [Read formatted replies](docs/ai-chat.md#read-formatted-answers) with Mermaid diagrams, LaTeX equations and highlighted code. Expand **Thinking** to follow the stages your model shares. When a vague request could trigger a large search, Beam can [ask you to narrow it down](docs/ai-chat.md#narrow-a-search). [Set up Web Search](docs/ai-chat.md#search-the-web) in **Settings → Beam AI → Tools** and enable it in a chat for answers with clickable sources.
 
-Installing a plugin tagged **Beam AI** enables tool calls unless you turned them off. In chat, open **Tools** and switch **Allow agent tool calls** on or off for all chats and profiles. Manage individual plugins in **Settings → Beam AI → Tools**. Type `@` to mention an action or search saved items in a supported plugin’s Beam AI panel. For compatible plugins, Beam can scan saved records, show an editable Move or Copy review and undo the transfer. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
+Plugins can offer [multiple workspace folders](docs/plugins.md#workspace-folders) under one parent location. The active folder supplies documents, widget content and Beam AI references. Markdown editors support nested lists, slash commands and local link completion.
+
+Installing a plugin tagged **Beam AI** enables tool calls unless you turned them off. In chat, open **Tools** and switch **Allow agent tool calls** on or off for all chats and profiles. Manage individual plugins in **Settings → Beam AI → Tools**. Type `@` in any chat to choose an enabled plugin, browse its actions or reference saved items and folders where supported. For compatible plugins, Beam can scan saved records, show an editable Move or Copy review and undo the transfer. See [Beam AI setup and review](docs/ai-chat.md) and [what your provider receives](docs/ai-chat.md#what-your-provider-receives).
 
 ## Download
 

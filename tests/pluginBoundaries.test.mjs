@@ -56,3 +56,18 @@ test("capture bindings accept custom keys and labels and reject unknown or incom
     assert.throws(() => check({ ...settings, ...bad }), /captureSettings/);
   }
 });
+
+test("multiple workspace access is opt-in and validated", async () => {
+  const { validateManifest } = await import("../scripts/plugin-manifest.mjs");
+  const check = scope => validateManifest({
+    apiVersion: 1, id: "sample", name: "Sample", version: "1", entry: "dist/index.js",
+    permissions: ["workspace:read"], workspace: {extensions:["md"], ...scope},
+    commands: [{id:"edit", name:"Edit"}],
+  }, "sample");
+  assert.ok(check({}));
+  assert.ok(check({multiple:true, locationLabel:"Collection location"}));
+  assert.throws(() => check({locationLabel:"Collection location"}), /workspace.extensions/);
+  assert.throws(() => check({multiple:true, locationLabel:""}), /workspace.extensions/);
+  assert.throws(() => check({multiple:"yes"}), /workspace.extensions/);
+  assert.throws(() => check({root:"unapproved"}), /workspace.extensions/);
+});

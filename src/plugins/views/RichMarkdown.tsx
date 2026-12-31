@@ -1,15 +1,17 @@
 import {
+  convertSelectionToNode$, applyListType$, insertCodeBlock$, insertTable$, insertThematicBreak$,
   addComposerChild$, addExportVisitor$, addImportVisitor$, addLexicalNode$, addMdastExtension$, addSyntaxExtension$, addToMarkdownExtension$,
   codeBlockPlugin, createActiveEditorSubscription$, defaultSvgIcons, headingsPlugin, linkPlugin, listsPlugin, markdownShortcutPlugin,
   MDXEditor, quotePlugin, realmPlugin, tablePlugin, thematicBreakPlugin, useCodeBlockEditorContext,
   type CodeBlockEditorProps, type MDXEditorMethods,
 } from "@mdxeditor/editor";
 import {
-  $createTabNode, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTabNode,
+  $copyNode, $createTabNode, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTabNode,
   $isTextNode, $setSelection, COMMAND_PRIORITY_HIGH,
   DecoratorNode, FORMAT_TEXT_COMMAND, HISTORY_PUSH_TAG, INDENT_CONTENT_COMMAND, KEY_TAB_COMMAND,
   OUTDENT_CONTENT_COMMAND, type LexicalEditor, type NodeKey, type SerializedLexicalNode, type TextFormatType,
 } from "lexical";
+import { $createHeadingNode, $createQuoteNode, type HeadingTagType } from "@lexical/rich-text";
 import { GripHorizontal, Plus } from "lucide-react";
 import { lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactElement, type Ref, type RefObject } from "react";
 import type { Image } from "mdast";
@@ -134,6 +136,7 @@ function CodeEditor({ code, language, focusEmitter }: CodeBlockEditorProps) {
 export type RichEditorHandle = {
   focus(): void;
   format(format: TextFormatType): void;
+  complete(raw: string, close: number, text: string, block?: string): boolean;
   capture(): { text: string; insert(images: InsertImage[]): void } | undefined;
 };
 
@@ -144,6 +147,25 @@ function indentRichText(event: KeyboardEvent, editor: LexicalEditor) {
   const selection = $getSelection();
   if (!$isRangeSelection(selection)) return false;
   event.preventDefault();
+  if (selection.isCollapsed()) {
+    let item = selection.anchor.getNode();
+    while (item.getType() !== "listitem" && item.getParent()) item = item.getParentOrThrow();
+    if ($isElementNode(item) && item.getType() === "listitem") {
+      const depth = item.getIndent();
+      if (!event.shiftKey && depth < 6) {
+        if (!item.getPreviousSibling()) {
+          // A nested list needs a preceding item to attach to on export.
+          item.insertBefore($copyNode(item));
+        }
+        item.setIndent(depth + 1);
+      } else if (event.shiftKey && depth) {
+        const parent = item.getParent()?.getParent()?.getPreviousSibling();
+        item.setIndent(depth - 1);
+        if ($isElementNode(parent) && parent.isEmpty() && parent.getNextSibling()?.is(item)) parent.remove();
+      }
+      return true;
+    }
+  }
   if (selection.isCollapsed() && !event.shiftKey) {
     selection.insertNodes([$createTabNode()]);
     return true;
@@ -175,6 +197,7 @@ export default function RichMarkdown({ value, onChange, onError, ref, placeholde
   const api = useRef<MDXEditorMethods>(null);
   const active = useRef<LexicalEditor | null>(null);
   const last = useRef(value);
+  const apply = useRef<(block: string) => void>(() => {});
   const plugins = useMemo(() => [
     headingsPlugin(), listsPlugin(), quotePlugin(), thematicBreakPlugin(), tablePlugin(),
     linkPlugin({ disableAutoLink: true }), embeds(),
@@ -182,6 +205,16 @@ export default function RichMarkdown({ value, onChange, onError, ref, placeholde
     markdownShortcutPlugin(),
     realmPlugin({
       init(realm) {
+        apply.current = block => {
+          switch (block) {
+            case "bullet": case "number": case "check": realm.pub(applyListType$, block); break;
+            case "code": realm.pub(insertCodeBlock$, { code: "" }); break;
+            case "table": realm.pub(insertTable$, { rows: 2, columns: 2 }); break;
+            case "divider": realm.pub(insertThematicBreak$); break;
+            case "quote": realm.pub(convertSelectionToNode$, () => $createQuoteNode()); break;
+            default: realm.pub(convertSelectionToNode$, () => $createHeadingNode(block as HeadingTagType));
+          }
+        };
         realm.pub(addComposerChild$, TableMenus);
         realm.pub(createActiveEditorSubscription$, (editor: LexicalEditor) => {
           active.current = editor;
@@ -199,9 +232,44 @@ export default function RichMarkdown({ value, onChange, onError, ref, placeholde
     })(),
   ], [setFormats]);
 
+  function focus() {
+    api.current?.focus(() => {
+      const editor = active.current;
+      const container = editor?.getRootElement()?.closest<HTMLElement>(".markdown-rich");
+      if (!editor || !container?.dataset.restoreOffset) return;
+      let offset = Number(container.dataset.restoreOffset);
+      delete container.dataset.restoreOffset;
+      editor.update(() => {
+        for (const node of $getRoot().getAllTextNodes()) {
+          if (offset <= node.getTextContentSize()) { node.select(offset, offset); break; }
+          offset -= node.getTextContentSize();
+        }
+      });
+    }, { defaultSelection: "rootEnd", preventScroll: true });
+  }
+
   useImperativeHandle(ref, () => ({
-    focus: () => api.current?.focus(undefined, { defaultSelection: "rootEnd", preventScroll: true }),
+    focus,
     format: format => active.current?.dispatchCommand(FORMAT_TEXT_COMMAND, format),
+    complete(raw, close, text, block) {
+      const editor = active.current;
+      if (!editor) return false;
+      let removed = false;
+      editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+        const { anchor } = selection;
+        const node = anchor.getNode();
+        if (!$isTextNode(node) || !node.getTextContent().slice(0, anchor.offset).endsWith(raw)) return;
+        selection.setTextNodeRange(node, anchor.offset - raw.length, node, anchor.offset + close);
+        selection.removeText();
+        removed = true;
+      }, { discrete: true, tag: HISTORY_PUSH_TAG });
+      if (!removed) return false;
+      if (block && block !== "image") apply.current(block);
+      else if (text) api.current?.insertMarkdown(text);
+      return true;
+    },
     capture() {
       const editor = active.current;
       if (!editor) return;
@@ -234,7 +302,7 @@ export default function RichMarkdown({ value, onChange, onError, ref, placeholde
   useEffect(() => {
     if (document.activeElement?.classList.contains("markdown-rich") &&
         document.activeElement.contains(active.current?.getRootElement() ?? null)) {
-      api.current?.focus(undefined, { defaultSelection: "rootEnd", preventScroll: true });
+      focus();
     }
   }, []);
   return <MDXEditor ref={api} plugins={plugins} markdown={value} trim={false} suppressHtmlProcessing

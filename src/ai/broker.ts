@@ -1,6 +1,6 @@
 import { transferRoutes, transferDefinition, previewTransfer, transferEffects, type Route } from "./transfer";
 import { reviewTransfer } from "./TransferReview";
-import type { TransferHandler } from "@beam/plugin-sdk";
+import type { TransferHandler, MentionPageRequest } from "@beam/plugin-sdk";
 import { t } from "../i18n.ts";
 import { clockTool, localClock } from "../../packages/ai-chat/src/clock";
 import { readPages } from "./pages";
@@ -71,6 +71,21 @@ function scopedProviders(providers: Provider[], side?: SideContext) {
   return providers.filter(p => p.selected && (!side || (p.tools && !side.excluded.has(p.id))));
 }
 
+function addTools(tools: Map<string, Tool>, provider: Provider, server: Server) {
+  for (const spec of server.tools) {
+    const name = provider.id + "__" + spec.name;
+    if (
+      tools.size >= 100 || tools.has(name) ||
+      !/^[a-z0-9_-]{1,64}$/.test(name) ||
+      typeof spec.description !== "string" ||
+      !spec.inputSchema?.properties ||
+      !["search", "private", "write", "destructive"].includes(spec._meta?.["beam.x21labs.com/access"])
+    )
+      continue;
+    tools.set(name, { provider, server, spec });
+  }
+}
+
 async function discoverTools(
   tools: Map<string, Tool>, providers: Provider[], signal: AbortSignal, profile: string, endpoints?: Map<Provider, TransferHandler>,
 ) {
@@ -79,18 +94,7 @@ async function discoverTools(
     try {
       const server = await connection(provider, { signal, profile });
       if (server.transfer) endpoints?.set(provider, server.transfer);
-      for (const spec of server.tools) {
-        const name = provider.id + "__" + spec.name;
-        if (
-          tools.size >= 100 || tools.has(name) ||
-          !/^[a-z0-9_-]{1,64}$/.test(name) ||
-          typeof spec.description !== "string" ||
-          !spec.inputSchema?.properties ||
-          !["search", "private", "write", "destructive"].includes(spec._meta?.["beam.x21labs.com/access"])
-        )
-          continue;
-        tools.set(name, { provider, server, spec });
-      }
+      addTools(tools, provider, server);
     } catch {
       /* One invalid extension must not break other integrations. */
     }
@@ -103,60 +107,71 @@ export type MentionOption = {
   title: string; description: string; aliases: string[];
 };
 
-// A lookup has no model channel, write staging or access to other integrations.
-export async function savedItems(signal: AbortSignal, side: SideContext | undefined, query: string,
-  check?: { pluginId: string; ids: string[] }): Promise<MentionOption[]> {
-  const pluginId = check?.pluginId ?? side?.pluginId;
-  if (!pluginId || (side && side.pluginId !== pluginId)) return [];
+function sourceOption(provider: Provider): MentionOption {
+  return { pluginId: provider.id, plugin: provider.name, title: provider.name, description: t("Any enabled action"), aliases: [] };
+}
+
+function actionOptions(tools: Map<string, Tool>): MentionOption[] {
+  return [...tools.values()].map(({ provider, spec }) => {
+    const fallback = spec.name.replace(/[_-]+/g, " ").replace(/^./, c => c.toUpperCase());
+    const aliases = spec._meta["beam.x21labs.com/aliases"];
+    return {
+      ...sourceOption(provider), tool: spec.name, title: toolTitle(spec) || fallback, description: spec.description,
+      aliases: Array.isArray(aliases) ? aliases.filter(a => typeof a === "string") : [],
+    };
+  });
+}
+
+// The directory needs no workers. Only an action search or verification requests definitions.
+export async function mentionCatalog(signal: AbortSignal, side?: SideContext, actions?: string[]) {
+  const status = await agentRequest("status");
+  signal.throwIfAborted();
+  if (!status.enabled) return [];
+  const providers = scopedProviders(status.providers, side).filter(p => p.tools)
+    .sort((a, b) => Number(b.id === side?.pluginId) - Number(a.id === side?.pluginId));
+  if (!actions) return providers.map(sourceOption);
+  const options: MentionOption[] = [];
+  for (const provider of providers.filter(p => actions.includes(p.id))) {
+    // Close each metadata worker before loading the next. The per-turn tool
+    // budget should never hide the last plugin in directory search.
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      const tools = new Map<string, Tool>();
+      await discoverTools(tools, [provider], controller.signal, status.profile);
+      signal.throwIfAborted();
+      options.push(...actionOptions(tools));
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      cancel();
+    }
+  }
+  return options;
+}
+
+// Only the explicitly chosen integration receives a local lookup. It cannot stage writes.
+export async function mentionPage(signal: AbortSignal, side: SideContext | undefined, pluginId: string,
+  request: MentionPageRequest | { ids: string[] }) {
   const status = await agentRequest("status");
   const provider = scopedProviders(status.providers, side).find(p => p.id === pluginId && p.tools);
-  if (!status.enabled || !provider) return [];
+  if (!status.enabled || !provider) return { rows: [], actions: [], folders: false, hasItems: false };
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal.throwIfAborted();
   signal.addEventListener("abort", cancel, { once: true });
   try {
     const server = await connection(provider, { signal: controller.signal, profile: status.profile });
-    const items = await server.items(query, check?.ids);
+    const tools = new Map<string, Tool>();
+    addTools(tools, provider, server);
+    const { items, nextCursor } = await server.items(request);
     await agentRequest("check", null, provider, status.profile);
     signal.throwIfAborted();
-    return items.map(({ id, title, detail }) => ({
-      pluginId, plugin: provider.name, title, item: { id, title },
+    const rows: MentionOption[] = items.map(({ id, title, detail, kind }) => ({
+      pluginId, plugin: provider.name, title, item: { id, title, ...(kind && { kind }) },
       description: detail || provider.name, aliases: detail ? [detail] : [],
     }));
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    cancel();
-  }
-}
-
-// List metadata only. These temporary workers never receive a tools/call request.
-export async function mentionCatalog(signal: AbortSignal, side?: SideContext) {
-  const status = await agentRequest("status");
-  if (!status.enabled) return [];
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  signal.throwIfAborted();
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    const tools = new Map<string, Tool>();
-    await discoverTools(tools, scopedProviders(status.providers, side), controller.signal, status.profile);
-    const groups = new Map<string, MentionOption[]>();
-    for (const { spec, provider } of tools.values()) {
-      const { id: pluginId, name: plugin } = provider;
-      const group = groups.get(pluginId) ?? [{
-        pluginId, plugin, title: plugin, description: t("Any enabled action"), aliases: [],
-      }];
-      const fallback = spec.name.replace(/[_-]+/g, " ").replace(/^./, c => c.toUpperCase());
-      const aliases = spec._meta["beam.x21labs.com/aliases"];
-      group.push({
-        pluginId, plugin, tool: spec.name, title: toolTitle(spec) || fallback, description: spec.description,
-        aliases: Array.isArray(aliases) ? aliases.filter(a => typeof a === "string") : [],
-      });
-      groups.set(pluginId, group);
-    }
-    return [...groups.values()].sort(([a], [b]) =>
-      Number(b.pluginId === side?.pluginId) - Number(a.pluginId === side?.pluginId)).flat();
+    return { rows, nextCursor, actions: actionOptions(tools), folders: server.folders, hasItems: server.hasItems };
   } finally {
     signal.removeEventListener("abort", cancel);
     cancel();

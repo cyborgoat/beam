@@ -45,6 +45,19 @@ test("streams split reasoning and tool deltas, sending only visible text on foll
   });
 });
 
+test("a provider rejecting plugin tools reports the failure in chat", async () => {
+  const requests = [];
+  const chat = new Conversation(liveTransport(async (_, { body }) => {
+    requests.push(JSON.parse(body));
+    return { status: 400, body: "sensitive provider details" };
+  }, config, () => ({ list: async () => [{ function: { name: "fixture__lookup" } }], close() {} })), () => {});
+  await chat.send("Look up a record");
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].tools[0].function.name, "fixture__lookup");
+  assert.match(chat.error, /provider rejected a request with tools/);
+  assert.doesNotMatch(chat.error, /sensitive/);
+});
+
 test("handles API failures without showing provider bodies and accepts buffered responses", async () => {
   const replies = [
     { status: 401, body: "sensitive error" },

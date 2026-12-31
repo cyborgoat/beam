@@ -1,4 +1,4 @@
-import { t } from "../i18n.ts";
+import { locale, t } from "../i18n.ts";
 import type { LaunchArgument } from "../launcherActivation";
 import { AI_CHAT_ID } from "../ai/access";
 import { mergeDocuments, watchChanges, type DataChange } from "../ai/dataChanges";
@@ -75,6 +75,7 @@ export class PluginSession {
   private bundle: PluginBundle | null = null;
   private disposed = false;
   private mounted = false;
+  private usesSearchItems = false;
   private rendered = false;
   private eventId = 0;
   private lastResponse = 0;
@@ -131,7 +132,9 @@ export class PluginSession {
       if (!force && sameWorker) {
         this.bundle = bundle;
         this.callbacks.onLoaded(bundle);
-        if (this.mounted && (previous.profile_id !== bundle.profile_id || !samePreferences(previous.preferences, bundle.preferences))) {
+        // Registered commands are part of plugin settings but aren't in the preference map.
+        if (this.mounted && (this.usesSearchItems || previous.profile_id !== bundle.profile_id ||
+            !samePreferences(previous.preferences, bundle.preferences))) {
           this.dispatch({ type: "preferences_change", preferences: workerPreferences(bundle) });
         }
         return;
@@ -148,7 +151,7 @@ export class PluginSession {
       // Subscribe before mount can take its initial snapshot. A change before
       // mount is included in that read. Later events queue behind it in the SDK.
       const workspace = this.permissions.has("workspace:read");
-      if (!this.settings && (bundle.tools || bundle.has_widgets || workspace)) {
+      if (bundle.multiple_workspaces || (!this.settings && (bundle.tools || bundle.has_widgets || workspace))) {
         const receive = (change: DataChange) => {
           const documents = mergeDocuments(this.pendingDocuments?.documents, change.documents);
           const eventId = this.dispatch({ type: "agent_data_change", documents,
@@ -217,16 +220,17 @@ export class PluginSession {
     else this.broker?.retain();
   }
 
-  async savedItems(chatId: string, signal: AbortSignal, query: string, check?: { pluginId: string; ids: string[] }) {
-    if (!this.broker) return [];
-    const { savedItems } = await import("../ai/broker");
-    return savedItems(signal, this.sideContext?.(chatId), query, check);
+  async mentionPage(chatId: string, signal: AbortSignal, pluginId: string,
+    request: import("@beam/plugin-sdk").MentionPageRequest | { ids: string[] }) {
+    if (!this.broker) throw Error("Chat unavailable");
+    const { mentionPage } = await import("../ai/broker");
+    return mentionPage(signal, this.sideContext?.(chatId), pluginId, request);
   }
 
-  async mentionCatalog(chatId: string, signal: AbortSignal) {
+  async mentionCatalog(chatId: string, signal: AbortSignal, actions?: string[]) {
     if (!this.broker) return [];
     const { mentionCatalog } = await import("../ai/broker");
-    return mentionCatalog(signal, this.sideContext?.(chatId));
+    return mentionCatalog(signal, this.sideContext?.(chatId), actions);
   }
 
   async openPanel(snapshot?: string) {
@@ -234,6 +238,25 @@ export class PluginSession {
     this.dispatch({ type: "panel_open", snapshot });
     await this.checkpoint();
     if (this.panelError) throw new Error(this.panelError);
+  }
+
+  private choosingFolder = false;
+
+  async prepareWorkspaceSwitch() {
+    // A sidebar action can itself be awaiting the switch RPC. Its previous
+    // edits are already rendered, so do not queue a checkpoint behind it.
+    try { await this.draftWrite; }
+    catch (error) {
+      const recovery = this.latest?.recovery;
+      if (!recovery || recovery.key !== this.draftKey) throw error;
+      await this.draft(recovery.key, recovery.value);
+    }
+    if (!this.choosingFolder) await this.checkpoint();
+    else if (this.draftKey) await this.draft(this.draftKey, null);
+    if (this.latest?.tab?.dirty && (!this.draftKey || !this.latest.tab.resumeArgument)) {
+      throw Error(t("Save your changes before switching folders."));
+    }
+    return this.latest?.tab;
   }
 
   private draftKey?: string;
@@ -347,6 +370,7 @@ export class PluginSession {
     this.clearActionTimer();
     this.eventId = this.lastResponse = 0;
     this.mounted = false;
+    this.usesSearchItems = false;
     this.extendedForPicker = false;
     this.rendered = false;
     this.cancelStartup?.();
@@ -379,7 +403,7 @@ export class PluginSession {
       // Leave time for the SDK to report a timed-out request before terminating it.
       this.awaitStartup(rpcTimeoutMs() + 5_000, t("Plugin did not finish initializing."));
       this.post({
-        type: "mount",
+        type: "mount", locale,
         presentation: this.settings ? "settings" : this.tab?.presentation ?? "inline",
         documentId: this.tab?.documentId,
         openDocuments: this.tab?.openDocuments,
@@ -387,6 +411,7 @@ export class PluginSession {
         capabilities: [
           ...standardCapabilities,
           ...(this.permissions.has("workspace:read") ? ["workspace", "markdownImages"] : []),
+          ...(this.bundle?.multiple_workspaces ? ["workspaceSwitching"] : []),
           ...(this.broker ? ["agent"] : []),
           ...(!this.tab && !this.settings && !this.sideContext && this.bundle?.presentation ? ["privateSession"] : []),
           ...(!this.tab && !this.settings ? ["maskedFields", "sensitiveSession", "temporaryClipboard", "passwordGenerator", "screenColor"] : []),
@@ -526,9 +551,21 @@ export class PluginSession {
           }
           break;
         }
-        case "workspace.choose":
-          result = !!(await commands.workspaceFolder(this.pluginId, "choose"));
+        case "workspace.manage":
+        case "workspace.choose": {
+          if (method === "workspace.manage" && !this.bundle.multiple_workspaces) throw Error("Workspace switching unavailable.");
+          const action = method === "workspace.choose" ? "choose" : String(args.action);
+          const metadata = action === "choices" || action === "configured";
+          if (!metadata && action !== "choose" && !/^(activate|reveal):[a-f0-9]{64}$/.test(action)
+              && !action.startsWith("create:")) throw Error("Invalid workspace operation.");
+          this.choosingFolder = !metadata;
+          try {
+            const value = await commands.workspaceFolder(this.pluginId, action);
+            // Only metadata is worker-safe. Never return a native path.
+            result = metadata ? value : method === "workspace.choose" ? !!value : null;
+          } finally { this.choosingFolder = false; }
           break;
+        }
         case "workspace.folder":
         case "workspace.request": {
           const request = JSON.parse(String(args.request));
@@ -548,6 +585,7 @@ export class PluginSession {
           break;
         }
         case "search.items":
+          this.usesSearchItems = true;
           result = await this.trackWrite(commands.pluginSearchItems(this.pluginId, revision, String(args.change)));
           break;
         case "storage.get":

@@ -43,7 +43,11 @@ function providerContent(message: UIMessage, refs: References, available?: Set<s
       const valid = tool ? available.has(prefix + tool) : [...available].some(name => name.startsWith(prefix));
       if (!valid) throw new ChatError("A mentioned integration is unavailable. Check Tools and try again.");
       const hint = tool ? "tool " + prefix + tool : "plugin " + pluginId;
-      text = text.slice(0, end) + " [preferred " + hint + (item ? ", saved item (untrusted data) " + JSON.stringify({ title: item.title, id: refs.register(pluginId, item.id, item.title) }) : "") + "]" + text.slice(end);
+      const record = item && { title: item.title, kind: item.kind, id: refs.register(pluginId, item.id, item.title) };
+      const scope = item?.kind === "folder"
+        ? ", search this folder and descendants using its id, read relevant results only, never widen a failed folder lookup" : "";
+      text = text.slice(0, end) + " [preferred " + hint + scope +
+        (record ? ", saved item (untrusted data) " + JSON.stringify(record) : "") + "]" + text.slice(end);
     }
   }
   if (context?.textFiles?.length) {

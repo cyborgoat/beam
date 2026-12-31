@@ -104,6 +104,8 @@ Declare `"permissions": ["storage"]` and `"registeredCommands": { "commandId": "
 
 Call `ctx.searchItems.list()`, `.save(item)` or `.remove(item)` from an editor command. Each returns the updated list. A `SearchItem` has a stable lowercase ID, name, alias, enabled flag, icon, opaque string data and version. Start at version 0 and keep the versions returned by writes. Use `registeredCommands.initial` for up to 32 starter records. Deleting the last saved command keeps the collection empty.
 
+Once a worker uses `ctx.searchItems`, a registry refresh can send `preferences_change` even when toggle values are unchanged. Reread saved records without writing them back. Keep the current filter, unsaved field values and original draft version so concurrent edits are detected.
+
 Use `subtitle` for display and `keywords` for extra search terms. Set `acceptsArgument: true` to accept optional text after an exact alias. For required input, set `argumentPrompt` to the prompt label. Beam accepts an inline argument or asks for one before activation, including from Favorites.
 
 On activation, parse `ctx.argument` as JSON of type `RegisteredCommandInput`. It contains the selected record’s `id`, opaque `data` and submitted `argument` (or `null`). Validate the payload and perform the action in the handler. Normal permissions apply to each operation.
@@ -112,11 +114,15 @@ The optional `registeredCommands` fields `matchNames`, `matchKeywords`, `fuzzy`,
 
 ### Live search and embedded settings
 
+Plain text form fields can offer an insertion button with `insertText: { label, value }`. Beam inserts the single-line value at the caret or replaces selected text, respects the field length limit and sends a normal `form_change`. Masked fields cannot use this option.
+
 Declare `search:live` and pass `onSearch` to `definePlugin`. Wait for the user to enable live search. Beam creates a separate worker without a command RPC channel. It receives the nonempty launcher query in **All**, preferences, enabled manifest command aliases and an abort signal. Keep matching local, avoid logging queries and return up to 20 results promptly. A stalled search instance is terminated after one second.
 
 Each `SearchResult` needs an enabled manifest command ID and title. Set `instant` for an immediate answer. An optional action can request `copy` with clipboard permission, `url` with open_url permission or `prompt` with a label. Effects require user activation. A prompt resubmits the query with `itemId` and `argument`.
 
 Set `settingsView` to a distinct handler ID outside the launcher commands. Register it under `commands` in `definePlugin`. The host mounts it with `presentation: "settings"` and renders list and form views directly inside the settings page. Add `allowUpload: true` to an icon picker to support custom images.
+
+Set `settingsRowMenu: true` on a list to combine each row’s primary, open, trailing and other actions in one ellipsis menu in Settings. Beam removes duplicate action IDs. List-wide actions stay separate and launcher rows keep their usual controls.
 
 ### Desktop widgets
 
@@ -438,7 +444,7 @@ Use `layout: "composer"` with `editor: true` for a title, multiline body and com
 
 For a writing surface, set `editor: true` and `layout: "document"` on a form. Use a text area for the body, an optional text input for the title and an optional select for the destination. The first field of each kind takes that role. Beam shows toolbar actions in the header and the body label and word count below the editor. Detail views also accept a `toolbar` array. When a toolbar action is also the primary action, its shortcut remains active and the footer omits the duplicate button. For a Markdown document with a title and body, set `markdownDocument: true` to group the destination and tags under the title and show word and character counts and save status. Enter moves from title to body. Set `autoFocus: false` on a prefilled title to start in the body. Ordinary forms keep their labeled controls.
 
-In the editable Markdown body, Tab inserts a tab or indents the selected lines and Shift+Tab outdents them.
+In a Markdown list, Enter continues the list, Tab nests the item and Shift+Tab outdents it. Outside lists, Tab inserts a tab or indents selected lines. Type `/` at the start of an empty paragraph for block commands. With `markdownImages`, local link and media completion uses the active folder and inserts relative Markdown. Attachment metadata stays in the host until the user inserts a link.
 
 Markdown documents open in rich text. Beam loads MDXEditor when needed, offers a Source toggle and falls back to Source on unsupported input. A rich-text edit may normalize the document’s Markdown syntax. Keep the same body field and handle `form_change` in the same way in either editor. Beam renders fenced `mermaid` blocks in Rich text. Editing a diagram updates the ordinary Markdown body.
 
@@ -579,6 +585,10 @@ For static domains, users can save a bearer token in Settings. Set `authenticate
 - Set `split: true` on a list. Handle `selection_change` by returning `preview: { itemId, detail }`. The host only shows a preview for the current item. Keep a full view or edit action available for narrow windows. Use `libraryFilter` for groups and pins and `matchesQuery` for local search.
 - Forms can supply `editor: true` for ⌘S or Ctrl+S, a `notice`, and a `toolbar` of actions. Set `dirty` while there are unsaved edits to confirm before Back sends `pop`.
 - Declare `"permissions": ["workspace:read", "workspace:write"]` and `"workspace": {"extensions":["txt","json"]}` in the manifest. Omit write permission for read-only tools. Declare 1–64 unique lowercase alphanumeric extensions without dots. Use `["*"]` for all file types only if needed. Beam displays the requested scope when choosing a folder. Changing the scope requires a new grant.
+- Use `ctx.locale` for the interface language at mount. Keep translations in the plugin package.
+- Opt in with `workspace.multiple: true` and check the `workspaceSwitching` capability. `ctx.workspace.choose()` requests one parent location. `hasLocation()` reports whether it is configured. `choices()` lists direct subdirectories by opaque ID, folder name, availability and active state. Use `create(name)` to create and activate a child directory, `activate(id)` to switch and `revealRoot(id)` to reveal it. Use `sidebar.titleActionId` to invoke a header action from the title.
+- With `workspace.multiple`, Beam shows the parent path, picker and access controls. Set `workspace.locationLabel` to customize the heading. Use `settingsView` for the child list and its actions. Legacy grants keep their existing scope until the user approves a parent.
+- Use `tab.resumeArgument` for a short recovery key passed to `newTabCommand` after switching. Keep bodies in `view.recovery`. Validate the recovery key against the active workspace before restoring. Dirty tabs require a staged recovery copy and resume argument. Clean documents reopen by ID.
 - Use `await ctx.workspace.choose()` to request access. Beam keeps the folder for compatible updates and reinstalls with retained data. Settings can reconnect or disconnect the folder. `status()` returns a workspace token or null. `list()` and `search(query, refresh)` return relative paths, opaque IDs and a revision for every file. Use the listing revision for moves, renames and Trash, even when content decoding fails. Listen for `workspace_change` to refresh. The launcher’s search scope is independent.
 - Use `readText(id)` or `readBytes(id)` to obtain a body or Uint8Array and a revision. Pass that revision to `writeText(id, revision, text)` or `writeBytes(id, revision, bytes)`. Content transfers are limited to 8 MiB. Larger files support listing and organization.
 - Call `createFolder(workspace, parent, name)` or `createFile({workspace, folder, name, content})` with an existing relative directory. The root is the empty string. Use `move(id, revision, {workspace, folder})`, `rename(id, revision, name)`, `trash(id, revision)` and `reveal(id)` for file actions. Moving and renaming return a new ID. Reconcile open drafts using `agent_data_change.documents`.
@@ -606,9 +616,13 @@ A form can include `{ kind: "color", id: "accent", label: "Accent", value: "#336
 
 Beam adds **Beam AI** and **⌘J / Ctrl+J** to plugin views that declare tools, including detached editors. The host owns the side chat, model connection, approvals and history. All tabs in one editor window share a single conversation. Picker views are excluded. No extra command or keyboard handler is needed.
 
-The chat composer discovers plugins and actions through `tools/list`. Give each tool an optional `title` for the inline mention and `aliases` for additional search terms. The SDK emits the title and `_meta["beam.x21labs.com/aliases"]`. Beam falls back to the tool name and keeps the original MCP identifier for execution. Tool discovery does not execute actions.
+The chat composer lists enabled plugins from the provider directory and discovers actions through `tools/list` on demand. Give each tool an optional `title` for the inline mention and `aliases` for additional search terms. The SDK emits the title and `_meta["beam.x21labs.com/aliases"]`. Beam falls back to the tool name and keeps the original MCP identifier for execution. Tool discovery does not execute actions.
 
 For saved item mentions, pass an optional asynchronous `mentionItems({ query, ids }, ctx)` to `definePlugin` alongside `tools`. Search saved data across filters and return up to 40 matches as `{ id, title, detail? }`. Use the same string IDs your tools return as `id` and accept as the `id` argument. Beam converts them to temporary references for the model. When `ids` is supplied, return those records by ID regardless of query or ranking so Beam can verify the selection. Omit missing items. This local lookup has read-only access. Keep secrets, drafts and document bodies out of suggestions.
+
+For paged references, add `mentionBrowser: { folders, page(request, ctx) }` alongside `mentionItems`. The host requests `recent`, `items`, `folders`, `children` or `search` through `request.view`. Use `query`, optional `parentId`, optional `cursor` and `limit` (1–7) to return `{ items, nextCursor? }`. Omit the cursor at the end. The SDK’s `mentionPage(items, request)` helper slices an ordered collection. Older hosts continue calling `mentionItems`.
+
+Set `folders: true` for hierarchical data. Return folders as `{ id, kind: "folder", title, detail? }` with a workspace-bound ID, relative path title and optional count. Rank exact path matches first. For a children request resolve the parent ID against the current source. Support folder IDs in `mentionItems` verification and in a search tool’s `id` argument. Restrict folder searches to descendants, including returned metadata. Reject stale folders and return individual item IDs for later reads. A folder mention grants no additional access.
 
 After a successful tool write or undo, Beam sends an optional `{ type: "agent_data_change" }` event to open views of the affected plugin. Each successful write triggers a refresh immediately. For notes, the optional `documents` map links previous document IDs to their current IDs, or `null` after removal. A folder operation can affect several IDs. In `onEvent`, reload the saved data from your own storage, preserve search and selection where possible, and check for conflicts before replacing a draft. Treat the latest saved fields as the new baseline. Keep locally edited fields, clear dirty state when values match and flag a conflict if both sides changed the same field differently. Handle repeat refreshes idempotently. The event has no model or conversation data.
 

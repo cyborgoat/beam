@@ -63,6 +63,7 @@ pub(super) fn prepare(
           UNION ALL SELECT 1 FROM plugin_kv WHERE plugin_id=?1
           UNION ALL SELECT 1 FROM workspace_bookmarks WHERE plugin=?1
           UNION ALL SELECT 1 FROM workspace_grants WHERE plugin=?1
+          UNION ALL SELECT 1 FROM workspace_locations WHERE plugin=?1
           UNION ALL SELECT 1 FROM plugin_preferences WHERE module=?1
           UNION ALL SELECT 1 FROM widget_placements WHERE plugin=?1)",
                 [new],

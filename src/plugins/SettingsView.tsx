@@ -1,11 +1,12 @@
 import { t } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { shortcuts, type ActionItem, type PluginEvent, type PluginView } from "@beam/plugin-sdk";
+import { shortcuts, type ActionItem, type ListItem, type PluginEvent, type PluginView } from "@beam/plugin-sdk";
 import type { ModuleInfo } from "../bindings";
-import { Alert, Button, ConfirmDialog, Input } from "../ui/controls";
+import { Alert, Button, ConfirmDialog, Input, MenuItem, OverflowMenu } from "../ui/controls";
 import { backStep, moveSelection, ownsEscape } from "./navigation";
-import { boundAction, formShortcut, resolveActions } from "./actions";
-import { actionTitle, canRunActionShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
+import { boundAction, formShortcut, resolveActions, rowActions } from "./actions";
+import { actionKeys, actionTitle, canRunActionShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
+import { resolveIconGlyph } from "../pluginGlyphs";
 import { ignoreKey } from "../useLauncherFocus";
 import { PluginSession } from "./runtime";
 import { FormBody } from "./views/FormView";
@@ -13,7 +14,12 @@ import { ListBody } from "./views/ListView";
 import { sectionItems } from "./views/calendarRows";
 import "./views.css";
 
-export function SettingsView({ module, notify, exit, backRef }: { exit: () => void; backRef: Ref<() => void>; module: ModuleInfo; notify: (message: string) => void }) {
+export function SettingsView({ module, notify, exit, backRef }: {
+  module: ModuleInfo;
+  notify: (message: string) => void;
+  exit: () => void;
+  backRef: Ref<() => void>;
+}) {
   const { id, settings_view: command, plugin_revision: revision } = module;
   const session = useRef<PluginSession | null>(null);
   const first = useRef<HTMLInputElement>(null);
@@ -68,10 +74,38 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
   const items = view?.kind === "list" ? view.sections.flatMap(sectionItems) : [];
   const index = Math.max(0, items.findIndex(i => i.id === selection));
   const selected = items[index];
+  // Anchor the initial selection too, so an insertion above it doesn't retarget a shortcut.
+  useLayoutEffect(() => {
+    if (view?.kind === "list" && view.settingsRowMenu && selected && selected.id !== selection) select(selected.id);
+  }, [view, selected, selection]);
   const searching = view?.kind === "list" && search && search.event > ack;
   const { activePrimaryAction: primary, availableActions, footerAction } = resolveActions(view ?? null, selected);
-  const actions = (list?: ActionItem[], itemId?: string) => list?.map(a =>
-    <Button key={a.id} variant="ghost" title={actionTitle(a)} onClick={() => run(a, itemId)}>{a.label}</Button>);
+  const actions = (list?: ActionItem[], itemId?: string, header = false) => list?.map(a => {
+    const Icon = header && a.icon && resolveIconGlyph(a.icon);
+    return <Button key={a.id} variant={header ? "default" : "ghost"} title={actionTitle(a)} onClick={() => run(a, itemId)}>
+      {Icon && <Icon size={14} aria-hidden="true"/>}{a.label}
+    </Button>;
+  });
+  const rowButtons = view?.kind === "list" && !view.settingsRowMenu
+    ? selected?.actions?.filter(a => a.id !== selected.trailingAction?.id) : undefined;
+  const listButtons = view?.kind === "list" ? view.actions?.filter(a => !view.headerActions?.some(h => h.id === a.id)) : undefined;
+  function renderRowMenu(item: ListItem) {
+    const entries = rowActions(item);
+    if (!entries.length) return null;
+    return <span className="embedded-row-menu" onFocus={() => select(item.id)}
+      onMouseDown={e => { e.stopPropagation(); select(item.id); }}
+      onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+      <OverflowMenu label={t("Manage ") + item.title} disabled={searching}>
+        {entries.map(action => {
+          const keys = actionKeys(action);
+          return <MenuItem key={action.id} className={action.style === "destructive" ? "danger" : undefined}
+            onClick={() => run(action, item.id)}>
+            {action.label}{keys && <kbd className="embedded-action-keys">{keys.join(" ")}</kbd>}
+          </MenuItem>;
+        })}
+      </OverflowMenu>
+    </span>;
+  }
   const submit = () => {
     if (primary) run(primary.action, primary.itemId);
   };
@@ -140,7 +174,10 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
           confirmLabel={t("Discard")} onCancel={() => setDiscard(false)} onConfirm={discardChanges} />)}
     {error && <Alert>{error}</Alert>}
     {view?.status?.kind === "error" && <Alert>{view.status.message}</Alert>}
-    {view && (view.kind !== "list" || view.title !== view.sections[0]?.title) && <h2 className="preferences-section-label">{view.title}</h2>}
+    {view?.kind === "list" && view.headerActions?.length ? <div className="scope-section-header">
+      <h2 className="preferences-section-label">{view.title}</h2>
+      <div className="scope-section-actions">{actions(view.headerActions, undefined, true)}</div>
+    </div> : view?.title && <h2 className="preferences-section-label">{view.title}</h2>}
     {view?.kind === "form" ? <div className="preference-card">
       <FormBody view={view} enterSubmits={primary?.action.keybinding === "Enter"} acknowledgedEvent={ack} firstInputRef={first}
         urlDrafts={drafts} onUrlDraftChange={(key, value) => setDrafts(d => ({ ...d, [key]: value }))}
@@ -154,8 +191,8 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
       <div className="embedded-actions">{actions(view.actions?.filter(a => a.id !== view.submitActionId))}
         <Button title={primary && actionTitle(primary.action)} onClick={submit}>{view.submitLabel}</Button></div>
     </div> : view?.kind === "list" ? <div className="preference-card">
-      <div className="embedded-actions">
-        {view.searchPlaceholder && <Input aria-label={view.searchPlaceholder} placeholder={view.searchPlaceholder}
+      {view.searchPlaceholder && <div className="embedded-actions">
+        <Input aria-label={view.searchPlaceholder} placeholder={view.searchPlaceholder}
           ref={filter} value={query} onChange={e => changeSearch(e.target.value)}
           onKeyDown={e => {
             if (ignoreKey(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -166,14 +203,14 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
               e.preventDefault();
               if (!e.repeat) submit();
             }
-          }}/>}
-        {actions(view.headerActions)}
-      </div>
-      <ListBody view={view} selectedIndex={index} onSelect={select} onAction={run}/>
-      <div className="embedded-actions">
-        {actions(selected?.actions?.filter(a => a.id !== selected.trailingAction?.id), selected?.id)}
-        {actions(view.actions?.filter(a => !view.headerActions?.some(h => h.id === a.id)))}
-      </div>
+          }}/>
+      </div>}
+      <ListBody view={view} selectedIndex={index} onSelect={select} onAction={run}
+        settings={{ renderRowMenu: view.settingsRowMenu ? renderRowMenu : undefined }}/>
+      {(!!rowButtons?.length || !!listButtons?.length) && <div className="embedded-actions">
+        {actions(rowButtons, selected?.id)}
+        {actions(listButtons)}
+      </div>}
     </div> : view && <Alert>{t("Settings support list and form views.")}</Alert>}
     {pending?.action.confirmation && <ConfirmDialog {...pending.action.confirmation}
       onCancel={() => confirm(undefined)}

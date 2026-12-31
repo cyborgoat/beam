@@ -1,4 +1,5 @@
 import { t } from "../i18n.ts";
+import { guardWorkspace } from "./workspace";
 import { RowMenu } from "../ui/RowMenu";
 import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
@@ -92,6 +93,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
   const [drafts] = useState<Drafts>(() => tab?.chatDrafts ?? new Map());
   const historySidebar = useHistorySidebar(!!tab && target.pluginId === AI_CHAT_ID);
+  const [chatGeneration, resetSideChat] = useState(0);
   const [sideBusy, setSideBusy] = useState(false);
   const sidePanel = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -172,6 +174,15 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const formDirty = useCallback(() => view?.kind === "form" &&
     (leave.dirty || view.dirty || !!contentRef.current?.querySelector(".ext-form[data-edited]")), [view, leave.dirty]);
 
+  useLayoutEffect(() => {
+    if (tab || !bundle?.multiple_workspaces) return;
+    return guardWorkspace(bundle.plugin_id, {
+      async prepare() {
+        if (formDirty() || view?.tab?.dirty) throw Error(t("Save your changes before switching folders."));
+      },
+      finish(workspace) { if (workspace) resetSideChat(n => n + 1); },
+    });
+  }, [bundle, tab, formDirty, view]);
   function hasUnsavedWork(transferred = false) {
     return sideBusy || (!transferred && sidePanel.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")) ||
       view?.tab?.dirty || formDirty() ||
@@ -663,7 +674,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         }
       }}
       onBlurCapture={event => {
-        if (tab && contentRef.current && event.target.matches(".ext-form input,.ext-form textarea")) {
+        if (tab && contentRef.current && event.target.matches(".ext-form input,.ext-form textarea,.ext-form .markdown-editable[contenteditable=true]")) {
           tab.position = capturePosition(contentRef.current, event.target);
         }
       }}
@@ -981,7 +992,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       </section>
       </RowMenu>
     </div>
-    {!tab && canAsk && bundle && view && side !== "new" && <SideChat
+    {!tab && canAsk && bundle && view && side !== "new" && <SideChat key={chatGeneration}
       pluginId={target.pluginId} name={bundle.name} kind={view.kind} open={sideOpen}
       placeholder={view.aiPlaceholder}
       panel={sidePanel} actionsShortcut={launcherShortcuts.actions}

@@ -1,11 +1,13 @@
-//! Keep a folder choice across package swaps. Only workspace_grants authorizes IO.
+//! Keep compatible grants across package swaps. Only the active child is indexed.
 use super::*;
 use crate::i18n::{chinese, tr};
 use rusqlite::{params, Connection, Transaction};
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct Folder {
-    root: String,
+    root: Option<String>,
+    #[serde(default)]
+    location: Option<String>,
     source: String,
     extensions: Vec<String>,
     write: bool,
@@ -13,10 +15,11 @@ pub struct Folder {
 }
 
 impl Folder {
-    fn bind(plugin: &DynamicPlugin, root: String, source: String) -> Option<Self> {
+    fn bind(plugin: &DynamicPlugin, root: Option<String>, source: String) -> Option<Self> {
         let mut extensions = plugin.manifest.workspace.as_ref()?.extensions.clone();
         extensions.sort_unstable();
         Some(Self {
+            location: None,
             root,
             source,
             extensions,
@@ -29,15 +32,23 @@ impl Folder {
         if let Some(plugin) = config.plugin(id) {
             let row = db
                 .query_row(
-                    "SELECT g.root, i.source FROM workspace_grants g
-                     JOIN plugin_installs i ON i.id = g.plugin
-                     WHERE g.plugin=?1 AND g.fingerprint=?2",
+                    "SELECT g.root, l.root, i.source FROM plugin_installs i
+                     LEFT JOIN workspace_grants g ON i.id=g.plugin AND g.fingerprint=?2
+                     LEFT JOIN workspace_locations l ON i.id=l.plugin AND l.fingerprint=?2
+                     WHERE i.id=?1 AND (g.root IS NOT NULL OR l.root IS NOT NULL)",
                     params![id, plugin.fingerprint],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()
                 .map_err(err)?;
-            return Ok(row.and_then(|(root, source)| Self::bind(plugin, root, source)));
+            let Some((root, location, source)) = row else {
+                return Ok(None);
+            };
+            let Some(mut folder) = Self::bind(plugin, root, source) else {
+                return Ok(None);
+            };
+            folder.location = location;
+            return Ok(Some(folder));
         }
         let bookmark: Option<String> = db
             .query_row(
@@ -51,7 +62,10 @@ impl Folder {
     }
 
     pub fn transfer(self, plugin: &DynamicPlugin, source: &str) -> Option<Transfer> {
-        let next = Self::bind(plugin, self.root.clone(), source.to_owned())?;
+        let mut next = Self::bind(plugin, self.root.clone(), source.to_owned())?;
+        if plugin.manifest.workspace.as_ref()?.multiple {
+            next.location = self.location.clone();
+        }
         (self.extensions == next.extensions && self.write == next.write)
             .then_some(Transfer { old: self, next })
     }
@@ -76,6 +90,8 @@ impl Transfer {
     pub fn confirm(&self, app: &AppHandle, id: &str) -> Result<bool, String> {
         let _guard = crate::acquire_dialog_guard(app).ok_or("Another dialog is open.")?;
         let spec = WorkspaceSpec {
+            multiple: false,
+            location_label: None,
             extensions: self.next.extensions.clone(),
         };
         let access = spec.access_description(self.next.write);
@@ -90,7 +106,14 @@ impl Transfer {
                 self.old.source, self.next.source
             )
         };
-        let root = &self.next.root;
+        let root = self
+            .next
+            .location
+            .iter()
+            .chain(&self.next.root)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n");
         let message = if chinese() {
             format!("{reason}\n\n允许 {id} {access}？\n\n{root}\n\n取消后将保留当前的安装状态。")
         } else {
@@ -109,6 +132,8 @@ impl Transfer {
 }
 
 pub fn forget(tx: &Transaction<'_>, id: &str) -> Result<(), String> {
+    tx.execute("DELETE FROM workspace_locations WHERE plugin=?1", [id])
+        .map_err(err)?;
     tx.execute("DELETE FROM workspace_grants WHERE plugin=?1", [id])
         .map_err(err)?;
     tx.execute("DELETE FROM workspace_bookmarks WHERE plugin=?1", [id])
@@ -141,9 +166,35 @@ pub fn apply(
         if transfer.needs_confirmation() && Some(&transfer) != approved {
             return Err("Workspace access changed during installation. Please try again.".into());
         }
+        save(
+            db,
+            id,
+            plugin.fingerprint,
+            transfer.next.location.as_deref(),
+            transfer.next.root.as_deref(),
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn save(
+    db: &Transaction<'_>,
+    id: &str,
+    session: u32,
+    location: Option<&str>,
+    active: Option<&str>,
+) -> Result<(), String> {
+    if let Some(path) = location {
         db.execute(
-            "INSERT INTO workspace_grants (plugin, root, fingerprint) VALUES (?1,?2,?3)",
-            params![id, transfer.next.root, plugin.fingerprint],
+            "INSERT INTO workspace_locations VALUES (?1,?2,?3)",
+            params![id, path, session],
+        )
+        .map_err(err)?;
+    }
+    if let Some(path) = active {
+        db.execute(
+            "INSERT INTO workspace_grants VALUES (?1,?2,?3)",
+            params![id, path, session],
         )
         .map_err(err)?;
     }

@@ -54,6 +54,24 @@ test("review metadata and its plain-text fallback show only changed fields", () 
 
 const render = view => validMessage({ type: "render", view });
 
+test("text insertion requires a labelled single-line value and a plain text input", () => {
+  const form = field => render({ kind: "form", title: "Editor", submitActionId: "save", submitLabel: "Save",
+    fields: [{ kind: "text", id: "value", label: "Value", value: "", ...field }] });
+  const insertText = { label: "Insert", value: "sample" };
+  assert.ok(form({ insertText }));
+  assert.ok(!form({ insertText, masked: true }));
+  assert.ok(!form({ insertText, kind: "tags" }));
+  assert.ok(!form({ insertText: { ...insertText, value: "a\nb" } }));
+  assert.ok(!form({ insertText: { value: "sample" } }));
+});
+
+test("settings row menus are optional and boolean", () => {
+  const list = { kind: "list", sections: [] };
+  assert.ok(render(list));
+  assert.ok(render({ ...list, settingsRowMenu: true }));
+  assert.ok(!render({ ...list, settingsRowMenu: "true" }));
+});
+
 test("trailing buttons can opt into hover visibility", () => {
   const list = showOnHover => ({ kind: "list", title: "Items", sections: [{ id: "items", title: "Group", items: [
     { id: "a", title: "A", trailingAction: { id: "star", label: "Star", showOnHover } },
