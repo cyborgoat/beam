@@ -66,6 +66,7 @@
 .ext-record-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-self: center; }
 .ext-record-field .icon-button, .ext-record header .icon-button { width: 28px; height: 28px; }
 .ext-record[data-sensitive] :is(dl, .ext-detail-body) { -webkit-user-select: none; user-select: none; }
+.ext-record-field dd[data-selectable] { -webkit-user-select: text; user-select: text; cursor: text; }
 .ext-record button[data-destructive] { color: var(--error-text); }
 .ext-record button[data-destructive]:hover { background: var(--error-panel); }
 .ext-record small { display: block; color: var(--muted); margin-top: 14px; font-size: 11.5px; }

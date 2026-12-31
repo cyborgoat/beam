@@ -475,6 +475,7 @@ function view(v: unknown): boolean {
         optional(v.composition, c => object(c) && (c.kind === "inspector" || c.kind === "centered") &&
           text(c.icon) && strings(c, "footnote") && optional(c.actions, a => array(a, validAction))) &&
         array(v.metadata, m => object(m) && option(m) && optional(m.monospace, b => typeof b === "boolean") &&
+          optional(m.selectable, b => typeof b === "boolean") &&
           optional(m.actions, a => array(a, validAction))) &&
         optional(v.attachments, a => array(a, attachment))
       );

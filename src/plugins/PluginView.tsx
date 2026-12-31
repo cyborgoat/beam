@@ -137,6 +137,35 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     if (!openInWindow) setInlineFallback(false);
   }, [openInWindow]);
   const view = inlineFallback && windowView ? windowView : currentView;
+  const copyTemporary = useCallback(async (value: string) => {
+    await commands.pluginCopy(target.pluginId, bundle!.revision, value, true);
+  }, [target.pluginId, bundle]);
+  const sensitiveDetail = view?.kind === "detail" ? view.sensitiveSession :
+    view?.kind === "list" && (view.sensitiveSession || view.preview?.detail.sensitiveSession);
+  useLayoutEffect(() => {
+    if (!active || !sensitiveDetail) return;
+    // A browser copy may target the document when selecting unfocused preview text.
+    function copySelection(event: ClipboardEvent) {
+      const selection = window.getSelection();
+      const record = contentRef.current?.querySelector(".ext-record[data-sensitive]");
+      if (!record || !selection?.rangeCount || selection.isCollapsed) return;
+      const range = selection.getRangeAt(0);
+      if (!range.intersectsNode(record)) return;
+      event.preventDefault();
+      // Never include adjacent fields, even if the drag extends past the value.
+      for (const field of record.querySelectorAll("dd[data-selectable]")) {
+        if (!range.intersectsNode(field)) continue;
+        const part = range.cloneRange();
+        if (!field.contains(part.startContainer)) part.setStart(field, 0);
+        if (!field.contains(part.endContainer)) part.setEnd(field, field.childNodes.length);
+        const text = part.toString();
+        if (text) void copyTemporary(text).then(() => showToast(t("Copied")), () => showToast(t("Copy failed")));
+        return;
+      }
+    }
+    document.addEventListener("copy", copySelection);
+    return () => document.removeEventListener("copy", copySelection);
+  }, [active, sensitiveDetail, copyTemporary, showToast]);
 
   const editor = guardHandoff && !tab && !target.privateWindow && view?.kind === "form" && view.confirmLeave ? view : undefined;
   const leave = useFormLeave(editor, sessionRef, contentRef, acknowledgedEvent, generation, saving, onPop, setError);
@@ -795,7 +824,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             enterSubmits={activePrimaryAction?.action.keybinding === "Enter"}
             markdownHost={bundle ? { bundle, tools: markdownTools, notify: showToast, source: tab?.position?.source } : undefined}
             acknowledgedEvent={acknowledgedEvent}
-            copyTemporary={async value => { await commands.pluginCopy(target.pluginId, bundle!.revision, value, true); }}
+            copyTemporary={copyTemporary}
             firstInputRef={firstFormInputRef}
             urlDrafts={urlDrafts}
             onUrlDraftChange={(fieldId, value) =>

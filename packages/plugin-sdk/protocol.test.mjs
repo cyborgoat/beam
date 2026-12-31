@@ -348,6 +348,10 @@ test("compact views validate controls, field coverage and preview actions", () =
     composition: { kind: "inspector", icon: "server", actions: [action], footnote: "Today" } };
   const list = { kind: "list", sections: [], headerActions: [action], preview: { itemId: "a", detail } };
   assert.ok(render(list));
+  const selectable = { ...detail, metadata: [{ ...field, selectable: true }] };
+  assert.ok(render({ ...selectable, sensitiveSession: true }));
+  assert.ok(render({ ...list, sensitiveSession: true, preview: { itemId: "a", detail: selectable } }));
+  assert.equal(render({ ...detail, metadata: [{ ...field, selectable: "yes" }] }), false);
   assert.equal(render({ ...list, headerActions: [{}] }), false);
   assert.equal(render({ ...detail, metadata: [{ ...field, actions: [{}] }] }), false);
   const grid = { kind: "grid", title: "Picker", columns: 4, sections: [], compact: true };

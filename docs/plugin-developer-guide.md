@@ -661,6 +661,8 @@ Check for `maskedFields`, `sensitiveSession` and `temporaryClipboard` in `ctx.ca
 
 Set `sensitiveSession: true` on every view. Users can keep the plugin on screen while switching apps. Five minutes of inactivity discards the worker and unsaved inputs. By default, hiding the launcher does the same. The command restarts without its initial argument on idle lock or a return within 10 seconds. After 10 seconds hidden, Beam returns to main search. Clipboard writes through `ctx.copyText` still require the clipboard permission. Beam attempts to clear them after 30 seconds if the clipboard is unchanged. Clipboard managers may keep copies.
 
+In a detail record or split preview, set `selectable: true` on a metadata value to allow partial text selection. Sensitive records disable selection by default. Copying a selection uses the temporary clipboard and requires clipboard permission. Keep credentials and masked values unselectable. Older hosts ignore this option, so keep a field action for copying the whole value.
+
 For commands with a detachable presentation, check for the `privateSession` capability before setting the view property of the same name. Omit `tab` and `recovery`. Beam can move the live session to a single window and focus it on repeated opens.
 
 - Use `"locked"` on entry screens that support a separate window. Typed credentials are discarded on transfer or hide.

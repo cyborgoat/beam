@@ -27,7 +27,7 @@ export function DetailBody({
       <dl data-default={!layout || undefined}>{view.metadata.map((field, index) =>
         <div key={field.label + index} className="ext-record-field">
           <dt className={centered ? "sr-only" : undefined}>{field.label}</dt>
-          <dd data-mono={field.monospace || undefined} dir="auto"
+          <dd data-mono={field.monospace || undefined} data-selectable={field.selectable || undefined} dir="auto"
             className={field.color ? "ext-text-" + field.color : undefined}>{field.value}</dd>
           {!!field.actions?.length && <dd className="ext-record-actions">{field.actions.map(action =>
             <InlineAction key={action.id} action={action} run={onAction} />)}</dd>}

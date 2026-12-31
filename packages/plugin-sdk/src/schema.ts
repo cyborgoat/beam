@@ -539,6 +539,8 @@ export interface FormView extends ViewLayout {
 export interface DetailMetadataItem {
   actions?: ActionItem[];
   monospace?: boolean;
+  /** Allow selecting part of this record value, including in a sensitive session. */
+  selectable?: boolean;
   label: string;
   value: string;
   color?: SemanticColor;
