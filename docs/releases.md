@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag such as `v0.2.11` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
+Pushing a version tag such as `v0.2.12` to the source repository (`x21labs/beam`) starts the [desktop workflow](../.github/workflows/desktop.yml). It builds installers and publishes them to [GitHub Releases](https://github.com/x21labs/beam/releases) after all three builds pass. Workflow jobs are guarded to `x21labs/beam` so forked repositories do not run release Actions.
 
 | Platform | Download |
 | --- | --- |
@@ -12,11 +12,11 @@ Pushing a version tag such as `v0.2.11` to the source repository (`x21labs/beam`
 
 ## Publish a version
 
-Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.11`, the tag is `v0.2.11`.
+Update the root `package.json`, `src-tauri/tauri.conf.json`, the Beam package in `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`, and the fallback in `apps/website/lib/release.ts`. Run `node --test tests/releaseVersion.test.mjs` before committing and tagging. For version `0.2.12`, the tag is `v0.2.12`.
 
 ```sh
-git tag -a v0.2.11 -m "Beam v0.2.11"
-git push upstream v0.2.11
+git tag -a v0.2.12 -m "Beam v0.2.12"
+git push upstream v0.2.12
 ```
 
 The three build jobs validate the release version, packaged architecture and built-in Beam AI worker. They reject bundled plugin archives. Windows and Intel Mac jobs also verify that first launch and restart leave the downloaded plugin list and live search grants empty. The Intel runner cross-compiles the Apple silicon DMG and checks its contents without launching it.
@@ -64,6 +64,14 @@ To inspect the package locally, run `pnpm --filter @x21labs/beam-plugin-sdk buil
 For a breaking SDK change, verify consumers against the built SDK before releasing. In a separate plugin checkout run `pnpm verify:candidate <path-to-sdk-dist>`. After npm publication, sync the plugin pins and lockfiles, compare archives with the last compatible plugin commit and verify the published SDK. The website waits for a catalog build with the workspace API before deploying the new manifest format.
 
 ## Release notes
+
+### Beam 0.2.12
+
+- In longer Beam AI chats, your new message starts near the middle of the window so you can see the reply as it arrives.
+- Detached editors and the separate Beam AI window open unpinned. Turn on **Always on Top** to keep a window above other apps until you turn it off or close the window. Switching tabs keeps your choice.
+- In supported plugin views, press **Ctrl+F** to search or **Ctrl+Shift+F** to open filters. On Mac, use **Command** in place of **Ctrl**. Action hints and sort labels show what’s available.
+- Windows now recognizes **Delete** for selected items in plugin lists, including the numeric keypad key with Num Lock off. You can still use Delete to edit search text.
+- Plugins can offer collapsible sections, round checkboxes beside editable titles and forms that save with **Enter**.
 
 ### Beam 0.2.11
 
