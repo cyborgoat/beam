@@ -19,8 +19,9 @@ async function prepareImage(file: File) {
   return commands.prepareChatImage(data);
 }
 
-export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDraft, ai, onDirty }: {
+export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDraft, ai, onDirty, onCompose }: {
   onDirty: (id?: string) => void;
+  onCompose?: (composing: boolean) => void;
   view: ChatView; run: Run; dispatch: Dispatch; lockButton?: ReactNode;
   drafts: Drafts; initialDraft?: ChatDraft; ai?: AiComposer;
 }) {
@@ -64,9 +65,12 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
     }
   }, [drafts, id, initialDraft]);
 
-  function edit(next: ChatDraft) {
+  function edit(next: ChatDraft, submitted = false) {
+    const hasContent = !!(next.text || next.textFiles?.length || next.images?.length);
+    // Keep the space reserved until the worker renders the submitted prompt.
+    if (!submitted) onCompose?.(hasContent);
     if (id) {
-      if (next.text || next.textFiles?.length || next.images?.length) drafts.set(id, next);
+      if (hasContent) drafts.set(id, next);
       else drafts.delete(id);
     }
     setError("");
@@ -195,7 +199,7 @@ export function ChatPrompt({ view, run, dispatch, lockButton, drafts, initialDra
           if (ai?.moveOnSend) return ai.moveOnSend();
           dispatch({ type: "chat_submit", value: text, ...(context && { context }) });
           setRange(undefined);
-          edit({ text: "" });
+          edit({ text: "" }, true);
           input.current?.focus();
         }}>
         {ai && <>

@@ -1,10 +1,10 @@
 import { FilePreview } from "../components/FilePreview";
 import { t, label as uiLabel } from "../../i18n.ts";
 import { commands, type PageLink } from "../../bindings";
-import { MessageScroller } from "@shadcn/react/message-scroller";
+import { MessageScroller, useMessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
 import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, Clock3, ListTree, LoaderCircle, MessageSquareText, Globe, Files, FileText, ArrowRight, ScanText, RefreshCw, PenLine, Search, Wrench } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ScopePrompt } from "../../ai/ScopePrompt";
 import type { ToolRun } from "../../ai/broker";
 import { activeStage, chatIndicators, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
@@ -218,7 +218,8 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
   const citations = ai && message.role === "assistant" && message.sources?.length ? message.sources : undefined;
   // Generic plugin chats can request a summary below the response.
   const footerActivity = !ai && !!message.activityLabel;
-  return <MessageScroller.Item messageId={message.id} scrollAnchor={anchor} data-role={message.role}>
+  return <MessageScroller.Item messageId={message.id} scrollAnchor={anchor && !ai} data-role={message.role}
+    data-turn-anchor={anchor && ai ? true : undefined}>
     <article aria-label={message.author ?? (user ? t("You") : message.role)}>
       {(message.author || message.role === "system") && <strong>{message.author ?? t("System")}</strong>}
       {!footerActivity && <ChatActivityGroup message={message} progress={progress} ai={!!ai}/>}
@@ -256,11 +257,43 @@ function Message({ message, run, openLink, dispatch, ai, anchor, editable, retry
   </MessageScroller.Item>;
 }
 
+// Reserve the lower half of the transcript for the next turn. As the reply
+// grows into that space the scroller can follow it normally, or pause on user scroll.
+function FollowTurn({ content, promptId, drafting, busy }: {
+  content: RefObject<HTMLDivElement | null>; promptId?: string; drafting: boolean; busy: boolean;
+}) {
+  const { scrollToEnd } = useMessageScroller();
+  const initialPrompt = useRef(busy ? undefined : promptId);
+  const followPrompt = promptId !== initialPrompt.current;
+  useLayoutEffect(() => {
+    const log = content.current;
+    const viewport = log?.parentElement;
+    if (!log || !viewport || (!drafting && !followPrompt)) return;
+    const anchor = log.querySelector(":scope > [data-turn-anchor]");
+    if (!anchor) return;
+    const measure = () => {
+      const rect = anchor.getBoundingClientRect();
+      const start = (drafting ? rect.bottom : rect.top) - log.getBoundingClientRect().top;
+      const half = viewport.clientHeight / 2;
+      log.style.minHeight = start > half ? Math.round(start + half) + "px" : "";
+    };
+    measure();
+    scrollToEnd();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => { observer.disconnect(); log.style.minHeight = ""; };
+  }, [content, promptId, drafting, followPrompt, scrollToEnd]);
+  return null;
+}
+
 export default function ChatBody(props: ChatProps) {
   const { view, run, openLink, feedback, grip } = props;
   const { drafts } = props;
   const setDirtyId = useHistoryProtection(props.ai ? view.sessions : undefined, drafts);
   const activeId = view.sessions?.activeId ?? view.navigationKey;
+  const content = useRef<HTMLDivElement>(null);
+  const [composing, setComposing] = useState(false);
+  const drafting = composing && !view.stopAction;
   const incoming = props.tab?.draft;
   // Apply launcher text once, without bringing it back on session switches.
   const [launchDraft, setLaunchDraft] = useState(() => props.initialPrompt ? { text: props.initialPrompt } : undefined);
@@ -289,6 +322,8 @@ export default function ChatBody(props: ChatProps) {
   // The scroller then looks for the first unhandled anchor, including history.
   let anchorIndex = view.messages.length - 1;
   while (anchorIndex >= 0 && view.messages[anchorIndex].role !== "user") anchorIndex--;
+  const promptId = view.messages[anchorIndex]?.id;
+  useLayoutEffect(() => setComposing(false), [activeId, promptId]);
   const { status, progress } = chatIndicators(view, !!props.ai, props.toolRun);
   const pinned = !props.ai && status?.kind === "loading" && view.stopAction && last?.activityLabel;
   const stage = progress && activeStage(groupActivity(last?.activity ?? []), progress);
@@ -314,14 +349,14 @@ export default function ChatBody(props: ChatProps) {
     <MessageScroller.Provider key={"thread:" + activeId} autoScroll scrollEdgeThreshold={36} scrollPreviousItemPeek={24}>
       <MessageScroller.Root className="ext-thread">
         <MessageScroller.Viewport className="ext-scroll" aria-label={t("Conversation")}>
-          <MessageScroller.Content className="ext-messages" data-empty={welcome || undefined}>
+          <MessageScroller.Content ref={content} className="ext-messages" data-empty={welcome || undefined}>
             {welcome && <div className="ext-welcome">
               <MessageSquareText size={26} strokeWidth={1.6} aria-hidden="true" />
               <strong>{view.status?.message ?? t("Start a conversation")}</strong>
               <span>{props.ai?.pluginId ? t("@ for saved items and tools") : props.ai ? t("@ for tools · Enter to send") : t("Enter to send · Shift + Enter for a new line")}</span>
             </div>}
             {view.messages.map((message, index) => <Message key={message.id} message={message} run={run}
-              ai={props.ai} anchor={index === anchorIndex}
+              ai={props.ai} anchor={drafting ? message === last : index === anchorIndex}
               progress={message === last && message.role === "assistant" ? progress : undefined}
               editable={!!props.ai && !view.stopAction} retry={view.retryId === message.id && (view.resumeTask ? "task" : true)} openLink={openLink} dispatch={props.dispatch} />)}
             {undo && <button type="button" className="text-button ext-undo" onClick={async () => {
@@ -332,6 +367,7 @@ export default function ChatBody(props: ChatProps) {
             {status && !welcome && !pinned && <Status status={props.ai ? { ...status, message: uiLabel(status.message) } : status} />}
           </MessageScroller.Content>
         </MessageScroller.Viewport>
+        {props.ai && <FollowTurn content={content} promptId={promptId} drafting={drafting} busy={!!view.stopAction} />}
         <MessageScroller.Button className="ext-jump" aria-label={t("Latest message")} render={<Button />}>
           <ArrowDown size={13} /> {t("Latest")} </MessageScroller.Button>
       </MessageScroller.Root>
@@ -340,7 +376,7 @@ export default function ChatBody(props: ChatProps) {
     {feedback}
     {stage && <LiveProgress key={JSON.stringify([activeId, stage.label])} stage={stage} operation={view.operation}/>}
     {stage?.run?.question && <ScopePrompt key={activeId} question={stage.run.question} />}
-    <ChatPrompt onDirty={setDirtyId} key={"prompt:" + activeId} drafts={drafts}
+    <ChatPrompt onDirty={setDirtyId} onCompose={props.ai ? setComposing : undefined} key={"prompt:" + activeId} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />
     {grip}

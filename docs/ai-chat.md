@@ -35,6 +35,8 @@ Use the profile selector to switch models. Each profile has its own connection s
 
 ## Follow a reply
 
+When the conversation fills more than half the chat area, starting a follow-up makes room below the previous reply. Your sent message starts near the middle. Beam follows the answer as it grows. Scroll up to pause following and choose **Latest** to catch up.
+
 The status row above the composer stays visible while you scroll. It shows what Beam is doing, how long the current step has taken and counts for steps such as processing file sections. Choose **Stop** to interrupt a request, including a check or summary.
 
 If your model sends thinking text, click **Thinking** to read it during or after the reply. One collapsed section groups the initial analysis and later stages by the actions they follow. The active status shimmers while Beam works, unless you prefer reduced motion. Beam keeps this text in memory while the conversation is open. Closing and reopening the chat clears it. **Copy Response** and follow-up requests omit it.
