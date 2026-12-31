@@ -104,6 +104,10 @@ function validAction(v: unknown): boolean {
     optional(v.confirmation, confirmation)
   );
 }
+function disclosure(v: unknown) {
+  return object(v) && typeof v.expanded === "boolean" && text(v.toggleActionId) &&
+    optional(v.action, a => object(a) && validAction(a) && (a.style !== "destructive" || !!a.confirmation));
+}
 function batchActions(value: unknown) {
   return array(value, a => object(a) && validAction(a) && optional(a.completed, b => typeof b === "boolean")
     && (a.style !== "destructive" || !!a.confirmation));
@@ -393,6 +397,7 @@ function view(v: unknown): boolean {
           optional(item.swatch, c => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c))));
     case "calendar":
       return optional(v.headerActions, a => array(a, validAction)) &&
+        optional(v.completedSection, s => object(s) && text(s.title) && disclosure(s.disclosure)) &&
         optional(v.batchActions, batchActions) && text(v.title) && date(v.date) && optional(v.agenda, b => typeof b === "boolean") &&
         optional(v.showCounts, b => typeof b === "boolean") && optional(v.filter, validFilter) && array(v.events, e =>
         object(e) && validItem(e) && date(e.date) && strings(e, "time", "color"));
@@ -424,7 +429,8 @@ function view(v: unknown): boolean {
         array(
           v.sections,
           (s) =>
-            object(s) && text(s.id) && text(s.title) && strings(s, "subtitle") && array(s.items, validItem),
+            object(s) && text(s.id) && text(s.title) && strings(s, "subtitle") &&
+            optional(s.disclosure, disclosure) && array(s.items, validItem),
         )
       );
     case "form":

@@ -50,6 +50,7 @@ interface State {
   error?: string;
   revision: number;
   closing: boolean;
+  pinned: boolean;
   side: "new" | "open" | "collapsed";
   sideBusy: boolean;
   showSidebarOverlay: boolean;
@@ -63,7 +64,7 @@ const compactEditor = window.matchMedia("(width < 680px)");
 const compactChat = window.matchMedia(`(width < ${680 + defaultSideWidth}px)`);
 
 export default class EditorWindow extends Component<{ launcherShortcuts: LauncherShortcuts }, State> {
-  state: State = { tabs: [], revision: 0, closing: false, side: "new", sideBusy: false, showSidebarOverlay: false };
+  state: State = { tabs: [], revision: 0, closing: false, pinned: false, side: "new", sideBusy: false, showSidebarOverlay: false };
   private next = 0;
   private sidePanel = createRef<HTMLElement>();
   private finishSideChat = createRef<() => Promise<void> | undefined>();
@@ -108,6 +109,12 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
   }
 
   private report = (reason: unknown) => this.setState({ error: errorMessage(reason) });
+
+  // The native window starts at normal level and outlives individual tabs.
+  private togglePin = () => {
+    const pinned = !this.state.pinned;
+    void commands.setEditorAlwaysOnTop(pinned).then(() => this.setState({ pinned }), this.report);
+  };
 
   private receive = async () => {
     const request = await commands.takePluginTab();
@@ -486,6 +493,8 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     return <PluginView editorChat={{
       open: this.state.side === "open", busy: this.state.sideBusy, show: this.openChat, hide: this.closeChat,
     }}
+      editorLock={active && page.mount.presentation === "tab" && (page.mount.index || (page.meta?.panel && page.target.pluginId === AI_CHAT_ID))
+        ? { keepVisible: this.state.pinned, toggle: this.togglePin } : undefined}
       target={page.target} tab={page.mount} active={active} revision={this.state.revision}
       summonTick={0} launcherShortcuts={this.props.launcherShortcuts} onPop={() => void this.close(page)} />;
   }

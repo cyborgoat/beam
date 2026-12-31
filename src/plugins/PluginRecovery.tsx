@@ -1,21 +1,11 @@
 import { t } from "../i18n.ts";
-import { Component, useLayoutEffect, useState, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { Lock, LockOpen, RotateCw, Settings } from "lucide-react";
-import { usePluginPin, type LauncherLock } from "../useLauncherLock";
-import { AI_CHAT_ID } from "../ai/access";
+import type { LauncherLock } from "../useLauncherLock";
 import { commands } from "../bindings";
 import { errorMessage } from "../preferences-client";
 import { Button } from "../ui/controls";
 import type { ActivePluginTarget } from "./usePluginSession";
-
-export function EditorWindowLock({ pluginId, report }: { pluginId: string; report: (message: string) => void }) {
-  // Chat shares its launcher preference. Pinning a document window leaves its launcher list independent.
-  const pin = usePluginPin(pluginId === AI_CHAT_ID ? pluginId : "editor:" + pluginId, report);
-  useLayoutEffect(() => {
-    void commands.setEditorAlwaysOnTop(pin.keepVisible).catch(reason => report(errorMessage(reason)));
-  }, [pin.keepVisible, report]);
-  return <WindowLock {...pin} expanded/>;
-}
 
 export function WindowLock({ keepVisible, toggle, expanded }: LauncherLock & { expanded?: boolean }) {
   const Icon = keepVisible ? Lock : LockOpen;

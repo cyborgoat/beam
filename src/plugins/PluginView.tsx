@@ -1,6 +1,6 @@
 import { t } from "../i18n.ts";
 import { RowMenu } from "../ui/RowMenu";
-import { EditorWindowLock, PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
+import { PluginRecovery, PluginRenderBoundary, WindowLock } from "./PluginRecovery";
 import { AI_CHAT_ID } from "../ai/access";
 import { mergeDocuments, type DataChange } from "../ai/dataChanges";
 import { focusSideChat, SideChat } from "../ai/SideChat";
@@ -32,11 +32,11 @@ import { InlineAction } from "./components/InlineAction";
 import { ListBody } from "./views/ListView";
 import { beamChatActions, BeamChatButtons, History, useHistorySidebar, type ChatMenu } from "./views/ChatSessions";
 import { resolveBatchActions, selectRows, type RowModifiers, type RowSelection } from "./batchSelection";
-import { calendarRows } from "./views/calendarRows";
+import { calendarRows, sectionItems } from "./views/calendarRows";
 import { FormBody } from "./views/FormView";
 import { WorkspaceImage } from "./components/WorkspaceImage";
 import { DetailBody } from "./views/DetailView";
-import { Status, ViewTools, type Dispatch } from "./components/ViewTools";
+import { Status, ViewTools, type Dispatch, type Run } from "./components/ViewTools";
 import { useTablePage } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
 import "./views.css";
@@ -65,6 +65,7 @@ type Props = {
   onPop: () => void;
   onTransferred?: () => void;
   windowLock?: LauncherLock;
+  editorLock?: LauncherLock;
   hidden?: boolean;
 };
 
@@ -87,7 +88,7 @@ export default function PluginView(props: Props) {
 }
 
 function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = true, target, revision, summonTick, launcherShortcuts,
-  onPop, onTransferred, windowLock, hidden, onLock }: Props & { onLock: () => void }) {
+  onPop, onTransferred, windowLock, editorLock, hidden, onLock }: Props & { onLock: () => void }) {
   const [side, setSide] = useState<"new" | "open" | "collapsed">("new");
   const [drafts] = useState<Drafts>(() => tab?.chatDrafts ?? new Map());
   const historySidebar = useHistorySidebar(!!tab && target.pluginId === AI_CHAT_ID);
@@ -302,6 +303,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const flatListItems: ListItem[] = useMemo(() => {
     if (view?.kind === "table") return table.rows;
     if (view?.kind === "calendar") return calendarRows(view);
+    if (view?.kind === "list") return view.sections.flatMap(sectionItems);
     if (!searchable) return [];
     return searchable.sections.flatMap((section) => section.items);
   }, [view, searchable, table.rows]);
@@ -434,6 +436,10 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     clearSelection, trackListChange, beforeAction, confirm: confirmAction,
   });
   const { activePrimaryAction, availableActions, footerAction, iconAction, dispatchAction, runAction } = actions;
+  const runListAction: Run = (action, itemId) => {
+    if (itemId === undefined) clearSelection();
+    dispatchAction(action, itemId);
+  };
   const footerKeys = footerAction && actionKeys(footerAction);
   const FooterIcon = footerAction?.icon && resolveIconGlyph(footerAction.icon);
 
@@ -590,8 +596,8 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const askButton = canAsk && <AskAIButton expanded={sideOpen} busy={(editorChat?.busy ?? sideBusy) && !sideOpen} onClick={openSide} />;
   // Tauri's deep regions exclude interactive descendants such as inputs and buttons.
   const dragRegion = windowLock && "deep";
-  const lockButton = tab?.presentation === "tab" && ((panel && target.pluginId === AI_CHAT_ID) || (tab.index && active))
-    ? <EditorWindowLock pluginId={target.pluginId} report={setError}/>
+  const lockButton = editorLock
+    ? <WindowLock {...editorLock} expanded/>
     : windowLock && <WindowLock {...windowLock} />;
   const actionsLabel = chat ? t("Chat actions") : t("Actions");
   const actionsTrigger = (
@@ -766,7 +772,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
                   if (action) dispatchAction(action.action, id);
                 }
               }}
-              onAction={dispatchAction}
+              onAction={runListAction}
             />
             {previewId && <aside key={previewId} aria-label={t("Preview")}>
               {!view.preview?.detail.composition && <strong>{selectedItem.title}</strong>}
@@ -832,7 +838,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             if (event.type === "date_change") { setMulti(undefined); setSelection(null); }
             return dispatch(event);
           }} selectedIndex={selectedIndex} selectedIds={selectedIds} changedIds={changedIds}
-            select={selectItem} run={dispatchAction} />}
+            select={selectItem} run={runListAction} />}
         </Suspense>
 
         {error && (view || stopped

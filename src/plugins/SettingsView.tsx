@@ -10,6 +10,7 @@ import { ignoreKey } from "../useLauncherFocus";
 import { PluginSession } from "./runtime";
 import { FormBody } from "./views/FormView";
 import { ListBody } from "./views/ListView";
+import { sectionItems } from "./views/calendarRows";
 import "./views.css";
 
 export function SettingsView({ module, notify, exit, backRef }: { exit: () => void; backRef: Ref<() => void>; module: ModuleInfo; notify: (message: string) => void }) {
@@ -57,7 +58,7 @@ export function SettingsView({ module, notify, exit, backRef }: { exit: () => vo
     if (action.confirmation && !confirmed) return confirm({ action, itemId });
     send({ type: "action", actionId: action.id, payload: action.payload, itemId, confirmed });
   }
-  const items = view?.kind === "list" ? view.sections.flatMap(s => s.items) : [];
+  const items = view?.kind === "list" ? view.sections.flatMap(sectionItems) : [];
   const index = Math.max(0, items.findIndex(i => i.id === selection));
   const selected = items[index];
   const actions = (list?: ActionItem[], itemId?: string) => list?.map(a =>

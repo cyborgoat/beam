@@ -113,6 +113,8 @@ Tab moves between controls during the tour. Keep ⌘J or Ctrl+J available for Be
 
 Right-click a list, calendar, grid or table item for its actions. Keep a multi-selection when clicking within it and show batch actions. Put view-wide commands in Actions.
 
+Expandable section headings show a chevron and row count. Show the optional inline action at the right only while expanded. Collapsed rows stay out of keyboard navigation and multi-selection.
+
 Keep the calendar month at the top of the left column, with **Today** beside the month arrows. The agenda scrolls independently on the right. Allow the calendar itself to scroll when the panel is too short to show six weeks.
 
 Use [platform shortcuts](plugin-developer-guide.md#platform-shortcuts) for plugin actions and their keycaps. In lists, detail views and Actions, ⌘⌫ on macOS or Delete on Windows requests deletion of the current item when supported. A nonempty search field keeps its editing keys. Selected text takes priority over copying the item. Enter confirms the selected action and Esc cancels.
@@ -135,7 +137,7 @@ Escape and Back dismiss one layer per press. Close overlays, clear a multi-selec
 
 ### Window and focus
 
-`OpenView` replaces root search. Drag the title or unused header or footer space to move the window. Keep inputs, controls and the center resize grip independent. **Pop Out** releases the original editor only after a [successful transfer](architecture.md#standalone-plugin-windows). Grow to the height limit, then scroll above the fixed footer. Drag the grip or use arrows when focused. Double-click or Enter restores automatic height. Remember height and padlock state per plugin.
+`OpenView` replaces root search. Drag the title or unused header or footer space to move the window. Keep inputs, controls and the center resize grip independent. **Pop Out** releases the original editor only after a [successful transfer](architecture.md#standalone-plugin-windows). Grow to the height limit, then scroll above the fixed footer. Drag the grip or use arrows when focused. Double-click or Enter restores automatic height. Remember launcher height and padlock state per plugin. Each detached window starts unpinned and shares its lock across tabs until the window closes.
 
 | Event | What happens |
 | --- | --- |
@@ -195,7 +197,7 @@ Switch directly between launcher search and the composer, preserving the query o
 
 Use a floating pill for the Beam AI composer in the launcher, separate window and plugin side panels. Keep the paperclip on the left and Send or Stop on the right. Let multiline drafts grow upward and end the scrolling conversation above the composer.
 
-- Keep the lock beside the composer in the launcher and the expanded Beam AI window. Sync the locked state between them. Unlocking the expanded window restores normal stacking and keeps the chat open. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.
+- Keep the lock beside the composer in the launcher and the expanded Beam AI window. Keep the two locks independent. Open each new chat window unpinned. Unlocking the expanded window restores normal stacking and keeps the chat open. Place a single selector in the header. Empty chats show welcome text and keys. Filter **Chat actions** from the ellipsis or Actions shortcut.
 - Enter sends, Shift+Enter adds a line. Anchor each question above the streaming reply. Scroll up to pause following and use **Latest message** to resume. Expanding details never executes tools.
 - The Beam AI window sidebar lists recent and archived conversations. Switching chats preserves drafts and running replies. See [Beam AI](#beam-ai) for shared controls.
 

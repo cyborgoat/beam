@@ -356,6 +356,22 @@ test("list and calendar batch actions validate completion filters and destructiv
   }
 });
 
+test("section disclosures validate toggles and require destructive confirmations", () => {
+  for (const view of [
+    disclosure => ({ kind: "list", sections: [{ id: "s", title: "Section", items: [], disclosure }] }),
+    disclosure => ({ kind: "calendar", title: "Schedule", date: "2026-12-23", events: [],
+      completedSection: { title: "Section", disclosure } }),
+  ]) {
+    const toggle = { expanded: false, toggleActionId: "toggle" };
+    const action = { id: "remove", label: "Remove", style: "destructive" };
+    assert.ok(render(view(toggle)));
+    assert.ok(!render(view({ ...toggle, expanded: 1 })));
+    assert.ok(!render(view({ ...toggle, expanded: true, action })));
+    assert.ok(render(view({ ...toggle, expanded: true, action: { ...action,
+      confirmation: { title: "Remove?", description: "Permanent", confirmLabel: "Remove" } } })));
+  }
+});
+
 test("navigation state is optional and strictly boolean", () => {
   for (const canGoBack of [true, false, undefined, "false", 1]) {
     const view = { kind: "list", sections: [], canGoBack };

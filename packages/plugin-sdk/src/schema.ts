@@ -249,10 +249,18 @@ export interface ListItem {
   actions?: ActionItem[];
 }
 
+export interface SectionDisclosure {
+  expanded: boolean;
+  toggleActionId: string;
+  /** Optional inline action shown only while expanded. */
+  action?: ActionItem;
+}
+
 export interface ListSection {
   id: string;
   title: string;
   subtitle?: string;
+  disclosure?: SectionDisclosure;
   items: ListItem[];
 }
 
@@ -716,6 +724,8 @@ export interface GridView extends Workspace {
 }
 
 export interface CalendarView extends Workspace {
+  /** Group completed events in the selected date range below the dated rows. */
+  completedSection?: { title: string; disclosure: SectionDisclosure };
   headerActions?: ActionItem[];
   batchActions?: BatchAction[];
   kind: "calendar";

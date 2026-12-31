@@ -39,6 +39,21 @@
   font-weight: 400;
 }
 
+.ext-section-label:has(.ext-section-toggle) { align-items: center; gap: 6px; }
+.ext-section-toggle, .ext-section-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+.ext-section-toggle { margin-left: -2px; }
+.ext-section-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ext-section-action { order: 1; font-weight: 400; }
+.ext-section-toggle:hover, .ext-section-action:hover { color: var(--text); }
+.ext-section-action[data-destructive]:is(:hover, :focus-visible) { color: var(--danger-bg); }
+
 .ext-row {
   display: flex;
   gap: 7px;

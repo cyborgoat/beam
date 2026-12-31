@@ -7,30 +7,23 @@ export type LauncherLock = { keepVisible: boolean; toggle: () => void };
 
 const preferenceKey = "beam.pinnedPlugins";
 
-function readPins(fallback?: Set<string>) {
+function readPins() {
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(preferenceKey) ?? "[]");
     if (Array.isArray(ids)) return new Set<string>(ids.filter(id => typeof id === "string"));
   } catch { /* An unavailable preference store should never block search. */ }
-  return new Set(fallback);
+  return new Set<string>();
 }
 
-// The launcher and the expanded chat can both edit the same preference.
-export function usePluginPin(pluginId: string | undefined, report: (message: string) => void): LauncherLock {
+export function useLauncherLock(
+  pluginId: string | undefined, native: boolean, report: (message: string) => void,
+): LauncherLock | undefined {
   const [pins, setPins] = useState(readPins);
   const keepVisible = !!pluginId && pins.has(pluginId);
 
-  useLayoutEffect(() => {
-    function sync(event: StorageEvent) {
-      if (event.key === preferenceKey || event.key === null) setPins(readPins());
-    }
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, []);
-
   function toggle() {
     if (!pluginId) return;
-    const next = readPins(pins);
+    const next = new Set(pins);
     if (keepVisible) next.delete(pluginId);
     else next.add(pluginId);
     setPins(next);
@@ -40,14 +33,6 @@ export function usePluginPin(pluginId: string | undefined, report: (message: str
       report(t("Could not save this window preference for next launch."));
     }
   }
-  return { keepVisible, toggle };
-}
-
-export function useLauncherLock(
-  pluginId: string | undefined, native: boolean, report: (message: string) => void,
-): LauncherLock | undefined {
-  const pin = usePluginPin(pluginId, report);
-  const { keepVisible } = pin;
 
   useLayoutEffect(() => {
     if (!native) return;
@@ -70,5 +55,5 @@ export function useLauncherLock(
     };
   }, [native, pluginId, keepVisible, report]);
 
-  return pluginId ? pin : undefined;
+  return pluginId ? { keepVisible, toggle } : undefined;
 }

@@ -74,7 +74,7 @@ Click the padlock beside **Actions** to keep the window on screen. Click it agai
 
 ## Can I keep an editor open while searching?
 
-Some plugins open documents in a separate window automatically. For inline editors, choose **Pop Out**. In folder-backed editors, click the lock at the bottom right to keep the editor above other windows. Opening the same document again selects its existing tab. An italic tab title marks a temporary preview. Double-click the file or its tab to keep it open when you switch files. Editing also keeps it open. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
+Some plugins open documents in a separate window automatically. For inline editors, choose **Pop Out**. Each new editor window opens unpinned. In folder-backed editors, click the lock at the bottom right to keep all tabs above other windows until you unlock or close the window. Opening the same document again selects its existing tab. An italic tab title marks a temporary preview. Double-click the file or its tab to keep it open when you switch files. Editing also keeps it open. Beam remembers the window size and position. Save your work before quitting. Some editors also support [draft recovery](#can-plugins-recover-unfinished-edits).
 
 ## Can a plugin read files outside my search scope?
 

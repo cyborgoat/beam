@@ -83,7 +83,7 @@ Some plugins open documents directly in a separate window. For inline editors, c
 - In supported trees, right-click a saved file or folder and choose **Move to Trash**. Check the path before confirming. Moving a folder to Trash includes its contents.
 - In editors that show unsaved files, hover over a **Draft** row to check its proposed path. Click the row to return to that tab. Saving creates the file and discarding removes the draft.
 - Click **+** to create a tab or the magnifying glass to open a saved document. **⌘P** on Mac or **Ctrl+P** on Windows also opens the document picker.
-- In folder-backed editors, click the lock in the bottom-right corner to keep the window above other apps. Click again to unpin it.
+- Folder-backed editors open unpinned. Click the lock in the bottom-right corner to keep the window above other apps. The lock applies to all tabs until you click it again or close the window.
 - Click a tab to switch documents. Opening the same document twice selects the existing tab.
 - Move or resize the window as needed. Beam remembers its position and size.
 

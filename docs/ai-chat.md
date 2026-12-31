@@ -29,7 +29,7 @@ Use **New Chat** (pencil) in the top bar to start another conversation. Open **â
 
 To review a question first, type it in Beamâ€™s search bar and click the **Beam AI** button. You can also press **Tab** after completing or skipping the first-run tour. Beam AI opens inline with an editable draft. Press **Enter** to send it.
 
-Hiding the launcher for 10 seconds stops inline replies and clears unsent drafts. Use the lock beside the composer to keep Beam on screen while switching apps. The separate window shares this setting. Lock it to stay above other windows, or unlock it to let other windows cover the chat. The separate window stays open either way.
+Hiding the launcher for 10 seconds stops inline replies and clears unsent drafts. Use the lock beside the composer to keep Beam on screen while switching apps. The separate window opens unpinned and stays open when you switch apps. Click its lock to keep it above other windows. This applies to all chats in that window until you unlock or close it.
 
 Use the profile selector to switch models. Each profile has its own connection settings. Beam keeps API keys in your system credential store. To change a saved key, type a new one in the masked field and choose **Save**. Leaving the field blank keeps the saved key. Renaming a profile preserves its history. Recreating one with the same name and endpoint starts with empty history.
 

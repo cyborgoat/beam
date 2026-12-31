@@ -1,8 +1,9 @@
 import { t } from "../../i18n.ts";
 import type { RowModifiers } from "../batchSelection";
 import { Fragment } from "react";
-import type { ActionItem, ListItem, ListView } from "@beam/plugin-sdk";
-import { Check, Plus } from "lucide-react";
+import type { ActionItem, ListItem, ListSection, ListView } from "@beam/plugin-sdk";
+import { Check, ChevronRight, Plus } from "lucide-react";
+import { sectionItems } from "./calendarRows";
 import { PluginIcon, resolveIconGlyph } from "../../PluginIcon";
 import { InlineAction } from "../components/InlineAction";
 
@@ -50,6 +51,25 @@ function ListIndicator({
   );
 }
 
+function SectionHeading({ section, run }: { section: ListSection; run: (action: ActionItem) => void }) {
+  const { disclosure, title, subtitle } = section;
+  const action = disclosure?.expanded && disclosure.action;
+  return <li role="presentation" className="result-group-label ext-section-label">
+    {disclosure ? (
+      <button type="button" className="ext-section-toggle" aria-expanded={disclosure.expanded}
+        onClick={() => run({ id: disclosure.toggleActionId, label: title })}>
+        <ChevronRight size={13} aria-hidden="true" />
+        {title} <span className="ext-section-sub">{section.items.length}</span>
+      </button>
+    ) : <span>{title}</span>}
+    {subtitle && <span className="ext-section-sub">{subtitle}</span>}
+    {action && <button type="button" className="ext-section-action"
+      data-destructive={action.style === "destructive" || undefined} onClick={() => run(action)}>
+      {action.label}
+    </button>}
+  </li>;
+}
+
 export function ListBody({
   view, changedIds, selectedIds,
   selectedIndex,
@@ -88,11 +108,8 @@ export function ListBody({
           role={selectedIds ? "listbox" : undefined} aria-multiselectable={selectedIds ? true : undefined}>
           {view.sections.map((section) => (
             <Fragment key={section.id}>
-              <li role="presentation" className="result-group-label ext-section-label">
-                <span>{section.title}</span>
-                {section.subtitle && <span className="ext-section-sub">{section.subtitle}</span>}
-              </li>
-              {section.items.map((item) => {
+              <SectionHeading section={section} run={onAction} />
+              {sectionItems(section).map((item) => {
                 const pos = cursor++;
                 const isSelected = pos === selectedIndex;
                 return (

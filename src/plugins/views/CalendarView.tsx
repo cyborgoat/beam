@@ -4,7 +4,7 @@ import { Calendar } from "../../ui/calendar";
 import type { Dispatch, Run } from "../components/ViewTools";
 import { ListBody } from "./ListView";
 import type { RowModifiers } from "../batchSelection";
-import { calendarRows } from "./calendarRows";
+import { calendarGroups } from "./calendarRows";
 
 const palette: Record<string, string> = { blue: "#508ef5", purple: "#a677e8", red: "#e45a5a", green: "#32b480", amber: "#dc972c" };
 const dayLabel = () => new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "short" });
@@ -21,10 +21,15 @@ export default function CalendarBody({ view, selectedIndex, selectedIds, changed
     if (event.color && !colors.has(event.date)) colors.set(event.date, palette[event.color] ?? "var(--accent)");
   }
   const sections: ListSection[] = [];
-  for (const event of calendarRows(view)) {
+  const { dated, completed } = calendarGroups(view);
+  for (const event of dated) {
     if (sections.at(-1)?.id !== event.date) sections.push({ id: event.date, title: heading(event.date), items: [] });
     sections.at(-1)!.items.push({ ...event, meta: event.time ?? event.meta ?? (view.agenda ? undefined : t("All day")),
       metaColor: event.color ?? event.metaColor });
+  }
+  if (view.completedSection && completed.length) {
+    sections.push({ id: "completed", title: view.completedSection.title, disclosure: view.completedSection.disclosure,
+      items: completed.map(event => ({ ...event, meta: [heading(event.date), event.time].filter(Boolean).join(" · ") })) });
   }
   return <div className="ext-calendar">
     <Calendar colors={colors} value={view.date} marked={new Set(counts.keys())} counts={view.showCounts ? counts : undefined}
