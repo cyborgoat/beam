@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { PluginIcon } from "../PluginIcon";
 import { Alert, Select, Switch } from "../ui/controls";
 import { agentRequest, useAgentStatus } from "./access";
+import { chatFontSizes, defaultChatFontSize, setChatFontSize, useChatFontSize } from "./chatFontSize";
 import { WebSearchSettings } from "./WebSearchSettings";
 import "./tools.css";
 
@@ -73,6 +74,7 @@ export function AgentTools({ enabled }: { enabled: boolean }) {
 
 const periods = ["Never", "3 days", "7 days", "14 days", "30 days"];
 export function AgentSettings() {
+  const fontSize = useChatFontSize();
   const [error, problem] = useState("");
   const [days, setDays] = useState<number>();
   const [saving, setSaving] = useState(false);
@@ -94,6 +96,11 @@ export function AgentSettings() {
   return (
     <section className="plugin-section">
       <div className="preference-card">
+        <div className="plugin-row">
+          <span>{t("Chat font size")}</span>
+          <Select label={t("Chat font size")} options={chatFontSizes} value={fontSize} onChange={setChatFontSize}
+            renderOption={size => size === defaultChatFontSize ? t("{0} px (default)", size) : size + " px"} />
+        </div>
         <div className="plugin-row">
           <span>{t("Auto-archive inactive chats")}</span>
           <Select label={t("Auto-archive inactive chats")} options={periods} renderOption={uiLabel} disabled={days === undefined || saving}

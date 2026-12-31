@@ -31,6 +31,7 @@ import { Alert, Badge, Button, MenuItem, OverflowMenu, ConfirmDialog, Input, Swi
 import { TestConnection } from "./ai/TestConnection";
 import { AI_CHAT_ID } from "./ai/access";
 import { AgentSettings, AgentTools } from "./ai/AgentSettings";
+import { defaultChatFontSize, setChatFontSize } from "./ai/chatFontSize";
 
 function sourceLabel(module: ModuleInfo): string {
   return module.source === "user" ? t("Installed Plugin") : t("Built-in");
@@ -94,6 +95,7 @@ function ManagementDialog({ state, target, action, close, trigger, done }: {
       : await state.uninstallPlugin(id, purge);
     setPending(false);
     if (success) {
+      if (reset && id === AI_CHAT_ID) setChatFontSize(defaultChatFontSize);
       close();
       done(reset ? t("{0} defaults restored.", name) : t("{0} uninstalled.", name));
     }

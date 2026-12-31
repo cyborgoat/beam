@@ -2,6 +2,8 @@
 
 Choose **Beam AI** in the launcher or a supported plugin to start chatting inline. Select **↗ Open in Separate Window** in the top right to move the conversation and draft into a window with a collapsible history sidebar. Both views share model profiles and chat history. Beam AI starts enabled. It contacts your model when you test a connection or send a message.
 
+Change **Chat font size** in **Settings → Beam AI**. The default is 16 px. Pick a size from 13 to 24 px to update messages and drafts immediately in the launcher, plugin side panels and the separate chat window. The setting applies across model profiles on this device.
+
 ## Test a connection
 
 In **Settings → Beam AI**, save your profile and select it. Choose **Test Connection** on the selected row to send one message, `Reply with OK.`, to the profile’s endpoint. The test uses the saved API key if present. If you enter a new key, choose **Save** before testing.

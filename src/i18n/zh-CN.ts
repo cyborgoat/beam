@@ -360,6 +360,8 @@ export const messages = {
   "14 days": "14 天",
   "30 days": "30 天",
   "Auto-archive inactive chats": "自动归档不活跃的对话",
+  "Chat font size": "对话字号",
+  "{0} px (default)": "{0} px（默认）",
   "Clear history": "清除历史记录",
   "Collapse Beam AI": "收起 Beam AI",
   "AI integrations": "AI 集成",

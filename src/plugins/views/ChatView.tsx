@@ -4,7 +4,8 @@ import { commands, type PageLink } from "../../bindings";
 import { MessageScroller, useMessageScroller } from "@shadcn/react/message-scroller";
 import { PluginIcon } from "../../PluginIcon";
 import { Copy, Pencil, RotateCcw, Undo2, ArrowUpRight, Check, CircleAlert, ArrowDown, Brain, ChevronRight, Clock3, ListTree, LoaderCircle, MessageSquareText, Globe, Files, FileText, ArrowRight, ScanText, RefreshCw, PenLine, Search, Wrench } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useChatFontSize } from "../../ai/chatFontSize";
 import { ScopePrompt } from "../../ai/ScopePrompt";
 import type { ToolRun } from "../../ai/broker";
 import { activeStage, chatIndicators, formatElapsed, groupActivity, type ActiveStage, type ActivityGroup, type ChatProgress } from "./chatActivity";
@@ -287,6 +288,7 @@ function FollowTurn({ content, promptId, drafting, busy }: {
 }
 
 export default function ChatBody(props: ChatProps) {
+  const fontSize = useChatFontSize();
   const { view, run, openLink, feedback, grip } = props;
   const { drafts } = props;
   const setDirtyId = useHistoryProtection(props.ai ? view.sessions : undefined, drafts);
@@ -335,7 +337,8 @@ export default function ChatBody(props: ChatProps) {
     <History sidebar open sessions={view.sessions} dispatch={props.dispatch} anchor={sidebar.anchor}
       inlineDrafts={drafts} aiDrafts={drafts} onClose={sidebar.close} />
   </>}
-  <div className="ext-chat" onKeyDown={event => {
+  <div className="ext-chat" data-ai={props.ai ? true : undefined}
+    style={props.ai ? { "--ai-chat-size": fontSize + "px" } as CSSProperties : undefined} onKeyDown={event => {
     if (!stage?.run?.question || event.key !== "Escape" || event.nativeEvent.isComposing || !view.stopAction) return;
     event.preventDefault();
     event.stopPropagation();

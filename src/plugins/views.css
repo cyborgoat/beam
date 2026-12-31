@@ -301,6 +301,15 @@
 .ext-messages [data-role=user] article > strong { color: var(--accent); }
 .ext-messages .ext-detail-body { font-size: 14px; unicode-bidi: plaintext; }
 .ext-messages :is(.rich-body,.ext-detail-body) { min-width: 0; }
+.ext-chat[data-ai] .ext-messages :is(.rich-body, .ext-detail-body, .rich-body table),
+.ext-chat[data-ai] .ext-message-input :is(textarea, .ext-mention-mirror) {
+  font-size: var(--ai-chat-size);
+}
+.ext-chat[data-ai] .reader-code pre { font-size: .92em; }
+.ext-chat[data-ai] :is(.ext-activity, .ext-live-progress, .ext-chat-notice, .ext-welcome) {
+  font-size: max(12px, calc(var(--ai-chat-size) - 2px));
+}
+.ext-chat[data-ai] .ext-welcome strong { font-size: calc(var(--ai-chat-size) + 2px); }
 .ext-destination {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;
@@ -362,7 +371,7 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.ext-side-chat .ext-live-progress { padding-inline: 12px; font-size: 11px; }
+.ext-side-chat .ext-live-progress { padding-inline: 12px; }
 .ext-live-progress > svg { color: var(--accent); flex: none; }
 .ext-live-progress [role=status] {
   overflow: hidden;
@@ -549,7 +558,7 @@
   font: inherit; font-size: 14px; line-height: 1.5; padding: 3px 4px; color: transparent;
   white-space: pre-wrap; overflow-wrap: break-word;
 }
-.ext-side-chat .ext-mention-mirror { font-size: 13px; line-height: 1.45; padding: 3px 2px; }
+.ext-side-chat .ext-mention-mirror { line-height: 1.45; padding: 3px 2px; }
 .ext-mention-mirror mark, .ext-mentioned mark {
   color: inherit; border-radius: 4px;
   box-shadow: 0 0 0 1px var(--border-subtle);
@@ -898,15 +907,13 @@
 .ext-side-chat .ext-messages > [data-message-id] + [data-message-id] { margin-top: 9px; }
 .ext-side-chat article { gap: 3px; }
 .ext-side-chat [data-role=user] article { padding: 5px 9px; border-radius: 10px; max-width: 90%; }
-.ext-side-chat :is(.rich-body, .ext-detail-body, .ext-prompt textarea) { font-size: 13px; line-height: 1.45; }
+.ext-side-chat :is(.rich-body, .ext-detail-body, .ext-prompt textarea) { line-height: 1.45; }
 .ext-side-chat .rich-body :is(p, ol, ul, pre, blockquote, h1, h2, h3, h4) { margin-block: 0 6px; }
-.ext-side-chat .rich-body :is(h1, h2, h3, h4) { font-size: 14px; line-height: 1.35; }
+.ext-side-chat .rich-body :is(h1, h2, h3, h4) { font-size: 1.1em; line-height: 1.35; }
 .ext-side-chat .rich-body li + li { margin-block-start: 2px; }
-.ext-side-chat .rich-body code, .ext-side-chat .ext-destination { font-size: 12px; }
-.ext-side-chat :is(.ext-activity, .ext-inline-actions, .ext-status) { font-size: 11px; }
+.ext-side-chat .ext-destination { font-size: 12px; }
+.ext-side-chat :is(.ext-inline-actions, .ext-status) { font-size: 11px; }
 .ext-side-chat .ext-activity summary, .ext-side-chat .ext-activity-line { min-height: 21px; }
-.ext-side-chat .ext-welcome { font-size: 11px; }
-.ext-side-chat .ext-welcome strong { font-size: 14px; }
 .ext-side-chat .ext-compose-row[data-ai] {
   --prompt-control: 28px;
   --prompt-padding: 6px;

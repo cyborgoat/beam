@@ -195,6 +195,8 @@ When a composer opts into Enter to submit, show ↵ beside its primary action. E
 
 ### Chat
 
+Use the same 16 px default for Beam AI messages and the composer in all three views. Apply **Settings → Beam AI → Chat font size** to open chats without restarting the conversation. Scale Markdown, code and mention highlights with the text. Keep toolbar controls compact.
+
 Tell users in the composer that Beam reads up to five public HTTPS links when they send a message. Show a source for each attempted page, including unreadable, skipped and shortened results. Show a collapsible link list beside each source. The title opens the destination in the browser. **Read in chat** starts a summary after confirmation. Show the destination URL and model before requesting a linked page. Focus **Skip** initially. Skipping a page continues the chat. Keep tool reviews separate from page sharing.
 
 Switch directly between launcher search and the composer, preserving the query on entry. Back or Esc returns to search. Offer Open Settings before composing if setup is required. A panel command opens or focuses the standalone window. Transfer after a reply finishes or stops.

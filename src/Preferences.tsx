@@ -60,10 +60,11 @@ export function PreferencesPanel({ settings, onChange }: PreferencesProps) {
 
   const visibleModules = useMemo(() => plugins.settings?.modules.filter((module) =>
     matchesSearch(navQuery, "plugins", module.name, module.description,
+      ...(module.id === AI_CHAT_ID ? ["Chat font size", t("Chat font size"), "text size"] : []),
       ...module.fields.flatMap((field) => [field.label, field.group]),
       module.alias_group?.alias ?? "",
       ...localCommands(module).flatMap(command => [command.name, command.alias, ...command.shortcuts]))
-  ) ?? [], [plugins.settings, navQuery]);
+  ) ?? [], [plugins.settings, navQuery, settings.locale]);
   const aiChat = visibleModules.find(module => module.id === AI_CHAT_ID);
   const installed = visibleModules.filter(module => module.id !== AI_CHAT_ID);
   const activeModule = visibleModules.find((module) => module.id === moduleId);
