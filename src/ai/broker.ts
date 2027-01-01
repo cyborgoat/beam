@@ -12,7 +12,7 @@ import { publishChange, type DataChange } from "./dataChanges";
 import type { ReviewEntry } from "./ReviewCard";
 import { ask as review } from "./Review";
 import { connection, toolCallKey, type Overlay, type Spec } from "./mcp";
-import { validSelection, webSource, type Catalog, type Selection, type Source } from "../../packages/ai-chat/src/scope";
+import { scopeSuggestionLimit, validSelection, webSource, type Catalog, type Selection, type Source } from "../../packages/ai-chat/src/scope";
 import type { Call, Result } from "../../packages/ai-chat/src/agent";
 
 type Server = Awaited<ReturnType<typeof connection>>;
@@ -183,6 +183,7 @@ type ScopeChoice = { sources: string[]; detail: string };
 export type ScopeQuestion = {
   text: string;
   options: Source[];
+  more: Source[];
   draft: ScopeChoice;
   answer(choice: ScopeChoice): void;
 };
@@ -293,6 +294,7 @@ export class Broker {
     let reconciling = false;
     const refreshed = new Set<Provider>();
     let sources: Source[] = [];
+    let mentioned: string[] = [];
     let selected = new Set<string>();
     let confirmed = false;
     const endpoints = new Map<Provider, TransferHandler>();
@@ -319,7 +321,8 @@ export class Broker {
         id: p.id, name: p.name, description: p.description?.slice(0, 180) ?? "", ...(!p.tools && { manual: true }),
       }));
       if (searchAllowed() && status.search) sources.push({ id: webSource, name: t("Web Search"), description: "Search the public web" });
-      selected = new Set(status.providers.filter(p => mentions.includes(p.id)).map(p => p.id));
+      selected = new Set(mentions.filter(id => status.providers.some(p => p.id === id)));
+      mentioned = [...selected];
       return catalog();
     }
 
@@ -333,6 +336,10 @@ export class Broker {
       if (askUser) {
         if (!report) throw Error(inactive);
         confirmed = true;
+        // Keep explicit mentions visible even when they exceed the suggestion limit.
+        const ranked = [...new Set([...mentioned, ...selection.sources, ...selected])];
+        const shortlist = ranked.slice(0, Math.max(scopeSuggestionLimit, mentioned.length));
+        const byId = new Map(sources.map(source => [source.id, source]));
         const startedAt = performance.now();
         const choice = await new Promise<ScopeChoice>((resolve, reject) => {
           const abort = () => reject(Error(inactive));
@@ -340,8 +347,9 @@ export class Broker {
           signal.addEventListener("abort", abort, { once: true });
           update({ count: 0, startedAt, pausedAt: startedAt, question: {
             text: selection.question?.trim() || t("Which sources should I check?"),
-            options: [...sources].sort((a, b) => Number(proposed.has(b.id)) - Number(proposed.has(a.id))),
-            draft: { sources: [...proposed], detail: "" },
+            options: shortlist.map(id => byId.get(id)!),
+            more: sources.filter(source => !shortlist.includes(source.id)),
+            draft: { sources: shortlist, detail: "" },
             answer(choice) {
               signal.removeEventListener("abort", abort);
               resolve(choice);

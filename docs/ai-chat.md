@@ -86,7 +86,9 @@ If the chat toolbar says **Tools off**, open it and turn on **Allow agent tool c
 
 Beam can answer simple questions directly and use a focused lookup to resolve small uncertainties. When the scope is unclear and the search could involve many records, documents or sources, Beam can ask one question above the composer. For example, “Summarize my recent work” might need a date range and a choice of sources. Name the sources and time period in your message to request a specific comparison directly.
 
-- Select the sources to use for the rest of this reply. Optionally add details such as “Only unfinished items from last week.” Press **Continue** or Enter in the details field.
+- Beam checks up to three likely matches for you. Sources you explicitly mentioned with `@` come first and stay visible even if you named more than three.
+- Choose **More sources** to see the other enabled sources. Anything you check stays visible when you choose **Show less**. If there are no suggestions, select a source here or choose **Just answer**.
+- Adjust the checks and optionally add details such as “Only unfinished items from last week.” Press **Continue** or Enter in the details field to use the checked sources for the rest of this reply.
 - Choose **Just answer** to use the information already available without further tool calls. **Stop** or Escape in the chat cancels the request.
 - The timer and animation pause while you decide. Your choice applies to this request only. Beam still asks separately before applying changes.
 

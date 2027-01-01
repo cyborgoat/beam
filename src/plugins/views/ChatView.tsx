@@ -378,7 +378,8 @@ export default function ChatBody(props: ChatProps) {
     {pinned && status && <Status status={props.ai ? { ...status, message: uiLabel(status.message) } : status} />}
     {feedback}
     {stage && <LiveProgress key={JSON.stringify([activeId, stage.label])} stage={stage} operation={view.operation}/>}
-    {stage?.run?.question && <ScopePrompt key={activeId} question={stage.run.question} />}
+    {stage?.run?.question && <ScopePrompt key={activeId} question={stage.run.question}
+      autoFocus={!activeId || !drafts.has(activeId)} />}
     <ChatPrompt onDirty={setDirtyId} onCompose={props.ai ? setComposing : undefined} key={"prompt:" + activeId} drafts={drafts}
       ai={props.ai} initialDraft={props.ai && view.branchDraft || (incoming && incoming.sessionId === activeId ? incoming.content : launchDraft)}
       view={view} run={run} dispatch={props.dispatch} lockButton={props.lockButton} />

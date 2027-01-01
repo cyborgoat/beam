@@ -898,6 +898,7 @@ export const messages = {
   "Thinking": "思考",
   "Waiting for your input": "等待你补充信息",
   "Which sources should I check?": "要查看哪些来源？",
+  "More sources": "更多来源",
   "Optional details": "补充说明（可选）",
   "Optional details…": "补充说明（可选）…",
   "Just answer": "直接回答",

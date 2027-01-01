@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { resolve } from "node:path";
 import { oneShotArgument } from "../src/launcherActivation.ts";
@@ -307,6 +309,49 @@ function brokerClient(t, broker, side, report) {
     port2.postMessage(payload);
   });
 }
+
+test("scope questions shortlist ranked sources without limiting explicit requests", async t => {
+  const server = await fixture(t);
+  const { Broker } = await server.ssrLoadModule("/src/ai/broker.ts");
+  const { ScopePrompt } = await server.ssrLoadModule("/src/ai/ScopePrompt.tsx");
+  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const providers = ["alpha", "beta", "gamma", "delta", "epsilon", "disabled"].map(id => ({
+    id, name: id, selected: id !== "disabled", tools: false, commands: [],
+  }));
+  commands.agentRequest = async () => JSON.stringify({ enabled: true, profile: "fixture", providers });
+  const broker = new Broker();
+  t.after(() => broker.dispose());
+  async function select(sources, mentions = [], intent = "clarify") {
+    let question;
+    const request = brokerClient(t, broker, undefined, run => {
+      if (!run?.question) return;
+      question = run.question;
+      question.answer(question.draft);
+    });
+    const directory = await request({ type: "list", mentions });
+    assert.equal(directory.sources.length, 5);
+    const result = await request({ type: "select", selection: { sources, intent } });
+    return { question, selected: result.selected };
+  }
+  const ranked = ["delta", "gamma", "alpha", "beta"];
+  const { question, selected } = await select(ranked);
+  assert.deepEqual(selected, ranked.slice(0, 3));
+  assert.deepEqual(question.options.map(s => s.id), selected);
+  assert.deepEqual(question.more.map(s => s.id), ["beta", "epsilon"]);
+  const render = () => renderToStaticMarkup(createElement(ScopePrompt, { question }));
+  assert.match(render(), /delta.*gamma.*alpha.*More sources/);
+  assert.doesNotMatch(render(), /beta|epsilon|>disabled</);
+  // Returning to a collapsed question keeps manually added sources visible.
+  question.draft.sources.push("epsilon");
+  assert.match(render(), /epsilon/);
+  assert.doesNotMatch(render(), /beta/);
+
+  assert.deepEqual((await select([])).selected, []);
+  assert.deepEqual((await select(["gamma"])).selected, ["gamma"]);
+  assert.deepEqual((await select(ranked, ["epsilon", "delta"])).selected, ["epsilon", "delta", "gamma"]);
+  assert.deepEqual((await select([], ranked)).selected, ranked);
+  assert.deepEqual(await select(ranked, [], "explicit"), { question: undefined, selected: ranked });
+});
 
 test("side chat discovers third-party tools and only narrows global access", async t => {
   const server = await fixture(t);
