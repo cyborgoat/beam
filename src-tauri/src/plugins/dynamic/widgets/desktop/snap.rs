@@ -103,7 +103,7 @@ pub(super) fn drag(
     let mut held = None;
     let mut previous = None;
     let mut screen = start.screen;
-    let monitors = window.available_monitors().map_err(super::error_message)?;
+    let mut monitors = window.available_monitors().map_err(super::error_message)?;
     // Tao reports macOS cursor coordinates at the primary display scale,
     // while each window's physical coordinates use its own display scale.
     #[cfg(target_os = "macos")]
@@ -111,14 +111,21 @@ pub(super) fn drag(
         .primary_monitor()
         .map_err(super::error_message)?
         .map_or(1., |m| m.scale_factor());
+    // A first Windows poll can miss the press while the desktop wakes.
+    // Retry for one normal drag tick, never assume a button is held.
     if !primary_down() {
-        return Ok(());
+        if !cfg!(target_os = "windows") {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        if !primary_down() {
+            return Ok(());
+        }
     }
     loop {
         let down = primary_down();
         let cursor = window.cursor_position().map_err(super::error_message)?;
         if previous != Some(cursor) {
-            previous = Some(cursor);
             let at = |s: Screen| {
                 #[cfg(target_os = "macos")]
                 let cursor = cursor
@@ -131,8 +138,18 @@ pub(super) fn drag(
             let dest = monitors
                 .iter()
                 .map(Screen::new)
-                .find(|s| s.area.contains(at(*s)))
+                .find(|s| s.usable() && s.area.contains(at(*s)))
                 .unwrap_or(screen);
+            if !dest.usable() {
+                // Don't freeze the entire gesture on a zero-sized wake snapshot.
+                if !down {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                monitors = window.available_monitors().map_err(super::error_message)?;
+                continue;
+            }
+            previous = Some(cursor);
             let cursor = at(dest);
             let raw = Point::new(
                 cursor.x - (offset_x * dest.scale).round() as i32,

@@ -79,6 +79,10 @@ pub(super) struct Screen {
 }
 
 impl Screen {
+    pub fn usable(self) -> bool {
+        self.area.w > 0 && self.area.h > 0 && self.scale.is_finite() && self.scale > 0.
+    }
+
     pub fn new(m: &Monitor) -> Self {
         let a = m.work_area();
         Self {

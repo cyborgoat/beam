@@ -239,6 +239,9 @@ fn position(w: &WebviewWindow, p: &Placement, slot: usize) -> tauri::Result<()> 
     };
     let a = screen.work_area();
     let scale = screen.scale_factor();
+    if !layout::Screen::new(&screen).usable() {
+        return Ok(());
+    }
     // Reserve the expanded footprint even while a bar is in a default slot.
     let (width, height) = expanded_size(p.small);
     let size = tauri::LogicalSize::new(width, height).to_physical::<i32>(scale);
@@ -291,6 +294,12 @@ pub async fn widget_collapse(window: WebviewWindow, collapse: bool) -> Result<()
 #[tauri::command]
 #[specta::specta]
 pub async fn widget_restore(window: WebviewWindow) -> Result<(), String> {
+    if cfg!(target_os = "windows") {
+        if !window.label().starts_with(PREFIX) {
+            return Err("Invalid widget.".into());
+        }
+        return restore_windows(window.app_handle().clone()).await;
+    }
     let Ok(_guard) = SYNC.try_lock() else {
         return Ok(());
     };
@@ -311,6 +320,26 @@ pub async fn widget_restore(window: WebviewWindow) -> Result<(), String> {
     } else {
         position(&window, &p, slot).map_err(error_message)
     }
+}
+
+// Windows wakes several webviews together. Wait for the work area to settle,
+// then restore all cards once, using any drag committed while we waited.
+pub(crate) async fn restore_windows(app: AppHandle) -> Result<(), String> {
+    static REQUEST: AtomicU64 = AtomicU64::new(0);
+    let request = REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    if request != REQUEST.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = SYNC.lock().unwrap();
+        if request != REQUEST.load(Ordering::Relaxed) || HIDDEN.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        groups::restore(&app)
+    })
+    .await
+    .map_err(error_message)?
 }
 
 // Serialize native movement with window creation/destruction, without holding

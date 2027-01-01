@@ -37,6 +37,8 @@ When a package declares a previous ID, publish the compatible host first. Verify
 
 ## Desktop widget smoke check
 
+On Windows, place a linked group and a separate widget on one display. Lock the PC until the display sleeps. Unlock it and check that both return to their positions and respond to the first header drag. Repeat the lock cycle to verify the new positions.
+
 In Settings → Widgets, collapse a plugin and verify that searching for one of its widgets reveals the switch. Clear the search to restore the collapsed section. Check the size options and Remove Widget in a desktop card’s context menu.
 
 Enable two different-sized cards from the switches in Actions. Verify they stay independent when switched off and on. Confirm that Hide All followed by Show All preserves the separation. Drag the cards together. Check the glow on both, pull away to clear it, then release on the preview. Drag either header and check that both move with an 8-point gap. Collapse a member and check that the bar keeps its width and shows the plugin icon, name and widget title. Drag the bar, then click it to expand. Check that the switch remains on and that the group closes and reopens the space. Drag two stacks together, check both horizontal and vertical previews, hide and restore a middle card, restart Beam to verify the arrangement, then test the chain button and Option/Alt-drag. Confirm that scrolling and pending confirmations survive movement. Right-click one card and change its size. Verify that its neighbor keeps its own size and checkmark. Switch the resized card off in Settings and confirm the other stays visible. Restore the card and verify the group after relaunch and a display change.

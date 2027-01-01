@@ -89,14 +89,15 @@ export default function Widget() {
     let previous = display();
     let last = Date.now();
     let offset = new Date().getTimezoneOffset();
+    const restore = () => {
+      if (!dragging.current) void commands.widgetRestore().catch(() => setError("Couldn’t restore position"));
+    };
     const clock = window.setInterval(() => {
       const now = Date.now();
       const zone = new Date().getTimezoneOffset();
       const screenId = display();
       const resumed = Math.abs(now - last - 60000) > 15000;
-      if (!dragging.current && (screenId !== previous || resumed)) {
-        void commands.widgetRestore().catch(() => setError("Couldn’t restore position"));
-      }
+      if (screenId !== previous || resumed) restore();
       if (resumed || zone !== offset) reload();
       last = now;
       offset = zone;
@@ -104,7 +105,11 @@ export default function Widget() {
     }, 60000);
     // Global Tauri listeners also receive events addressed to other widgets.
     const widget = getCurrentWebviewWindow();
-    const resume = () => { if (!document.hidden) invalidate(); };
+    const resume = () => {
+      if (document.hidden) return;
+      if (navigator.platform.startsWith("Win")) restore();
+      invalidate();
+    };
     document.addEventListener("visibilitychange", resume);
     const subscriptions = [
       widget.listen("beam://widget-refresh", invalidate),

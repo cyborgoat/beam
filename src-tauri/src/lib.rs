@@ -463,6 +463,16 @@ pub fn run() {
                 plugins::dynamic::capture::cleanup();
             }
             if matches!(_event, tauri::RunEvent::Resumed) {
+                #[cfg(target_os = "windows")]
+                {
+                    let app = _app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) = plugins::dynamic::widgets::restore_windows(app).await {
+                            eprintln!("Desktop widget error: {error}");
+                        }
+                    });
+                }
+                #[cfg(not(target_os = "windows"))]
                 plugins::dynamic::widgets::sync(_app);
             }
             if let tauri::RunEvent::ExitRequested { ref api, .. } = _event {

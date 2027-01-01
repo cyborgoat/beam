@@ -326,6 +326,54 @@ impl Desktop {
     }
 }
 
+// Restore from saved geometry. Windows may have moved every window, so live
+// positions aren't reliable obstacles and must never replace the saved layout.
+pub(super) fn restore(app: &AppHandle) -> Result<(), String> {
+    let desk = Desktop::capture(app, None)?;
+    let screens = app.available_monitors().map_err(error_message)?;
+    let primary = app.primary_monitor().map_err(error_message)?;
+    for (slot, p) in desk.placements.iter().enumerate() {
+        let label = p.label();
+        if let Some(w) = desk.windows.get(&label) {
+            if !desk.groups.iter().any(|g| g.contains(&label)) {
+                position(w, p, slot).map_err(error_message)?;
+            }
+        }
+    }
+    for group in &desk.groups {
+        let Some(screen) = screens
+            .iter()
+            .map(Screen::new)
+            .find(|s| s.area.contains(group.anchor))
+            .or_else(|| primary.as_ref().map(Screen::new))
+            .filter(|s| s.usable())
+        else {
+            continue;
+        };
+        let mut tiles = restored_tiles(group, &desk.cards, screen);
+        tiles.retain(|(id, r)| desk.cards[id].rect.point() != r.point());
+        desk.place(&tiles, screen.scale)?;
+    }
+    Ok(())
+}
+
+fn restored_tiles(group: &Group, cards: &Cards, screen: Screen) -> Tiles {
+    let mut tiles = group.tiles(cards, screen.scale);
+    if !tiles.is_empty() && !fit(&mut tiles, screen.area) {
+        spread(&mut tiles, screen, Vec::new());
+    }
+    tiles
+}
+
+// A smaller replacement display might not fit the saved line.
+// Keep each header reachable and preserve the line for restoration.
+fn spread(tiles: &mut Tiles, screen: Screen, mut obstacles: Vec<Rect>) {
+    for (_, rect) in tiles {
+        *rect = rect.vacant(screen.area, &obstacles, gap(screen.scale));
+        obstacles.push(*rect);
+    }
+}
+
 // Reflow visible members after a size, visibility, provider or monitor change.
 // Window movement and header changes never need to restart a plugin worker.
 pub(super) fn reflow(
@@ -351,7 +399,7 @@ pub(super) fn reflow(
         if tiles.is_empty() {
             continue;
         }
-        let mut obstacles = desk.obstacles(screen, &updates, |id| {
+        let obstacles = desk.obstacles(screen, &updates, |id| {
             group.contains(id) || Some(id) == changed
         });
         if fit(&mut tiles, screen.area) {
@@ -366,12 +414,7 @@ pub(super) fn reflow(
             }
             group.anchor = group.root.edge().anchor(bounds(&tiles));
         } else {
-            // A smaller replacement display might not fit the saved line.
-            // Keep each header reachable and preserve the line for restoration.
-            for (_, rect) in &mut tiles {
-                *rect = rect.vacant(screen.area, &obstacles, gap(screen.scale));
-                obstacles.push(*rect);
-            }
+            spread(&mut tiles, screen, obstacles);
         }
         tiles.retain(|(id, r)| desk.cards[id].rect.point() != r.point());
         desk.place(&tiles, screen.scale)?;
@@ -400,6 +443,42 @@ pub(super) fn reflow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn temporary_work_area_does_not_replace_the_saved_group_anchor() {
+        let mut screen = Screen {
+            area: Rect {
+                x: 0,
+                y: 0,
+                w: 800,
+                h: 600,
+            },
+            scale: 1.,
+        };
+        let card = Card {
+            rect: screen.area,
+            size: SMALL,
+            screen,
+        };
+        let cards = Cards::from([("a".into(), card), ("b".into(), card)]);
+        let group = Group {
+            root: Node::Line(
+                Edge {
+                    vertical: true,
+                    far: false,
+                },
+                vec![Node::Card("a".into()), Node::Card("b".into())],
+            ),
+            anchor: Point::new(1000, 50),
+        };
+        let temporary = restored_tiles(&group, &cards, screen);
+        assert_eq!(temporary[0].1.point(), Point::new(534, 50));
+        screen.area.w = 1440;
+        let restored = restored_tiles(&group, &cards, screen);
+        assert_eq!(restored[0].1.point(), Point::new(1000, 50));
+        assert_eq!(restored[1].1.point(), Point::new(1000, 236));
+    }
+
     #[test]
     fn groups_survive_reopen_and_visibility_changes_and_dissolve_on_removal() {
         let dir = tempfile::tempdir().unwrap();
