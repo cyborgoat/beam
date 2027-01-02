@@ -101,6 +101,17 @@
 .widget-content { margin-inline: -6px; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .widget-content p { margin: auto 0; text-align: center; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
 .widget-content[hidden] { display: none; }
+.desktop-widget button.widget-section {
+  flex: 0 0 26px;
+  margin-inline: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.widget-section span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.widget-section svg { flex: none; }
+.widget-section[aria-expanded=false] svg { transform: rotate(-90deg); }
+.widget-section::after { content: ""; flex: 1; min-width: 12px; margin-left: 5px; border-top: 1px solid var(--divider); }
 .widget-item { position: relative; min-height: 0; flex: 0 0 34px; padding-inline: 6px; border-radius: 7px; transition: background-color 100ms, opacity 140ms; }
 .widget-item:is(:hover, :focus-within) { background-color: rgb(var(--ink-rgb) / 6%); }
 .desktop-widget[data-small] .widget-item { flex-basis: 31px; }

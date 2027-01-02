@@ -41,6 +41,8 @@ export interface WidgetView {
   /** Fraction from 0 to 1. */
   progress?: number;
   rows?: WidgetRow[];
+  /** Collapsible rows from this zero-based index in the full list. Requires context.trailingSection. */
+  trailingSection?: { label: string; start: number };
   hasMore?: boolean;
   primary?: WidgetLink;
   secondary?: WidgetLink;
@@ -49,6 +51,7 @@ export interface WidgetView {
 }
 export interface WidgetContext {
   rowLeading?: boolean;
+  trailingSection?: boolean;
   /** YYYY-MM, supplied when browsing away from this month. */
   month?: string;
   /** Stored per card. Omitted on hosts without footer menus. */

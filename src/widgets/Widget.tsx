@@ -26,6 +26,7 @@ export default function Widget() {
   const [card, setCard] = useState<Card>();
   const [error, setError] = useState<Parameters<typeof t>[0]>();
   const [month, browse] = useState<string>();
+  const [sectionCollapsed, setSectionCollapsed] = useState(false);
   const [pending, confirm] = useState<WidgetRow>();
   const paging = useRef<AbortController | null>(null);
   const content = useRef<HTMLElement>(null);
@@ -174,6 +175,7 @@ export default function Widget() {
     const pane = content.current;
     if (!pane?.clientHeight || pane.scrollHeight - pane.scrollTop - pane.clientHeight > 100 ||
         !card?.view?.hasMore || paging.current || card.generation !== revision) return;
+    if (sectionCollapsed && card.view.trailingSection && (card.view.rows?.length ?? 0) >= card.view.trailingSection.start) return;
     const controller = paging.current = new AbortController();
     try {
       const view = await nextPage(card.input, card.view, controller.signal);
@@ -184,7 +186,7 @@ export default function Widget() {
       if (paging.current === controller) paging.current = null;
     }
   }
-  useEffect(() => { void loadMore(); }, [card]);
+  useEffect(() => { void loadMore(); }, [card, sectionCollapsed]);
 
   async function open(link: WidgetLink) {
     if (!card || completion.current) return;
@@ -218,6 +220,8 @@ export default function Widget() {
   }
 
   const { input, view } = card ?? {};
+  const rows = view?.rows ?? [];
+  const section = view?.trailingSection;
   const title = input?.spec.title ?? t("Widget");
   const fullTitle = input ? input.name + " · " + title : title;
   const pinLabel = grouped ? t(pinned ? "Unpin group" : "Pin group on top") : pinned ? t("Unpin from top") : t("Always on top");
@@ -248,6 +252,20 @@ export default function Widget() {
       setSnapping(false);
     }
   }
+
+  const renderRow = (row: WidgetRow) =>
+    <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
+      {row.leading && <div className="widget-leading" title={row.leading.label}>
+        <small>{row.leading.label}</small>
+        {row.leading.color && <i style={{ backgroundColor: row.leading.color }}/>}
+      </div>}
+      {row.complete && <button className="widget-check" title={row.complete.label}
+        aria-label={row.complete.label + " " + row.title} disabled={!!saving}
+        onClick={() => void complete(row)}><Check size={12}/></button>}
+      {row.open ? <button title={row.title} className="widget-title" onClick={() => void open(row.open!)}>{row.title}</button>
+        : <span className="widget-title">{row.title}</span>}
+      {row.detail && <small data-urgent={row.urgent || undefined}>{row.detail}</small>}
+    </div>;
 
   // Keep the header draggable while the previous card's actions are stale.
   const refreshing = !!card && card.generation !== revision;
@@ -317,19 +335,14 @@ export default function Widget() {
     }}>
       {view?.text && <p>{view.text}</p>}
       {view?.month && <MonthGrid month={view.month} open={open}/>}
-      {view?.rows?.map(row =>
-        <div key={row.id} className="widget-item" data-saving={saving === row.id || undefined}>
-          {row.leading && <div className="widget-leading" title={row.leading.label}>
-            <small>{row.leading.label}</small>
-            {row.leading.color && <i style={{ backgroundColor: row.leading.color }}/>}
-          </div>}
-          {row.complete && <button className="widget-check" title={row.complete.label}
-            aria-label={row.complete.label + " " + row.title} disabled={!!saving}
-            onClick={() => void complete(row)}><Check size={12}/></button>}
-          {row.open ? <button title={row.title} className="widget-title" onClick={() => void open(row.open!)}>{row.title}</button>
-            : <span className="widget-title">{row.title}</span>}
-          {row.detail && <small data-urgent={row.urgent || undefined}>{row.detail}</small>}
-        </div>)}
+      {rows.slice(0, section?.start).map(renderRow)}
+      {section && rows.length >= section.start && <>
+        <button className="widget-section" aria-expanded={!sectionCollapsed}
+          onClick={() => setSectionCollapsed(value => !value)}>
+          <ChevronDown size={13}/><span>{section.label}</span>
+        </button>
+        {!sectionCollapsed && rows.slice(section.start).map(renderRow)}
+      </>}
     </section>
     {!pending && <footer inert={refreshing || changing} data-controls={!!view?.controls?.length || undefined}>
         {error ? <button role="alert" onClick={() => { setError(undefined); reload(); }}><RotateCw size={13}/>{t(error)}</button> : <>

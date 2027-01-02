@@ -39,7 +39,7 @@ export function choose(control: WidgetControl, index: number) {
 }
 
 export function validCard(view: unknown): view is WidgetView {
-  if (!object(view) || !only(view, ["month", "summary", "text", "progress", "rows", "hasMore", "primary", "secondary", "refreshAt", "controls"]) ||
+  if (!object(view) || !only(view, ["month", "summary", "text", "progress", "rows", "trailingSection", "hasMore", "primary", "secondary", "refreshAt", "controls"]) ||
     !link(view.primary) || !link(view.secondary)) return false;
   if (view.controls !== undefined && !validControls(view.controls)) return false;
   if (view.summary !== undefined && !text(view.summary, 64)) return false;
@@ -48,6 +48,10 @@ export function validCard(view: unknown): view is WidgetView {
   if (view.progress !== undefined && !(typeof view.progress === "number" && view.progress >= 0 && view.progress <= 1)) return false;
   if (view.hasMore !== undefined && typeof view.hasMore !== "boolean") return false;
   if (view.hasMore && (!Array.isArray(view.rows) || !view.rows.length)) return false;
+  const section = view.trailingSection;
+  if (section !== undefined && (!Array.isArray(view.rows) || !view.rows.length ||
+      !object(section) || !only(section, ["label", "start"]) || !text(section.label, 64) ||
+      typeof section.start !== "number" || !Number.isSafeInteger(section.start) || section.start < 0)) return false;
   if (view.month !== undefined) {
     const m = view.month;
     if (!object(m) || !only(m, ["value", "days"]) || typeof m.value !== "string" ||

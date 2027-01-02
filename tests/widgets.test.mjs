@@ -79,6 +79,16 @@ test("month widgets require one bounded command link per real day", () => {
   }
 });
 
+test("a collapsible section starts at an absolute row index, including on a later page", () => {
+  const rows = [{ id: "one", title: "Item" }];
+  const card = start => ({ rows, hasMore: true, trailingSection: { label: "More", start } });
+  assert.ok(validCard(card(0)));
+  assert.ok(validCard(card(40)));
+  for (const start of [-1, 1.5, "0", Infinity]) assert.equal(validCard(card(start)), false);
+  assert.equal(validCard({ ...card(0), trailingSection: { label: " ", start: 0 } }), false);
+  assert.equal(validCard({ text: "Text", trailingSection: card(0).trailingSection }), false);
+});
+
 test("leading labels are bounded and only support RGB markers", () => {
   const card = leading => validCard({ rows: [{ id: "item", title: "Item", leading }] });
   assert.ok(card({ label: "08:30", color: "#1188ff" }));
