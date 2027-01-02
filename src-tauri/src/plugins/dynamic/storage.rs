@@ -27,6 +27,22 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
+pub(super) fn require_storage(app: &AppHandle, plugin: &str, session: u32) -> Result<(), String> {
+    let registry = app.state::<Registry>();
+    require_plugin_permission(&registry, plugin, session, PluginPermission::Storage)
+}
+
+// Keep the revision check and storage operation under the same database lock.
+pub(super) fn storage_db<'a>(
+    app: &'a AppHandle,
+    plugin: &str,
+    session: u32,
+) -> Result<std::sync::MutexGuard<'a, crate::db::Database>, String> {
+    let db = app.state::<Index>().inner().db.lock().unwrap();
+    require_storage(app, plugin, session)?;
+    Ok(db)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn plugin_storage_get(
@@ -38,14 +54,7 @@ pub fn plugin_storage_get(
     if key.is_empty() || key.len() > 128 {
         return Err("Invalid storage key.".into());
     }
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
-    require_plugin_permission(
-        &app.state::<Registry>(),
-        &plugin_id,
-        session,
-        PluginPermission::Storage,
-    )?;
+    let db = storage_db(&app, &plugin_id, session)?;
     db.plugin_kv_get(&plugin_id, &key)
         .map_err(crate::error_message)
 }
@@ -73,14 +82,7 @@ pub fn plugin_storage_set(
         }
         return Err("Storage value exceeds the 2 MB limit.".into());
     }
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
-    require_plugin_permission(
-        &app.state::<Registry>(),
-        &plugin_id,
-        session,
-        PluginPermission::Storage,
-    )?;
+    let db = storage_db(&app, &plugin_id, session)?;
     if plugin_id == AI_ID && key.starts_with("chats:") {
         return history::save(&app, &db, &key, &value);
     }
@@ -105,19 +107,10 @@ pub fn plugin_storage_remove(
     session: u32,
     key: String,
 ) -> Result<(), String> {
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
-    require_plugin_permission(
-        &app.state::<Registry>(),
-        &plugin_id,
-        session,
-        PluginPermission::Storage,
-    )?;
-    db.plugin_kv_remove(&plugin_id, &key)
-        .map_err(crate::error_message)?;
+    let db = storage_db(&app, &plugin_id, session)?;
+    drafts::remove_record(&db, &plugin_id, &key).map_err(crate::error_message)?;
     drop(db);
     widgets::changed(&app, &plugin_id, &key);
-    drafts::forget(&plugin_id, &key);
     Ok(())
 }
 
@@ -128,14 +121,7 @@ pub fn plugin_storage_list(
     plugin_id: String,
     session: u32,
 ) -> Result<Vec<String>, String> {
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
-    require_plugin_permission(
-        &app.state::<Registry>(),
-        &plugin_id,
-        session,
-        PluginPermission::Storage,
-    )?;
+    let db = storage_db(&app, &plugin_id, session)?;
     let mut keys = db
         .plugin_kv_list(&plugin_id)
         .map_err(crate::error_message)?;

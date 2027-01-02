@@ -34,7 +34,7 @@ const SANDBOX_BOOTSTRAP = `"use strict";
 
 // Own resources here, never a protocol dispatcher. Each caller decides which
 // messages its worker can send. Search and widgets have no command RPC access.
-export class SandboxWorker {
+export class SandboxWorker<Message = unknown> {
   private readonly worker: Worker;
   private readonly timers = new Set<number>();
   private closed = false;
@@ -55,7 +55,7 @@ export class SandboxWorker {
 
   private readonly abort = () => this.fail(t("Plugin interrupted."));
 
-  private fail(message: string) {
+  protected fail(message: string) {
     if (this.closed) return;
     this.close();
     this.onFailure(message);
@@ -65,7 +65,7 @@ export class SandboxWorker {
     this.worker.onmessage = handler;
   }
 
-  post(message: unknown, transfer: Transferable[] = []) {
+  post(message: Message, transfer: Transferable[] = []) {
     if (this.closed) return;
     try {
       this.worker.postMessage(message, transfer);

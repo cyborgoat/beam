@@ -117,10 +117,7 @@ export const SideChat = memo(function SideChat({
       if (working || moving || drafts.size || panel.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]"))
         throw Error(t("Finish or clear your Beam AI message before switching folders."));
       const session = sessionRef.current;
-      if (session?.currentView) {
-        session.dispatch({ type: "panel_close" });
-        await session.checkpoint();
-      }
+      if (session?.currentView) await session.checkpoint({ type: "panel_close" });
     },
   }), [pluginId, working, moving, drafts, panel, sessionRef]);
   useEffect(() => { onBusy(working); }, [onBusy, working]);

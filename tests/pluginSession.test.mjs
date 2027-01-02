@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
@@ -17,33 +18,68 @@ async function fixture(t, plugins = []) {
   return server;
 }
 
-test("recovery follows checkpoints and explicit discard without restaging", async t => {
+const ready = { type: "ready", protocolVersion: 1, acknowledgesEvents: true };
+
+function mockWorkers() {
+  const workers = [];
+  globalThis.window = globalThis;
+  globalThis.Worker = class {
+    messages = [];
+    stopped = 0;
+    constructor() { workers.push(this); }
+    postMessage(message) { this.messages.push(message); }
+    get last() { return this.messages.at(-1); }
+    rpc(id, method, params) { this.send({ type: "rpc", id, method, params }); }
+    get events() { return this.messages.filter(m => m.type === "event").map(m => m.event); }
+    send(data) { this.onmessage({ data }); }
+    terminate() { this.stopped++; }
+  };
+  return workers;
+}
+
+async function sessionFixture(t, { argument = null, settings = false, ...callbacks } = {}) {
   const server = await fixture(t);
   const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
   const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const bundle = { permissions: ["storage"], code: "", revision: 1, preferences: {} };
+  commands.pluginLoadBundle = async () => ({ ...bundle });
+  const workers = mockWorkers();
+  const session = new PluginSession("fixture", "demo", argument, {
+    onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail, onToast: assert.fail, ...callbacks,
+  }, undefined, undefined, settings);
+  t.after(async () => {
+    session.terminate();
+    await nextTurn();
+    delete globalThis.Worker;
+    delete globalThis.window;
+  });
+  async function reload(mount = true) {
+    await session.refresh(true);
+    const worker = workers.at(-1);
+    if (mount) worker.send(ready);
+    return worker;
+  }
+  return { server, commands, bundle, workers, session, reload };
+}
+
+function edit(value, key = "draft:example") {
+  return { type: "render", view: { kind: "detail", title: "Edit", body: "Example", metadata: [], recovery: { key, value } } };
+}
+
+test("recovery follows checkpoints and explicit discard without restaging", async t => {
+  const { commands, session, reload } = await sessionFixture(t, {
+    onToast: message => assert.match(message, /recovery copy/),
+  });
   const calls = [];
-  const recovery = { key: "draft:example", value: "draft text" };
-  let worker;
-  globalThis.window = globalThis;
-  globalThis.Worker = class {
-    constructor() { worker = this; }
-    postMessage(message) {
-      if (message.type === "checkpoint") this.send({ type: "checkpoint", id: message.id });
-      if (message.type === "event") calls.push(message.event.type);
-    }
-    send(data) { this.onmessage({ data }); }
-    terminate() {}
-  };
-  commands.pluginLoadBundle = async () => ({ permissions: ["storage"], code: "", revision: 1, preferences: {} });
+  const render = edit("draft text");
   commands.pluginDraft = async (id, revision, key, value, release) => calls.push([key, value, release]);
   commands.pluginStorageRemove = async (id, revision, key) => calls.push(key);
-  const session = new PluginSession("fixture", "edit", null, {
-    onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail, onToast: message => assert.match(message, /recovery copy/),
-  });
-  t.after(() => { session.terminate(); delete globalThis.Worker; delete globalThis.window; });
-  await session.refresh();
-  worker.send({ type: "ready", protocolVersion: 1, acknowledgesEvents: true });
-  const render = { type: "render", view: { kind: "detail", title: "Edit", body: "Example", metadata: [], recovery } };
+  const worker = await reload();
+  worker.postMessage = message => {
+    if (message.type === "checkpoint") worker.send({ type: "checkpoint", id: message.id });
+    if (message.type === "event") calls.push(message.event.type);
+    if (message.event?.type === "draft_discard") worker.send({ ...render, eventId: message.eventId });
+  };
   worker.send(render);
   worker.send(render);
   const replies = [];
@@ -61,8 +97,8 @@ test("recovery follows checkpoints and explicit discard without restaging", asyn
   assert.deepEqual(calls, ["sidebar_action", "sidebar_action", ["draft:example", "draft text", false],
     ["draft:example", null, false], "draft:example", "draft_discard"]);
 
-  const tab = {title: "Example", workspace: "one", dirty: true, resumeArgument: recovery.key};
-  worker.send({type: "render", view: {...render.view, tab, recovery: {...recovery, value: "new text"}}});
+  const tab = {title: "Example", workspace: "one", dirty: true, resumeArgument: render.view.recovery.key};
+  worker.send({ type: "render", view: { ...edit("new text").view, tab } });
   await session.checkpoint();
   const save = commands.pluginDraft;
   commands.pluginDraft = async () => { throw Error("disk full"); };
@@ -72,61 +108,112 @@ test("recovery follows checkpoints and explicit discard without restaging", asyn
   assert.equal(await session.prepareWorkspaceSwitch(), tab);
 });
 
+test("a queued discard cannot cross worker replacements, even at the same revision", async t => {
+  const { commands, bundle, session, reload } = await sessionFixture(t);
+  commands.pluginStorageRemove = assert.fail;
+  for (const revision of [1, 2]) {
+    commands.pluginDraft = () => nextTurn();
+    const worker = await reload();
+    worker.send(edit("first"));
+    const discarded = assert.rejects(session.discardRecovery(), /interrupted/);
+    bundle.revision = revision;
+    await Promise.all([discarded, reload()]);
+    assert.deepEqual(worker.events, []);
+  }
+});
+
+test("a newer edit survives an in-flight discard", async t => {
+  const { commands, session, reload } = await sessionFixture(t);
+  const worker = await reload();
+  const writes = [];
+  commands.pluginDraft = async (_, revision, key, value) => writes.push([key, value]);
+  worker.postMessage = m => worker.send({ type: "checkpoint", id: m.id });
+  for (const key of ["draft:example", "draft:other"]) {
+    worker.send(edit("first"));
+    commands.pluginStorageRemove = async () => {
+      worker.send(edit("second", key));
+      await nextTurn();
+      assert.equal(writes.at(-1)[1], "first");
+    };
+    await assert.rejects(session.discardRecovery(false), /interrupted/);
+    await session.checkpoint();
+    assert.deepEqual(writes.slice(-2), [[key, "second"], [key, null]]);
+  }
+});
+
+test("checkpoints require the requested action and protect the transferred edit", async t => {
+  const { commands, session, reload } = await sessionFixture(t);
+  commands.pluginDraft = async () => null;
+  const worker = await reload();
+  worker.send(edit("first"));
+  for (const failure of ["disk full", undefined]) {
+    const save = session.checkpoint({ type: "tab_save" });
+    const [event, checkpoint] = worker.messages.slice(-2);
+    if (failure) worker.send({ type: "error", message: failure, eventId: event.eventId });
+    worker.send(checkpoint);
+    await assert.rejects(save, failure ? /disk full/ : /interrupted/);
+  }
+  const transfer = session.checkpoint("transfer");
+  worker.send({ ...worker.last, snapshot: "first" });
+  const { check } = await transfer;
+  check();
+  worker.send(edit("second"));
+  assert.throws(check, /interrupted/);
+});
+
+test("a late folder reply cannot clear the new worker's active dialog", async t => {
+  const { session, bundle, commands, reload } = await sessionFixture(t, { settings: true });
+  bundle.permissions = ["workspace:read"];
+  commands.workspaceFolder = () => nextTurn();
+  (await reload()).rpc(1, "workspace.choose");
+  commands.workspaceFolder = () => new Promise(() => {});
+  const worker = await reload();
+  worker.send({ type: "render", view: { kind: "list", sections: [] } });
+  worker.rpc(1, "workspace.choose");
+  await nextTurn();
+  assert.equal(worker.last.type, "mount");
+  worker.postMessage = message => worker.send({ ...message, error: "unexpected checkpoint" });
+  await session.prepareWorkspaceSwitch();
+});
+
 test("worker startup, dialog deadlines and session isolation", async t => {
-  const server = await fixture(t);
-  const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
-  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
-  const workers = [];
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  globalThis.window = globalThis;
-  globalThis.Worker = class {
-    messages = [];
-    constructor() { workers.push(this); }
-    postMessage(message) { this.messages.push(message); }
-    send(data) { this.onmessage({ data }); }
-    terminate() { this.stopped = true; }
-  };
-  const errors = [];
-  const renders = [];
+  const errors = [], renders = [];
+  const initialPrompt = oneShotArgument("What’s due tomorrow?");
+  const { server, commands, bundle, workers, session, reload } = await sessionFixture(t, {
+    argument: initialPrompt,
+    onError: message => errors.push(message), onRender: view => renders.push(view),
+  });
   let hides = 0;
-  commands.pluginLoadBundle = async () => ({ permissions: ["files:pick", "open_url"], code: "", revision: 1, preferences: {} });
+  bundle.permissions = ["files:pick", "open_url"];
   let finish;
   commands.pluginPickFiles = () => new Promise(resolve => { finish = resolve; });
-  const initialPrompt = oneShotArgument("What’s due tomorrow?");
-  const session = new PluginSession("fixture", "demo", initialPrompt, {
-    onLoading() {}, onLoaded() {}, onError: message => errors.push(message), onRender: view => renders.push(view),
-  });
-  t.after(() => { session.terminate(); delete globalThis.Worker; delete globalThis.window; });
-  const reload = async () => { await session.refresh(true); return workers.at(-1); };
-  const ready = { type: "ready", protocolVersion: 1, acknowledgesEvents: true };
   const render = { type: "render", view: { kind: "list", sections: [] } };
-  const incompatible = await reload();
+  const incompatible = await reload(false);
   incompatible.send({ type: "ready" });
   assert.ok(incompatible.stopped);
   assert.match(errors.pop(), /protocol/);
-  const stalled = await reload();
+  const stalled = await reload(false);
   t.mock.timers.tick(10_000);
   assert.ok(stalled.stopped);
   assert.match(errors.pop(), /ready/);
   const slow = await reload();
-  slow.send(ready);
   // The stalled worker never mounted, so the first ready worker gets the prompt.
   assert.equal(slow.messages[0].argument, "What’s due tomorrow?");
   t.mock.timers.tick(35_000);
   assert.match(errors.pop(), /initializing/);
   const worker = await reload();
-  worker.send(ready);
   assert.equal(worker.messages[0].type, "mount");
   assert.equal(worker.messages[0].argument, null);
   assert.equal(initialPrompt(), null);
-  worker.send({ type: "rpc", id: 1, method: "workspace.choose" });
-  assert.match(worker.messages.at(-1).error, /permission/);
-  worker.send({ type: "rpc", id: 2, method: "files.pick" });
+  worker.rpc(1, "workspace.choose");
+  assert.match(worker.last.error, /permission/);
+  worker.rpc(2, "files.pick");
   t.mock.timers.tick(60_000);
   assert.ok(!worker.stopped);
   finish([]);
   await Promise.resolve();
-  assert.equal(worker.messages.at(-1).ok, true);
+  assert.equal(worker.last.ok, true);
   const sidebar = { id: "nav", title: "Browse", sections: [] };
   worker.send({ type: "render", view: { ...render.view, sidebar } });
   assert.equal(session.sidebar, sidebar);
@@ -145,17 +232,14 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   await session.openLink("https://example.org/");
   assert.equal(hides, 0);
   assert.ok(!worker.stopped);
-  let resolveOpen;
-  commands.pluginOpenUrl = () => new Promise(resolve => { resolveOpen = resolve; });
+  commands.pluginOpenUrl = () => nextTurn();
   const oldOpen = session.openLink("https://example.org/");
   const late = worker.onmessage;
   const checkpoint = session.checkpoint();
   const stalledAction = await reload();
   await assert.rejects(checkpoint, /interrupted/);
-  resolveOpen();
   await oldOpen;
   assert.equal(hides, 0);
-  stalledAction.send(ready);
   stalledAction.send(render);
   session.dispatch({ type: "search_change", value: "one" });
   t.mock.timers.tick(30_000);
@@ -165,15 +249,14 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   assert.ok(stalledAction.stopped);
   assert.match(errors.pop(), /stopped responding/);
   const picker = await reload();
-  picker.send(ready);
   // A tool can commit after mount starts, while the initial snapshot is in flight.
   const change = { type: "agent_data_change", documents: { moved: "new", removed: null } };
   const refreshId = session.dispatch(change);
-  assert.deepEqual(picker.messages.at(-1).event, change);
+  assert.deepEqual(picker.last.event, change);
   picker.send(render);
   picker.send({ ...render, eventId: refreshId });
   const pick = session.dispatch({ type: "action", actionId: "pick" });
-  picker.send({ type: "rpc", id: 12, method: "files.pick" });
+  picker.rpc(12, "files.pick");
   t.mock.timers.tick(60_000);
   assert.ok(!picker.stopped);
   finish([]);
@@ -186,26 +269,25 @@ test("worker startup, dialog deadlines and session isolation", async t => {
   assert.equal(worker.onmessage, null);
   late({ data: render });
   assert.equal(renders.length, before);
-  fresh.send(ready);
   fresh.send(render);
-  session.dispatch({ type: "search_change", value: "a" });
+  const skipped = new Promise(resolve => session.dispatch({ type: "search_change", value: "a" }, resolve));
   session.dispatch({ type: "search_change", value: "ab" });
   fresh.send({ ...render, eventId: 2 });
   fresh.send({ ...render, eventId: 1 });
   assert.equal(renders.length, before + 2);
+  assert.match(await skipped, /interrupted/);
   t.mock.timers.tick(35_000);
   assert.ok(!fresh.stopped);
   // Only the current worker can receive chunks. Cancellation is tied to the host request.
-  fresh.send({ type: "rpc", id: 7, method: "http.request", params: { requestId: "7", request: "{}" } });
-  assert.match(fresh.messages.at(-1).error, /permission/);
+  fresh.rpc(7, "http.request", { requestId: "7", request: "{}" });
+  assert.match(fresh.last.error, /permission/);
   fresh.onerror({ message: "crash" });
   assert.ok(fresh.stopped);
   assert.equal(errors.pop(), "crash");
   globalThis.__TAURI_INTERNALS__ = { transformCallback: () => 1 };
   t.after(() => { delete globalThis.__TAURI_INTERNALS__; });
-  commands.pluginLoadBundle = async () => ({ permissions: ["network", "files:pick"], code: "", revision: 2, preferences: {} });
+  Object.assign(bundle, { permissions: ["network", "files:pick"], revision: 2 });
   const online = await reload();
-  online.send(ready);
   online.send(render);
   let cancelId, activeId, pendingChannel;
   commands.pluginCancelHttp = async (_plugin, _revision, id) => { cancelId = id; };
@@ -215,16 +297,16 @@ test("worker startup, dialog deadlines and session isolation", async t => {
     channel.onmessage("Hi");
     return new Promise(() => {});
   };
-  online.send({ type: "rpc", id: 8, method: "http.request", params: { requestId: "8", request: '{"stream":true}' } });
-  assert.deepEqual(online.messages.at(-1), { type: "http_chunk", requestId: "8", text: "Hi" });
-  const hung = await reload();
+  online.rpc(8, "http.request", { requestId: "8", request: '{"stream":true}' });
+  assert.deepEqual(online.last, { type: "http_chunk", requestId: "8", text: "Hi" });
+  const hung = await reload(false);
   assert.ok(activeId);
   assert.equal(cancelId, activeId);
   pendingChannel.onmessage("late");
-  assert.equal(online.messages.at(-1).text, "Hi");
+  assert.equal(online.last.text, "Hi");
   assert.equal(hung.messages.length, 0);
   hung.send(ready);
-  hung.send({ type: "rpc", id: 3, method: "files.pick" });
+  hung.rpc(3, "files.pick");
   t.mock.timers.tick(305_000);
   assert.ok(hung.stopped);
 
@@ -259,11 +341,7 @@ test("worker startup, dialog deadlines and session isolation", async t => {
 });
 
 test("a detached worker restores the last queued edit and preserves independent tab state", async t => {
-  const server = await createServer({
-    configFile: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-    optimizeDeps: { noDiscovery: true },
-  });
-  t.after(() => server.close());
+  const server = await fixture(t);
   const { definePlugin } = await server.ssrLoadModule("/packages/plugin-sdk/src/runtime.ts");
   const messages = [];
   globalThis.postMessage = message => messages.push(message);
@@ -284,19 +362,19 @@ test("a detached worker restores the last queued edit and preserves independent 
   const first = start("inline");
   first({ type: "event", event: { type: "form_change", fieldId: "text", value: "latest" }, eventId: 1 });
   first({ type: "checkpoint", id: 7, exportState: true });
-  await new Promise(resolve => setImmediate(resolve));
+  await nextTurn();
   const transfer = messages.at(-1);
   assert.equal(transfer.id, 7);
   assert.deepEqual(JSON.parse(transfer.snapshot), { text: "latest" });
   const tab = start("tab", transfer.snapshot);
-  await new Promise(resolve => setImmediate(resolve));
+  await nextTurn();
   assert.equal(messages.at(-1).view.title, "tab");
   assert.equal(messages.at(-1).view.body, "latest");
   start("tab");
-  await new Promise(resolve => setImmediate(resolve));
+  await nextTurn();
   assert.equal(messages.at(-1).view.body, "");
   tab({ type: "checkpoint", id: 8, exportState: true });
-  await new Promise(resolve => setImmediate(resolve));
+  await nextTurn();
   assert.equal(messages.at(-1).snapshot, transfer.snapshot);
 });
 
@@ -454,37 +532,19 @@ test("side chat discovers third-party tools and only narrows global access", asy
 });
 
 test("native events and commit replies refresh a mounted worker once per write, even during mount", async t => {
-  const server = await fixture(t);
-  const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
-  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
+  const { server, bundle, workers, session, reload } = await sessionFixture(t);
   const { publishChange } = await server.ssrLoadModule("/src/ai/dataChanges.ts");
-  const messages = [];
-  let worker, notify, connected = false;
+  let notify;
   globalThis.window = {
     setTimeout, clearTimeout,
     __TAURI_INTERNALS__: {
       transformCallback: fn => { notify = fn; return 1; },
-      invoke: async () => { connected = true; return 1; },
+      invoke: async cmd => { if (cmd === "plugin:event|listen") assert.equal(workers.length, 0); return 1; },
     },
     __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
   };
-  globalThis.Worker = class {
-    constructor() { assert.ok(connected); worker = this; }
-    postMessage(data) { if (data.type === "event") messages.push(data.event); }
-    terminate() {}
-  };
-  const session = new PluginSession("fixture", "list", null, {
-    onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail, onToast: assert.fail,
-  });
-  t.after(async () => {
-    session.terminate();
-    await new Promise(resolve => setImmediate(resolve));
-    delete globalThis.Worker;
-    delete globalThis.window;
-  });
-  commands.pluginLoadBundle = async () => ({ tools: true, permissions: ["storage"], code: "", revision: 9, preferences: {} });
-  await session.refresh();
-  worker.onmessage({ data: { type: "ready", protocolVersion: 1, acknowledgesEvents: true } });
+  Object.assign(bundle, { tools: true, revision: 9 });
+  const worker = await reload();
   const first = { pluginId: "fixture", revision: 9, changeId: "first", affectedIds: ["a"],
     documents: { a: "b" }, changeType: "update" };
   const second = { ...first, changeId: "second", documents: { b: "c" } };
@@ -494,12 +554,12 @@ test("native events and commit replies refresh a mounted worker once per write, 
   notify({ payload: second });
   publishChange({ ...first, changeId: "old", revision: 8 });
   publishChange({ ...first, changeId: "other", pluginId: "other" });
-  assert.equal(messages.length, 2);
-  assert.deepEqual(messages[1], { type: "agent_data_change", affectedIds: ["a"],
+  assert.equal(worker.events.length, 2);
+  assert.deepEqual(worker.events[1], { type: "agent_data_change", affectedIds: ["a"],
     documents: { a: "c", b: "c" }, changeType: "update" });
   session.terminate();
   publishChange({ ...first, changeId: "late" });
-  assert.equal(messages.length, 2);
+  assert.equal(worker.events.length, 2);
 });
 
 test("skipping a deletion rechecks dependent previews and prompts only for a changed one", async t => {
@@ -560,7 +620,7 @@ test("skipping a deletion rechecks dependent previews and prompts only for a cha
   t.after(async () => {
     subscription.stop();
     broker.dispose();
-    await new Promise(resolve => setImmediate(resolve));
+    await nextTurn();
     delete globalThis.window;
   });
   await request({ type: "list", mentions: ["board"] });
@@ -627,18 +687,12 @@ test("widget cleanup handles cancellation, deadlines, unreadable replies and fai
   const input = { plugin: "fixture", spec: {id: "card"}, code: "" };
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const revoke = t.mock.method(URL, "revokeObjectURL");
-  let worker;
-  globalThis.window = globalThis;
-  globalThis.Worker = class {
-    stopped = 0;
-    constructor() { worker = this; }
-    postMessage() {}
-    terminate() { this.stopped++; }
-  };
+  const workers = mockWorkers();
   t.after(() => { delete globalThis.Worker; delete globalThis.window; });
   for (const reason of ["abort", "timeout", "invalid"]) {
     const controller = new AbortController();
     const result = runWidget(input, controller.signal);
+    const worker = workers.at(-1);
     if (reason === "abort") controller.abort();
     if (reason === "timeout") t.mock.timers.tick(3500);
     if (reason === "invalid") worker.onmessageerror();
@@ -648,7 +702,8 @@ test("widget cleanup handles cancellation, deadlines, unreadable replies and fai
     assert.equal(worker.onmessage, null);
   }
   const save = runWidget(input, new AbortController().signal, "one");
-  worker.onmessage({ data: { type: "beam.widget.result", record: "saved" } });
+  const worker = workers.at(-1);
+  worker.send({ type: "beam.widget.result", record: "saved" });
   assert.equal(await save, "saved");
   assert.equal(worker.stopped, 1);
   globalThis.Worker = class { constructor() { throw Error("startup failed"); } };
@@ -656,44 +711,20 @@ test("widget cleanup handles cancellation, deadlines, unreadable replies and fai
   assert.equal(revoke.mock.callCount(), 5);
 });
 
-test("registry refresh reaches open search item readers even with unchanged preferences", async t => {
-  const server = await fixture(t);
-  const { PluginSession } = await server.ssrLoadModule("/src/plugins/runtime.ts");
-  const { commands } = await server.ssrLoadModule("/src/bindings.ts");
-  let worker;
-  globalThis.window = globalThis;
-  globalThis.Worker = class {
-    events = [];
-    constructor() { worker = this; }
-    postMessage(message) { if (message.type === "event") this.events.push(message.event); }
-    send(data) { this.onmessage({ data }); }
-    terminate() {}
-  };
-  const sessions = [];
-  t.after(() => {
-    for (const session of sessions) session.terminate();
-    delete globalThis.Worker;
-    delete globalThis.window;
-  });
-  commands.pluginLoadBundle = async () => ({ permissions: ["storage"], code: "", revision: 1, preferences: {} });
-  commands.pluginSearchItems = async () => [];
-  for (const settings of [false, true]) {
-    const session = new PluginSession("fixture", "editor", null, {
-      onLoading() {}, onLoaded() {}, onRender() {}, onError: assert.fail,
-    }, undefined, undefined, settings);
-    sessions.push(session);
-    await session.refresh();
-    const initial = worker;
-    worker.send({ type: "ready", protocolVersion: 1, acknowledgesEvents: true });
+for (const settings of [false, true]) {
+  test(`registry refresh reaches search item readers with unchanged preferences (settings=${settings})`, async t => {
+    const { commands, workers, session, reload } = await sessionFixture(t, { settings });
+    commands.pluginSearchItems = async () => [];
+    const worker = await reload();
     worker.send({ type: "render", view: { kind: "list", sections: [] } });
     await session.refresh();
     assert.deepEqual(worker.events, []);
-    worker.send({ type: "rpc", id: 1, method: "search.items", params: { change: "" } });
+    worker.rpc(1, "search.items", { change: "" });
     await session.refresh();
-    assert.equal(worker, initial);
+    assert.equal(workers.at(-1), worker);
     assert.deepEqual(worker.events, [{ type: "preferences_change", preferences: {} }]);
-  }
-});
+  });
+}
 
 test("plugin menus share row actions and only advertise the winning shortcuts", async t => {
   const server = await fixture(t);

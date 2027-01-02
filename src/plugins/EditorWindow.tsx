@@ -200,32 +200,28 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
         return;
       }
       const existing = this.find(payload.tab.documentId);
-      if (existing) {
-        if (payload.tab.panel) {
-          if (!existing.meta?.panel || !existing.session || existing.stopped || existing.mount.revision !== request.revision) {
-            throw new Error(t("Reopen the chat window to continue."));
-          }
-          const draft = payload.draft;
-          const local = draft && existing.mount.chatDrafts?.get(draft.sessionId);
-          if (local && (payload.submit || JSON.stringify(local) !== JSON.stringify(draft?.content))) {
-            throw new Error(t("This chat already has an unsent message in Beam AI. Finish it there first."));
-          }
-          existing.mount.draft = payload.submit ? undefined : draft;
-          try {
-            await existing.session.openPanel(payload.snapshot);
-          } catch (error) {
-            existing.mount.draft = undefined;
-            throw error;
-          }
+      if (!existing) return this.add("tab", { request, payload });
+      if (payload.tab.dirty) throw Error(t("This document already has a tab. Your other draft is still in Beam."));
+      if (existing.pending !== undefined || !existing.session || existing.stopped || existing.mount.revision !== request.revision)
+        throw Error(t("This editor has changed."));
+      if (payload.tab.panel) {
+        if (!existing.meta?.panel) throw Error(t("Reopen the chat window to continue."));
+        const { draft, submit, snapshot } = payload;
+        const local = draft && existing.mount.chatDrafts?.get(draft.sessionId);
+        if (local && (submit || JSON.stringify(local) !== JSON.stringify(draft?.content)))
+          throw Error(t("This chat already has an unsent message in Beam AI. Finish it there first."));
+        existing.mount.draft = submit ? undefined : draft;
+        try {
+          await existing.session.checkpoint({ type: "panel_open", snapshot });
+        } catch (error) {
+          existing.mount.draft = undefined;
+          throw error;
         }
-        if (payload.tab.dirty) throw new Error(t("This document already has a tab. Your other draft is still in Beam."));
-        this.keep(existing);
-        this.activate(existing);
-        await commands.finishPluginTab(request.token, null);
-        if (existing.session) this.completeTransfer(existing.session, payload);
-        return;
       }
-      this.add("tab", { request, payload });
+      this.keep(existing);
+      this.activate(existing);
+      await commands.finishPluginTab(request.token, null);
+      this.completeTransfer(existing.session, payload);
     } catch (reason) {
       await commands.finishPluginTab(request.token, errorMessage(reason)).catch(this.report);
     }
@@ -496,14 +492,19 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
     this.closing = true;
     this.setState({ closing: true, picker: undefined, opening: undefined, error: undefined });
     try {
-      const discards: Page[] = [];
+      const discards: PluginSession[] = [];
+      const checks = new Map<PluginSession, () => void>();
       // Don't discard any tabs until the entire close has been approved.
       for (const page of only ? [only] : this.state.tabs) {
         if (page.pending !== undefined) throw new Error(t("Wait for this document to finish opening."));
-        if (!page.session) continue;
-        if (!page.stopped && page.meta?.panel) page.session.dispatch({ type: "panel_close" });
-        if (!page.stopped) page.meta = (await page.session.checkpoint()).tab;
-        if (!page.meta?.dirty && !page.stopped) continue;
+        const session = page.session;
+        if (!session) continue;
+        if (!page.stopped) {
+          const { tab, check } = await session.checkpoint(page.meta?.panel ? { type: "panel_close" } : undefined);
+          page.meta = tab;
+          checks.set(session, check);
+          if (!tab?.dirty) continue;
+        }
         this.activate(page);
         const choice = await new Promise<"cancel" | "save" | "discard">(decide => this.setState({ prompt: { page, decide } }));
         this.setState({ prompt: undefined });
@@ -511,14 +512,16 @@ export default class EditorWindow extends Component<{ launcherShortcuts: Launche
           await commands.closePluginWindow(true);
           return;
         }
-        if (choice === "discard") discards.push(page);
-        if (choice === "save") {
-          page.session.dispatch({ type: "tab_save" });
-          const { tab } = await page.session.checkpoint();
-          if (!tab || tab.dirty) throw new Error(t("Save did not finish. Review this document before closing."));
+        if (choice === "discard") discards.push(session);
+        else {
+          checks.get(session)?.();
+          const { tab, check } = await session.checkpoint({ type: "tab_save" });
+          if (!tab || tab.dirty) throw Error(t("Save did not finish. Review this document before closing."));
+          checks.set(session, check);
         }
       }
-      await Promise.all(discards.map(page => page.session?.discardRecovery()));
+      for (const check of checks.values()) check();
+      await Promise.all(discards.map(session => session.discardRecovery()));
       if (!only || this.state.tabs.length === 1) {
         await this.finishSideChat.current?.();
         await commands.closePluginWindow(false);

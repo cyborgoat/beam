@@ -17,7 +17,7 @@ export function draftInput(root: HTMLElement | null) {
 
 const parked = new Map<string, { session: PluginSession; expires: number; timer: number }>();
 const silent = () => {};
-const inactive: PluginSessionCallbacks = {
+export const inactive: PluginSessionCallbacks = {
   onRender: silent, onLoading: silent, onLoaded: silent, onError: silent, onToast: silent, onPop: silent,
 };
 

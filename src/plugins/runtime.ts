@@ -61,37 +61,50 @@ function samePreferences(left: Record<string, string>, right: Record<string, str
   return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
 }
 
+// Keep request state with its sender. Closing the sandbox silences late replies.
+class CommandWorker extends SandboxWorker<HostToWorkerMessage> {
+  view?: PluginView;
+  mounted = false;
+  usesSearchItems = false;
+  extendedForPicker = false;
+  folderDialogs = 0;
+  eventId = 0;
+  lastResponse = 0;
+  checkpointId = 0;
+  replies = new Map<number, (error?: string) => void>();
+  checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
+  snapshots = new Map<string, string | null>();
+  requests = new Map<string, string>();
+  private cancelWait?: () => void;
+  private deadline = 0;
+
+  wait(ms: number, message: string) {
+    this.cancelWait?.();
+    this.deadline = Date.now() + ms;
+    this.cancelWait = this.timeout(() => this.fail(message), ms);
+  }
+
+  // Only progress or a slower native operation can extend the action deadline.
+  awaitResponse(method?: RpcMethod) {
+    const ms = rpcTimeoutMs(method) + 5_000;
+    if (this.lastResponse === this.eventId) {
+      this.cancelWait?.();
+      this.deadline = 0;
+    } else if (!this.view || Date.now() + ms > this.deadline) {
+      this.wait(ms, t("The plugin stopped responding. Check whether your last action completed before trying again."));
+    }
+  }
+}
+
 export class PluginSession {
+  private worker?: CommandWorker;
   private broker?: Broker;
   private changes?: ReturnType<typeof watchChanges>;
   private pendingDocuments?: { eventId: number; documents: DataChange["documents"] };
-  private promptReplies = new Map<number, (error?: string) => void>();
-  private snapshots = new Map<string, string | null>();
-  private checkpointId = 0;
-  private checkpoints = new Map<number, (snapshot?: string, error?: string) => void>();
-  private latest?: PluginView;
-  get sidebar() { return this.latest?.sidebar; }
-  private worker: SandboxWorker | null = null;
-  private bundle: PluginBundle | null = null;
-  private disposed = false;
-  private mounted = false;
-  private usesSearchItems = false;
-  private rendered = false;
-  private eventId = 0;
-  private lastResponse = 0;
-  private panelError?: string;
-  private request = 0;
-  private cancelStartup?: () => void;
-  private extendedForPicker = false;
-  private cancelAction?: () => void;
-  private actionDeadline = 0;
-  private requests = new Map<string, { revision: number; id: string }>();
+  private bundle?: PluginBundle;
   private permissions = new Set<PluginPermission>();
-
-  private awaitStartup(timeout: number, message: string) {
-    this.cancelStartup?.();
-    this.cancelStartup = this.worker?.timeout(() => this.fail(message), timeout);
-  }
+  private disposed = false;
+  private request = 0;
 
   constructor(
     public readonly pluginId: string,
@@ -104,7 +117,8 @@ export class PluginSession {
     private readonly widgetSelections?: Record<string, string[]>,
   ) {}
 
-  get currentView() { return this.latest; }
+  get currentView() { return this.worker?.view; }
+  get sidebar() { return this.currentView?.sidebar; }
 
   bind(callbacks: PluginSessionCallbacks) {
     const previous = this.callbacks;
@@ -118,22 +132,22 @@ export class PluginSession {
   }
 
   async refresh(force = false): Promise<void> {
+    if (this.disposed) return;
     const request = ++this.request;
+    const current = () => request === this.request;
     try {
       const bundle = await commands.pluginLoadBundle(this.pluginId, this.commandId);
-      if (this.disposed || request !== this.request) return;
+      if (!current()) return;
 
-      if (this.tab && (!bundle.presentation || bundle.revision !== this.tab.revision)) {
-        throw new Error(t("This plugin changed. Copy any unsaved work before closing this tab."));
-      }
+      if (this.tab && (!bundle.presentation || bundle.revision !== this.tab.revision))
+        throw Error(t("This plugin changed. Copy any unsaved work before closing this tab."));
       const previous = this.bundle;
-      const sameWorker = this.worker && previous && previous.revision === bundle.revision && previous.code === bundle.code &&
-        this.permissions.size === bundle.permissions.length && bundle.permissions.every((permission) => this.permissions.has(permission));
-      if (!force && sameWorker) {
+      if (!force && this.worker && previous?.revision === bundle.revision && previous.code === bundle.code &&
+          this.permissions.size === bundle.permissions.length && bundle.permissions.every(p => this.permissions.has(p))) {
         this.bundle = bundle;
         this.callbacks.onLoaded(bundle);
         // Registered commands are part of plugin settings but aren't in the preference map.
-        if (this.mounted && (this.usesSearchItems || previous.profile_id !== bundle.profile_id ||
+        if (this.worker?.mounted && (this.worker.usesSearchItems || previous.profile_id !== bundle.profile_id ||
             !samePreferences(previous.preferences, bundle.preferences))) {
           this.dispatch({ type: "preferences_change", preferences: workerPreferences(bundle) });
         }
@@ -144,7 +158,8 @@ export class PluginSession {
       this.bundle = bundle;
       this.callbacks.onLoading();
       await Promise.allSettled(pendingWrites.get(this.pluginId) ?? []);
-      if (this.disposed || request !== this.request) return;
+      if (!current()) return;
+      this.draftWrite = Promise.resolve(null);
       this.permissions = new Set(bundle.permissions);
       this.callbacks.onLoaded(bundle);
 
@@ -166,16 +181,16 @@ export class PluginSession {
           ? this.tab.index.watch(receive, changed)
           : watchChanges(this.pluginId, bundle.revision, receive, workspace ? changed : undefined);
         await this.changes.ready;
-        if (this.disposed || request !== this.request) return;
+        if (!current()) return;
       }
       if (bundle.plugin_id === AI_CHAT_ID) {
         const { Broker } = await import("../ai/broker");
-        if (this.disposed || request !== this.request) return;
+        if (!current()) return;
         this.broker = new Broker();
       }
-      const worker = new SandboxWorker(`beam-plugin-${this.pluginId}`, bundle.code, message => this.fail(message));
+      const worker = new CommandWorker(`beam-plugin-${this.pluginId}`, bundle.code, message => this.fail(message));
       this.worker = worker;
-      this.awaitStartup(10_000, t("Plugin worker did not become ready."));
+      worker.wait(10_000, t("Plugin worker did not become ready."));
 
       worker.onmessage = (event: MessageEvent<WorkerToHostMessage>) => {
         if (this.worker !== worker) return;
@@ -183,27 +198,27 @@ export class PluginSession {
         if (this.broker && message?.type === "agent" && message.chatId && event.ports.length) {
           const { chatId } = message;
           this.broker.attach(event.ports[0], this.sideContext?.(chatId),
-            run => this.callbacks.onToolRun?.(chatId, run), chatId, () =>
-              this.latest?.kind === "chat" && this.latest.sessions?.items.some(item =>
+            run => { if (worker === this.worker) this.callbacks.onToolRun?.(chatId, run); }, chatId, () =>
+              worker.view?.kind === "chat" && worker.view.sessions?.items.some(item =>
                 item.id === chatId && item.state === "open" && item.webSearch === true) === true);
           return;
         }
-        this.handleWorkerMessage(event.data);
+        this.handleWorkerMessage(worker, event.data);
       };
     } catch (reason) {
-      if (!this.disposed && request === this.request) this.fail(errorMessage(reason));
+      if (current()) this.fail(errorMessage(reason));
     }
   }
 
   dispatch(event: PluginEvent, promptReply?: (error?: string) => void): number | undefined {
     // The SDK serializes events behind mount. Don't lose a commit that lands
     // after the initial storage read but before the worker's first render.
-    if (!this.rendered && !(this.mounted && ["agent_data_change", "workspace_change", "preferences_change"].includes(event.type))) return undefined;
-    const eventId = ++this.eventId;
-    if (promptReply) this.promptReplies.set(eventId, promptReply);
-    // Repeated typing must not keep a wedged worker alive indefinitely.
-    if (this.rendered && !this.cancelAction) this.awaitAction();
-    this.post({ type: "event", event, eventId });
+    const worker = this.worker;
+    if (!worker?.mounted || (!worker.view && !["agent_data_change", "workspace_change", "preferences_change"].includes(event.type))) return;
+    const eventId = ++worker.eventId;
+    if (promptReply) worker.replies.set(eventId, promptReply);
+    if (worker.view && eventId === worker.lastResponse + 1) worker.awaitResponse();
+    worker.post({ type: "event", event, eventId });
     return eventId;
   }
 
@@ -233,116 +248,110 @@ export class PluginSession {
     return mentionCatalog(signal, this.sideContext?.(chatId), actions);
   }
 
-  async openPanel(snapshot?: string) {
-    this.panelError = undefined;
-    this.dispatch({ type: "panel_open", snapshot });
-    await this.checkpoint();
-    if (this.panelError) throw new Error(this.panelError);
+  private recovery?: PluginView["recovery"];
+  private draftWrite = Promise.resolve<null>(null);
+
+  private guardEditor() {
+    const { worker, recovery } = this;
+    return () => {
+      if (!worker || worker !== this.worker || recovery !== this.recovery) throw Error(t("The editor was interrupted."));
+    };
   }
 
-  private choosingFolder = false;
+  private async flushDraft(check: () => void) {
+    try { await this.draftWrite; }
+    catch (error) {
+      check();
+      if (!this.recovery) throw error;
+      await this.draft("stage");
+    }
+    check();
+    await this.draft("flush");
+    check();
+  }
 
   async prepareWorkspaceSwitch() {
     // A sidebar action can itself be awaiting the switch RPC. Its previous
     // edits are already rendered, so do not queue a checkpoint behind it.
-    try { await this.draftWrite; }
-    catch (error) {
-      const recovery = this.latest?.recovery;
-      if (!recovery || recovery.key !== this.draftKey) throw error;
-      await this.draft(recovery.key, recovery.value);
-    }
-    if (!this.choosingFolder) await this.checkpoint();
-    else if (this.draftKey) await this.draft(this.draftKey, null);
-    if (this.latest?.tab?.dirty && (!this.draftKey || !this.latest.tab.resumeArgument)) {
-      throw Error(t("Save your changes before switching folders."));
-    }
-    return this.latest?.tab;
+    if (this.worker?.folderDialogs) await this.flushDraft(this.guardEditor());
+    else await this.checkpoint();
+    const tab = this.currentView?.tab;
+    if (tab?.dirty && (!this.recovery || !tab.resumeArgument)) throw Error(t("Save your changes before switching folders."));
+    return tab;
   }
 
-  private draftKey?: string;
-  private draftWrite: Promise<void> = Promise.resolve();
-
-  // Serialize stage, transfer and release, including worker replacements.
-  private draft(key: string, value: string | null, release = false) {
-    const revision = this.bundle!.revision;
-    this.draftWrite = this.trackWrite(this.draftWrite.catch(() => {}).then(() =>
-      commands.pluginDraft(this.pluginId, revision, key, value, release)).then(() => {}));
-    void this.draftWrite.catch(() => this.callbacks.onToast(t("Could not save a recovery copy. Save your work before closing.")));
+  // A new edit must follow any removal already sent to the host, even for the same key.
+  private queueDraft(write: () => Promise<null>) {
+    this.draftWrite = this.trackWrite(this.draftWrite.then(write, write));
     return this.draftWrite;
   }
 
-  async discardRecovery(notify = true) {
-    const key = this.draftKey;
-    if (!key || !this.bundle) return;
-    await this.draftWrite.catch(() => {});
-    await this.trackWrite(commands.pluginStorageRemove(this.pluginId, this.bundle.revision, key));
-    this.draftKey = undefined;
-    if (notify && this.worker && this.rendered) {
-      this.dispatch({ type: "draft_discard", key });
-      await this.checkpoint();
-    }
-  }
-
-  private releaseDraft() {
-    if (this.draftKey) void this.draft(this.draftKey, null, true);
-    this.draftKey = undefined;
-  }
-
-  // The SDK processes this after preceding events, including async saves.
-  async checkpoint(exportState = false) {
+  private draft(action: "stage" | "flush" | "release") {
+    if (!this.recovery) return;
+    const { key, value } = this.recovery;
     const worker = this.worker;
-    if (!worker || !this.rendered || (exportState && this.latest?.sensitiveSession)) throw new Error(t("The editor is unavailable."));
-    const id = ++this.checkpointId;
-    const snapshot = await new Promise<string | undefined>((resolve, reject) => {
-      const cancel = worker.timeout(() => this.checkpoints.get(id)?.(undefined, t("The editor is busy. Try again.")), 35000);
-      this.checkpoints.set(id, (value, error) => {
+    const revision = this.bundle!.revision;
+    if (action === "release") this.recovery = undefined;
+    const write = this.queueDraft(() => commands.pluginDraft(this.pluginId, revision, key,
+      action === "stage" ? value : null, action === "release"));
+    void write.catch(() => {
+      if (worker && worker === this.worker) this.callbacks.onToast(t("Could not save a recovery copy. Save your work before closing."));
+    });
+    return write;
+  }
+
+  async discardRecovery(notify = true) {
+    const { recovery, bundle } = this;
+    if (!recovery || !bundle) return;
+    const check = this.guardEditor();
+    await this.queueDraft(() => {
+      check();
+      return commands.pluginStorageRemove(this.pluginId, bundle.revision, recovery.key);
+    });
+    check();
+    this.recovery = undefined;
+    if (notify) await this.checkpoint({ type: "draft_discard", key: recovery.key });
+  }
+
+  // The SDK processes checkpoints after preceding events. An event error still
+  // permits a checkpoint reply, so require that event's own acknowledgement.
+  async checkpoint(action?: PluginEvent | "transfer") {
+    const worker = this.worker;
+    const exportState = action === "transfer";
+    if (!worker?.view || (exportState && worker.view.sensitiveSession)) throw Error(t("The editor is unavailable."));
+    const id = ++worker.checkpointId;
+    const result = await new Promise<{ snapshot?: string; check: () => void }>((resolve, reject) => {
+      let failure: string | undefined;
+      const cancel = worker.timeout(() => worker.checkpoints.get(id)?.(undefined, t("The editor is busy. Try again.")), 35000);
+      worker.checkpoints.set(id, (value, error) => {
         cancel();
-        this.checkpoints.delete(id);
-        if (error || (exportState && value === undefined)) reject(new Error(error || t("Missing editor state.")));
-        else resolve(value);
+        worker.checkpoints.delete(id);
+        if (error !== undefined || failure !== undefined || (exportState && value === undefined))
+          reject(Error(error ?? failure ?? t("Missing editor state.")));
+        else resolve({ snapshot: value, check: this.guardEditor() });
       });
-      this.post({ type: "checkpoint", id, exportState });
+      if (action && !exportState) {
+        failure = t("The editor was interrupted.");
+        this.dispatch(action, error => { failure = error; });
+      }
+      worker.post({ type: "checkpoint", id, exportState });
     });
     await Promise.all(pendingWrites.get(this.pluginId) ?? []);
-    if (this.worker !== worker) throw new Error(t("The editor was interrupted."));
-    if (this.draftKey) await this.draft(this.draftKey, null);
-    if (this.worker !== worker) throw new Error(t("The editor was interrupted."));
-    return { snapshot, tab: this.latest?.tab };
-  }
-
-  private awaitAction(method?: RpcMethod) {
-    const timeout = rpcTimeoutMs(method) + 5_000;
-    const deadline = Date.now() + timeout;
-    if (deadline <= this.actionDeadline) return;
-    this.cancelAction?.();
-    this.actionDeadline = deadline;
-    this.cancelAction = this.worker?.timeout(() => {
-      this.fail(t("The plugin stopped responding. Check whether your last action completed before trying again."));
-    }, timeout);
-  }
-
-  private clearActionTimer() {
-    this.cancelAction?.();
-    this.cancelAction = undefined;
-    this.actionDeadline = 0;
+    if (this.recovery) await this.flushDraft(result.check);
+    result.check();
+    return { ...result, tab: worker.view.tab };
   }
 
   // Cancel unapproved actions immediately, then flush the inline history record.
   async finishChat() {
     this.broker?.dispose();
-    if (!this.rendered) return this.terminate();
-    this.dispatch({ type: "panel_close" });
-    try {
-      await this.checkpoint();
-    } catch {
-      // A failed worker has already stopped.
-    } finally {
-      this.terminate();
-    }
+    if (this.currentView) await this.checkpoint({ type: "panel_close" }).catch(() => {});
+    this.terminate();
   }
 
   terminate(): void {
     this.disposed = true;
+    this.request++;
     this.stopWorker();
   }
 
@@ -355,54 +364,35 @@ export class PluginSession {
     this.changes?.stop();
     this.changes = undefined;
     this.pendingDocuments = undefined;
-    for (const reply of this.promptReplies.values()) reply(t("The editor was interrupted."));
-    this.promptReplies.clear();
-    this.releaseDraft();
+    const worker = this.worker;
+    void this.draft("release");
+    this.worker = undefined;
     this.broker?.dispose();
     this.broker = undefined;
-    this.snapshots.clear();
-    for (const { revision, id } of this.requests.values()) {
-      void commands.pluginCancelHttp(this.pluginId, revision, id).catch(() => {});
-    }
-    this.requests.clear();
-    for (const finish of this.checkpoints.values()) finish(undefined, t("The editor was interrupted."));
-    this.latest = undefined;
-    this.clearActionTimer();
-    this.eventId = this.lastResponse = 0;
-    this.mounted = false;
-    this.usesSearchItems = false;
-    this.extendedForPicker = false;
-    this.rendered = false;
-    this.cancelStartup?.();
-    this.cancelStartup = undefined;
-    this.worker?.close();
-    this.worker = null;
+    if (!worker) return;
+    worker.close();
+    worker.view = undefined;
+    worker.snapshots.clear();
+    for (const id of worker.requests.values()) void commands.pluginCancelHttp(this.pluginId, this.bundle!.revision, id).catch(() => {});
+    const error = t("The editor was interrupted.");
+    for (const reply of worker.replies.values()) reply(error);
+    for (const finish of worker.checkpoints.values()) finish(undefined, error);
   }
 
-  private post(message: HostToWorkerMessage): void {
-    this.worker?.post(message);
-  }
-
-  private handleWorkerMessage(message: WorkerToHostMessage): void {
+  private handleWorkerMessage(worker: CommandWorker, message: WorkerToHostMessage): void {
     const diagnostic = message?.type === "render" ? message.view : undefined;
     if (!validMessage(message)) {
-      if ((message as { type?: string })?.type === "ready") {
-        this.fail(t("Unsupported plugin protocol. Update the plugin and try again."));
-        return;
-      }
-      this.fail(diagnostic ? viewError(diagnostic) : t("Plugin sent an unreadable message."));
-      return;
+      return this.fail((message as { type?: string })?.type === "ready"
+        ? t("Unsupported plugin protocol. Update the plugin and try again.")
+        : diagnostic ? viewError(diagnostic) : t("Plugin sent an unreadable message."));
     }
-    if (message.type === "checkpoint") {
-      this.checkpoints.get(message.id)?.(message.snapshot, message.error);
-      return;
-    }
+    if (message.type === "checkpoint") return worker.checkpoints.get(message.id)?.(message.snapshot, message.error);
     if (message.type === "ready") {
-      if (this.mounted) return this.fail(t("Plugin sent a second ready message."));
-      this.mounted = true;
+      if (worker.mounted) return this.fail(t("Plugin sent a second ready message."));
+      worker.mounted = true;
       // Leave time for the SDK to report a timed-out request before terminating it.
-      this.awaitStartup(rpcTimeoutMs() + 5_000, t("Plugin did not finish initializing."));
-      this.post({
+      worker.wait(rpcTimeoutMs() + 5_000, t("Plugin did not finish initializing."));
+      worker.post({
         type: "mount", locale,
         presentation: this.settings ? "settings" : this.tab?.presentation ?? "inline",
         documentId: this.tab?.documentId,
@@ -430,37 +420,33 @@ export class PluginSession {
     }
 
     if ((message.type === "render" || message.type === "error") && message.eventId !== undefined) {
-      if (message.eventId <= this.lastResponse || message.eventId > this.eventId) return;
-      this.lastResponse = message.eventId;
+      if (message.eventId <= worker.lastResponse || message.eventId > worker.eventId) return;
+      worker.lastResponse = message.eventId;
       if (this.pendingDocuments && message.eventId >= this.pendingDocuments.eventId) this.pendingDocuments = undefined;
-      if (this.lastResponse === this.eventId) this.clearActionTimer();
-      else this.awaitAction();
-      const reply = this.promptReplies.get(message.eventId);
-      if (reply) {
-        this.promptReplies.delete(message.eventId);
-        reply(message.type === "error" ? message.message : undefined);
-        if (message.type === "error") return;
+      if (worker.view) worker.awaitResponse();
+      for (const [id, reply] of worker.replies) {
+        if (id > message.eventId) break;
+        worker.replies.delete(id);
+        const skipped = id < message.eventId;
+        reply(skipped ? t("The editor was interrupted.") : message.type === "error" ? message.message : undefined);
+        if (worker !== this.worker || (!skipped && message.type === "error")) return;
       }
     }
     if (message.type === "render") {
-      if (!this.mounted || (message.view.privateSession &&
-          (!this.bundle?.presentation || this.tab || this.settings || this.sideContext))) {
-        this.fail(t("Plugin sent an unsupported view."));
-        return;
-      }
+      if (!worker.mounted || (message.view.privateSession &&
+          (!this.bundle?.presentation || this.tab || this.settings || this.sideContext)))
+        return this.fail(t("Plugin sent an unsupported view."));
       const recovery = message.view.recovery;
-      if (recovery?.key !== this.draftKey) this.releaseDraft();
+      if (recovery?.key !== this.recovery?.key) void this.draft("release");
       if (recovery && this.permissions.has("storage") && !message.view.sensitiveSession &&
-          (recovery.key !== this.latest?.recovery?.key || recovery.value !== this.latest.recovery.value)) {
-        this.draftKey = recovery.key;
-        void this.draft(recovery.key, recovery.value);
+          (recovery.key !== worker.view?.recovery?.key || recovery.value !== worker.view.recovery.value)) {
+        this.recovery = recovery;
+        void this.draft("stage");
       }
-      if (!this.rendered && this.eventId > this.lastResponse) this.awaitAction();
-      this.rendered = true;
-      if (message.reuseSidebar === true) message.view.sidebar = this.latest?.sidebar;
-      this.latest = message.view;
+      if (!worker.view) worker.awaitResponse();
+      if (message.reuseSidebar === true) message.view.sidebar = worker.view?.sidebar;
+      worker.view = message.view;
       if (this.tab) this.tab.snapshot = undefined;
-      this.cancelStartup?.();
       if (this.broker && message.view.kind === "chat" && message.view.sessions) {
         this.broker.retain(new Set(message.view.sessions.items.filter(item => item.state === "open").map(item => item.id)));
       }
@@ -469,15 +455,10 @@ export class PluginSession {
     }
 
     if (message.type === "error") {
-      const error = typeof message.message === "string" ? message.message : t("Plugin failed.");
-      if (this.latest?.tab?.panel) this.panelError = error;
-      if (this.rendered) this.callbacks.onError(error, false, message.eventId);
-      else this.fail(error);
-      return;
-    }
-
-    if (message.type === "rpc" && this.worker && this.mounted) {
-      void this.handleRpc(this.worker, message.id, message.method, message.params);
+      if (worker.view) this.callbacks.onError(message.message, false, message.eventId);
+      else this.fail(message.message);
+    } else if (message.type === "rpc" && worker.mounted) {
+      void this.handleRpc(worker, message.id, message.method, message.params);
     }
   }
 
@@ -495,76 +476,69 @@ export class PluginSession {
     const writes = pendingWrites.get(this.pluginId) ?? new Set<Promise<unknown>>();
     pendingWrites.set(this.pluginId, writes);
     writes.add(write);
-    const settled = () => {
+    return write.finally(() => {
       writes.delete(write);
-      if (writes.size === 0) pendingWrites.delete(this.pluginId);
-    };
-    void write.then(settled, settled);
-    return write;
+      if (!writes.size) pendingWrites.delete(this.pluginId);
+    });
   }
 
-  private async handleRpc(worker: SandboxWorker, id: number, method: RpcMethod, params: unknown): Promise<void> {
-    if (!this.bundle || worker !== this.worker) return;
-    const revision = this.bundle.revision;
+  private async handleRpc(worker: CommandWorker, id: number, method: RpcMethod, params: unknown): Promise<void> {
+    const { pluginId } = this;
+    const { revision, profile_id, multiple_workspaces, tools } = this.bundle!;
+    const reply = (value?: unknown) => worker.post({ type: "rpc_result", id, ok: true, value });
     try {
       const args = validateRpc(method, params, this.permissions);
-      if (this.cancelAction && rpcTimeoutMs(method) > rpcTimeoutMs()) {
-        this.awaitAction(method);
-      }
-      if (!this.rendered && !this.extendedForPicker && (method === "files.pick" || method === "workspace.choose")) {
+      if (worker.view && worker.eventId > worker.lastResponse && rpcTimeoutMs(method) > rpcTimeoutMs()) worker.awaitResponse(method);
+      if (!worker.view && !worker.extendedForPicker && (method === "files.pick" || method === "workspace.choose")) {
         // A single extension per mount keeps repeated requests bounded.
-        this.extendedForPicker = true;
-        this.awaitStartup(rpcTimeoutMs(method) + 5_000, t("Plugin did not finish choosing files."));
+        worker.extendedForPicker = true;
+        worker.wait(rpcTimeoutMs(method) + 5_000, t("Plugin did not finish choosing files."));
       }
-      let result: unknown;
       switch (method) {
         case "calendar.read":
-          result = await commands.pluginResource(this.pluginId, revision, String(args.fileId), "calendar");
-          break;
+          return reply(await commands.pluginResource(pluginId, revision, String(args.fileId), "calendar"));
         case "http.cancel": {
-          const entry = this.requests.get(String(args.requestId));
-          if (entry) await commands.pluginCancelHttp(this.pluginId, revision, entry.id);
-          break;
+          const active = worker.requests.get(String(args.requestId));
+          if (active) await commands.pluginCancelHttp(pluginId, revision, active);
+          return reply();
         }
         case "http.request": {
           const requestId = String(args.requestId);
-          if (this.requests.has(requestId) || this.requests.size >= 4) throw new Error(t("Too many active requests."));
+          if (worker.requests.has(requestId) || worker.requests.size >= 4) throw new Error(t("Too many active requests."));
           const request = JSON.parse(String(args.request));
-          request.profile_id = this.bundle.profile_id;
-          const entry = { id: crypto.randomUUID(), revision };
-          this.requests.set(requestId, entry);
+          request.profile_id = profile_id;
+          const entry = crypto.randomUUID();
+          worker.requests.set(requestId, entry);
           const chunks = new Channel<string>();
           let received = 0;
           const stream = (text: string) => {
-            if (this.worker !== worker || this.requests.get(requestId) !== entry) return;
+            if (worker.requests.get(requestId) !== entry) return;
             received += text.length;
-            this.post({ type: "http_chunk", requestId, text });
+            worker.post({ type: "http_chunk", requestId, text });
           };
           chunks.onmessage = stream;
           try {
-            const response = JSON.parse(await commands.pluginHttp(this.pluginId, revision, entry.id, request, chunks));
+            const response = JSON.parse(await commands.pluginHttp(pluginId, revision, entry, request, chunks));
             // Large IPC channel messages can arrive after the invoke response.
             if (request.stream && received < response.body.length) stream(response.body.slice(received));
-            result = response;
+            return reply(response);
           } finally {
-            if (this.requests.get(requestId) === entry) this.requests.delete(requestId);
+            worker.requests.delete(requestId);
           }
-          break;
         }
         case "workspace.manage":
         case "workspace.choose": {
-          if (method === "workspace.manage" && !this.bundle.multiple_workspaces) throw Error("Workspace switching unavailable.");
+          if (method === "workspace.manage" && !multiple_workspaces) throw Error("Workspace switching unavailable.");
           const action = method === "workspace.choose" ? "choose" : String(args.action);
           const metadata = action === "choices" || action === "configured";
           if (!metadata && action !== "choose" && !/^(activate|reveal):[a-f0-9]{64}$/.test(action)
               && !action.startsWith("create:")) throw Error("Invalid workspace operation.");
-          this.choosingFolder = !metadata;
+          if (!metadata) worker.folderDialogs++;
           try {
-            const value = await commands.workspaceFolder(this.pluginId, action);
+            const value = await commands.workspaceFolder(pluginId, action);
             // Only metadata is worker-safe. Never return a native path.
-            result = metadata ? value : method === "workspace.choose" ? !!value : null;
-          } finally { this.choosingFolder = false; }
-          break;
+            return reply(metadata ? value : method === "workspace.choose" ? !!value : null);
+          } finally { if (!metadata) worker.folderDialogs--; }
         }
         case "workspace.folder":
         case "workspace.request": {
@@ -574,93 +548,79 @@ export class PluginSession {
           const reading = ["search", "read_bytes", "read_document", "open", "reveal_folder"].includes(request.kind);
           if (!reading && !this.permissions.has("workspace:write")) throw Error("Missing workspace:write permission.");
           const index = this.tab?.index;
-          if (index && request.kind === "search" && request.query === "" && !request.refresh) {
-            result = await index.read();
-            break;
-          }
-          const response = commands.pluginWorkspace(this.pluginId, revision, request);
-          const writing = !reading;
-          result = await (writing ? this.trackWrite(response) : response);
-          if (writing || request.refresh) index?.invalidate();
-          break;
+          if (index && request.kind === "search" && request.query === "" && !request.refresh) return reply(await index.read());
+          const response = commands.pluginWorkspace(pluginId, revision, request);
+          const value = await (reading ? response : this.trackWrite(response));
+          if (!reading || request.refresh) index?.invalidate();
+          return reply(value);
         }
         case "search.items":
-          this.usesSearchItems = true;
-          result = await this.trackWrite(commands.pluginSearchItems(this.pluginId, revision, String(args.change)));
-          break;
-        case "storage.get":
-          result = await commands.pluginStorageGet(this.pluginId, revision, String(args.key ?? ""));
-          if (this.worker === worker && this.bundle.tools && !String(args.key).startsWith("draft:")) this.snapshots.set(String(args.key), result as string | null);
-          break;
+          worker.usesSearchItems = true;
+          return reply(await this.trackWrite(commands.pluginSearchItems(pluginId, revision, String(args.change))));
+        case "storage.get": {
+          const key = String(args.key);
+          const value = await commands.pluginStorageGet(pluginId, revision, key);
+          if (tools && !key.startsWith("draft:")) worker.snapshots.set(key, value);
+          return reply(value);
+        }
         case "storage.set":
         case "storage.remove": {
-          const key = String(args.key ?? "");
-          const after = method === "storage.remove" ? null : String(args.value ?? "");
-          if (key === this.draftKey && after === null) {
+          const key = String(args.key);
+          const after = method === "storage.remove" ? null : String(args.value);
+          if (key === this.recovery?.key && after === null) {
             await this.discardRecovery(false);
-          } else if (this.bundle.tools && this.snapshots.has(key)) {
+          } else if (tools && worker.snapshots.has(key)) {
             await this.trackWrite(commands.agentRequest(JSON.stringify({
-              op: "compareSet", id: this.pluginId, revision,
-              value: { key, before: this.snapshots.get(key), after },
+              op: "compareSet", id: pluginId, revision,
+              value: { key, before: worker.snapshots.get(key), after },
             })));
-            if (worker === this.worker) this.snapshots.set(key, after);
+            worker.snapshots.set(key, after);
           } else if (after === null) {
-            await this.trackWrite(commands.pluginStorageRemove(this.pluginId, revision, key));
+            await this.trackWrite(commands.pluginStorageRemove(pluginId, revision, key));
           } else {
-            await this.trackWrite(commands.pluginStorageSet(this.pluginId, revision, key, after));
+            await this.trackWrite(commands.pluginStorageSet(pluginId, revision, key, after));
           }
           break;
         }
         case "storage.list":
-          result = await commands.pluginStorageList(this.pluginId, revision);
-          break;
+          return reply(await commands.pluginStorageList(pluginId, revision));
         case "files.pick":
-          result = await commands.pluginPickFiles(this.pluginId, revision, Boolean(args.multiple ?? true));
-          break;
+          return reply(await commands.pluginPickFiles(pluginId, revision, Boolean(args.multiple ?? true)));
         case "files.open":
-          await commands.pluginOpenFile(this.pluginId, revision, String(args.fileId ?? ""));
-          break;
         case "files.reveal":
-          await commands.pluginRevealFile(this.pluginId, revision, String(args.fileId ?? ""));
+        case "files.delete": {
+          const file = method === "files.open" ? commands.pluginOpenFile
+            : method === "files.reveal" ? commands.pluginRevealFile : commands.pluginDeleteFile;
+          await file(pluginId, revision, String(args.fileId));
           break;
-        case "files.delete":
-          await commands.pluginDeleteFile(this.pluginId, revision, String(args.fileId ?? ""));
-          break;
+        }
         case "clipboard.copy":
-          await commands.pluginCopy(this.pluginId, revision, String(args.text ?? ""), Boolean(this.latest?.sensitiveSession));
-          if (!this.settings && !this.tab && args.hide && this.worker === worker) {
-            await commands.hideWindow();
-          }
+          await commands.pluginCopy(pluginId, revision, String(args.text), Boolean(worker.view?.sensitiveSession));
+          if (!this.settings && !this.tab && args.hide && worker === this.worker) await commands.hideWindow();
           break;
         case "url.open":
-          await this.openLink(String(args.url ?? ""));
+          await this.openLink(String(args.url));
           break;
         case "toast.show":
-          this.callbacks.onToast(String(args.message ?? ""));
+          this.callbacks.onToast(String(args.message));
           break;
         case "tabs.open":
         case "tabs.create":
         case "tabs.close":
-          if (!this.tab || !this.rendered) throw new Error(t("No active tabbed window."));
+          if (!this.tab || !worker.view) throw new Error(t("No active tabbed window."));
           this.tab.onAction(method, method === "tabs.open" ? String(args.documentId) : method === "tabs.create" ? String(args.argument) : undefined);
           break;
         case "nav.pop":
-          if (this.worker === worker) this.callbacks.onPop();
-          break;
         case "nav.close":
-          if (!this.settings && !this.tab) await commands.hideWindow();
+          if (method === "nav.close" && !this.settings && !this.tab) await commands.hideWindow();
           if (this.worker === worker) this.callbacks.onPop();
           break;
         default:
           throw new Error(t("Unsupported plugin RPC method: {0}", method));
       }
-      if (this.worker === worker) {
-        this.post({ type: "rpc_result", id, ok: true, value: result });
-      }
+      reply();
     } catch (reason) {
-      if (this.worker === worker) {
-        this.post({ type: "rpc_result", id, ok: false, error: errorMessage(reason) });
-      }
+      worker.post({ type: "rpc_result", id, ok: false, error: errorMessage(reason) });
     }
   }
 }

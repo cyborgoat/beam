@@ -69,8 +69,7 @@ export async function detachPrivate(session: PluginSession, bundle: PluginBundle
     JSON.stringify({ channel }), existing);
   owners.set(pluginId, { session, open, stop });
   try {
-    session.dispatch({ type: "action", actionId: "session.suspend", payload: draftInput(root) });
-    await session.checkpoint();
+    await session.checkpoint({ type: "action", actionId: "session.suspend", payload: draftInput(root) });
     if (!session.currentView?.privateSession) throw new Error(t("This editor has changed."));
     listeners.push(await listen<Input>(channel, ({ payload }) => {
       if (!ownsWindow(session)) return;
@@ -127,12 +126,14 @@ export class WindowSession extends PluginSession {
   private sequence = 0;
   private off?: UnlistenFn;
   private closed = false;
+  private connecting?: Promise<void>;
   constructor(private destination: PrivateWindow, callbacks: PluginSessionCallbacks) {
     super(destination.request.pluginId, destination.request.commandId, null, callbacks);
   }
 
-  override async refresh() {
-    if (this.off) return;
+  override refresh() { return this.connecting ??= this.connect(); }
+
+  private async connect() {
     const { channel, request } = this.destination;
     try {
       const bundle = await commands.pluginLoadBundle(this.pluginId, this.commandId);

@@ -54,6 +54,7 @@ const fields = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(".ext-form input, .ext-form textarea"));
 
 export function capturePosition(root: HTMLElement, field: Element | null): EditorPosition | undefined {
+  const panel = root.querySelector(".ext-scroll")?.scrollTop ?? 0;
   if (field?.matches(".markdown-editable[contenteditable=true]")) {
     const selection = document.getSelection();
     const range = document.createRange();
@@ -61,35 +62,30 @@ export function capturePosition(root: HTMLElement, field: Element | null): Edito
     if (selection?.anchorNode && field.contains(selection.anchorNode))
       range.setEnd(selection.anchorNode, selection.anchorOffset);
     return { field: -1, richOffset: range.toString().length, start: null, end: null,
-      scroll: field.closest(".markdown-rich")?.scrollTop ?? 0, panel: root.querySelector(".ext-scroll")?.scrollTop ?? 0 };
+      scroll: field.closest(".markdown-rich")?.scrollTop ?? 0, panel };
   }
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
   const index = fields(root).indexOf(field);
   if (index < 0) return;
   return { field: index, source: !!root.querySelector("[data-markdown][data-source]") || undefined,
     start: field.selectionStart, end: field.selectionEnd, scroll: field.scrollTop,
-    panel: root.querySelector(".ext-scroll")?.scrollTop ?? 0 };
+    panel };
 }
 
 export function restorePosition(root: HTMLElement, position: EditorPosition) {
+  const rich = root.querySelector<HTMLElement>(".markdown-rich:not([hidden])");
   if (position.richOffset !== undefined) {
-    const rich = root.querySelector<HTMLElement>(".markdown-rich:not([hidden])");
     if (!rich) return;
     rich.dataset.restoreOffset = String(position.richOffset);
     rich.focus({ preventScroll: true });
     rich.scrollTop = position.scroll;
-    const panel = root.querySelector(".ext-scroll");
-    if (panel) panel.scrollTop = position.panel;
-    return;
+  } else {
+    const field = fields(root)[position.field];
+    if (!field || field.closest("[hidden],[inert]")) return rich?.focus({ preventScroll: true });
+    field.focus({ preventScroll: true });
+    if (position.start !== null && position.end !== null) field.setSelectionRange(position.start, position.end);
+    field.scrollTop = position.scroll;
   }
-  const field = fields(root)[position.field];
-  if (!field || field.closest("[hidden],[inert]")) {
-    root.querySelector<HTMLElement>(".markdown-rich:not([hidden])")?.focus({ preventScroll: true });
-    return;
-  }
-  field.focus({ preventScroll: true });
-  if (position.start !== null && position.end !== null) field.setSelectionRange(position.start, position.end);
-  field.scrollTop = position.scroll;
   const panel = root.querySelector(".ext-scroll");
   if (panel) panel.scrollTop = position.panel;
 }
@@ -106,14 +102,10 @@ export function useDetach(
   const detach = useCallback(async (automatic: boolean, submit = false) => {
     const source = session.current;
     if (!enabled || !source || !bundle || busy.current || !root.current) return;
-    busy.current = true;
     const position = automatic || panel ? undefined : capturePosition(root.current, lastField.current);
     const input = root.current.querySelector<HTMLTextAreaElement>(".ext-prompt textarea");
-    if (panel && input?.form?.dataset.reading) {
-      busy.current = false;
-      setError(t("Wait for the files to finish loading."));
-      return;
-    }
+    if (panel && input?.form?.dataset.reading) return setError(t("Wait for the files to finish loading."));
+    busy.current = true;
     const sessionId = panel && input?.dataset.sessionId;
     const content = sessionId && drafts.get(sessionId);
     const draft = sessionId && content ? { sessionId, content } : undefined;
@@ -125,15 +117,16 @@ export function useDetach(
         if (source === session.current) onTransferred();
         return;
       }
-      const { snapshot, tab } = await source.checkpoint(true);
-      if (!tab || snapshot === undefined || source !== session.current) throw new Error(t("This editor has changed."));
+      const { snapshot, tab, check } = await source.checkpoint("transfer");
       const view = source.currentView;
-      if ((submit && !draft) || (draft && (view?.kind !== "chat" || view.sessions?.activeId !== draft.sessionId)))
+      if (!tab || source !== session.current || (submit && !draft) ||
+          (draft && (view?.kind !== "chat" || view.sessions?.activeId !== draft.sessionId)))
         throw new Error(t("This editor has changed."));
       const undo = panel && view?.kind === "chat" && view.sessions ? source.undoBatch(view.sessions.activeId) : undefined;
       const moved = await commands.openPluginTab(source.pluginId, source.commandId, bundle.revision,
         JSON.stringify({ snapshot, tab, position, draft, submit, undo } satisfies TransferPayload), automatic && !openInWindow);
       if (moved && source === session.current) {
+        check();
         onTransferred();
         return;
       }
@@ -144,6 +137,7 @@ export function useDetach(
       setMoving(false);
     }
     requestAnimationFrame(() => {
+      if (source !== session.current) return;
       if (root.current && position) restorePosition(root.current, position);
       else root.current?.querySelector<HTMLElement>(".ext-form textarea, .ext-form input, .ext-prompt textarea")?.focus();
     });

@@ -1,6 +1,7 @@
 //! Recovery copies are separate from saved documents. Pending writes are drained
 //! before transfer and quit. Only inactive copies appear in storage.list.
 use super::*;
+use crate::db::Database;
 use std::sync::LazyLock;
 
 #[derive(Default)]
@@ -14,8 +15,11 @@ type Key = (String, String);
 static DRAFTS: LazyLock<Mutex<HashMap<Key, Draft>>> = LazyLock::new(Default::default);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
-pub(super) fn forget(plugin: &str, key: &str) {
+// Autosave takes the same database lock before checking the pending draft.
+pub(super) fn remove_record(db: &Database, plugin: &str, key: &str) -> rusqlite::Result<()> {
+    db.plugin_kv_remove(plugin, key)?;
     DRAFTS.lock().unwrap().remove(&(plugin.into(), key.into()));
+    Ok(())
 }
 
 pub(super) fn hide_open(plugin: &str, keys: &mut Vec<String>) {
@@ -25,19 +29,9 @@ pub(super) fn hide_open(plugin: &str, keys: &mut Vec<String>) {
     });
 }
 
-fn persist(
-    app: &AppHandle,
-    db: &crate::db::Database,
-    key: &Key,
-    draft: &mut Draft,
-) -> Result<(), String> {
+fn persist(app: &AppHandle, db: &Database, key: &Key, draft: &mut Draft) -> Result<(), String> {
     if let Some(value) = &draft.pending {
-        require_plugin_permission(
-            &app.state::<Registry>(),
-            &key.0,
-            draft.revision,
-            PluginPermission::Storage,
-        )?;
+        require_storage(app, &key.0, draft.revision)?;
         db.plugin_kv_set(&key.0, &key.1, value)
             .map_err(crate::error_message)?;
         draft.pending = None;
@@ -79,14 +73,7 @@ pub fn plugin_draft(
         return Err("Invalid or oversized recovery copy.".into());
     }
     let app = window.app_handle().clone();
-    let index = app.state::<Index>();
-    let db = index.db.lock().unwrap();
-    require_plugin_permission(
-        &app.state::<Registry>(),
-        &plugin_id,
-        session,
-        PluginPermission::Storage,
-    )?;
+    let db = storage_db(&app, &plugin_id, session)?;
     let key = (plugin_id, key);
     let mut drafts = DRAFTS.lock().unwrap();
     if let Some(value) = value {
@@ -100,14 +87,14 @@ pub fn plugin_draft(
                 revision: session,
             },
         );
-        let handle = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
+            let handle = window.app_handle();
             let index = handle.state::<Index>();
             let db = index.db.lock().unwrap();
             let mut drafts = DRAFTS.lock().unwrap();
             if let Some(draft) = drafts.get_mut(&key).filter(|d| d.generation == generation) {
-                if let Err(e) = persist(&handle, &db, &key, draft) {
+                if let Err(e) = persist(handle, &db, &key, draft) {
                     eprintln!("Could not autosave recovery copy: {e}");
                     let _ = window.emit_to(window.label(), "beam://draft-error", &key.0);
                 }
@@ -121,4 +108,19 @@ pub fn plugin_draft(
         result?;
     }
     Ok(())
+}
+
+#[test]
+fn removing_a_record_cancels_its_pending_autosave() {
+    let db = Database::open(Path::new(":memory:")).unwrap();
+    let key: Key = ("fixture".into(), "draft:pending".into());
+    db.plugin_kv_set(&key.0, &key.1, "saved").unwrap();
+    let draft = Draft {
+        pending: Some("edited".into()),
+        ..Draft::default()
+    };
+    DRAFTS.lock().unwrap().insert(key.clone(), draft);
+    remove_record(&db, &key.0, &key.1).unwrap();
+    assert!(!DRAFTS.lock().unwrap().contains_key(&key));
+    assert_eq!(db.plugin_kv_get(&key.0, &key.1).unwrap(), None);
 }

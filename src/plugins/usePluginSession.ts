@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LaunchArgument } from "../launcherActivation";
 import type { SideContext, ToolRun } from "../ai/broker";
 import type { PluginBundle } from "../bindings";
-import { park, draftInput, resume } from "./privateSessions";
+import { park, draftInput, resume, inactive } from "./privateSessions";
 import { focusPrivateWindow, ownsWindow, WindowSession, type PrivateWindow } from "./privateWindow";
 import { PluginSession, type PluginSessionCallbacks, type TabMount } from "./runtime";
 
@@ -43,11 +43,16 @@ export function usePluginSession(
 
   useLayoutEffect(() => {
     let canOpenWindow = false;
-    setView(null);
-    setWindowView(null);
-    setError("");
+    function reset() {
+      setView(null);
+      setWindowView(null);
+      setStopped(false);
+      setError("");
+      setAcknowledgedEvent(0);
+      setRuns(previous => previous.size ? new Map() : previous);
+    }
+    reset();
     setBundle(null);
-    setAcknowledgedEvent(0);
     const inline = !tab && !sideContext && !privateWindow;
     const focus = inline && focusPrivateWindow(pluginId);
     if (focus) {
@@ -61,11 +66,7 @@ export function usePluginSession(
     }
     const callbacks: PluginSessionCallbacks = {
       onLoading() {
-        setStopped(false);
-        setView(null);
-        setWindowView(null);
-        setError("");
-        setAcknowledgedEvent(0);
+        reset();
         setGeneration((value) => value + 1);
       },
       onLoaded(bundle) {
@@ -84,12 +85,9 @@ export function usePluginSession(
       onRender(nextView, eventId) {
         if (eventId !== undefined) setAcknowledgedEvent(eventId);
         // The worker checkpoints the new document while the launcher keeps its current list.
-        if (canOpenWindow && nextView.tab?.openInWindow) {
-          setWindowView(nextView);
-        } else {
-          setWindowView(null);
-          setView(nextView);
-        }
+        const separate = canOpenWindow && nextView.tab?.openInWindow;
+        setWindowView(separate ? nextView : null);
+        if (!separate) setView(nextView);
         setError("");
       },
       onError(message, fatal, eventId) {
@@ -125,8 +123,10 @@ export function usePluginSession(
     }
     return () => {
       for (const stop of listeners) void stop.then(off => off(), () => {});
-      if (sideContext || (pluginId === AI_CHAT_ID && !tab)) void session.finishChat();
-      else if (!inline) session.terminate();
+      if (sideContext || (pluginId === AI_CHAT_ID && !tab)) {
+        session.bind(inactive);
+        void session.finishChat();
+      } else if (!inline) session.terminate();
       else if (!ownsWindow(session)) park(session, draftInput(root?.current ?? null));
       sessionRef.current = null;
     };
