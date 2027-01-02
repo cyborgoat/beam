@@ -253,8 +253,12 @@ export class PluginSession {
 
   private guardEditor() {
     const { worker, recovery } = this;
+    const tab = worker?.view?.tab;
     return () => {
-      if (!worker || worker !== this.worker || recovery !== this.recovery) throw Error(t("The editor was interrupted."));
+      const current = this.currentView?.tab;
+      if (!worker || worker !== this.worker || recovery !== this.recovery || tab?.documentId !== current?.documentId ||
+          tab?.dirty !== current?.dirty || (tab?.dirty && !recovery && tab !== current))
+        throw Error(t("The editor was interrupted."));
     };
   }
 
@@ -310,7 +314,10 @@ export class PluginSession {
     });
     check();
     this.recovery = undefined;
-    if (notify) await this.checkpoint({ type: "draft_discard", key: recovery.key });
+    if (!notify) return;
+    const result = await this.checkpoint({ type: "draft_discard", key: recovery.key });
+    if (this.recovery) throw Error(t("The editor was interrupted."));
+    return result.check;
   }
 
   // The SDK processes checkpoints after preceding events. An event error still

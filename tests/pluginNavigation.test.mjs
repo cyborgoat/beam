@@ -31,37 +31,29 @@ test("arrows wrap within a column even with an incomplete final grid row", () =>
   assert.equal(moveSelection(4,8,1,3), 7);
 });
 
-test("a single preview is replaced in place and switching to an open document retires it", () => {
-  const file = documentId => ({ meta: { documentId, title: documentId, dirty: false } });
-  const pinned = file("one");
-  const first = { ...file("two"), preview: true };
-  const next = { ...file("three"), preview: true };
-  const tabs = selectEditorTab([pinned], first);
-  assert.deepEqual(tabs, [pinned, first]);
-  assert.equal(selectEditorTab(tabs, first), tabs);
-  assert.deepEqual(selectEditorTab(tabs, next), [pinned, next]);
-  assert.deepEqual(selectEditorTab(tabs, pinned), [pinned]);
-  first.preview = false;
-  assert.deepEqual(selectEditorTab(tabs, next), [pinned, first, next]);
-});
-
-test("switching files never replaces edits, failed workers, drafts or pending transfers", () => {
-  const preview = { preview: true, meta: { documentId: "one", dirty: false } };
-  const next = { preview: true, meta: { documentId: "two", dirty: false } };
-  for (const keep of [
-    { ...preview, meta: { ...preview.meta, dirty: true } },
-    { ...preview, stopped: true },
-    { ...preview, meta: { title: "Untitled" } },
-    { ...preview, pending: 0 },
-  ]) {
-    assert.deepEqual(selectEditorTab([keep], next), [keep, next]);
+test("document and image previews share one slot and preserve edits, failures and transfers", () => {
+  const pinned = { meta: { documentId: "one" } };
+  const doc = { preview: true, meta: { documentId: "two" } };
+  const picture = { preview: true, image: imageFile("w", "", "test.png"), meta: {} };
+  for (const [first, next] of [[doc, picture], [picture, doc], [doc, { ...doc, meta: { documentId: "three" } }]]) {
+    const tabs = selectEditorTab([pinned], first);
+    assert.deepEqual(tabs, [pinned, first]);
+    assert.equal(selectEditorTab(tabs, first), tabs);
+    assert.deepEqual(selectEditorTab(tabs, next), [pinned, next]);
+    assert.deepEqual(selectEditorTab(tabs, pinned), [pinned]);
+    for (const state of [{ preview: false }, { stopped: true }, { pending: { token: 0 } }, { meta: { ...first.meta, dirty: true } }]) {
+      const keep = { ...first, ...state };
+      assert.deepEqual(selectEditorTab([keep], next), [keep, next]);
+    }
   }
+  const draft = { preview: true, meta: { title: "Untitled" } };
+  assert.deepEqual(selectEditorTab([draft], doc), [draft, doc]);
 });
 
 test("unsaved sidebar rows follow their own tabs, folder and workspace until saved or discarded", () => {
   const tab = key => ({
     key, fallback: key === 1 ? "Untitled" : "Untitled " + key,
-    mount: { revision: 1 }, target: { pluginId: "fixture" },
+    revision: 1, target: { pluginId: "fixture" },
     meta: { workspace: "a", sidebarDraft: { sectionId: "tree", folder: "", untitledSuffix: ".txt" } },
   });
   const a = tab(1), b = tab(2), saved = tab(3), other = tab(4);
@@ -91,16 +83,8 @@ test("groups can move to root or another branch but never inside themselves", ()
   assert.ok(!canMoveFolderTo("B", "B\\A\\C"));
 });
 
-test("image and document previews share a slot and preserve kept or edited tabs", () => {
+test("image tabs resolve relative links and follow folder moves and removals", () => {
   const image = imageFile("w", "Art", "Sketch #1.png");
-  const picture = { preview: true, mount: { image }, meta: { dirty: false } };
-  const doc = { preview: true, meta: { documentId: "note", dirty: false } };
-  assert.deepEqual(selectEditorTab([doc], picture), [picture]);
-  assert.deepEqual(selectEditorTab([picture], doc), [doc]);
-  doc.meta.dirty = true;
-  assert.deepEqual(selectEditorTab([doc], picture), [doc, picture]);
-  picture.preview = false;
-  assert.deepEqual(selectEditorTab([picture], doc), [picture, doc]);
   assert.ok(sameImage(image, linkedImage("w", "Notes", "../Art/Sketch%20%231.png")));
   const moved = remapImage(image, { workspace: "w", from: "Art", to: "Design/Art" });
   assert.equal(moved.folder, "Design/Art");

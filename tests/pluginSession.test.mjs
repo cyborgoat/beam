@@ -159,6 +159,38 @@ test("checkpoints require the requested action and protect the transferred edit"
   check();
   worker.send(edit("second"));
   assert.throws(check, /interrupted/);
+
+  const tab = { documentId: "doc", title: "Document", dirty: false };
+  worker.send({ type: "render", view: { kind: "list", sections: [], tab } });
+  const closing = session.checkpoint();
+  worker.send(worker.last);
+  const clean = await closing;
+  worker.send({ type: "render", view: { kind: "list", sections: [], tab: { ...tab, dirty: true } } });
+  assert.throws(clean.check, /interrupted/);
+});
+
+test("repeated tab renders acknowledge a transfer once and keep it pending until presentation", async t => {
+  const { server, commands, session, bundle } = await sessionFixture(t);
+  globalThis.window = { addEventListener() {}, matchMedia: () => ({}), __TAURI_INTERNALS__: { metadata: { currentWindow: {}, currentWebview: {} } } };
+  const { default: Editor } = await server.ssrLoadModule("/src/plugins/EditorWindow.tsx");
+  const editor = new Editor({});
+  editor.forceUpdate = () => {};
+  editor.setState = update => Object.assign(editor.state, typeof update === "function" ? update(editor.state) : update);
+  const tab = { title: "Test", documentId: "one", dirty: false };
+  commands.takePluginTab = async () => ({ token: 0, revision: 1, pluginId: "fixture", commandId: "demo", payload: JSON.stringify({ tab }) });
+  commands.finishPluginTab = t.mock.fn(() => nextTurn());
+  await editor.receive();
+  const page = editor.state.active;
+  for (let i = 0; i < 2; i++) page.onReady(session, { tab }, bundle);
+  assert.equal(page.pending.token, 0);
+  await nextTurn();
+  assert.equal(page.pending, undefined);
+  assert.equal(commands.finishPluginTab.mock.callCount(), 1);
+  commands.finishPluginTab = t.mock.fn(async () => { throw Error("expired"); });
+  await editor.receive();
+  assert.equal(commands.finishPluginTab.mock.callCount(), 1);
+  assert.equal(editor.state.active, page);
+  assert.equal(page.pending, undefined);
 });
 
 test("a late folder reply cannot clear the new worker's active dialog", async t => {

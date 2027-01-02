@@ -1,4 +1,7 @@
 import type { TabMetadata, WorkspaceFolderChange } from "@beam/plugin-sdk";
+import type { EditorTab, TransferPayload } from "./editorTransfer";
+import type { PluginSession } from "./runtime";
+import type { ActivePluginTarget } from "./usePluginSession";
 
 // Host-only references never appear in the worker's open document IDs or snapshots.
 export type ImageFile = { workspace: string; folder: string; name: string; source: string; removed?: boolean };
@@ -42,13 +45,16 @@ export function remapImage(image: ImageFile, change: WorkspaceFolderChange): Ima
   return { ...image, folder: change.to + image.folder.slice(from.length) };
 }
 
-type Tab = {
-  mount?: { image?: ImageFile; revision: number };
+export interface Page extends EditorTab {
+  key: number;
+  fallback: string;
+  target: ActivePluginTarget;
+  session?: PluginSession;
   preview?: boolean;
   meta?: TabMetadata;
   stopped?: boolean;
-  pending?: number;
-};
+  pending?: { token: number; payload: TransferPayload };
+}
 
 export type DraftRow = {
   key: number;
@@ -59,8 +65,6 @@ export type DraftRow = {
   active: boolean;
 };
 
-type Page = Tab & { key: number; fallback: string; target: { pluginId: string }; mount: NonNullable<Tab["mount"]> };
-
 // A draft belongs to a tab, even when two tabs propose the same destination.
 // Leave the shared disk index and each worker's immutable tree alone.
 export function sidebarDrafts(tabs: Page[], active: Page): DraftRow[] {
@@ -68,7 +72,7 @@ export function sidebarDrafts(tabs: Page[], active: Page): DraftRow[] {
   for (const page of tabs) {
     const draft = page.meta?.sidebarDraft;
     if (!draft || page.meta?.documentId || !page.meta?.workspace || page.meta.workspace !== active.meta?.workspace ||
-        page.target.pluginId !== active.target.pluginId || page.mount.revision !== active.mount.revision) continue;
+        page.target.pluginId !== active.target.pluginId || page.revision !== active.revision) continue;
     const title = draft.filename || page.fallback + (draft.untitledSuffix ?? "");
     const path = [draft.folder.replaceAll("\\", "/"), title].filter(Boolean).join("/");
     result.push({ key: page.key, sectionId: draft.sectionId, parentId: draft.parentId, title, path, active: page === active });
@@ -78,9 +82,9 @@ export function sidebarDrafts(tabs: Page[], active: Page): DraftRow[] {
 
 // Only an unmodified preview can be replaced. Selecting an existing permanent
 // tab also retires the previous preview without duplicating the destination.
-export function selectEditorTab<T extends Tab>(tabs: T[], next: T): T[] {
-  const index = tabs.findIndex(tab => tab !== next && tab.preview && tab.meta && (tab.meta.documentId || tab.mount?.image) &&
-    !tab.meta.dirty && !tab.stopped && tab.pending === undefined);
+export function selectEditorTab(tabs: Page[], next: Page): Page[] {
+  const index = tabs.findIndex(tab => tab !== next && tab.preview && tab.meta && (tab.meta.documentId || tab.image) &&
+    !tab.meta.dirty && !tab.stopped && !tab.pending);
   if (index < 0) return tabs.includes(next) ? tabs : [...tabs, next];
   if (tabs.includes(next)) return tabs.filter((_, i) => i !== index);
   return tabs.map((tab, i) => i === index ? next : tab);
