@@ -1,17 +1,19 @@
 import { t } from "../i18n.ts";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
 import type { FilterOption, PluginView } from "@beam/plugin-sdk";
 import { Check } from "lucide-react";
 import { resolveIconGlyph } from "../PluginIcon";
 import { ignoreKey, type LauncherKey } from "../useLauncherFocus";
 import { isEmptyBackspace } from "../shortcuts";
 import type { Dispatch } from "./components/ViewTools";
+import { rowDirection, moveSelection } from "./navigation";
 
-export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, closeActions: () => void,
+export type FilterState = { kind: "filter"; id: string; query: string; index: number };
+
+export function usePluginFilter(view: PluginView | null, dispatch: Dispatch,
+  state: FilterState | undefined, setFilter: (filter: FilterState | null) => void,
   clearSelection: () => void, trackListChange: (eventId?: number) => void) {
-  const [filterId, setFilterId] = useState<string>();
-  const [filterQuery, setFilterQuery] = useState("");
-  const [filterActiveIndex, setFilterActiveIndex] = useState(0);
+  const { id: filterId, query: filterQuery = "", index = 0 } = state ?? {};
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const shortcutTrigger = useRef<HTMLButtonElement>(null);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
@@ -22,25 +24,18 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
   const activeFilter = mainFilter?.id === filterId ? mainFilter : filters?.find(f => f.id === filterId);
   const filterOpen = !!activeFilter;
 
-  // Close filter popover on outside click.
-  useEffect(() => {
-    if (!filterOpen) return;
-    function onPointerDown(event: MouseEvent) {
-      const targetNode = event.target as Node | null;
-      if (
-        filterPopoverRef.current &&
-        targetNode &&
-        !filterPopoverRef.current.contains(targetNode) &&
-        !filterTriggerRef.current?.contains(targetNode)
-      ) {
-        setFilterId(undefined);
-      }
+  useLayoutEffect(() => {
+    if (!filterOpen) {
+      if (filterId !== undefined) setFilter(null);
+      return;
     }
-    window.addEventListener("mousedown", onPointerDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-    };
-  }, [filterOpen]);
+    function outside({ target }: MouseEvent) {
+      if (target instanceof Node && !filterPopoverRef.current?.contains(target) &&
+          !filterTriggerRef.current?.contains(target)) setFilter(null);
+    }
+    window.addEventListener("mousedown", outside);
+    return () => window.removeEventListener("mousedown", outside);
+  }, [filterOpen, filterId, setFilter]);
 
   const filterGroupsFiltered = useMemo(() => {
     if (!activeFilter) return [];
@@ -60,9 +55,7 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
     [filterGroupsFiltered],
   );
 
-  const safeFilterIndex = flatFilterOptions.length
-    ? Math.min(filterActiveIndex, flatFilterOptions.length - 1)
-    : 0;
+  const safeFilterIndex = Math.min(index, flatFilterOptions.length - 1);
 
   useLayoutEffect(() => {
     filterPopoverRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
@@ -70,60 +63,32 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
 
   function toggleFilter(id: string, button: HTMLButtonElement) {
     filterTriggerRef.current = button;
-    closeActions();
-    setFilterId(filterId === id ? undefined : id);
-    setFilterQuery("");
-    setFilterActiveIndex(0);
+    setFilter(filterId === id ? null : { kind: "filter", id, query: "", index: 0 });
   }
 
   function selectFilterOption(option: FilterOption) {
     if (!activeFilter) return;
     clearSelection();
-    const eventId = dispatch({
-      type: "filter_change",
-      filterId: activeFilter.id,
-      value: option.value,
-    });
+    const eventId = dispatch({ type: "filter_change", filterId: activeFilter.id, value: option.value });
     if (list) trackListChange(eventId);
-    if (!option.value.startsWith("toggle:")) {
-      setFilterId(undefined);
-      setFilterQuery("");
-    }
+    if (!option.value.startsWith("toggle:")) setFilter(null);
   }
 
   function handleFilterKeyDown(event: LauncherKey) {
-    if (ignoreKey(event)) return;
-    if (event.key === "Escape" || isEmptyBackspace(event, filterQuery)) {
-      event.preventDefault();
-      event.stopPropagation();
-      setFilterId(undefined);
-      return;
-    }
-    if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (flatFilterOptions.length) {
-        setFilterActiveIndex((i) => (i + 1) % flatFilterOptions.length);
-      }
-      return;
-    }
-    if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (flatFilterOptions.length) {
-        setFilterActiveIndex((i) => (i - 1 + flatFilterOptions.length) % flatFilterOptions.length);
-      }
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      const chosen = flatFilterOptions[safeFilterIndex];
-      if (chosen && !event.repeat) selectFilterOption(chosen);
-    }
+    if (!state || ignoreKey(event)) return;
+    const direction = rowDirection(event);
+    const close = event.key === "Escape" || isEmptyBackspace(event, filterQuery);
+    if (!close && !direction && event.key !== "Enter") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (close) setFilter(null);
+    else if (direction) {
+      if (flatFilterOptions.length) setFilter({ ...state, index: moveSelection(safeFilterIndex, flatFilterOptions.length, direction) });
+    } else if (!event.repeat && flatFilterOptions[safeFilterIndex]) selectFilterOption(flatFilterOptions[safeFilterIndex]);
   }
 
-  const popover = activeFilter && (
+  let cursor = 0;
+  const popover = state && activeFilter && (
     <div
       ref={filterPopoverRef}
       className="ext-filter-popover"
@@ -140,68 +105,45 @@ export function usePluginFilter(view: PluginView | null, dispatch: Dispatch, clo
             value={filterQuery}
             placeholder={activeFilter.placeholder ?? t("Search…")}
             aria-label={t("Search ") + activeFilter.label}
-            onChange={(event) => {
-              setFilterQuery(event.target.value);
-              setFilterActiveIndex(0);
-            }}
+            onChange={event => setFilter({ ...state, query: event.target.value, index: 0 })}
           />
         </div>
       )}
       <div className="ext-filter-list" role="menu">
-        {(() => {
-          let cursor = 0;
-          return filterGroupsFiltered.length > 0 ? (
-            filterGroupsFiltered.map((group, gIdx) => (
-              <Fragment key={group.title ?? `g-${gIdx}`}>
-                {gIdx > 0 && <div className="ext-filter-divider" role="separator" />}
-                {group.title && <div className="ext-filter-group-label">{group.title}</div>}
-                {group.options.map((option) => {
-                  const idx = cursor++;
-                  const active = idx === safeFilterIndex;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role={option.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                      aria-checked={option.checked}
-                      title={option.label}
-                      className={"ext-filter-option" + (active ? " is-active" : "")}
-                      onMouseEnter={() => setFilterActiveIndex(idx)}
-                      onClick={() => selectFilterOption(option)}
-                    >
-                      {option.checked !== undefined && (
-                        <span className={"ext-filter-check" + (option.checked ? " is-checked" : "")}>
-                          {option.checked && <Check size={11} strokeWidth={2.5} />}
-                        </span>
-                      )}
-                      {option.color ? (
-                        <span
-                          className={`ext-dot ext-color-${option.color}`}
-                          aria-hidden="true"
-                        />
-                      ) : option.icon ? (
-                        (() => {
-                          const Icon = resolveIconGlyph(option.icon);
-                          return <Icon size={14} className="ext-filter-icon" aria-hidden="true" />;
-                        })()
-                      ) : null}
-                      <span className="ext-filter-option-label">{option.label}</span>
-                      {option.count !== undefined && (
-                        <span className="ext-filter-count">{option.count}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </Fragment>
-            ))
-          ) : (
-            <div className="action-panel-empty">{t("No matching filters")}</div>
-          );
-        })()}
+        {!filterGroupsFiltered.length && <div className="action-panel-empty">{t("No matching filters")}</div>}
+        {filterGroupsFiltered.map((group, gIdx) => (
+          <Fragment key={group.title ?? `g-${gIdx}`}>
+            {gIdx > 0 && <div className="ext-filter-divider" role="separator" />}
+            {group.title && <div className="ext-filter-group-label">{group.title}</div>}
+            {group.options.map(option => {
+              const index = cursor++;
+              const Icon = option.icon && resolveIconGlyph(option.icon);
+              return (
+                <button key={option.value} type="button" title={option.label}
+                  role={option.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                  aria-checked={option.checked}
+                  className={"ext-filter-option" + (index === safeFilterIndex ? " is-active" : "")}
+                  onMouseEnter={() => setFilter({ ...state, index })}
+                  onClick={() => selectFilterOption(option)}
+                >
+                  {option.checked !== undefined && (
+                    <span className={"ext-filter-check" + (option.checked ? " is-checked" : "")}>
+                      {option.checked && <Check size={11} strokeWidth={2.5} />}
+                    </span>
+                  )}
+                  {option.color ? <span className={`ext-dot ext-color-${option.color}`} aria-hidden="true" />
+                    : Icon && <Icon size={14} className="ext-filter-icon" aria-hidden="true" />}
+                  <span className="ext-filter-option-label">{option.label}</span>
+                  {option.count !== undefined && <span className="ext-filter-count">{option.count}</span>}
+                </button>
+              );
+            })}
+          </Fragment>
+        ))}
       </div>
     </div>
   );
-  return { mainFilter, activeFilter, filterOpen, filterId, filterQuery, filterInputRef,
+  return { mainFilter, activeFilter, filterId, filterQuery, filterInputRef,
     shortcutTrigger, shortcutFilter: mainFilter ?? filters?.[0],
-    setFilterId, toggleFilter, handleFilterKeyDown, popover };
+    toggleFilter, handleFilterKeyDown, popover };
 }

@@ -1,3 +1,6 @@
+import type { RefObject } from "react";
+import type { PluginSession } from "./runtime";
+
 type BackState = {
   overlay?: boolean;
   selected?: boolean;
@@ -15,6 +18,22 @@ export function backStep(state: BackState) {
   if (state.presentation === "tab" && !state.canGoBack) return "stay";
   if (state.dirty) return "confirm";
   return state.canGoBack ? "pop" : "exit";
+}
+
+// The launcher may have switched sessions or received another edit during removal.
+export async function discardAndExit(ref: RefObject<PluginSession | null>, exit: () => void) {
+  const session = ref.current;
+  if (!session) return;
+  const check = await session.discardRecovery();
+  if (session !== ref.current) return;
+  check?.();
+  if (session.currentView?.privateSession === "draft") session.terminate();
+  exit();
+}
+
+export function rowDirection({ key, ctrlKey }: Pick<KeyboardEvent, "key" | "ctrlKey">) {
+  return key === "ArrowDown" || (ctrlKey && key === "n") ? 1
+    : key === "ArrowUp" || (ctrlKey && key === "p") ? -1 : 0;
 }
 
 export function moveSelection(index: number, count: number, direction: number, columns = 1) {

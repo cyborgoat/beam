@@ -4,7 +4,7 @@ import { askShortcut } from "../ai/AskAIButton";
 import { canRunActionShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
 import { ignoreKey, useFocusRecovery, type LauncherKey } from "../useLauncherFocus";
 import { boundAction, formShortcut } from "./actions";
-import { moveSelection, ownsEscape } from "./navigation";
+import { rowDirection, moveSelection, ownsEscape } from "./navigation";
 import type { RowModifiers, RowSelection } from "./batchSelection";
 import type { usePluginActions } from "./usePluginActions";
 import type { usePluginFilter } from "./usePluginFilter";
@@ -63,7 +63,7 @@ export function usePluginKeyboard({ enabled, view, overlay, hasEditor, filter, a
     const backspace = overlay !== "actions" && !hasEditor &&
       (event.target === searchInputRef.current || !(event.target instanceof Element &&
         event.target.closest("input, textarea, select, [contenteditable]"))) &&
-      isEmptyBackspace(event, filter.filterOpen ? filter.filterQuery : searchValue);
+      isEmptyBackspace(event, overlay === "filter" ? filter.filterQuery : searchValue);
     if (event.key === "Escape" || backspace) {
       event.preventDefault();
       event.stopPropagation();
@@ -125,8 +125,7 @@ export function usePluginKeyboard({ enabled, view, overlay, hasEditor, filter, a
         selectItem(flatListItems[(selectedIndex + step + flatListItems.length) % flatListItems.length].id);
         return;
       }
-      const nav = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n") ? 1
-        : event.key === "ArrowUp" || (event.ctrlKey && event.key === "p") ? -1 : 0;
+      const nav = rowDirection(event);
       if (nav) {
         event.preventDefault();
         const step = view.kind === "grid" ? view.columns : 1;

@@ -17,11 +17,11 @@ import { PendingOpen } from "../launcherActivation";
 import { useWidgetActions } from "../widgets/useWidgetActions";
 import { useFormLeave } from "./useFormLeave";
 import { usePluginActions } from "./usePluginActions";
-import { usePluginFilter } from "./usePluginFilter";
+import { usePluginFilter, type FilterState } from "./usePluginFilter";
 import { usePluginFocus } from "./usePluginFocus";
 import { usePluginKeyboard } from "./usePluginKeyboard";
 import type { Drafts } from "../ai/chatDraft";
-import { backStep } from "./navigation";
+import { backStep, discardAndExit } from "./navigation";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
@@ -52,6 +52,10 @@ const TransformBody = lazy(() => import("./views/TransformView"));
 const TableBody = lazy(() => import("./views/TableView"));
 const GridBody = lazy(() => import("./views/GridView"));
 const CalendarBody = lazy(() => import("./views/CalendarView"));
+
+type Popup = FilterState | { kind: NonNullable<ChatMenu> }
+  | { kind: "confirmation"; entry: ViewAction }
+  | { kind: "discard"; open?: () => void; busy?: boolean };
 
 type Props = {
   onSideChat?: (open: boolean) => void;
@@ -100,11 +104,16 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const { feedback, showToast } = useToast(1800);
   const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
   const [multi, setMulti] = useState<RowSelection>();
-  const [actionMenu, setActionMenu] = useState<ChatMenu>(null);
-  const actionsOpen = actionMenu === "actions";
-  const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
-  const [confirmation, setConfirmation] = useState<(ViewAction & { generation: number; leaving?: boolean }) | null>(null);
+  const [popup, setPopup] = useState<Popup | null>(null);
   const [pendingOpen] = useState(() => new PendingOpen<number>());
+  const dismiss = useCallback(() => {
+    pendingOpen.cancel();
+    setPopup(null);
+  }, [pendingOpen]);
+  const actionsOpen = popup?.kind === "actions";
+  const pendingConfirmation = popup?.kind === "confirmation" ? popup.entry : undefined;
+  const discard = popup?.kind === "discard" ? popup : undefined;
+  const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
   const [searchEdit, setSearchEdit] = useState<{ eventId: number; value: string; choice?: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -114,7 +123,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     const { documents, affectedIds, changeType } = payload;
     if (payload.folder) tab?.onFolderChange?.(payload.folder);
     setMulti(undefined);
-    setConfirmation(current => current?.itemIds ? null : current);
+    setPopup(current => current?.kind === "confirmation" && current.entry.itemIds ? null : current);
     const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
     const top = pane?.getBoundingClientRect().top ?? 0;
     const first = pane && Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"))
@@ -190,8 +199,6 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         contentRef.current?.querySelector(".ext-prompt[data-dirty], .ext-prompt[data-reading]")));
   }
 
-  const [pendingHandoff, setPendingHandoff] = useState<() => void>();
-
   const panel = view?.kind === "chat" && !!view.tab?.panel;
   const setupRequired = view?.kind === "chat" && view.setupRequired;
   const inlineChat = panel && !tab && !setupRequired;
@@ -225,16 +232,12 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   }, [tab, stopped, error, view, bundle, sessionRef]);
   // An Open card in another window can replace the mounted launcher worker.
   useImperativeHandle(guardHandoff, () => (open, hiding) => {
-    if (moving || leave.busy || (hiding && leave.pending)) return;
+    if (moving || discard?.busy || leave.busy || (hiding && leave.pending)) return;
     if (leave.guard) {
-      setActionMenu(null);
-      setConfirmation(null);
+      dismiss();
       leave.handoff(open);
-      return;
-    }
-    if (!hasUnsavedWork()) return open();
-    setConfirmation(null);
-    setPendingHandoff(() => open);
+    } else if (hasUnsavedWork()) setPopup({ kind: "discard", open });
+    else open();
   });
 
   const dispatch = useCallback<Dispatch>(event => sessionRef.current?.dispatch(event), [sessionRef]);
@@ -258,7 +261,6 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   }, [sideOpen, onSideChat]);
   const hasEditor = view?.kind === "form" || chat || transform;
   const list = view?.kind === "list" ? view : undefined;
-  const closeActions = useCallback(() => setActionMenu(null), []);
   const clearSelection = useCallback(() => setMulti(undefined), []);
   const pendingSearch = searchEdit && searchEdit.eventId > acknowledgedEvent ? searchEdit.value : undefined;
   const searchValue = searchable ? pendingSearch ?? searchable.searchValue ?? "" : "";
@@ -268,33 +270,30 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     if (eventId !== undefined) setSearchEdit({ eventId, value });
   }, [pendingOpen, searchValue]);
 
-  const filter = usePluginFilter(view, dispatch, closeActions, clearSelection, trackListChange);
-  const { mainFilter, activeFilter, filterOpen, setFilterId, toggleFilter } = filter;
-  const pendingConfirmation = view && confirmation?.generation === generation ? confirmation : null;
-  useEffect(() => {
-    if (pendingConfirmation?.leaving && !formDirty()) setConfirmation(null);
-  }, [pendingConfirmation, formDirty]);
-
-  const overlay = pendingConfirmation || pendingHandoff || leave.pending ? "confirmation" : actionMenu ?? (filterOpen ? "filter" : null);
+  const filter = usePluginFilter(view, dispatch, popup?.kind === "filter" ? popup : undefined,
+    setPopup, clearSelection, trackListChange);
+  const { mainFilter, activeFilter, toggleFilter } = filter;
+  const overlay = leave.pending || discard ? "confirmation" : popup?.kind ?? null;
   const { searchInputRef, firstFormInputRef, focusTarget, restoreWidgetFocus } = usePluginFocus({
     view, tab, active, moving, summonTick, hasPairedControls: !!paired, overlay, filter, lastField, contentRef,
   });
-  useEffect(() => {
-    setActionMenu(null);
-    setFilterId(undefined);
-    setConfirmation(null);
+  const screen = view?.navigationKey;
+  // Cancel before the layout effect that consumes Enter on a search acknowledgement.
+  useLayoutEffect(() => {
+    dismiss();
     setMulti(undefined);
     setUrlDrafts({});
     setSearchEdit(undefined);
-  }, [generation, view?.navigationKey]);
+    if (!searchable) setSelection(current => current && { ...current, returning: true });
+  }, [generation, screen, view?.kind, dismiss]);
+
+  useLayoutEffect(() => {
+    if (!active || stopped) dismiss();
+  }, [active, stopped, dismiss]);
 
   useEffect(() => {
-    setMulti(undefined);
-    if (!searchable) {
-      setSearchEdit(undefined);
-      setSelection(current => current && { ...current, returning: true });
-    }
-  }, [view?.kind]);
+    if (discard && !discard.open && !discard.busy && !formDirty()) dismiss();
+  }, [discard, formDirty, dismiss]);
 
   function changeSearch(value: string) {
     setMulti(undefined);
@@ -317,28 +316,18 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     const field = document.activeElement;
     returnFocus.current = field instanceof HTMLElement && contentRef.current?.contains(field)
       && !field.closest("button, .action-panel") ? field : focusTarget();
-    setFilterId(undefined);
-    setActionMenu(null);
+    dismiss();
     if (editorChat) editorChat.show();
     else if (sideOpen) focusSideChat(sidePanel.current);
     else setSide("open");
-  }, [editorChat, sideOpen, focusTarget, setFilterId]);
+  }, [editorChat, sideOpen, focusTarget, dismiss]);
 
   const closeSide = useCallback(() => {
-    setActionMenu(null);
+    dismiss();
     if (editorChat) return editorChat.hide();
     setSide("collapsed");
     focusPlugin();
-  }, [editorChat, focusPlugin]);
-
-  useLayoutEffect(() => {
-    if (!active) {
-      setActionMenu(null);
-      setFilterId(undefined);
-      setConfirmation(null);
-      pendingOpen.cancel();
-    }
-  }, [active, pendingOpen]);
+  }, [editorChat, focusPlugin, dismiss]);
 
   const flatListItems: ListItem[] = useMemo(() => {
     if (view?.kind === "table") return table.rows;
@@ -350,7 +339,6 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
 
   // On return a split view may already be previewing a newly created or moved item.
   const [history] = useState(() => new Map<string, { id?: string; scroll: number }>());
-  const screen = view?.navigationKey;
   const composed = (view?.kind === "form" || view?.kind === "detail") && view.composition;
   const ownTitle = composed && composed.kind !== "grouped";
   const previousScreen = useRef<string>(undefined);
@@ -469,18 +457,14 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     (searchInputRef.current ?? contentRef.current)?.focus({ preventScroll: true });
   }
 
-  const beforeAction = useCallback(() => {
-    pendingOpen.cancel();
-    closeActions();
-  }, [pendingOpen, closeActions]);
   const confirmAction = useCallback((entry: ViewAction) => {
     if (entry.action.id === editor?.confirmLeave?.cancelActionId && leave.dirty) {
       leave.setPending({ discard: () => sessionRef.current?.dispatch({ type: "pop" }) });
-    } else setConfirmation({ ...entry, generation });
-  }, [generation, editor, leave.dirty, leave.setPending, sessionRef]);
+    } else setPopup({ kind: "confirmation", entry });
+  }, [editor, leave.dirty, leave.setPending, sessionRef]);
   const actions = usePluginActions({
     view, target, detached: !!tab || !!target.privateWindow, sessionRef, contentRef, searchInputRef, batch, selectedItem, setError,
-    reserved, resultsPending: pendingSearch !== undefined, clearSelection, trackListChange, beforeAction, confirm: confirmAction,
+    reserved, resultsPending: pendingSearch !== undefined, clearSelection, trackListChange, beforeAction: dismiss, confirm: confirmAction,
   });
   const { activePrimaryAction, availableActions, footerAction, iconAction, dispatchAction, runAction } = actions;
   const runListAction: Run = (action, itemId) => {
@@ -503,7 +487,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     const cancel = () => pendingOpen.cancel();
     window.addEventListener("blur", cancel);
     return () => window.removeEventListener("blur", cancel);
-  }, [pendingOpen, generation, summonTick]);
+  }, [pendingOpen, summonTick]);
 
   useLayoutEffect(() => {
     if (overlay || !searchable || error || !searchEdit) {
@@ -514,9 +498,9 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   }, [overlay, view, error, searchEdit, pendingSearch, pendingOpen]);
 
   const configurePlugin = useCallback(() => {
-    setActionMenu(null);
+    dismiss();
     void commands.openPreferences({ plugin: target.pluginId }).catch(reason => setError(errorMessage(reason)));
-  }, [target.pluginId, setError]);
+  }, [target.pluginId, setError, dismiss]);
 
   const chatSessions = chat && !setupRequired ? view.sessions : undefined;
   const beamChat = chat && !setupRequired && target.pluginId === AI_CHAT_ID;
@@ -524,7 +508,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     bundle?.revision, showToast, () => { restoreWidgetFocus.current = true; });
   const actionPanelEntries: ActionPanelEntry[] = useMemo(() => {
     if (beamChat) {
-      return beamChatActions({ onClose: closeActions,
+      return beamChatActions({ onClose: dismiss,
         detach: detachable ? () => void detach(false) : undefined, settings: configurePlugin });
     }
     const entries = availableActions.map(({ action, itemId }) =>
@@ -532,7 +516,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     );
     if (chatSessions) entries.push({
       id: "__beam_chat_history", label: t("Chat History"), group: 0, icon: HistoryIcon,
-      run: () => setActionMenu("history"),
+      run: () => setPopup({ kind: "history" }),
     });
     entries.push(...widgetActions);
     if (canAsk) entries.push({
@@ -542,7 +526,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     });
     if (detachable) entries.push({
       id: "__beam_pop_out", label: popOutLabel, group: 98, icon: ExternalLink, keybinding: "mod+shift+Enter",
-      run: () => { setActionMenu(null); void detach(false); },
+      run: () => { dismiss(); void detach(false); },
     });
     entries.push({
       id: "__beam_configure_plugin",
@@ -552,18 +536,18 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       run: configurePlugin,
     });
     return entries;
-  }, [availableActions, widgetActions, beamChat, chatSessions, closeActions, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, openSide]);
+  }, [availableActions, widgetActions, beamChat, chatSessions, dismiss, dispatchAction, configurePlugin, target.pluginId, detachable, detach, popOutLabel, canAsk, sideOpen, openSide]);
 
-  function navigateBack(discard = false) {
-    if (!active || moving || (pendingConfirmation && !discard) || pendingHandoff) return;
+  function navigateBack(confirmed = false) {
+    if (!active || moving || (overlay === "confirmation" && !confirmed)) return;
     pendingOpen.cancel();
     const step = backStep({
-      overlay: filterOpen || !!actionMenu, selected: !!selectedIds,
+      overlay: !!overlay && !confirmed, selected: !!selectedIds,
       query: searchValue, presentation: tab?.presentation, canGoBack: view?.canGoBack,
-      dirty: !discard && formDirty(),
+      dirty: !confirmed && formDirty(),
     });
     switch (step) {
-      case "dismiss": setFilterId(undefined); setActionMenu(null); return;
+      case "dismiss": dismiss(); return;
       case "deselect": setMulti(undefined); return;
       case "clear": changeSearch(""); searchInputRef.current?.focus(); return;
       case "stay": return;
@@ -572,26 +556,30 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
           leave.setPending({ discard: () => navigateBack(true) });
           return;
         }
-        setConfirmation({ generation, leaving: true, action: {
-          id: "discard", label: t("Discard changes"), style: "destructive", confirmation: {
-            title: t("Discard changes?"), description: t("Your unsaved edits will be lost."), confirmLabel: t("Discard"),
-          },
-        } });
+        setPopup({ kind: "discard" });
         return;
       case "pop": sessionRef.current?.dispatch({ type: "pop" }); return;
       case "exit":
-        if (discard && view?.recovery) {
-          const current = sessionRef.current;
-          void current?.discardRecovery().then(() => {
-            if (current === sessionRef.current) onPop();
-          }).catch(reason => setError(errorMessage(reason)));
-        } else onPop();
+        if (confirmed && view?.recovery) void finishDiscard(onPop);
+        else onPop();
+    }
+  }
+
+  async function finishDiscard(exit: () => void) {
+    const session = sessionRef.current;
+    const attempt: Popup = { kind: "discard", open: discard?.open, busy: true };
+    setPopup(attempt);
+    try {
+      await discardAndExit(sessionRef, exit);
+    } catch (reason) {
+      if (session === sessionRef.current) setError(errorMessage(reason));
+    } finally {
+      setPopup(current => current === attempt ? null : current);
     }
   }
 
   function toggleActions() {
-    setFilterId(undefined);
-    setActionMenu(current => current === "actions" ? null : "actions");
+    setPopup(actionsOpen ? null : { kind: "actions" });
   }
 
   const handleKeyDown = usePluginKeyboard({
@@ -657,7 +645,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       title={actionsLabel + " · " + formatShortcut(launcherShortcuts.actions)}
       aria-label={actionsLabel}
       aria-haspopup="menu"
-      aria-expanded={actionsOpen || (!beamChat && actionMenu === "history")}
+      aria-expanded={actionsOpen || (!beamChat && popup?.kind === "history")}
       aria-keyshortcuts={launcherShortcuts.actions}
       onClick={toggleActions}
     >
@@ -769,11 +757,12 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         </button>}
         {beamChat && <BeamChatButtons sidebar={tab ? historySidebar : undefined} sessions={chatSessions} drafts={drafts} inline={inlineChat} dispatch={dispatch}
           detach={detachable && !moving ? () => void detach(false) : undefined}
-          menu={actionMenu} setMenu={setActionMenu} />}
+          menu={overlay === "actions" || overlay === "history" ? overlay : null}
+          setMenu={menu => setPopup(menu && { kind: menu })} />}
         {chat && !setupRequired && actionsTrigger}
         {!beamChat && chatSessions && <History sessions={chatSessions} dispatch={dispatch} anchor={actionsTriggerRef}
           inlineDrafts={inlineChat ? drafts : undefined}
-          open={actionMenu === "history"} onClose={closeActions} />}
+          open={popup?.kind === "history"} onClose={dismiss} />}
         {documentForm && view.markdownDocument && !view.sensitiveSession &&
           <div className="markdown-tools" ref={setMarkdownTools} />}
         {documentToolbar?.map(action => {
@@ -954,7 +943,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             actions={actionPanelEntries}
             actionsShortcut={launcherShortcuts.actions}
             triggerRef={actionsTriggerRef}
-            onClose={closeActions}
+            onClose={dismiss}
           />
         )}
         {leave.pending && editor && (
@@ -964,25 +953,23 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
             onDiscard={() => void leave.decide(false)}
             onConfirm={() => void leave.decide(true)} />
         )}
-        {pendingHandoff && (
-          <ConfirmDialog title={chat ? t("Leave Beam AI?") : t("Discard changes?")}
-            description={chat ? t("Opening this plugin stops active replies and discards unsent drafts.") : t("Opening this plugin discards your unsaved changes.")}
-            confirmLabel={chat ? t("Leave and Open") : t("Discard and Open")} returnFocus={focusTarget}
-            onCancel={() => setPendingHandoff(undefined)}
+        {discard && (
+          <ConfirmDialog title={discard.open && chat ? t("Leave Beam AI?") : t("Discard changes?")}
+            description={!discard.open ? t("Your unsaved edits will be lost.") : chat
+              ? t("Opening this plugin stops active replies and discards unsent drafts.")
+              : t("Opening this plugin discards your unsaved changes.")}
+            confirmLabel={!discard.open ? t("Discard") : chat ? t("Leave and Open") : t("Discard and Open")}
+            returnFocus={focusTarget} busy={discard.busy} onCancel={dismiss}
             onConfirm={() => {
-              if (view?.privateSession === "draft") sessionRef.current?.terminate();
-              void sessionRef.current?.discardRecovery().then(pendingHandoff).catch(reason => setError(errorMessage(reason)));
+              if (discard.open) return void finishDiscard(discard.open);
+              dismiss();
+              navigateBack(true);
             }} />
         )}
         {pendingConfirmation?.action.confirmation && (
           <ConfirmDialog {...pendingConfirmation.action.confirmation} returnFocus={focusTarget}
             neutral={!!pendingConfirmation.itemIds && pendingConfirmation.action.style !== "destructive"}
-            onCancel={() => setConfirmation(null)}
-            onConfirm={() => {
-              setConfirmation(null);
-              if (pendingConfirmation.leaving) navigateBack(true);
-              else runAction(pendingConfirmation, true);
-            }}>
+            onCancel={dismiss} onConfirm={() => { dismiss(); runAction(pendingConfirmation, true); }}>
             {reviewIds && <div className="ext-batch-review">
               {flatListItems.filter(row => reviewIds.has(row.id)).map(row =>
                 <div key={row.id}>{row.title}{row.batchNote && <small>{row.batchNote}</small>}</div>)}

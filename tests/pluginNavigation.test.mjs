@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { imageFile, linkedImage, remapImage, sameImage, selectEditorTab, sidebarDrafts } from "../src/plugins/editorTabs.ts";
-import { backStep, canMoveFolderTo, moveSelection } from "../src/plugins/navigation.ts";
+import { backStep, canMoveFolderTo, discardAndExit, moveSelection } from "../src/plugins/navigation.ts";
 
 test("Back skips the open AI sidebar and preserves unsaved work", () => {
   const state = { overlay:true, selected:true, side:true, query:"abc", dirty:true, canGoBack:true };
@@ -13,6 +13,24 @@ test("Back skips the open AI sidebar and preserves unsaved work", () => {
   assert.equal(backStep({side:true, canGoBack:false}), "exit");
   assert.equal(backStep({}), "exit");
   assert.equal(backStep({ presentation: "inline" }), "exit");
+});
+
+test("discard only leaves the session and edit that were confirmed", async () => {
+  let edited = false, exits = 0;
+  const session = { discardRecovery: async () => () => { if (edited) throw Error("new edit"); } };
+  const ref = { current: session };
+  const leave = () => discardAndExit(ref, () => exits++);
+  const replaced = leave();
+  ref.current = null;
+  await replaced;
+  ref.current = session;
+  const changed = leave();
+  edited = true;
+  await assert.rejects(changed, /new edit/);
+  assert.equal(exits, 0);
+  edited = false;
+  await leave();
+  assert.equal(exits, 1);
 });
 
 test("only nested views pop inside editors and embedded settings", () => {
