@@ -1,21 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { TableView } from "@beam/plugin-sdk";
 
 export type TablePage = ReturnType<typeof useTablePage>;
 
-export function useTablePage(view?: TableView) {
-  type Page = { sort?: { id: string; desc: boolean }; index: number };
-  const [pages, setPages] = useState(() => new Map<string, Page>());
-  const key = view?.navigationKey ?? "";
-  const { sort, index: requested } = pages.get(key) ?? { index: 0 };
-  function update(page: Page) {
-    setPages(previous => {
-      const next = new Map(previous);
-      next.set(key, page);
-      if (next.size > 64) next.delete(next.keys().next().value!);
-      return next;
-    });
-  }
+export type Page = { sort?: { id: string; desc: boolean }; index: number };
+
+export function useTablePage(view: TableView | undefined, page: Page | undefined, update: (page: Page) => void) {
+  const { sort, index: requested } = page ?? { index: 0 };
   const size = view?.pageSize ?? 50;
   const count = Math.max(1, Math.ceil((view?.rows.length ?? 0) / size));
   const index = Math.min(count - 1, requested);

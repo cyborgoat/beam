@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { imageFile, linkedImage, remapImage, sameImage, selectEditorTab, sidebarDrafts } from "../src/plugins/editorTabs.ts";
-import { backStep, canMoveFolderTo, discardAndExit, moveSelection } from "../src/plugins/navigation.ts";
+import { backStep, canMoveFolderTo, discardAndExit, moveSelection, selectedRow } from "../src/plugins/navigation.ts";
 
 test("Back skips the open AI sidebar and preserves unsaved work", () => {
   const state = { overlay:true, selected:true, side:true, query:"abc", dirty:true, canGoBack:true };
@@ -39,6 +39,17 @@ test("only nested views pop inside editors and embedded settings", () => {
     assert.equal(backStep({presentation,canGoBack:false}), presentation === "tab" ? "stay" : "exit");
     assert.equal(backStep({presentation,query:"abc"}), "clear");
   }
+});
+
+test("selection follows the saved row across moves and stays nearby after deletion", () => {
+  const rows = [{ id: "b" }, { id: "c" }, { id: "a" }];
+  const saved = { id: "a", index: 1 };
+  assert.equal(selectedRow(rows, undefined, "c"), 1);
+  assert.equal(selectedRow(rows, saved, "c"), 2);
+  assert.equal(selectedRow(rows, saved, undefined, { a: "b" }), 0);
+  assert.equal(selectedRow(rows, saved, undefined, { a: null }), 1);
+  assert.equal(selectedRow(rows.slice(0, 1), saved), 0);
+  assert.equal(selectedRow([], saved), -1);
 });
 
 test("arrows wrap within a column even with an incomplete final grid row", () => {

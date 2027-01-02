@@ -31,6 +31,14 @@ export async function discardAndExit(ref: RefObject<PluginSession | null>, exit:
   exit();
 }
 
+export function selectedRow(rows: readonly { id: string }[], selection?: { id: string; index: number },
+  preview?: string, documents?: Record<string, string | null>) {
+  const id = selection?.id ?? preview;
+  const target = documents && id && Object.hasOwn(documents, id) ? documents[id] : id;
+  const index = rows.findIndex(row => row.id === target);
+  return index < 0 ? Math.min(selection?.index ?? 0, rows.length - 1) : index;
+}
+
 export function rowDirection({ key, ctrlKey }: Pick<KeyboardEvent, "key" | "ctrlKey">) {
   return key === "ArrowDown" || (ctrlKey && key === "n") ? 1
     : key === "ArrowUp" || (ctrlKey && key === "p") ? -1 : 0;

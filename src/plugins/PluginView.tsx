@@ -21,7 +21,7 @@ import { usePluginFilter, type FilterState } from "./usePluginFilter";
 import { usePluginFocus } from "./usePluginFocus";
 import { usePluginKeyboard } from "./usePluginKeyboard";
 import type { Drafts } from "../ai/chatDraft";
-import { backStep, discardAndExit } from "./navigation";
+import { backStep, discardAndExit, selectedRow } from "./navigation";
 import { ActionPanel, type ActionPanelEntry } from "../ActionPanel";
 import { commands, type LauncherShortcuts } from "../bindings";
 import { PluginIcon, resolveIconGlyph } from "../PluginIcon";
@@ -38,7 +38,7 @@ import { FormBody } from "./views/FormView";
 import { WorkspaceImage } from "./components/WorkspaceImage";
 import { DetailBody } from "./views/DetailView";
 import { Status, ViewTools, type Dispatch, type Run } from "./components/ViewTools";
-import { useTablePage } from "./views/useTablePage";
+import { useTablePage, type Page } from "./views/useTablePage";
 import { splitControls } from "./transformControls";
 import "./views.css";
 import "./compact.css";
@@ -52,6 +52,8 @@ const TransformBody = lazy(() => import("./views/TransformView"));
 const TableBody = lazy(() => import("./views/TableView"));
 const GridBody = lazy(() => import("./views/GridView"));
 const CalendarBody = lazy(() => import("./views/CalendarView"));
+
+type Position = { key: string; row?: { id: string; index: number }; page?: Page };
 
 type Popup = FilterState | { kind: NonNullable<ChatMenu> }
   | { kind: "confirmation"; entry: ViewAction }
@@ -102,7 +104,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const sidePanel = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const { feedback, showToast } = useToast(1800);
-  const [selection, setSelection] = useState<{ id: string; index: number; returning?: boolean } | null>(null);
+  const [changedIds, setChangedIds] = useState<Set<string>>();
   const [multi, setMulti] = useState<RowSelection>();
   const [popup, setPopup] = useState<Popup | null>(null);
   const [pendingOpen] = useState(() => new PendingOpen<number>());
@@ -246,7 +248,15 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     void sessionRef.current?.openLink(url).catch(reason => setError(errorMessage(reason)));
   }, [sessionRef, setError]);
   const openLink = bundle?.permissions.includes("open_url") ? openUrl : undefined;
-  const table = useTablePage(view?.kind === "table" ? view : undefined);
+  const screen = view?.navigationKey;
+  const key = `${generation}:${view?.kind}` + (screen === undefined ? "" : ":" + screen);
+  const history = useMemo(() => new Map<string, { position: Position; scroll: number }>(), [generation]);
+  const [current, setPosition] = useState<Position>({ key });
+  const entering = current.key !== key;
+  const saved = history.get(key);
+  const position = entering ? saved?.position ?? { key } : current;
+  const table = useTablePage(view?.kind === "table" ? view : undefined, position.page,
+    page => setPosition({ ...position, page }));
   const searchable = view?.kind === "list" || view?.kind === "grid" ? view : undefined;
   const chat = view?.kind === "chat";
   const transform = view?.kind === "transform";
@@ -277,15 +287,15 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   const { searchInputRef, firstFormInputRef, focusTarget, restoreWidgetFocus } = usePluginFocus({
     view, tab, active, moving, summonTick, hasPairedControls: !!paired, overlay, filter, lastField, contentRef,
   });
-  const screen = view?.navigationKey;
   // Cancel before the layout effect that consumes Enter on a search acknowledgement.
   useLayoutEffect(() => {
     dismiss();
     setMulti(undefined);
     setUrlDrafts({});
     setSearchEdit(undefined);
-    if (!searchable) setSelection(current => current && { ...current, returning: true });
-  }, [generation, screen, view?.kind, dismiss]);
+    pendingChange.current = null;
+    setChangedIds(undefined);
+  }, [key, dismiss]);
 
   useLayoutEffect(() => {
     if (!active || stopped) dismiss();
@@ -333,24 +343,17 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     if (view?.kind === "table") return table.rows;
     if (view?.kind === "calendar") return calendarRows(view);
     if (view?.kind === "list") return view.sections.flatMap(sectionItems);
-    if (!searchable) return [];
-    return searchable.sections.flatMap((section) => section.items);
-  }, [view, searchable, table.rows]);
+    return view?.kind === "grid" ? view.sections.flatMap(section => section.items) : [];
+  }, [view, table.rows]);
 
-  // On return a split view may already be previewing a newly created or moved item.
-  const [history] = useState(() => new Map<string, { id?: string; scroll: number }>());
   const composed = (view?.kind === "form" || view?.kind === "detail") && view.composition;
   const ownTitle = composed && composed.kind !== "grouped";
-  const previousScreen = useRef<string>(undefined);
-  const returning = screen !== undefined && previousScreen.current !== screen;
-  const previewSelection = !selection || selection.returning ? list?.preview?.itemId : undefined;
-  const selectionId = returning ? history.get(screen)?.id ?? previewSelection : previewSelection ?? selection?.id;
-  const change = pendingChange.current;
-  const movedId = change && change.eventId <= acknowledgedEvent && selectionId && Object.hasOwn(change.documents, selectionId)
-    ? change.documents[selectionId] : selectionId;
-  const foundIndex = flatListItems.findIndex((item) => item.id === movedId);
-  const selectedIndex = foundIndex >= 0 ? foundIndex :
-    Math.min(returning ? 0 : selection?.index ?? 0, flatListItems.length - 1);
+  const pending = pendingChange.current;
+  const change = !entering && pending && pending.eventId <= acknowledgedEvent ? pending : undefined;
+  // Unkeyed split lists can return from an editor with a new item already previewed.
+  const preview = list?.preview?.itemId;
+  const row = entering && screen === undefined && preview ? undefined : position.row;
+  const selectedIndex = selectedRow(flatListItems, row, preview, change?.documents);
   const selectedItem = flatListItems[selectedIndex];
   const batchActions = tab?.presentation !== "picker" && (view?.kind === "list" || view?.kind === "calendar")
     ? view.batchActions : undefined;
@@ -365,38 +368,28 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
   ], [launcherShortcuts.actions, searchable, filter.shortcutFilter, canAsk, detachable]);
   const batch = useMemo(() => selectedIds && batchActions
     ? resolveBatchActions(batchActions, flatListItems, selectedIds, reserved) : undefined, [batchActions, flatListItems, selectedIds, reserved]);
-  const previewId = view?.kind === "list" && view.split ? selectedItem?.id : undefined;
-  const trackSelection = list ? list.trackSelection : view && hasSelectableRows(view);
-  const trackedId = trackSelection ? selectedItem?.id : previewId;
+  const previewId = list?.split ? selectedItem?.id : undefined;
+  const trackedId = !list || list.trackSelection ? selectedItem?.id : previewId;
   useEffect(() => {
     if (!trackedId) return;
-    const select = () => sessionRef.current?.dispatch({ type: "selection_change", itemId: trackedId });
+    const select = () => dispatch({ type: "selection_change", itemId: trackedId });
     // A sensitive preview needs to clear reveals even on a quick round trip between rows.
-    if (list?.sensitiveSession) {
-      select();
-      return;
-    }
+    if (list?.sensitiveSession) return void select();
     const timer = setTimeout(select, 60);
     return () => clearTimeout(timer);
-  }, [trackedId, generation, screen, list?.sensitiveSession]);
+  }, [trackedId, key, list?.sensitiveSession, dispatch]);
 
-  const [changedIds, setChangedIds] = useState<Set<string>>();
-  const preserveScroll = useRef(false);
   useEffect(() => {
     if (!changedIds) return;
     const timer = window.setTimeout(() => setChangedIds(undefined), 1800);
     return () => clearTimeout(timer);
   }, [changedIds]);
 
-  useLayoutEffect(() => { pendingChange.current = null; }, [generation]);
-
   useLayoutEffect(() => {
-    const change = pendingChange.current;
-    if (!change || change.eventId > acknowledgedEvent) return;
+    if (!change) return;
     pendingChange.current = null;
     const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
     if (!pane || (!list && view?.kind !== "calendar")) return;
-    preserveScroll.current = true;
     const bounds = pane.getBoundingClientRect();
     const rows = Array.from(pane.querySelectorAll<HTMLElement>("[data-list-id]"));
     const mapped = (id?: string) => id && Object.hasOwn(change.documents, id) ? change.documents[id] : id;
@@ -415,33 +408,22 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     else if (visible.length < change.ids.size) showToast(created ? t("More items added outside this view") :
       change.changeType === "create" ? t("Added outside this view") : t("Updated outside this view"));
     else if (!change.ids.size) showToast(t("Changes applied"));
-  }, [acknowledgedEvent]);
-
-  useEffect(() => {
-    if (!selectedItem) return;
-    setSelection((current) => current?.id === selectedItem.id && current.index === selectedIndex && !current.returning
-      ? current : { id: selectedItem.id, index: selectedIndex });
-  }, [selectedIndex, selectedItem?.id]);
-  useEffect(() => {
-    if (preserveScroll.current || (returning && history.has(screen))) return;
-    contentRef.current?.querySelector(`#beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex, selectedItem?.id, height, screen]);
-  useEffect(() => { preserveScroll.current = false; }, [acknowledgedEvent]);
+  }, [change]);
 
   useLayoutEffect(() => {
-    previousScreen.current = screen;
-    if (screen === undefined) return;
-    const scroll = history.get(screen)?.scroll;
-    const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
-    if (pane && scroll !== undefined) pane.scrollTop = scroll;
-  }, [screen, history]);
-
-  useEffect(() => { history.clear(); }, [generation, history]);
-  useEffect(() => {
-    if (screen === undefined) return;
-    history.set(screen, { id: selectedItem?.id, scroll: history.get(screen)?.scroll ?? 0 });
+    const next = selectedItem && (position.row?.id !== selectedItem.id || position.row.index !== selectedIndex)
+      ? { ...position, row: { id: selectedItem.id, index: selectedIndex } } : position;
+    if (next !== current) setPosition(next);
+    history.set(key, { position: next, scroll: saved?.scroll ?? 0 });
     if (history.size > 64) history.delete(history.keys().next().value!);
-  }, [screen, selectedItem?.id, history]);
+  }, [position, selectedIndex, selectedItem?.id, history, key]);
+
+  useLayoutEffect(() => {
+    const pane = contentRef.current?.querySelector<HTMLElement>(".ext-scroll");
+    if (!pane) return;
+    if (entering && screen !== undefined && saved) pane.scrollTop = saved.scroll;
+    else if (selectedItem && !change) pane.querySelector(`#beam-ext-option-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
+  }, [key, selectedIndex, selectedItem?.id, height]);
 
   function selectItem(id: string, keys?: RowModifiers) {
     if (batchActions?.length && pendingSearch === undefined && selectedItem && keys && (keys.metaKey || keys.ctrlKey || keys.shiftKey)) {
@@ -453,7 +435,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     if (index < 0) return;
     pendingOpen.cancel();
     if (pendingSearch !== undefined && searchEdit) setSearchEdit({ ...searchEdit, choice: id });
-    setSelection({ id, index });
+    setPosition({ ...position, row: { id, index } });
     (searchInputRef.current ?? contentRef.current)?.focus({ preventScroll: true });
   }
 
@@ -672,8 +654,9 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
       data-private-session={view?.privateSession ?? (view?.sensitiveSession && bundle?.presentation ? "transient" : undefined)}
       data-view={view?.kind} tabIndex={-1} className="ext-view" onKeyDown={handleKeyDown}
       onScrollCapture={event => {
-        if (screen === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains("ext-scroll")) return;
-        history.set(screen, { id: selectedItem?.id, scroll: event.target.scrollTop });
+        const entry = history.get(key);
+        const pane = event.currentTarget.querySelector(".ext-scroll");
+        if (entry && screen !== undefined && pane === event.target) entry.scroll = pane.scrollTop;
       }}
       data-resizable={style || tab || target.privateWindow ? true : undefined} data-document={documentForm || undefined} style={style}>
       {!tab && view?.sidebar && <InlineSidebar key={target.pluginId+":"+view.sidebar.id}
@@ -776,7 +759,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         {askButton}
       </div>}
 
-      <RowMenu generation={view && hasSelectableRows(view) ? generation + ":" + screen : undefined}
+      <RowMenu generation={view && hasSelectableRows(view) ? key : undefined}
         disabled={!view || !hasSelectableRows(view) || !active || !!overlay || tab?.presentation === "picker" || pendingSearch !== undefined}
         select={id => { if (!selectedIds?.has(id)) selectItem(id); }}
         actions={id => {
@@ -871,7 +854,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
           {view?.kind === "table" && <TableBody view={view} page={table} selectedIndex={selectedIndex}
             select={selectItem} run={dispatchAction} />}
           {view?.kind === "calendar" && <CalendarBody view={view} dispatch={event => {
-            if (event.type === "date_change") { setMulti(undefined); setSelection(null); }
+            if (event.type === "date_change") { setMulti(undefined); setPosition({ key }); }
             return dispatch(event);
           }} selectedIndex={selectedIndex} selectedIds={selectedIds} changedIds={changedIds}
             select={selectItem} run={runListAction} />}

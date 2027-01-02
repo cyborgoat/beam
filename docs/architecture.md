@@ -251,7 +251,7 @@ Rust checks revision and permission per request. Disable redirects, bound UTF-8 
 
 Settings can test Beam AI with a cancellable, non-streaming Chat Completions POST. The host supplies one fixed prompt. The request must match the active saved profile ID, endpoint, model and worker revision. The host uses the normal credential lookup and applies the usual endpoint, timeout, redirect and proxy rules. The host checks up to 256 KiB for nonempty reply text. Only status, elapsed time, a reply flag or a sanitized error reaches the UI.
 
-For nested screens the SDK keeps navigation state in the worker. Nested views report `canGoBack: true` and `navigationKey`. A missing flag denotes the root. Launcher and Settings use the same back-step decision in `src/plugins/navigation.ts`. The shell tracks selection and scroll position by navigation key. Tables paginate locally and the image renderer requests managed thumbnails as they become visible.
+For nested screens the SDK keeps navigation state in the worker. Nested views report `canGoBack: true` and `navigationKey`. A missing flag denotes the root. Launcher and Settings use the same back-step decision in `src/plugins/navigation.ts`. Each worker gets one history for row selection, main-pane scroll position and table sorting and pagination. Beam remembers up to 64 screens by view kind and navigation key. Scrolling a split preview leaves the list position intact. The image renderer requests managed thumbnails as they become visible.
 
 ### Document editing limits
 
