@@ -1,157 +1,129 @@
 import { t } from "../i18n.ts";
 import { listen } from "@tauri-apps/api/event";
 import { AI_CHAT_ID } from "../ai/access";
-import type { PluginView } from "@beam/plugin-sdk";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { LaunchArgument } from "../launcherActivation";
-import type { SideContext, ToolRun } from "../ai/broker";
-import type { PluginBundle } from "../bindings";
+import type { SideContext } from "../ai/broker";
+import type { ModuleInfo, PluginNotification } from "../bindings";
+import { loading, sessionError, sessionRender } from "./sessionState";
 import { park, draftInput, resume, inactive } from "./privateSessions";
 import { focusPrivateWindow, ownsWindow, WindowSession, type PrivateWindow } from "./privateWindow";
 import { PluginSession, type PluginSessionCallbacks, type TabMount } from "./runtime";
 
-export interface ActivePluginTarget {
+interface SessionTarget {
   privateWindow?: PrivateWindow;
   pluginId: string;
   commandId: string;
-  title: string;
-  icon: string;
   argument: LaunchArgument;
   widgetSelections?: Record<string, string[]>;
-  /** Editable launcher text. Unlike a Beam AI command argument, this is never sent on mount. */
-  initialPrompt?: string;
   sideContext?: (chatId: string) => SideContext;
 }
 
+export interface ActivePluginTarget extends SessionTarget {
+  title: string;
+  icon: string;
+  /** Editable launcher text. Unlike a Beam AI command argument, this is never sent on mount. */
+  initialPrompt?: string;
+}
+
 export function usePluginSession(
-  target: ActivePluginTarget, revision: number, onPop: () => void, onToast: (message: string) => void,
+  target: SessionTarget & { settings?: boolean }, refreshKey: number | ModuleInfo,
+  pop: () => void, toast: (message: string) => void,
   tab?: TabMount, onLock?: () => void, hidden = false, onDataChange?: PluginSessionCallbacks["onDataChange"], root?: React.RefObject<HTMLElement | null>,
 ) {
-  const { pluginId, commandId, argument, sideContext, widgetSelections, privateWindow } = target;
+  const { pluginId, commandId, argument, sideContext, widgetSelections, privateWindow, settings = false } = target;
   const sessionRef = useRef<PluginSession | null>(null);
-  const onPopRef = useRef(onPop);
-  onPopRef.current = onPop;
-
-  const [runs, setRuns] = useState(() => new Map<string, ToolRun>());
-  const [view, setView] = useState<PluginView | null>(null);
-  const [windowView, setWindowView] = useState<PluginView | null>(null);
-  const [bundle, setBundle] = useState<PluginBundle | null>(null);
-  const [stopped, setStopped] = useState(false);
-  const [error, setError] = useState("");
-  const [generation, setGeneration] = useState(0);
-  const [acknowledgedEvent, setAcknowledgedEvent] = useState(0);
+  const onPop = useEffectEvent(pop);
+  const onToast = useEffectEvent(toast);
+  const [attempt, restart] = useReducer(n => n + 1, 0);
+  const [state, update] = useState(loading);
+  const { generation, view, windowView, bundle, runs } = state;
+  const setError = useCallback((error: string) => {
+    update(s => s.generation === generation && !s.stopped && error !== s.error ? { ...s, error } : s);
+  }, [generation]);
 
   useLayoutEffect(() => {
-    let canOpenWindow = false;
-    function reset() {
-      setView(null);
-      setWindowView(null);
-      setStopped(false);
-      setError("");
-      setAcknowledgedEvent(0);
-      setRuns(previous => previous.size ? new Map() : previous);
-    }
-    reset();
-    setBundle(null);
-    const inline = !tab && !sideContext && !privateWindow;
+    update(s => loading(s.generation + 1));
+    const inline = !settings && !tab && !sideContext && !privateWindow;
     const focus = inline && focusPrivateWindow(pluginId);
     if (focus) {
       let active = true;
       void focus.then(found => {
         if (!active) return;
-        if (found) onPopRef.current();
+        if (found) onPop();
         else onLock?.();
-      }, () => { if (active) onPopRef.current(); });
+      }, () => { if (active) onPop(); });
       return () => { active = false; };
     }
     const callbacks: PluginSessionCallbacks = {
-      onLoading() {
-        reset();
-        setGeneration((value) => value + 1);
+      onPop, onToast, onDataChange,
+      onLoading() { update(s => loading(s.generation + 1, s.bundle)); },
+      onLoaded(bundle) { update(s => ({ ...s, bundle })); },
+      onRender(view, id) { update(s => sessionRender(s, view, id, inline)); },
+      onError(message, fatal, id) {
+        update(s => sessionError(s, message, id, fatal, !!tab || (settings && s.view?.kind === "form")));
       },
-      onLoaded(bundle) {
-        canOpenWindow = !!bundle.presentation && inline;
-        setBundle(bundle);
-      },
-      onDataChange,
       onToolRun(chatId, run) {
-        setRuns(previous => {
-          const next = new Map(previous);
-          if (run) next.set(chatId, run);
-          else next.delete(chatId);
-          return next;
+        update(s => {
+          const runs = new Map(s.runs);
+          if (run) runs.set(chatId, run);
+          else runs.delete(chatId);
+          return { ...s, runs };
         });
       },
-      onRender(nextView, eventId) {
-        if (eventId !== undefined) setAcknowledgedEvent(eventId);
-        // The worker checkpoints the new document while the launcher keeps its current list.
-        const separate = canOpenWindow && nextView.tab?.openInWindow;
-        setWindowView(separate ? nextView : null);
-        if (!separate) setView(nextView);
-        setError("");
-      },
-      onError(message, fatal, eventId) {
-        if (eventId !== undefined) setAcknowledgedEvent(eventId);
-        setError(message);
-        if (fatal && tab) {
-          setStopped(true);
-        } else if (fatal) {
-          setView(null);
-          setWindowView(null);
-          setGeneration((value) => value + 1);
-        }
-      },
-      onToast,
-      onPop: () => onPopRef.current(),
     };
     const session = privateWindow ? new WindowSession(privateWindow, callbacks)
       : (inline && resume(pluginId, commandId, callbacks)) ||
-        new PluginSession(pluginId, commandId, argument, callbacks, tab, sideContext, false, widgetSelections);
+        new PluginSession(pluginId, commandId, argument, callbacks, tab, sideContext, settings, widgetSelections);
     sessionRef.current = session;
-    const listeners = pluginId === AI_CHAT_ID ? ["beam://agent-settings", "beam://plugins-changed"].map(event =>
-      listen(event, () => {
-        session.discardUndo();
-        setRuns(previous => new Map(previous));
-      })) : [];
-    listeners.push(listen<string>("beam://draft-error", ({ payload }) => {
-      if (payload === pluginId) onToast(t("Recovery copy failed. Save your work before closing."));
-    }));
-    if (pluginId === AI_CHAT_ID) {
+    const listeners = settings ? [] : [listen<string>("beam://draft-error", ({ payload }) => {
+      if (session === sessionRef.current && payload === pluginId) onToast(t("Recovery copy failed. Save your work before closing."));
+    })];
+    if (!settings && pluginId === AI_CHAT_ID) {
+      for (const event of ["beam://agent-settings", "beam://plugins-changed"]) {
+        listeners.push(listen<PluginNotification>(event, ({ payload }) => {
+          if (session !== sessionRef.current) return;
+          session.discardUndo();
+          update(s => ({ ...s })); // Refresh the undo action read from the broker.
+          if (sideContext && event === "beam://plugins-changed" && payload.id === pluginId) void session.refresh();
+        }));
+      }
       listeners.push(listen<{ scope: string; ids: string[] }>("beam://chat-history", ({ payload }) => {
-        session.dispatch({ type: "action", actionId: "history.sync", itemId: payload.scope, payload: payload.ids });
+        if (session === sessionRef.current)
+          session.dispatch({ type: "action", actionId: "history.sync", itemId: payload.scope, payload: payload.ids });
       }));
     }
     return () => {
       for (const stop of listeners) void stop.then(off => off(), () => {});
-      if (sideContext || (pluginId === AI_CHAT_ID && !tab)) {
+      if (sideContext || (pluginId === AI_CHAT_ID && inline)) {
         session.bind(inactive);
         void session.finishChat();
       } else if (!inline) session.terminate();
       else if (!ownsWindow(session)) park(session, draftInput(root?.current ?? null));
       sessionRef.current = null;
     };
-  }, [pluginId, commandId, argument, widgetSelections, onToast, tab, sideContext, onDataChange, privateWindow, root, onLock]);
+  }, [pluginId, commandId, argument, widgetSelections, tab, sideContext, onDataChange, privateWindow, root, onLock, settings, attempt]);
 
   useEffect(() => {
     void sessionRef.current?.refresh();
-  }, [pluginId, commandId, argument, widgetSelections, revision, onToast, sideContext, tab, onDataChange, privateWindow, root, onLock]);
+  }, [pluginId, commandId, argument, widgetSelections, tab, sideContext, onDataChange, privateWindow, root, onLock, settings, attempt, refreshKey]);
 
   // A suspended WebView can miss notifications. Reconcile silently on resume
   // without treating an unchanged snapshot as an AI edit in the UI.
   useEffect(() => {
-    if (tab?.index || (!bundle?.tools && !bundle?.has_widgets)) return;
+    if (settings || tab?.index || (!bundle?.tools && !bundle?.has_widgets)) return;
     const resume = () => {
       if (!document.hidden) sessionRef.current?.dispatch({ type: "agent_data_change", documents: {} });
     };
     document.addEventListener("visibilitychange", resume);
     return () => document.removeEventListener("visibilitychange", resume);
-  }, [bundle?.tools, bundle?.has_widgets, tab]);
+  }, [bundle?.tools, bundle?.has_widgets, tab, settings]);
 
   // The launcher removes resumable views on hide. Other sensitive views
   // continue to lock immediately, independent of the launcher timeout.
   useLayoutEffect(() => {
     const session = sessionRef.current;
-    if (!session || tab || !(view?.sensitiveSession || windowView?.sensitiveSession)) return;
+    if (!session || settings || tab || !(view?.sensitiveSession || windowView?.sensitiveSession)) return;
     const idleMs = 5 * 60_000;
     let deadline = Date.now() + idleMs;
     let ended = false;
@@ -160,14 +132,13 @@ export function usePluginSession(
       if (ended || sessionRef.current !== session) return;
       ended = true;
       if (session && ownsWindow(session)) return;
-      setView(null);
-      setWindowView(null);
+      update(s => loading(s.generation + 1, s.bundle));
       if (session instanceof WindowSession) return session.lock();
       session?.terminate();
       if (onLock) onLock();
-      else onPopRef.current();
+      else onPop();
     }
-    if (hidden && view?.privateSession) return onPopRef.current();
+    if (hidden && view?.privateSession) return onPop();
     if (hidden) return end();
     function check() {
       if (Date.now() >= deadline) end();
@@ -196,9 +167,9 @@ export function usePluginSession(
       for (const event of events) window.removeEventListener(event, activity, true);
       window.removeEventListener("focus", onFocus);
     };
-  }, [view?.sensitiveSession, windowView?.sensitiveSession, tab, generation, onLock, hidden]);
+  }, [view?.sensitiveSession, windowView?.sensitiveSession, view?.privateSession, tab, settings, generation, onLock, hidden]);
 
   const toolRun = view?.kind === "chat" && view.stopAction
     ? runs.get(view.sessions?.activeId ?? view.navigationKey ?? "") : undefined;
-  return { sessionRef, view, windowView, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun };
+  return { ...state, sessionRef, setError, restart, toolRun };
 }

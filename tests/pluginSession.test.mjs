@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { resolve } from "node:path";
 import { oneShotArgument } from "../src/launcherActivation.ts";
+import { loading, sessionError, sessionRender } from "../src/plugins/sessionState.ts";
 
 async function fixture(t, plugins = []) {
   const server = await createServer({
@@ -65,6 +66,21 @@ async function sessionFixture(t, { argument = null, settings = false, ...callbac
 function edit(value, key = "draft:example") {
   return { type: "render", view: { kind: "detail", title: "Edit", body: "Example", metadata: [], recovery: { key, value } } };
 }
+
+test("session replies preserve pending transfers and reset failed workers without dropping stopped edits", () => {
+  const list = { kind: "list" }, form = { kind: "form", tab: { openInWindow: true } };
+  const ready = sessionRender(loading(1, { presentation: {} }), list, 3);
+  const transfer = sessionRender(ready, form, 4, true);
+  assert.equal(transfer.view, list);
+  assert.equal(transfer.windowView, form);
+  const failed = sessionError(transfer, "invalid", 5);
+  assert.equal(failed.acknowledgedEvent, 5);
+  const recovered = sessionRender(failed, list);
+  assert.deepEqual(recovered, { ...ready, acknowledgedEvent: 5 });
+  const stopped = sessionError(sessionRender(ready, form), "stopped", undefined, true, true);
+  assert.ok(stopped.stopped && stopped.view === form);
+  assert.deepEqual(sessionError(transfer, "failed", undefined, true), { ...loading(2, ready.bundle), error: "failed" });
+});
 
 test("recovery follows checkpoints and explicit discard without restaging", async t => {
   const { commands, session, reload } = await sessionFixture(t, {

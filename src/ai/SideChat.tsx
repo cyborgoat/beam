@@ -1,11 +1,10 @@
 import { guardWorkspace } from "../plugins/workspace";
 import { t } from "../i18n.ts";
 import { clampWidth, defaultSideWidth, setSideWidth, sideWidth, widthEvent } from "./sideWidth";
-import { listen } from "@tauri-apps/api/event";
 import { Ellipsis, X } from "lucide-react";
 import { lazy, memo, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import type { PluginView } from "@beam/plugin-sdk";
-import { commands, type PluginNotification } from "../bindings";
+import { commands } from "../bindings";
 import { errorMessage } from "../preferences-client";
 import { usePluginSession } from "../plugins/usePluginSession";
 import { Status, type Dispatch } from "../plugins/components/ViewTools";
@@ -96,7 +95,7 @@ export const SideChat = memo(function SideChat({
     excluded: context.current.filters.get(id) ?? new Set(),
   }), []);
   const { view, bundle, sessionRef, error, setError, toolRun } = usePluginSession({
-    pluginId: AI_CHAT_ID, commandId: "chat", title: "Beam AI", icon: "message-circle", argument: null, sideContext,
+    pluginId: AI_CHAT_ID, commandId: "chat", argument: null, sideContext,
   }, 0, onClose, onToast);
   const chat = view?.kind === "chat" ? view : undefined;
   const busy = !!chat?.stopAction;
@@ -122,12 +121,6 @@ export const SideChat = memo(function SideChat({
   }), [pluginId, working, moving, drafts, panel, sessionRef]);
   useEffect(() => { onBusy(working); }, [onBusy, working]);
   useImperativeHandle(finishRef, () => () => sessionRef.current?.finishChat(), [sessionRef]);
-  useEffect(() => {
-    const stop = listen<PluginNotification>("beam://plugins-changed", ({ payload }) => {
-      if (payload.id === AI_CHAT_ID) void sessionRef.current?.refresh();
-    });
-    return () => { void stop.then(unlisten => unlisten()); };
-  }, [sessionRef]);
   useLayoutEffect(() => {
     if (!open || !active || menu) return;
     focusSideChat(panel.current);

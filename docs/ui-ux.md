@@ -148,7 +148,7 @@ Escape and Back dismiss one layer per press. Close overlays, clear a multi-selec
 | Summon a pinned view | Refocus if inactive, hide if focused. On macOS keep it in its Space until explicitly summoned elsewhere, including over full-screen apps. |
 | Hide a private command or idle five minutes | Lock after five idle minutes. On hide, discard inputs by default. Resumable private views return to main search and allow explicit reopening within 60 seconds with protected fields concealed. |
 | Esc in a form | Check dirty state even after focus leaves an input. Dim only the rounded launcher during confirmation. |
-| Crash, timeout or render failure | Offer Back to Search, Restart Plugin (original command) and Plugin Settings. Keep the view open for recoverable errors. |
+| Crash, timeout or render failure | Offer Back to Search, Restart Plugin (original command) and Plugin Settings. Keep the view open for recoverable errors. In embedded Settings, offer Restart Plugin when loading fails. |
 
 In plugin lists and grids, ⌘F / Ctrl+F selects the search text. ⌘⇧F / Ctrl+Shift+F opens the main filter or the first available list filter. Show the active sort order when space permits. Include platform shortcuts in action tooltips. Row buttons that appear on hover also appear on selection or focus.
 

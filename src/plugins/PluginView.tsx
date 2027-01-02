@@ -142,7 +142,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
     if (saving.current) saving.current.popped = true;
     else onPop();
   }
-  const { sessionRef, view: currentView, windowView, bundle, stopped, error, setError, generation, acknowledgedEvent, toolRun } =
+  const { sessionRef, view: currentView, windowView, bundle, stopped, error, setError, restart, generation, acknowledgedEvent, toolRun } =
     usePluginSession(target, revision, popSession, showToast, tab, onLock, hidden, onDataChange, contentRef);
   const [inlineFallback, setInlineFallback] = useState(false);
   const openInWindow = !!windowView;
@@ -863,7 +863,7 @@ function PluginContent({ onSideChat, editorChat, guardHandoff, tab, active = tru
         {error && (view || stopped
           ? <Notice plugin>{error}</Notice>
           : <PluginRecovery target={target} message={error} back={onPop}
-              retry={() => void sessionRef.current?.refresh(true)} />)}
+              retry={restart} />)}
 
         {!chat && <footer className="footer ext-footer" data-tauri-drag-region={dragRegion} data-create-hint={separateCreate || undefined}>
           <div className="ext-footer-left">

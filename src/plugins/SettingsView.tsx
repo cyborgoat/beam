@@ -1,6 +1,6 @@
 import { t } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { shortcuts, type ActionItem, type ListItem, type PluginEvent, type PluginView } from "@beam/plugin-sdk";
+import { useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { shortcuts, type ActionItem, type ListItem, type PluginEvent } from "@beam/plugin-sdk";
 import type { ModuleInfo } from "../bindings";
 import { Alert, Button, ConfirmDialog, Input, MenuItem, OverflowMenu } from "../ui/controls";
 import { backStep, moveSelection, ownsEscape } from "./navigation";
@@ -8,7 +8,7 @@ import { boundAction, formShortcut, resolveActions, rowActions } from "./actions
 import { actionKeys, actionTitle, canRunActionShortcut, isEmptyBackspace, matchesShortcut } from "../shortcuts";
 import { resolveIconGlyph } from "../pluginGlyphs";
 import { ignoreKey } from "../useLauncherFocus";
-import { PluginSession } from "./runtime";
+import { usePluginSession } from "./usePluginSession";
 import { FormBody } from "./views/FormView";
 import { ListBody } from "./views/ListView";
 import { sectionItems } from "./views/calendarRows";
@@ -20,18 +20,12 @@ export function SettingsView({ module, notify, exit, backRef }: {
   exit: () => void;
   backRef: Ref<() => void>;
 }) {
-  const { id, settings_view: command, plugin_revision: revision } = module;
-  const session = useRef<PluginSession | null>(null);
+  const { sessionRef, view, error, setError, restart, stopped, generation, acknowledgedEvent: ack } = usePluginSession({
+    pluginId: module.id, commandId: module.settings_view!, argument: null, settings: true,
+  }, module, exit, notify);
   const first = useRef<HTMLInputElement>(null);
   const filter = useRef<HTMLInputElement>(null);
   const container = useRef<HTMLElement>(null);
-  const leave = useRef(exit);
-  leave.current = exit;
-  const toast = useRef(notify);
-  toast.current = notify;
-  const [view, render] = useState<PluginView>();
-  const [ack, acknowledge] = useState(0);
-  const [error, fail] = useState("");
   const [search, setSearch] = useState<{ value: string; event: number }>();
   const [selection, select] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -39,30 +33,21 @@ export function SettingsView({ module, notify, exit, backRef }: {
   const [lastEdit, setLastEdit] = useState(0);
   const [pending, confirm] = useState<{ action: ActionItem; itemId?: string }>();
 
-  useEffect(() => {
-    if (!command) return;
-    const worker = new PluginSession(id, command, null, {
-      onRender(next, event) {
-        render(next);
-        if (event) acknowledge(event);
-      },
-      onLoading() { render(undefined); },
-      onLoaded() {},
-      onPop() { leave.current(); },
-      onToast(message) { toast.current(message); },
-      onError(message) { fail(message); },
-    }, undefined, undefined, true);
-    session.current = worker;
-    return () => { session.current = null; worker.terminate(); };
-  }, [id, command, revision]);
-  useEffect(() => { void session.current?.refresh(); }, [module]);
+  useLayoutEffect(() => {
+    setSearch(undefined);
+    select("");
+    setDrafts({});
+    setDiscard(false);
+    setLastEdit(0);
+    confirm(undefined);
+  }, [generation]);
 
   function send(event: PluginEvent) {
-    fail("");
-    return session.current?.dispatch(event);
+    setError("");
+    return sessionRef.current?.dispatch(event);
   }
   function run(action: ActionItem, itemId?: string, confirmed?: true) {
-    if (itemId !== undefined && searching) return;
+    if (stopped || (itemId !== undefined && searching)) return;
     if (view?.kind === "form" && action.id === view.confirmLeave?.cancelActionId) return goBack();
     if (action.confirmation && !confirmed) return confirm({ action, itemId });
     if (view?.kind === "form" && action.id === view.submitActionId) {
@@ -79,7 +64,7 @@ export function SettingsView({ module, notify, exit, backRef }: {
     if (view?.kind === "list" && view.settingsRowMenu && selected && selected.id !== selection) select(selected.id);
   }, [view, selected, selection]);
   const searching = view?.kind === "list" && search && search.event > ack;
-  const { activePrimaryAction: primary, availableActions, footerAction } = resolveActions(view ?? null, selected);
+  const { activePrimaryAction: primary, availableActions, footerAction } = resolveActions(view, selected);
   const actions = (list?: ActionItem[], itemId?: string, header = false) => list?.map(a => {
     const Icon = header && a.icon && resolveIconGlyph(a.icon);
     return <Button key={a.id} variant={header ? "default" : "ghost"} title={actionTitle(a)} onClick={() => run(a, itemId)}>
@@ -116,7 +101,7 @@ export function SettingsView({ module, notify, exit, backRef }: {
   }
   function goBack(confirmed = false) {
     if (pending || (discard && !confirmed)) return;
-    const step = backStep({ presentation: "settings", query, canGoBack: view?.canGoBack,
+    const step = backStep({ presentation: "settings", query, canGoBack: !stopped && view?.canGoBack,
       dirty: !confirmed && view?.kind === "form" &&
         (view.dirty || lastEdit > ack || !!container.current?.querySelector(".ext-form[data-edited]")) });
     if (step === "clear") { changeSearch(""); filter.current?.focus(); }
@@ -166,13 +151,13 @@ export function SettingsView({ module, notify, exit, backRef }: {
       if (!event.repeat) run(entry.action, entry.itemId);
     }
   }}>
-    {discard && view?.kind === "form" && (view.confirmLeave
+    {discard && view?.kind === "form" && (!stopped && view.confirmLeave
       ? <ConfirmDialog title={view.title} description={t("Save your changes before closing?")}
           neutral confirmLabel={t("Save")} onCancel={() => setDiscard(false)}
           onConfirm={() => { setDiscard(false); submit(); }} onDiscard={discardChanges} />
       : <ConfirmDialog title={t("Discard changes?")} description={t("Your unsaved edits will be lost.")}
           confirmLabel={t("Discard")} onCancel={() => setDiscard(false)} onConfirm={discardChanges} />)}
-    {error && <Alert>{error}</Alert>}
+    {error && <Alert>{error}{!view && <Button onClick={restart}>{t("Restart Plugin")}</Button>}</Alert>}
     {view?.status?.kind === "error" && <Alert>{view.status.message}</Alert>}
     {view?.kind === "list" && view.headerActions?.length ? <div className="scope-section-header">
       <h2 className="preferences-section-label">{view.title}</h2>
@@ -189,7 +174,7 @@ export function SettingsView({ module, notify, exit, backRef }: {
         onAction={run} onSubmit={submit}
         copyTemporary={() => Promise.reject(new Error(t("Temporary copies require a sensitive launcher view.")))}/>
       <div className="embedded-actions">{actions(view.actions?.filter(a => a.id !== view.submitActionId))}
-        <Button title={primary && actionTitle(primary.action)} onClick={submit}>{view.submitLabel}</Button></div>
+        <Button disabled={stopped} title={primary && actionTitle(primary.action)} onClick={submit}>{view.submitLabel}</Button></div>
     </div> : view?.kind === "list" ? <div className="preference-card">
       {view.searchPlaceholder && <div className="embedded-actions">
         <Input aria-label={view.searchPlaceholder} placeholder={view.searchPlaceholder}
